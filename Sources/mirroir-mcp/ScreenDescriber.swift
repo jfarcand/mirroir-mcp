@@ -101,11 +101,19 @@ final class ScreenDescriber: Sendable {
     /// its callers poll with their own retry delays, so waiting for a settled
     /// frame would only add latency (the full settle window on an animated screen).
     func describe(settleTimeoutUs: UInt32?) -> DescribeResult? {
-        guard let frame = capture.captureSettledWithInfo(timeoutUs: settleTimeoutUs ?? 0) else {
+        guard let frame = captureFrame(settleTimeoutUs: settleTimeoutUs ?? 0) else {
             return nil
         }
         return describe(frame: frame)
     }
+
+    /// A clean capture of the window (no grid overlay), for reads of part of it.
+    func captureFrame(settleTimeoutUs: UInt32) -> CaptureResult? {
+        capture.captureSettledWithInfo(timeoutUs: settleTimeoutUs)
+    }
+
+    /// The text recognizer this describer reads with.
+    var recognizer: any TextRecognizing { textRecognizer }
 
     /// Run OCR and icon detection on an already captured `frame`.
     func describe(frame: CaptureResult) -> DescribeResult? {

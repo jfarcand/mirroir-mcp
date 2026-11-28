@@ -54,6 +54,49 @@ enum ScrollToTop {
         return clock.map { CGPoint(x: $0.tapX, y: $0.tapY) }
     }
 
+    /// Where the clock was found.
+    enum ClockSource: Equatable {
+        /// The first whole-screen read.
+        case screen
+        /// A second whole-screen read: the first was taken too early (right after
+        /// a launch or a swipe) and showed no clock.
+        case secondRead
+        /// The status-bar strip read on its own, enlarged.
+        case enlargedStatusBar
+    }
+
+    enum ClockSearch: Equatable {
+        case found(CGPoint, ClockSource)
+        /// No read showed a clock: nothing may be tapped.
+        case noClock
+        /// The screen could not be read at all.
+        case unreadable
+    }
+
+    /// Look for the status-bar clock: in `read()`, in a second `read()`, then in
+    /// `enlarged()`, the strip read on its own. Every source is OCR of the
+    /// phone's own picture, so the point found is always on the phone.
+    static func findClock(windowHeight: Double, statusBarZone: Double,
+                          read: () -> ScreenDescriber.DescribeResult?,
+                          enlarged: (() -> [TapPoint]?)?) -> ClockSearch {
+        var readAny = false
+        for source in [ClockSource.screen, .secondRead] {
+            guard let screen = read() else { continue }
+            readAny = true
+            if let point = clockPoint(in: screen.elements, windowHeight: windowHeight,
+                                      statusBarZone: statusBarZone) {
+                return .found(point, source)
+            }
+        }
+        if let lines = enlarged?() {
+            readAny = true
+            if let point = clockPoint(in: lines, windowHeight: windowHeight, statusBarZone: statusBarZone) {
+                return .found(point, .enlargedStatusBar)
+            }
+        }
+        return readAny ? .noClock : .unreadable
+    }
+
     static func run(point: CGPoint, band: ClosedRange<Double>, windowHeight: Double,
                     maxTaps: Int, input: any InputProviding,
                     frame: () -> ScreenDescriber.DescribeResult?) -> Outcome {
@@ -105,9 +148,9 @@ extension MirroirMCP {
             name: "scroll_to_top",
             description: """
                 Scroll the current list back to its top with the iOS gesture for it, a tap on \
-                the status-bar clock (found by OCR; with no clock on screen nothing is tapped), \
-                and check it got there: the top is declared when two taps in a \
-                row change nothing. Use it before reading a list from the start (describe_screen \
+                the status-bar clock (found by OCR, read again and then enlarged when a read \
+                misses it; with no clock on screen nothing is tapped), and check it got there: \
+                the top is declared when two taps in a row change nothing. Use it before reading a list from the start (describe_screen \
                 with scroll: true reads downward from where the list stands). A screen that does \
                 not scroll on a status-bar tap reads as already at its top.
                 """,
@@ -132,12 +175,20 @@ extension MirroirMCP {
                 }
                 let orientation = ctx.bridge.getOrientation()
                 let read = { ctx.ocrDescriber.describe(settleTimeoutUs: EnvConfig.frameSettleTimeoutUs) }
-                guard let screen = read() else {
-                    return .error("Could not read the screen to find the status bar")
+                let zone = ctx.profile.layoutZones(orientation).statusBarZoneFraction
+                let enlarged = (ctx.ocrDescriber as? any StatusBarReading).map { reader in
+                    { reader.readStatusBarEnlarged(zoneFraction: zone, scale: StatusBarReader.scale) }
                 }
-                guard let point = ScrollToTop.clockPoint(
-                    in: screen.elements, windowHeight: Double(window.height),
-                    statusBarZone: ctx.profile.layoutZones(orientation).statusBarZoneFraction) else {
+                let point: CGPoint
+                let source: ScrollToTop.ClockSource
+                switch ScrollToTop.findClock(windowHeight: Double(window.height), statusBarZone: zone,
+                                             read: read, enlarged: enlarged) {
+                case .found(let found, let from):
+                    point = found
+                    source = from
+                case .unreadable:
+                    return .error("Could not read the screen to find the status bar")
+                case .noClock:
                     return .error("No status-bar clock on screen, so there is nowhere safe to tap. Nothing was "
                         + "tapped. Scroll up with swipe instead (from_y above to_y).")
                 }
@@ -147,7 +198,9 @@ extension MirroirMCP {
                     windowHeight: Double(window.height),
                     maxTaps: maxTaps, input: ctx.input, frame: read)
                 let reply = outcome.toolReply
-                return reply.isError ? .error(reply.text) : .text(reply.text)
+                let text = source == .enlargedStatusBar
+                    ? reply.text + " (the clock was read from the status bar enlarged)" : reply.text
+                return reply.isError ? .error(text) : .text(text)
             }
         ))
     }
