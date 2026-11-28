@@ -6,7 +6,7 @@ mirroir runs on your Mac. The publisher runs no server for it, has no accounts, 
 
 ## What mirroir reads
 
-When your AI client calls its tools, mirroir takes screenshots of the iPhone Mirroring window and reads the text in them on your Mac. That can include personal data: names, messages, email addresses, or anything else your phone is showing.
+When your AI client calls its tools, mirroir takes screenshots of the iPhone Mirroring window and reads the text in them on your Mac. That can include personal data: names, messages, email addresses, or anything else your phone is showing. `read_clipboard` copies text on the phone and reads it from your Mac's clipboard, where Universal Clipboard brings it; the text goes to your AI client like any other tool reply and is never written to a log.
 
 ## Where your data goes
 

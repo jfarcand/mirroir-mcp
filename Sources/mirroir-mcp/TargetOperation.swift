@@ -33,6 +33,7 @@ enum TargetOperation: String, Sendable, CaseIterable {
     case resetApp = "reset_app"
     case setNetwork = "set_network"
     case shake
+    case readClipboard = "read_clipboard"
 
     /// What the operation relies on, completing the sentence "it ...".
     var requirement: String {
@@ -44,6 +45,8 @@ enum TargetOperation: String, Sendable, CaseIterable {
         case .spotlight: return "it presses iPhone Mirroring's Spotlight command"
         case .resetApp: return "it force-quits through the iPhone App Switcher"
         case .setNetwork: return "it toggles the iPhone's network settings"
+        case .readClipboard:
+            return "it reads what Universal Clipboard brings to this Mac from the iPhone"
         case .shake:
             return "it sends the iOS shake shortcut (Ctrl+Cmd+Z), which this app would take "
                 + "as a shortcut of its own"

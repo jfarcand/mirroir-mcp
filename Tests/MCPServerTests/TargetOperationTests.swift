@@ -35,7 +35,7 @@ final class TargetOperationTests: XCTestCase {
         }
         XCTAssertEqual(MacOSAppTarget.profile.unsupportedOperations.map(\.rawValue),
                        ["launch_app", "open_url", "press_app_switcher", "press_home",
-                        "reset_app", "set_network", "shake", "spotlight"])
+                        "read_clipboard", "reset_app", "set_network", "shake", "spotlight"])
     }
 
     func testRefusalNamesToolTargetKindReasonAndWhereItWorks() {
@@ -92,6 +92,7 @@ final class UnsupportedOperationToolTests: XCTestCase {
         ("reset_app", ["name": .string("Clock")]),
         ("set_network", ["mode": .string("wifi_off")]),
         ("shake", [:]),
+        ("read_clipboard", [:]),
     ]
 
     override func setUp() {

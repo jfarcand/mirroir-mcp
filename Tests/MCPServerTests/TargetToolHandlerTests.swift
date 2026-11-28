@@ -96,7 +96,7 @@ final class TargetToolHandlerTests: XCTestCase {
         XCTAssertTrue(iphone.hasSuffix("[iPhone Mirroring; every tool]"), iphone)
         XCTAssertTrue(android.hasSuffix(
             "[macOS App; unsupported here: launch_app, open_url, press_app_switcher, press_home, "
-            + "reset_app, set_network, shake, spotlight]"), android)
+            + "read_clipboard, reset_app, set_network, shake, spotlight]"), android)
     }
 
     func testListTargetsShowsActiveMarker() {

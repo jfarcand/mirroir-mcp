@@ -132,13 +132,30 @@ protocol WindowEventPosting: Sendable {
 }
 
 /// The Mac's general pasteboard: type_text carries unmappable runs through it,
-/// and Universal Clipboard carries it to the iPhone.
+/// Universal Clipboard carries it to the iPhone, and read_clipboard reads what
+/// Universal Clipboard brings back from the iPhone.
 protocol PasteboardAccessing: Sendable {
     /// The plain-text contents, or nil when the pasteboard holds no text.
     func string() -> String?
     /// Replace the contents with `text`. Returns false when the pasteboard
     /// refused the write.
     func replaceContents(with text: String) -> Bool
+    /// The count macOS raises on every change of the contents, from this Mac
+    /// or from another device.
+    var changeCount: Int { get }
+    /// Where the current contents came from, and their text when another
+    /// device sent them.
+    func arrival() -> PasteboardArrival
+}
+
+/// What the Mac's pasteboard holds, as `read_clipboard` sees it.
+enum PasteboardArrival: Equatable {
+    /// Copied on this Mac: nothing the phone sent.
+    case local
+    /// Sent by another device through Universal Clipboard, as this text.
+    case remoteText(String)
+    /// Sent by another device, with no plain text (an image, a file).
+    case remoteWithoutText
 }
 
 /// Posts the CGEvents of a two-finger trackpad gesture (pinch, rotate) that

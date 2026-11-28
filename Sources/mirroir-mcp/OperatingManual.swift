@@ -153,6 +153,8 @@ enum OperatingManual {
         the way the finger moves.
         - A whole list from its start: `scroll_to_top`, then `describe_screen` with \
         `scroll: true`.
+        - A value OCR can misread (a code, a URL, a long text): select it on the phone, or \
+        focus its field and pass `select_all: true`, then `read_clipboard` returns it exactly.
         - `screenshot` is for what text cannot tell: images, colors, layout. Its reply states \
         the image's pixel size. To tap something only the image shows, give `tap` its position \
         in the image as `x` and `y` with `image_size`.

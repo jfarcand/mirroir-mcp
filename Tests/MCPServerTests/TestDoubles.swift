@@ -443,6 +443,13 @@ final class RecordingPasteboard: PasteboardAccessing, @unchecked Sendable {
     func replaceContents(with text: String) -> Bool {
         writes.append(text)
         contents = text
+        changeCount += 1
         return true
     }
+
+    var changeCount = 0
+    /// What `arrival` reports; a write made through `replaceContents` is local.
+    var arrivalResult: PasteboardArrival = .local
+
+    func arrival() -> PasteboardArrival { arrivalResult }
 }

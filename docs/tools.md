@@ -1,6 +1,6 @@
 # Tools Reference
 
-All 44 tools exposed by the MCP server. Mutating tools require [permission](permissions.md) to appear in `tools/list`.
+All 45 tools exposed by the MCP server. Mutating tools require [permission](permissions.md) to appear in `tools/list`.
 
 ## Tool List
 
@@ -31,6 +31,7 @@ All 44 tools exposed by the MCP server. Mutating tools require [permission](perm
 | `spotlight` | — | Open Spotlight search |
 | `scroll_to` | `label`, `direction`?, `at`?, `max_scrolls`? | Scroll until a text element becomes visible via OCR; reports why it stopped when the text never shows |
 | `scroll_to_top` | `max_taps`? | Tap the status-bar clock (found by OCR; when a read misses it, the screen is read again, then the status bar alone enlarged; refused when none shows) until two taps in a row change nothing, so the list is at its top (default 5 taps). A screen that ignores status-bar taps reads as already at its top |
+| `read_clipboard` | `select_all`?, `timeout`? | Copy on the iPhone (Cmd+A first with `select_all`, then Cmd+C) and return the text Universal Clipboard brings to the Mac, exactly, with no OCR. Fails when nothing arrives from the phone, never returning what the Mac's clipboard held before. Overwrites both clipboards; needs Handoff on both devices. iPhone targets only |
 | `reset_app` | `name` | Force-quit an app via the App Switcher |
 | `restart_mirroring` | `timeout`? | Quit iPhone Mirroring on the Mac, open it again and wait until it is connected (default 60 s). For input that stops landing. It ends the session, so ask the user first. An app that is not running is not opened; when it opens without connecting, the reply says what its window asks for |
 | `measure` | `action`, `until`, `max_seconds`?, `name`? | Time a screen transition after an action |

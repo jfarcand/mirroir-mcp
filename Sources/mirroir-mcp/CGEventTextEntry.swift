@@ -47,4 +47,26 @@ struct GeneralPasteboard: PasteboardAccessing {
         pasteboard.clearContents()
         return pasteboard.setString(text, forType: .string)
     }
+
+    var changeCount: Int { NSPasteboard.general.changeCount }
+
+    /// Universal Clipboard marks what it brings with an empty
+    /// `com.apple.is-remote-clipboard` entry. A text field's copy arrives as
+    /// UTF-8 plain text; Calculator's Copy arrives as `public.plain-text` only
+    /// (measured on an iPhone XR, 2026-11-28), read as UTF-8.
+    func arrival() -> PasteboardArrival {
+        let pasteboard = NSPasteboard.general
+        let types = pasteboard.types ?? []
+        guard types.contains(Self.remoteMarker) else { return .local }
+        if let text = pasteboard.string(forType: .string) { return .remoteText(text) }
+        if let data = pasteboard.data(forType: Self.plainText) {
+            return .remoteText(String(decoding: data, as: UTF8.self))
+        }
+        return .remoteWithoutText
+    }
+
+    /// The entry Universal Clipboard adds to contents another device sent.
+    static let remoteMarker = NSPasteboard.PasteboardType("com.apple.is-remote-clipboard")
+    /// Plain text with no stated encoding, as some iOS apps copy it.
+    static let plainText = NSPasteboard.PasteboardType("public.plain-text")
 }

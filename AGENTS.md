@@ -24,6 +24,15 @@ worked. `type_text` types every character it has a key for, pastes only the runs
 no key for, and OCR-confirms each paste on screen before the next clipboard
 write; a paste it cannot see (or cannot read back, like emoji) fails the call.
 
+The other direction, phone to Mac, carries `read_clipboard`: Cmd+C on the phone reaches
+the Mac's pasteboard about a second later, marked `com.apple.is-remote-clipboard`
+(measured on the XR, 2026-11-28: a Safari text field and Calculator's Copy). A text
+field's copy is UTF-8 plain text; Calculator's is `public.plain-text` only. Spotlight's
+field never sends its copy to the Mac. Delivery depends on the phone: an iPhone 16 on iOS 27,
+with Handoff on, copies (a value the Mac never held pasted back on the phone with Cmd+V)
+but sent nothing to the Mac in ten tries over 2026-11-27/28, before and after a restart of
+iPhone Mirroring, so `read_clipboard` fails there with its "Nothing arrived" message.
+
 **Back navigation.** `press_key(key: "[", modifiers: ["command"])`
 does NOT navigate back: `Cmd+[` is a macOS convention that iOS apps do not
 implement, so the event arrives and nothing handles it. Back navigation is
