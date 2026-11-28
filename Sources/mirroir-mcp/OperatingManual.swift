@@ -151,6 +151,8 @@ enum OperatingManual {
         - Text that is not on screen yet: `scroll_to` with its label scrolls until it shows. \
         Its `direction` is where that text is (`down` by default, for what is below), not \
         the way the finger moves.
+        - A whole list from its start: `scroll_to_top`, then `describe_screen` with \
+        `scroll: true`.
         - `screenshot` is for what text cannot tell: images, colors, layout. Its reply states \
         the image's pixel size. To tap something only the image shows, give `tap` its position \
         in the image as `x` and `y` with `image_size`.

@@ -41,6 +41,7 @@ The harness reports what it saw and did; you decide what it means. A tool that s
 - `query` lists only elements containing a text (for example `°` for temperatures), and `text_only: true` drops coordinates when you only read.
 - The mirrored frame lags the phone. describe_screen waits for the screen to settle; on a constantly animated screen pass `settle_ms: 0`.
 - Text that is not on screen yet: `scroll_to` with its label scrolls until it shows. Its `direction` is where that text is (`down` by default, for what is below), not the way the finger moves.
+- A whole list from its start: `scroll_to_top`, then `describe_screen` with `scroll: true`.
 - `screenshot` is for what text cannot tell: images, colors, layout. Its reply states the image's pixel size. To tap something only the image shows, give `tap` its position in the image as `x` and `y` with `image_size`.
 - What is said rather than written (a reel's narration, a voice message): start it playing, then `listen`, passing the iPhone's language as `language` (for example `fr-CA`). It returns the words heard; silence means nothing played.
 

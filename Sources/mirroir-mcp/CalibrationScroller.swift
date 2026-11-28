@@ -65,6 +65,10 @@ enum CalibrationScroller {
         let isInfiniteScroll: Bool
         /// Why the scrolling stopped.
         let stopReason: StopReason
+        /// The scrolls (1-based) whose distance no shared text measured: the
+        /// page was joined to the one before it on an estimate, so rows there
+        /// may be missing or repeated.
+        var unmeasuredJoins: [Int] = []
     }
 
     /// Minimum novelty ratio (new elements / total current elements) to continue scrolling.
@@ -142,6 +146,7 @@ enum CalibrationScroller {
         // so a previously measured offset is a much better approximation than the
         // swipe pixel distance (which doesn't account for scroll wheel → iOS mapping).
         var lastMeasuredOffset: Double?
+        var unmeasuredJoins: [Int] = []
 
         for _ in 0..<maxScrolls {
             // Swipe up (scroll content down) using configurable Y positions.
@@ -214,9 +219,11 @@ enum CalibrationScroller {
                 DebugLog.persist("ScrollOffset", "viewport \(scrollCount): content=\(Int(content.scrollOffset)) matches=\(content.anchorCount)")
             } else if let cached = lastMeasuredOffset {
                 viewportOffset = cached
+                unmeasuredJoins.append(scrollCount)
                 DebugLog.persist("ScrollOffset", "viewport \(scrollCount): cached=\(Int(cached)) content=\(contentResult.map { Int($0.scrollOffset) } ?? -1)")
             } else {
                 viewportOffset = swipeEstimate
+                unmeasuredJoins.append(scrollCount)
                 DebugLog.persist("ScrollOffset", "viewport \(scrollCount): fallback=\(Int(swipeEstimate)) content=\(contentResult.map { Int($0.scrollOffset) } ?? -1)")
             }
 
@@ -266,7 +273,8 @@ enum CalibrationScroller {
             totalScrollOffset: cumulativeOffset,
             scrollExhausted: exhaustionReached,
             isInfiniteScroll: infiniteScroll,
-            stopReason: stopReason
+            stopReason: stopReason,
+            unmeasuredJoins: unmeasuredJoins
         )
     }
 

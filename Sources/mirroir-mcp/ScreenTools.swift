@@ -267,9 +267,14 @@ extension MirroirMCP {
                         lines.append(DescribeScreenFilter.noMatchLine(
                             query: query, onScreen: scrollResult.elements.count))
                     }
+                    if !scrollResult.unmeasuredJoins.isEmpty {
+                        lines.append("")
+                        lines.append(DescribeScreenFilter.unmeasuredJoinsLine(scrollResult.unmeasuredJoins))
+                    }
                     lines.append("")
                     lines.append("_meta: scroll_count=\(scrollResult.scrollCount) "
                         + "stop_reason=\(scrollResult.stopReason.rawValue) total_offset=\(Int(scrollResult.totalScrollOffset)) element_count=\(scrollResult.elements.count)"
+                        + " unmeasured_joins=\(scrollResult.unmeasuredJoins.count)"
                         + DescribeScreenFilter.sourceCounts(scrollResult.elements, truncated: false))
                     let description = lines.joined(separator: "\n")
 

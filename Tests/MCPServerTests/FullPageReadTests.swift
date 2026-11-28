@@ -103,6 +103,31 @@ final class FullPageReadTests: XCTestCase {
         XCTAssertGreaterThan(swipe.fromY, swipe.toY, "the finger moves up to reveal what is below")
     }
 
+    // MARK: - Joins between pages
+
+    func testPagesThatShareARowAreJoinedOnAMeasuredDistance() {
+        describer.describeResults = [screen("Row 1", "Row 2", "Row 3", "Row 4"),
+                                     screen("Row 3", "Row 4", "Row 5", "Row 6"),
+                                     screen("Row 3", "Row 4", "Row 5", "Row 6")]
+        let result = collect(maxScrolls: 5)
+        XCTAssertEqual(result?.unmeasuredJoins, [])
+    }
+
+    func testAPageSharingNothingWithTheOneBeforeIsAnUnmeasuredJoin() {
+        describer.describeResults = [screen("Row 1", "Row 2"), screen("Row 7", "Row 8"),
+                                     screen("Row 7", "Row 8")]
+        let result = collect(maxScrolls: 5)
+        XCTAssertEqual(result?.unmeasuredJoins, [1])
+    }
+
+    func testDescribeScreenWarnsAboutAnUnmeasuredJoin() {
+        describer.describeResults = [screen("Row 1", "Row 2"), screen("Row 7", "Row 8"),
+                                     screen("Row 7", "Row 8")]
+        let reply = describeScreen(["scroll": .bool(true), "omit_screenshot": .bool(true)])
+        XCTAssertTrue(reply.text.contains("the distance of scroll(s) 1 could not be measured"), reply.text)
+        XCTAssertTrue(reply.text.contains("unmeasured_joins=1"), reply.text)
+    }
+
     // MARK: - describe_screen
 
     private func describeScreen(_ args: [String: JSONValue]) -> (text: String, isError: Bool) {

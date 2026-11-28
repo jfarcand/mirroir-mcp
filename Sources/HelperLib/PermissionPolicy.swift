@@ -165,6 +165,7 @@ public struct PermissionPolicy: Sendable {
         "press_back",
         "spotlight",
         "scroll_to",
+        "scroll_to_top",
         "reset_app",
         "restart_mirroring",
         "measure",
@@ -187,6 +188,7 @@ public struct PermissionPolicy: Sendable {
         "press_app_switcher",
         "spotlight",
         "scroll_to",
+        "scroll_to_top",
         "switch_target",
         "record_step",
         "save_note",
@@ -197,6 +199,7 @@ public struct PermissionPolicy: Sendable {
     public static let idempotentTools: Set<String> = [
         "launch_app",
         "press_home",
+        "scroll_to_top",
         "set_network",
         "switch_target",
     ]

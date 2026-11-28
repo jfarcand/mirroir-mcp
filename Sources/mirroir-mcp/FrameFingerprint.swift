@@ -66,6 +66,32 @@ enum FrameFingerprint {
         return left.width == right.width && left.pixels == right.pixels
     }
 
+    /// The share of pixels inside `band` that differ between two frames by
+    /// more than `levelThreshold` on any channel: 0 for the same picture, near
+    /// 0 for a scroll indicator flashing over still content, and a large share
+    /// after a scroll. Nil when either frame fails to decode or the two differ
+    /// in size, so frames that cannot be compared decide nothing.
+    static func changedShare(_ lhs: Data, _ rhs: Data, band: ClosedRange<Double>,
+                             levelThreshold: UInt8 = 24) -> Double? {
+        guard let left = rows(of: lhs, band: band), let right = rows(of: rhs, band: band),
+              left.width == right.width, left.pixels.count == right.pixels.count,
+              left.pixels.count >= 4 else { return nil }
+        var changed = 0
+        let pixelCount = left.pixels.count / 4
+        left.pixels.withUnsafeBytes { a in
+            right.pixels.withUnsafeBytes { b in
+                for pixel in 0 ..< pixelCount {
+                    let base = pixel * 4
+                    for channel in 0 ..< 3 {
+                        let x = a[base + channel], y = b[base + channel]
+                        if (x > y ? x - y : y - x) > levelThreshold { changed += 1; break }
+                    }
+                }
+            }
+        }
+        return Double(changed) / Double(pixelCount)
+    }
+
     /// The pixel bytes of the rows inside `band`, with the frame's width.
     private static func rows(of png: Data, band: ClosedRange<Double>) -> (width: Int, pixels: Data)? {
         guard let source = CGImageSourceCreateWithData(png as CFData, nil),

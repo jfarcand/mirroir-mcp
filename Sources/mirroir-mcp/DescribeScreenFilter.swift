@@ -73,6 +73,14 @@ enum DescribeScreenFilter {
             + "Describe again without query to see them.)"
     }
 
+    /// The warning a full-page read carries when some pages were joined on an
+    /// estimated scroll distance: rows near those joins may be missing or repeated.
+    static func unmeasuredJoinsLine(_ scrolls: [Int]) -> String {
+        "(warning: the distance of scroll(s) \(scrolls.map(String.init).joined(separator: ", ")) could not be "
+            + "measured from text the pages share, so those pages were joined on an estimate: rows around "
+            + "them may be missing or repeated. Check those rows with scroll_to before relying on them.)"
+    }
+
     private static func fold(_ text: String) -> String {
         text.trimmingCharacters(in: .whitespacesAndNewlines)
             .folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)

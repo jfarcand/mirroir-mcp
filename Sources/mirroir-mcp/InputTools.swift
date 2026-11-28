@@ -71,7 +71,9 @@ extension MirroirMCP {
                 Give `expect` with the text the swipe should reveal: the call waits for it \
                 and fails when it never shows; `expect_change: true` instead fails when \
                 the action does not lead to another screen; a short scroll of a long list \
-                can stay the same screen, so check a scroll with `expect`.
+                can stay the same screen, so check a scroll with `expect`. With neither, \
+                a swipe that moves nothing is sent once more, and the reply says when the \
+                screen still did not move (end of the content, or a dropped gesture).
                 """,
             inputSchema: [
                 "type": .string("object"),
@@ -131,16 +133,16 @@ extension MirroirMCP {
                 case .invalid(let msg): return .error(msg)
                 }
 
-                if let error = input.swipe(
-                    fromX: fromX, fromY: fromY,
-                    toX: toX, toY: toY,
-                    durationMs: duration,
-                    cursorMode: cursorMode
-                ) {
-                    return .error(error)
+                let send = {
+                    input.swipe(fromX: fromX, fromY: fromY, toX: toX, toY: toY,
+                                durationMs: duration, cursorMode: cursorMode)
                 }
                 let reply = "Swiped from (\(Int(fromX)),\(Int(fromY))) to (\(Int(toX)),\(Int(toY)))"
-                guard let expectation else { return .text(reply) }
+                // With expect or expect_change, its check is the authority on what the swipe did.
+                guard let expectation else {
+                    return swipeCheckingMovement(ctx: ctx, reply: reply, swipe: send)
+                }
+                if let error = send() { return .error(error) }
                 return ActionExpectation.check(
                     expectation, after: reply, ctx: ctx, registry: registry, policy: policy)
             }

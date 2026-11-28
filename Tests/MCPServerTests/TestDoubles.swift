@@ -406,10 +406,11 @@ final class StubDescriber: ScreenDescribing, @unchecked Sendable {
 func makeTestRegistry(
     bridge: StubBridge,
     input: StubInput,
-    capture: StubCapture = StubCapture(),
+    capture: any ScreenCapturing = StubCapture(),
     recorder: StubRecorder = StubRecorder(),
     describer: StubDescriber = StubDescriber(),
-    ocrDescriber: StubDescriber? = nil
+    ocrDescriber: StubDescriber? = nil,
+    ocrOverride: (any ScreenDescribing)? = nil
 ) -> TargetRegistry {
     let ctx = TargetContext(
         name: "iphone",
@@ -419,7 +420,7 @@ func makeTestRegistry(
         input: input,
         capture: capture,
         describer: describer,
-        ocrDescriber: ocrDescriber,
+        ocrDescriber: ocrOverride ?? ocrDescriber,
         recorder: recorder
     )
     return TargetRegistry(targets: ["iphone": ctx], defaultName: "iphone")

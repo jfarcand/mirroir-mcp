@@ -1,6 +1,6 @@
 # Tools Reference
 
-All 43 tools exposed by the MCP server. Mutating tools require [permission](permissions.md) to appear in `tools/list`.
+All 44 tools exposed by the MCP server. Mutating tools require [permission](permissions.md) to appear in `tools/list`.
 
 ## Tool List
 
@@ -14,7 +14,7 @@ All 43 tools exposed by the MCP server. Mutating tools require [permission](perm
 | `tap` | `text`? and `index`?, or `x`, `y`; `image_size`?, `image_region`?, `cursor_mode`?, `expect`? or `expect_change`?, `expect_timeout`? | Tap visible text found by OCR (`text`; a miss lists the text on screen; `index` picks the second or later match in reading order when the text shows more than once), or tap at coordinates relative to the mirroring window. With `image_size`, `x` and `y` are a position in a screenshot and are converted to window points See [Expectations](#expectations). |
 | `double_tap` | `x`, `y`, `cursor_mode`? | Two rapid taps for zoom/text selection |
 | `long_press` | `x`, `y`, `duration_ms`?, `cursor_mode`? | Hold tap for context menus (default 500ms) |
-| `swipe` | `from_x`, `from_y`, `to_x`, `to_y`, `duration_ms`?, `cursor_mode`?, `expect`? or `expect_change`?, `expect_timeout`? | Swipe between two points (default 300ms). At 2000 pt/s or faster it is a flick that pages feeds; slower, a drag that moves the content as far as the finger, at most 140 pt/s. See [Expectations](#expectations). |
+| `swipe` | `from_x`, `from_y`, `to_x`, `to_y`, `duration_ms`?, `cursor_mode`?, `expect`? or `expect_change`?, `expect_timeout`? | Swipe between two points (default 300ms). At 2000 pt/s or faster it is a flick that pages feeds; slower, a drag that moves the content as far as the finger, at most 140 pt/s. With neither `expect` nor `expect_change`, a swipe that moves nothing is sent once more, and the reply says when the screen still did not move (the end of the content, or a dropped gesture). See [Expectations](#expectations). |
 | `drag` | `from_x`, `from_y`, `to_x`, `to_y`, `duration_ms`?, `cursor_mode`? | Slow sustained drag for icons, sliders (default 1000ms) |
 | `touch` | `action`, `x`?, `y`?, `duration_ms`? | Hold one finger across calls: `begin` at (x, y), `move` to (x, y) over `duration_ms` (1-5000ms, default 100ms), `end`, or `cancel` (always releases the button). Each move is placed against the window's live frame; if the window changed size (iPhone rotated, Mirroring resized or restarted) the touch is released and the move refused. Other pointing tools refuse while it is held; released automatically after 30s idle and when the server exits |
 | `pinch` | `x`, `y`, `scale`, `duration_ms`? | Two-finger pinch centred at (x, y): `scale` > 1 spreads the fingers (zoom in), < 1 pinches them (zoom out); the spread ends at exactly `scale` times its start (0.1-10, 100-5000ms, default 500ms). Reaches iOS as a UIKit two-finger gesture (Maps, Photos); games that read raw touches may ignore it. Needs a Mac with a built-in trackpad or a Magic Trackpad; refused while a touch is held |
@@ -30,6 +30,7 @@ All 43 tools exposed by the MCP server. Mutating tools require [permission](perm
 | `press_back` | — | Navigate back by OCR-tapping the `<` back chevron, with a canonical-position fallback; on a macOS app target it presses Cmd+[. The reply names which was done and whether the screen changed; a press that left the screen unchanged is an error |
 | `spotlight` | — | Open Spotlight search |
 | `scroll_to` | `label`, `direction`?, `at`?, `max_scrolls`? | Scroll until a text element becomes visible via OCR; reports why it stopped when the text never shows |
+| `scroll_to_top` | `max_taps`? | Tap the status-bar clock (found by OCR; refused when none shows) until two taps in a row change nothing, so the list is at its top (default 5 taps). A screen that ignores status-bar taps reads as already at its top |
 | `reset_app` | `name` | Force-quit an app via the App Switcher |
 | `restart_mirroring` | `timeout`? | Quit iPhone Mirroring on the Mac, open it again and wait until it is connected (default 60 s). For input that stops landing. It ends the session, so ask the user first. An app that is not running is not opened; when it opens without connecting, the reply says what its window asks for |
 | `measure` | `action`, `until`, `max_seconds`?, `name`? | Time a screen transition after an action |
@@ -69,7 +70,7 @@ Coordinates belong to the window size they were read at. When the window has cha
 - **Local OCR (default)** — Apple Vision OCR for text recognition. If a YOLO CoreML model is installed in `~/.mirroir-mcp/models/`, the server auto-detects it and merges icon detections — giving the AI tap targets for non-text elements (buttons, toggles, icons) that text-only OCR misses. See [Icon Detection](screen-intelligence.md#icon-detection-yolo-coreml) for setup.
 - **AI Vision** — When `screenDescriberMode` is `"vision"`, the screenshot is sent to an AI vision model that identifies UI elements semantically — cards, tabs, buttons, navigation structure — instead of raw text fragments. See [AI Vision Mode](screen-intelligence.md#ai-vision-mode-embacle) for setup.
 
-Set `scroll: true` to perform a full-page scroll before returning results. The server scrolls through the entire page, deduplicates elements across viewports, and returns all detected elements — not just those visible in the initial viewport.
+Set `scroll: true` to perform a full-page scroll before returning results. The server scrolls through the entire page, deduplicates elements across viewports, and returns all detected elements — not just those visible in the initial viewport. Each page is joined to the one before by the distance the text they share moved; when no shared text measures it, the join is an estimate, and the reply warns which scrolls those were (`unmeasured_joins` in `_meta`), since rows around them may be missing or repeated. To read a list from its start, call `scroll_to_top` first.
 
 - `max_scrolls` (default: 10, the `defaultScrollMaxAttempts` setting): the most scrolls to make.
 - `at`: the point `[x, y]` to scroll at, for a list inside the screen such as a carousel or a sheet. The swipe is the one `scroll_to` sends there. Default: the page.
