@@ -26,6 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var window: NSWindow?
     /// Plays speech on request, so integration tests have real sound to `listen` to.
     private var speaker: FakeSpeaker?
+    /// Shows notification banners on request, so the notification tools have one to read.
+    private var banner: FakeBanner?
     let registry = AppRegistry()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -64,6 +66,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         loadAppPacks()
         buildMenuBar()
         speaker = FakeSpeaker()
+        banner = FakeBanner(open: { [weak self] app in
+            guard let self, let pack = self.registry.lookup(spotlightInput: app) else { return false }
+            self.registry.launch(pack)
+            return true
+        })
 
         // Default to Settings foreground at startup so integration tests that
         // expect a populated screen at boot work without an explicit launch.
