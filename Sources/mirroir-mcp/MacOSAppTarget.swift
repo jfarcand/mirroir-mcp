@@ -73,10 +73,10 @@ enum MacOSAppTarget {
             bundleID: config?.bundleID,
             profile: profile,
             bridge: bridge,
-            input: FocusObservingInput(
+            input: PausableInput(wrapping: FocusObservingInput(
                 wrapping: InputSimulation(bridge: bridge, cursorMode: profile.cursorMode,
                                           pasteVerifier: describers.ocr),
-                bridge: bridge),
+                bridge: bridge)),
             capture: capture,
             describer: describer,
             ocrDescriber: ocrDescriber,

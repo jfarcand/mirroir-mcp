@@ -110,7 +110,7 @@ final class ActionExpectationTests: XCTestCase {
         XCTAssertEqual(empty.text, "expect must be the text to wait for, not empty")
         let alone = call("swipe", ["from_x": .number(1), "from_y": .number(1), "to_x": .number(1),
                                    "to_y": .number(9), "expect_timeout": .number(3)])
-        XCTAssertEqual(alone.text, "expect_timeout applies only with expect")
+        XCTAssertEqual(alone.text, "expect_timeout applies only with expect or expect_change")
         let zero = call("press_key", ["key": .string("a"), "expect": .string("A"),
                                       "expect_timeout": .number(0)])
         XCTAssertEqual(zero.text, "expect_timeout must be a whole number of seconds, at least 1")

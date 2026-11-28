@@ -26,6 +26,7 @@ final class InfoToolHandlerTests: XCTestCase {
     private var bridge: StubBridge!
     private var input: StubInput!
     private var capture: StubCapture!
+    private var grants: GrantStub!
 
     override func setUp() {
         super.setUp()
@@ -35,8 +36,11 @@ final class InfoToolHandlerTests: XCTestCase {
         input = StubInput()
         capture = StubCapture()
         capture.captureResult = "base64data"
+        let grants = GrantStub()
+        self.grants = grants
         let registry = makeTestRegistry(bridge: bridge, input: input, capture: capture)
-        MirroirMCP.registerInfoTools(server: server, registry: registry, updateNotice: { nil })
+        MirroirMCP.registerInfoTools(server: server, registry: registry, updateNotice: { nil },
+                                     inputGrants: { grants.checks })
     }
 
     private func callTool(_ name: String, args: [String: JSONValue] = [:]) -> JSONRPCResponse {
@@ -165,6 +169,22 @@ final class InfoToolHandlerTests: XCTestCase {
         XCTAssertTrue(text.contains("[ok] Screen capture working"))
     }
 
+    func testCheckHealthReportsMissingEventPosting() {
+        bridge.state = .connected
+        grants.checks = [InputGrantCheck.run(grantee: .app(name: "Terminal"), preflight: { false })]
+        let text = extractText(callTool("check_health")) ?? ""
+        XCTAssertTrue(text.contains("Issues detected"), text)
+        XCTAssertTrue(text.contains("[FAIL] Event posting: not permitted"), text)
+    }
+
+    func testCheckHealthReportsGrantedEventPosting() {
+        bridge.state = .connected
+        grants.checks = [InputGrantCheck.run(grantee: nil, preflight: { true })]
+        let text = extractText(callTool("check_health")) ?? ""
+        XCTAssertTrue(text.contains("All checks passed"), text)
+        XCTAssertTrue(text.contains("[ok] Event posting: permitted"), text)
+    }
+
     func testCheckHealthReportsCaptureLatency() {
         // scrcpy publishes a 35-70ms latency budget on its README. We surface
         // the measured capture latency in check_health so users can spot
@@ -204,4 +224,10 @@ final class InfoToolHandlerTests: XCTestCase {
         let text = extractText(response)!
         XCTAssertTrue(text.contains("[FAIL] Screen capture failed"))
     }
+}
+
+/// The grant checks `check_health` reports, set per test. A class so the
+/// registered closure reads what the test sets after registration.
+private final class GrantStub: @unchecked Sendable {
+    var checks: [DoctorCheck] = []
 }

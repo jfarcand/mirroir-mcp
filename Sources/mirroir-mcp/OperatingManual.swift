@@ -174,7 +174,8 @@ enum OperatingManual {
         icons and sliders.
         - `run_steps` runs a list of steps you have already seen work, such as \
         `["tap: @324,113", "type: calculator", "press_key: return"]`. A control \
-        with no readable text is named by its point: `"tap: @324,113"`. Text must be what the \
+        with no readable text is named by its point: `"tap: @324,113"`, and the second of two \
+        equal labels by its place: `"tap: Edit [2]"`. Text must be what the \
         screen shows, in the iPhone's language. Every \
         step is checked against the permissions before any runs, and the run stops at the \
         first failure. The reply ends with the text on screen.

@@ -85,6 +85,7 @@ enum DoctorCommand {
             checks.append(DoctorCaptureCheck.run(grantee: grantee))
         }
         checks.append(checkAccessibility(grantee: grantee))
+        checks.append(InputGrantCheck.run(grantee: grantee))
         checks.append(UpdateCheck.doctorCheck())
         checks.append(EmbacleVersionCheck.run())
         checks.append(contentsOf: PromptOverrideCheck.run())

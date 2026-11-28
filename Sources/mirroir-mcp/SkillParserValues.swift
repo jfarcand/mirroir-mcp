@@ -230,3 +230,28 @@ enum TapStepPoint {
         return "\(prefix)\(whole(x)),\(whole(y))"
     }
 }
+
+/// A step label that names one of several elements with the same text:
+/// `Edit [2]` is the second "Edit" in reading order. Without a suffix a label
+/// means its first match. The suffix is a space, then a whole number of at
+/// least 1 in square brackets, at the very end of the label.
+enum TapStepOccurrence {
+    /// The text to match and which match to take (1 = the first), or nil when
+    /// `value` carries no occurrence suffix.
+    static func parse(_ value: String) -> (label: String, occurrence: Int)? {
+        guard value.hasSuffix("]"), let open = value.lastIndex(of: "["),
+              open > value.startIndex, value[value.index(before: open)] == " " else { return nil }
+        let digits = value[value.index(after: open)..<value.index(before: value.endIndex)]
+        guard !digits.isEmpty, digits.allSatisfy(\.isASCII), digits.allSatisfy(\.isNumber),
+              let occurrence = Int(digits), occurrence >= 1 else { return nil }
+        let label = String(value[..<value.index(before: open)])
+        guard !label.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        return (label, occurrence)
+    }
+
+    /// The step label for the `occurrence`-th element reading `label`; the
+    /// first occurrence is the bare label.
+    static func format(label: String, occurrence: Int) -> String {
+        occurrence <= 1 ? label : "\(label) [\(occurrence)]"
+    }
+}

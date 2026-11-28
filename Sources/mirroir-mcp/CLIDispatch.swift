@@ -91,6 +91,16 @@ enum CLIDispatch {
             validate: SkillCommand.validate,
             run: SkillCommand.run(arguments:)),
         CLISubcommand(
+            name: PauseCommand.pauseName, summary: "Stop all input to the iPhone until resume",
+            usage: { PauseCommand.pauseUsage },
+            validate: { _ = try PauseCommand.parsePause($0) },
+            run: { PauseCommand.runPause(arguments: $0) }),
+        CLISubcommand(
+            name: PauseCommand.resumeName, summary: "Let input reach the iPhone again after pause",
+            usage: { PauseCommand.resumeUsage },
+            validate: PauseCommand.validateResume,
+            run: { PauseCommand.runResume(arguments: $0) }),
+        CLISubcommand(
             name: "configure", summary: "Choose the iPhone keyboard layout",
             usage: { ConfigureCommand.usage },
             validate: ConfigureCommand.validate,

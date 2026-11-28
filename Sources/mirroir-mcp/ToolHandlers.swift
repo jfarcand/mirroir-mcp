@@ -39,7 +39,8 @@ extension MirroirMCP {
         registerHoldKeysTools(server: server, registry: registry)
         registerNavigationTools(server: server, registry: registry,
                                 policy: policy)
-        registerInfoTools(server: server, registry: registry, updateNotice: UpdateCheck.liveNotice)
+        registerInfoTools(server: server, registry: registry, updateNotice: UpdateCheck.liveNotice,
+                          inputGrants: InputGrantCheck.live)
         // get_skill marks the start screen of the skill save_compiled then saves.
         let compilationSession = CompilationSession()
         registerSkillTools(server: server, registry: registry, session: compilationSession)

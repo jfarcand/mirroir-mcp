@@ -40,7 +40,8 @@ extension MirroirMCP {
                 image as `x` and `y` with `image_size`: the point is converted to \
                 window points for you. \
                 Give `expect` with the text the tap should lead to: the call waits for it \
-                and fails when it never shows.
+                and fails when it never shows; `expect_change: true` instead fails when \
+                the action does not lead to another screen.
                 """,
             inputSchema: [
                 "type": .string("object"),
@@ -61,6 +62,7 @@ extension MirroirMCP {
                             "Visible text to tap, matched by OCR (exact, then case- and "
                             + "accent-insensitive, then substring). Use instead of x and y."),
                     ]),
+                    "index": indexSchema,
                     "image_size": .object([
                         "type": .string("array"),
                         "description": .string(
@@ -81,19 +83,14 @@ extension MirroirMCP {
                 guard let ctx else { return err! }
                 let input = ctx.input
                 let expectation: ActionExpectation?
-                switch ActionExpectation.parse(args) {
+                switch ActionExpectation.parse(args, ctx: ctx) {
                 case .success(let parsed): expectation = parsed
                 case .failure(let refusal): return .error(refusal.message)
                 }
 
                 if let text = args["text"]?.asString() {
-                    guard args["image_size"] == nil, args["image_region"] == nil else {
-                        return .error("image_size needs x and y: it converts a point, not text")
-                    }
-                    let executor = InlineStepRunner.executor(for: ctx, registry: registry)
-                    let steps: [SkillStep] = [.tap(label: text)] + (expectation.map { [$0.step] } ?? [])
-                    let report = InlineStepRunner.run(steps, executor: executor, policy: policy)
-                    return report.failed ? .error(report.text) : .text(report.text)
+                    return tapText(text, args: args, expectation: expectation,
+                                   ctx: ctx, registry: registry, policy: policy)
                 }
                 guard let x = args["x"]?.asNumber(), let y = args["y"]?.asNumber() else {
                     return .error("Missing parameters: give text (string), or x and y (numbers)")
@@ -141,6 +138,49 @@ extension MirroirMCP {
         ))
     }
 
+    /// The `index` argument of a text tap.
+    private static let indexSchema: JSONValue = .object([
+        "type": .string("integer"),
+        "description": .string(
+            "With text: which match to tap when the text shows more than once, "
+            + "counted in reading order (1 = the first, the default). "
+            + "The step grammar spells it \"tap: Edit [2]\"."),
+    ])
+
+    /// Tap `text` found by OCR, as a tap step run through the step runner, so
+    /// the permission policy and the blocked-app check apply as for run_steps.
+    private static func tapText(
+        _ text: String, args: [String: JSONValue], expectation: ActionExpectation?,
+        ctx: TargetContext, registry: TargetRegistry, policy: PermissionPolicy
+    ) -> MCPToolResult {
+        guard args["image_size"] == nil, args["image_region"] == nil else {
+            return .error("image_size needs x and y: it converts a point, not text")
+        }
+        let label: String
+        switch tapLabel(text: text, index: args["index"]) {
+        case .success(let resolved): label = resolved
+        case .failure(let refusal): return .error(refusal.message)
+        }
+        let executor = InlineStepRunner.executor(for: ctx, registry: registry)
+        let steps: [SkillStep] = [.tap(label: label)] + (expectation?.textStep.map { [$0] } ?? [])
+        let report = InlineStepRunner.run(steps, executor: executor, policy: policy)
+        if report.failed { return .error(report.text) }
+        // A change has no step: it is checked once the tap has passed.
+        guard let expectation, expectation.textStep == nil else { return .text(report.text) }
+        return ActionExpectation.check(expectation, after: report.text, ctx: ctx, registry: registry, policy: policy)
+    }
+
+    /// The step label for tapping `text`, carrying `index` as an occurrence
+    /// suffix (`TapStepOccurrence`) when it is greater than 1.
+    static func tapLabel(text: String, index: JSONValue?) -> Result<String, TapPointRefusal> {
+        guard let index else { return .success(text) }
+        guard let number = index.asNumber(), number >= 1, number == number.rounded(),
+              number <= Double(Int32.max) else {
+            return .failure(TapPointRefusal(message: "index must be a whole number of at least 1"))
+        }
+        return .success(TapStepOccurrence.format(label: text, occurrence: Int(number)))
+    }
+
     /// Why image arguments do not name a point.
     struct TapPointRefusal: Error, Equatable {
         let message: String
@@ -152,6 +192,10 @@ extension MirroirMCP {
     static func tapPoint(
         x: Double, y: Double, args: [String: JSONValue], windowSize: CGSize?
     ) -> Result<(point: CGPoint, origin: String), TapPointRefusal> {
+        guard args["index"] == nil else {
+            return .failure(TapPointRefusal(
+                message: "index needs text: it picks among the elements that read that text"))
+        }
         guard let imageSizeArgument = args["image_size"] else {
             guard args["image_region"] == nil else {
                 return .failure(TapPointRefusal(message: "image_region needs image_size"))

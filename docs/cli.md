@@ -52,6 +52,18 @@ Each permission hint names what macOS checks the grant against: the process it h
 
 `--fix` takes the missing grants one at a time, Accessibility first: it says which app to turn on, opens the pane in System Settings, and waits (up to `grantWaitUs`, five minutes) until a newly started `mirroir-mcp doctor --grants` sees the switch on, because a running process keeps its old Screen Recording answer until it restarts. It then says which app to quit and reopen. Run from a terminal, it checks the terminal's grants.
 
+### Pause and resume
+
+Stop the agent without ending the session:
+
+```bash
+mirroir pause                      # refuse all input to the iPhone
+mirroir pause --reason "on a call" # the agent is told why
+mirroir resume                     # input reaches the iPhone again
+```
+
+While paused, every tool that sends input is refused in every running server, work already running (`run_steps`, a `generate_skill` exploration, and the `test`, `compile` and `record` commands) stops at its next input, and `status` says so. Lifting a held finger (`touch` end or cancel) still goes through. Screen reads keep working, and `--dangerously-skip-permissions` does not lift the pause. It is the file `~/.mirroir-mcp/paused.json`, read on every call.
+
 ### Configure
 
 Set up your keyboard layout for non-US keyboards:

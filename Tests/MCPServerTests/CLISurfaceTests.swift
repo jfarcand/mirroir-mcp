@@ -36,7 +36,8 @@ final class CLISurfaceTests: XCTestCase {
 
     func testSubcommandNamesAreUniqueAndComplete() {
         XCTAssertEqual(CLIDispatch.subcommands.map(\.name),
-                       ["test", "record", "compile", "migrate", "doctor", "update", "skill", "configure",
+                       ["test", "record", "compile", "migrate", "doctor", "update", "skill", "pause", "resume",
+                        "configure",
                         "ax-capture", "recognize-text", "serve", "install-agent", "bundle-app"])
     }
 

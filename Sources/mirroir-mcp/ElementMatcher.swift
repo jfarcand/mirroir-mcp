@@ -43,9 +43,16 @@ enum ElementMatcher {
     /// Returns nil if no match is found. Among elements matched by the same
     /// strategy, the one nearest `anchor` wins when given (a compiled tap passes
     /// its recorded spot, so a tab label is not mistaken for a page title with
-    /// the same text); otherwise the first one in reading order.
-    static func findMatch(label: String, in elements: [TapPoint],
+    /// the same text); otherwise the first one in reading order (`inReadingOrder`).
+    ///
+    /// A label ending in an occurrence suffix (`Edit [2]`, see
+    /// `TapStepOccurrence`) takes that match of the first tier that has one, in
+    /// reading order, and nil when the tier has fewer; an `anchor` overrides it.
+    static func findMatch(label rawLabel: String, in elements: [TapPoint],
                           nearestTo anchor: (x: Double, y: Double)? = nil) -> MatchResult? {
+        let parsed = TapStepOccurrence.parse(rawLabel)
+        let label = parsed?.label ?? rawLabel
+        let occurrence = parsed?.occurrence ?? 1
         guard !label.isEmpty, !elements.isEmpty else { return nil }
 
         let lowerLabel = label.lowercased()
@@ -77,13 +84,35 @@ enum ElementMatcher {
         for (strategy, matches) in tiers {
             let candidates = elements.filter(matches)
             guard let first = candidates.first else { continue }
-            guard let anchor else { return MatchResult(element: first, strategy: strategy) }
+            guard let anchor else {
+                let ordered = inReadingOrder(candidates)
+                guard occurrence <= ordered.count else { return nil }
+                return MatchResult(element: ordered[occurrence - 1], strategy: strategy)
+            }
             let nearest = candidates.min { lhs, rhs in
                 distanceSquared(lhs, anchor) < distanceSquared(rhs, anchor)
             } ?? first
             return MatchResult(element: nearest, strategy: strategy)
         }
         return nil
+    }
+
+    /// `elements` top to bottom, and left to right within a row: OCR lists a
+    /// row's elements in no fixed order (an iPhone 16 Home Screen row read
+    /// Horloge, Livres, Météo, Calendrier), so a first or second match is
+    /// counted on positions, the same way on every read.
+    static func inReadingOrder(_ elements: [TapPoint]) -> [TapPoint] {
+        let tolerance = EnvConfig.tapRowTolerance
+        let byTop = elements.sorted { $0.tapY < $1.tapY }
+        var rows: [[TapPoint]] = []
+        for element in byTop {
+            if let rowY = rows.last?.first?.tapY, element.tapY - rowY <= tolerance {
+                rows[rows.count - 1].append(element)
+            } else {
+                rows.append([element])
+            }
+        }
+        return rows.flatMap { $0.sorted { $0.tapX < $1.tapX } }
     }
 
     /// `text` without case or accents, as the diacritic-insensitive tier compares.

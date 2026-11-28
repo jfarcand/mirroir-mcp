@@ -36,6 +36,7 @@ extension MirroirMCP {
                 (found by OCR, so read it from describe_screen first: it is in the iPhone's \
                 language), "tap: @324,113" \
                 (a point from describe_screen, for controls with no readable text), \
+                "tap: Edit [2]" (the second "Edit", in reading order), \
                 "type: calculator", "clear_field" (empties the focused field before \
                 a type), "press_key: return", \
                 "wait_for: Get", "assert_visible: Results", "swipe: up", \

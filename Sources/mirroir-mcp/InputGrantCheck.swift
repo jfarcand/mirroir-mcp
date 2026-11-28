@@ -1,0 +1,69 @@
+/*
+ * Copyright 2026 Async-IO.org
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not
+ * use this file except in compliance with the License. You may obtain a copy of
+ * the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+ * WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+ * License for the specific language governing permissions and limitations under
+ * the License.
+ */
+// ABOUTME: The passive check that this process may post input events, shared by doctor and check_health.
+// ABOUTME: Asks macOS without posting anything, so it fits a read-only tool.
+
+import CoreGraphics
+import Foundation
+
+/// Whether macOS lets this process post the keyboard and pointer events every
+/// input tool sends. macOS answers it separately from the Accessibility trust
+/// check, through its own preflight, so the two are reported as two lines;
+/// both are granted in the Accessibility pane.
+enum InputGrantCheck {
+
+    /// The check's name in `doctor` and `check_health`.
+    static let name = "Event posting"
+
+    /// Report the grant without requesting it: the preflight never shows a
+    /// prompt and never posts an event.
+    ///
+    /// - Parameters:
+    ///   - grantee: what holds this process's grants, named in the fix hint.
+    ///   - preflight: asks macOS for the grant; the system call outside tests.
+    static func run(grantee: HostApp.Grantee?,
+                    preflight: () -> Bool = { CGPreflightPostEventAccess() }) -> DoctorCheck {
+        if preflight() {
+            return DoctorCheck(name: name, status: .passed, detail: "permitted", fixHint: nil)
+        }
+        return DoctorCheck(
+            name: name,
+            status: .failed,
+            detail: "not permitted: macOS may drop the taps, swipes and keys mirroir posts",
+            fixHint: PermissionGuidance.hint(.accessibility, grantee: grantee),
+            fixURL: PermissionGuidance.Pane.accessibility.url)
+    }
+
+    /// The two grants every input needs, Accessibility then event posting, as
+    /// this Mac holds them now.
+    @Sendable static func live() -> [DoctorCheck] {
+        let grantee = HostApp.current
+        return [DoctorCommand.checkAccessibility(grantee: grantee), run(grantee: grantee)]
+    }
+
+    /// The check as one `check_health` line: `[ok]`, `[WARN]` or `[FAIL]`,
+    /// then the name, the detail and the fix.
+    static func healthLine(_ check: DoctorCheck) -> String {
+        let mark: String
+        switch check.status {
+        case .passed: mark = "[ok]"
+        case .warned: mark = "[WARN]"
+        case .failed: mark = "[FAIL]"
+        }
+        let fix = check.fixHint.map { " — \($0)" } ?? ""
+        return "\(mark) \(check.name): \(check.detail)\(fix)"
+    }
+}

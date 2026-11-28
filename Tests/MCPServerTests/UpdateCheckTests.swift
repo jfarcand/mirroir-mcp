@@ -101,7 +101,7 @@ final class UpdateCheckTests: XCTestCase {
         capture.captureResult = "base64data"
         MirroirMCP.registerInfoTools(
             server: server, registry: makeTestRegistry(bridge: StubBridge(), input: StubInput(), capture: capture),
-            updateNotice: { notice })
+            updateNotice: { notice }, inputGrants: { [] })
         let request = JSONRPCRequest(jsonrpc: "2.0", id: .number(1), method: "tools/call",
                                      params: .object(["name": .string(tool), "arguments": .object([:])]))
         guard case .object(let result)? = server.handleRequest(request)?.result,

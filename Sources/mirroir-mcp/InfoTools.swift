@@ -22,10 +22,13 @@ import HelperLib
 extension MirroirMCP {
     /// `updateNotice` says when a newer release is published (nil when current):
     /// `UpdateCheck.liveNotice` in the server, a fixed answer in tests.
+    /// `inputGrants` reports the grants input needs: `InputGrantCheck.live` in
+    /// the server, fixed checks in tests, which run without the Mac's grants.
     static func registerInfoTools(
         server: MCPServer,
         registry: TargetRegistry,
-        updateNotice: @escaping @Sendable () -> String?
+        updateNotice: @escaping @Sendable () -> String?,
+        inputGrants: @escaping @Sendable () -> [DoctorCheck]
     ) {
         // get_orientation — report device orientation
         server.registerTool(MCPToolDefinition(
@@ -65,7 +68,8 @@ extension MirroirMCP {
             description: """
                 Run a comprehensive health check of the iPhone Mirroring setup. \
                 Checks mirroring window state, screen capture availability, \
-                accessibility permissions and the keyboardLayout setting. \
+                the Accessibility and event-posting grants input needs, and \
+                the keyboardLayout setting. \
                 Use this to diagnose setup issues in a single call.
                 """,
             inputSchema: [
@@ -147,7 +151,14 @@ extension MirroirMCP {
                     allOk = false
                 }
 
-                // 5. Keyboard layouts: a name macOS does not know is left out,
+                // 5. Accessibility and event posting: without either, input
+                // is sent and silently dropped.
+                for grant in inputGrants() {
+                    checks.append(InputGrantCheck.healthLine(grant))
+                    if grant.status == .failed { allOk = false }
+                }
+
+                // 6. Keyboard layouts: a name macOS does not know is left out,
                 // and typing then uses another layout's keys.
                 for name in KeyboardLayoutSet.unknownNames() {
                     checks.append("[FAIL] keyboardLayout '\(name)' is not a macOS keyboard layout, so "
@@ -212,7 +223,8 @@ extension MirroirMCP {
                         + "Dock. Bring the window back, then retry."
                 }
 
-                return .text(updateNotice().map { "\(mirroringStatus)\n\n\($0)" } ?? mirroringStatus)
+                let notes = [OwnerPause.current().map(OwnerPause.statusLine), updateNotice()].compactMap { $0 }
+                return .text(([mirroringStatus] + notes).joined(separator: "\n\n"))
             }
         ))
     }

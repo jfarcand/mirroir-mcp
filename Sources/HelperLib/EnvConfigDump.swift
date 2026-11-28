@@ -63,6 +63,8 @@ extension EnvConfig {
             ("Server Process", [
                 ("debugLogging", "\(debugLogging)"),
                 ("debugLogMaxBytes", "\(debugLogMaxBytes)"),
+                ("activityLog", "\(activityLog)"),
+                ("activityLogRetentionDays", "\(activityLogRetentionDays)"),
                 ("keepDisplayAwake", "\(keepDisplayAwake)"),
                 ("windowInput", windowInput),
                 ("grantPollUs", "\(grantPollUs)"),

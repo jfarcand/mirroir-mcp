@@ -169,7 +169,16 @@ final class MCPServer: Sendable {
         case "tools/list":
             return handleToolsList(request, modern: isModern)
         case "tools/call":
-            return handleToolsCall(request, modern: isModern, call: call)
+            let started = DispatchTime.now()
+            let response = handleToolsCall(request, modern: isModern, call: call)
+            if EnvConfig.activityLog, let tool = request.params?.getToolName() {
+                let elapsed = (DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000
+                let now = Date()
+                ActivityLog.append(ActivityLog.entry(
+                    tool: tool, arguments: request.params?.getArguments() ?? [:], response: response,
+                    durationMs: Int(elapsed), now: now), now: now)
+            }
+            return response
         case "ping":
             return JSONRPCResponse(id: request.id, result: completeResult([:], modern: isModern), error: nil)
         default:
@@ -369,6 +378,16 @@ final class MCPServer: Sendable {
             return JSONRPCResponse(id: request.id, result: result, error: nil)
         }
 
+        // The owner's pause covers every phone this server drives, a remote one included.
+        if let refusal = OwnerPause.refusal(
+            tool: toolName, arguments: request.params?.getArguments() ?? [:], state: OwnerPause.current()) {
+            DebugLog.log("permission", "owner pause refused \(toolName)")
+            let result = completeResult([
+                "content": .array([MCPContent.text(refusal).toJSON()]),
+                "isError": .bool(true),
+            ], modern: modern)
+            return JSONRPCResponse(id: request.id, result: result, error: nil)
+        }
         let arguments = request.params?.getArguments() ?? [:]
         // A call aimed at another Mac's serve goes there once this Mac's policy allowed it.
         // That server reads its own screen for its own driving check.

@@ -69,7 +69,9 @@ extension MirroirMCP {
                 at most 140 points per second, so the default 300 ms over a third \
                 of the screen takes about 2 s. \
                 Give `expect` with the text the swipe should reveal: the call waits for it \
-                and fails when it never shows.
+                and fails when it never shows; `expect_change: true` instead fails when \
+                the action does not lead to another screen; a short scroll of a long list \
+                can stay the same screen, so check a scroll with `expect`.
                 """,
             inputSchema: [
                 "type": .string("object"),
@@ -118,7 +120,7 @@ extension MirroirMCP {
 
                 let duration = args["duration_ms"]?.asInt() ?? EnvConfig.defaultSwipeDurationMs
                 let expectation: ActionExpectation?
-                switch ActionExpectation.parse(args) {
+                switch ActionExpectation.parse(args, ctx: ctx) {
                 case .success(let parsed): expectation = parsed
                 case .failure(let refusal): return .error(refusal.message)
                 }

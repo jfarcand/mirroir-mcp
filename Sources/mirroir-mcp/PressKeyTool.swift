@@ -39,7 +39,8 @@ extension MirroirMCP {
                 Optional modifiers: command, shift, option, control. \
                 Examples: press Return to confirm, Escape to cancel, Ctrl+Cmd+Z for shake. \
                 Give `expect` with the text the key should lead to: the call waits for it \
-                and fails when it never shows.
+                and fails when it never shows; `expect_change: true` instead fails when \
+                the action does not lead to another screen.
                 """,
             inputSchema: [
                 "type": .string("object"),
@@ -71,7 +72,7 @@ extension MirroirMCP {
 
                 let modifiers = args["modifiers"]?.asStringArray() ?? []
                 let expectation: ActionExpectation?
-                switch ActionExpectation.parse(args) {
+                switch ActionExpectation.parse(args, ctx: ctx) {
                 case .success(let parsed): expectation = parsed
                 case .failure(let refusal): return .error(refusal.message)
                 }

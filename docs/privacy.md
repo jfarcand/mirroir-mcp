@@ -20,6 +20,7 @@ When your AI client calls its tools, mirroir takes screenshots of the iPhone Mir
 These stay on your Mac until you delete them:
 
 - settings, permissions, the update-check result and any models, in `~/.mirroir-mcp`
+- an activity log, one file per day in `~/.mirroir-mcp/activity/`, kept 14 days: each tool call's time, tool, argument names, outcome and duration. It never holds what was typed, a URL, a point or anything read off the screen. Turn it off with `"activityLog": false` in `settings.json`
 - a debug log, at `~/.mirroir-mcp/debug.log` (and the previous one at `~/.mirroir-mcp/debug.log.1` once it passed 10 MB)
 - skills you generate or save, which can contain text read from your screen
 - screen recordings you start, in the file the tool reports
@@ -30,6 +31,7 @@ mirroir does not sync or upload any of them. To remove them, delete the files an
 
 - Only read-only tools are available until you allow more in `permissions.json`. See [Permissions](permissions.md).
 - `blockedApps` stops `launch_app` from opening the apps you name.
+- `mirroir pause` stops all input while the session stays connected; `mirroir resume` lets it through again.
 - Quitting iPhone Mirroring, unlocking the iPhone, locking the Mac's screen, or quitting your MCP client stops all input and capture; an app you quit is never reopened for the agent.
 
 mirroir is not intended for users under 18.

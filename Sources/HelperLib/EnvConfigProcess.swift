@@ -24,6 +24,9 @@ extension EnvConfig {
     /// to `debug.log.1` and begins a new one.
     static let defaultDebugLogMaxBytes = 10 * 1024 * 1024
 
+    /// How many days of the activity log are kept before a day's file is deleted.
+    static let defaultActivityLogRetentionDays = 14
+
     /// How often `doctor --fix` asks a fresh process whether a grant is on.
     static let defaultGrantPollUs: UInt32 = 2_000_000
 
@@ -40,6 +43,18 @@ extension EnvConfig {
     /// Size in bytes at which the debug log is rotated when a process starts.
     public static var debugLogMaxBytes: Int {
         readInt("debugLogMaxBytes", default: defaultDebugLogMaxBytes)
+    }
+
+    /// Whether every tool call is recorded in `~/.mirroir-mcp/activity/`: the
+    /// tool, its argument names, the outcome and the duration, never an
+    /// argument's value or anything read off the screen.
+    public static var activityLog: Bool {
+        readBool("activityLog", default: true)
+    }
+
+    /// Days of activity log kept; a day's file older than this is deleted.
+    public static var activityLogRetentionDays: Int {
+        readInt("activityLogRetentionDays", default: defaultActivityLogRetentionDays)
     }
 
     /// Interval between `doctor --fix`'s probes of a grant, in microseconds.

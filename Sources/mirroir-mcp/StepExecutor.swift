@@ -180,6 +180,14 @@ final class StepExecutor {
                               message: "dry run", durationSeconds: duration)
         }
 
+        // Read before every step, so a pause the owner sets during a run, a
+        // test, a compile or a recording stops it at the next step.
+        if let refusal = OwnerPause.refusal(tool: InlineStepRunner.toolName(of: step),
+                                            state: OwnerPause.current()) {
+            return StepResult(step: step, status: .failed, message: refusal,
+                              durationSeconds: elapsed(startTime))
+        }
+
         let result: StepResult
 
         switch step {
@@ -314,8 +322,11 @@ final class StepExecutor {
 
         guard let match = ElementMatcher.findMatch(label: label, in: describeResult.elements) else {
             let available = describeResult.elements.map { $0.text }.joined(separator: ", ")
+            let missing = TapStepOccurrence.parse(label).map {
+                "Element \"\($0.label)\" does not show \($0.occurrence) times on screen"
+            } ?? "Element \"\(label)\" not found on screen"
             return StepResult(step: step, status: .failed,
-                              message: "Element \"\(label)\" not found on screen. Visible: [\(available)]",
+                              message: "\(missing). Visible: [\(available)]",
                               durationSeconds: elapsed(startTime))
         }
 
