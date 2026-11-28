@@ -459,6 +459,19 @@ extension EnvConfig {
                    default: "com.apple.notificationcenterui")
     }
 
+    /// Bundle ID of the process whose Accessibility tree holds the banners the
+    /// notification tools read. FakeMirroring stands in for it in tests.
+    public static var notificationSourceBundleID: String {
+        readString("notificationSourceBundleID", envVar: "MIRROIR_NOTIFICATION_SOURCE_BUNDLE_ID",
+                   default: "com.apple.notificationcenterui")
+    }
+
+    /// The folder where macOS keeps the notifications the iPhone delivered.
+    public static var iphoneNotificationStore: String {
+        readString("iphoneNotificationStore", envVar: "MIRROIR_IPHONE_NOTIFICATION_STORE",
+                   default: IPhoneNotificationStore.defaultRoot)
+    }
+
     /// Post mouse events directly to the target PID via `postToPid` instead
     /// of global HID posting. Works for regular macOS apps (e.g. FakeMirroring)
     /// but NOT for iPhone Mirroring — per-process injection does not register

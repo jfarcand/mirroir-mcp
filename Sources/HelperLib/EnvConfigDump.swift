@@ -214,6 +214,8 @@ extension EnvConfig {
             ("App Identity", [
                 ("mirroringBundleID", mirroringBundleID),
                 ("notificationCenterBundleID", notificationCenterBundleID),
+                ("notificationSourceBundleID", notificationSourceBundleID),
+                ("iphoneNotificationStore", iphoneNotificationStore),
             ]),
         ]
 

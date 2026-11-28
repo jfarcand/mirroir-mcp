@@ -142,6 +142,7 @@ public struct PermissionPolicy: Sendable {
         "classify_screen",
         "get_notes",
         "listen",
+        "notifications",
     ]
 
     /// Tools that mutate iPhone state and require explicit permission.
@@ -177,6 +178,7 @@ public struct PermissionPolicy: Sendable {
         "generate_skill",
         "run_steps",
         "save_note",
+        "open_notification",
     ]
 
     /// Mutating tools that only move around the iPhone's UI or mirroir's own
@@ -193,6 +195,7 @@ public struct PermissionPolicy: Sendable {
         "switch_target",
         "record_step",
         "save_note",
+        "open_notification",
     ]
 
     /// Mutating tools that leave the same state however often they are called

@@ -1,6 +1,6 @@
 # Tools Reference
 
-All 45 tools exposed by the MCP server. Mutating tools require [permission](permissions.md) to appear in `tools/list`.
+All 47 tools exposed by the MCP server. Mutating tools require [permission](permissions.md) to appear in `tools/list`.
 
 ## Tool List
 
@@ -9,6 +9,8 @@ All 45 tools exposed by the MCP server. Mutating tools require [permission](perm
 | `screenshot` | `settle_ms`?, `scale`?, `region`? | Capture the iPhone screen as a PNG, with a line stating its pixel size, the window points it shows, and the pixels-per-point factor |
 | `describe_screen` | `scroll`?, `max_scrolls`?, `at`?, `omit_screenshot`?, `query`?, `text_only`?, `settle_ms`? | Analyze the screen and return UI elements with tap coordinates plus a grid-overlaid screenshot. Uses local OCR or AI vision depending on `screenDescriberMode`. `scroll: true` does a full-page scroll to capture all elements, up to `max_scrolls` scrolls, at the point `at` for a list inside the screen, and says why it stopped. `omit_screenshot: true` returns text only (no image). `query` lists only elements whose text contains it (case- and accent-insensitive; icons omitted), and `text_only: true` drops the coordinates, so reading one value costs a line or two. `settle_ms` sets how long to wait for the screen to stop changing first. |
 | `listen` | `seconds`?, `language`? | Hear what the phone plays, as text: records the sound iPhone Mirroring plays for up to `seconds` (1 to 60, default 10; it stops early when nothing plays from the start or once the sound has ended) and transcribes it on the Mac in `language` (BCP-47, default the Mac's). Read-only; needs macOS 26. See [Listening](#listening). |
+| `notifications` | — | The iPhone's notification banners showing on the Mac now: app, title, text and an id. Only banners the iPhone delivered are listed (their text is in the Mac's store of iPhone notifications); the Mac's own notifications are not. A banner stays a few seconds. Read-only. See [Notifications](#notifications). |
+| `open_notification` | `id` | Press a banner listed by `notifications`, which opens the notification on the iPhone in iPhone Mirroring. Refused for a banner that is not the iPhone's |
 | `start_recording` | `output_path`? | Start video recording of the mirrored screen |
 | `stop_recording` | — | Stop recording and return the .mov file path. A recording that already ended on its own (display sleep can end it) still returns its file, with a note that the video stops early; `start_recording` refuses to start another until that file is collected |
 | `tap` | `text`? and `index`?, or `x`, `y`; `image_size`?, `image_region`?, `cursor_mode`?, `expect`? or `expect_change`?, `expect_timeout`? | Tap visible text found by OCR (`text`; a miss lists the text on screen; `index` picks the second or later match in reading order when the text shows more than once), or tap at coordinates relative to the mirroring window. With `image_size`, `x` and `y` are a position in a screenshot and are converted to window points See [Expectations](#expectations). |
@@ -419,3 +421,11 @@ Skills can loop using `repeat` steps. The AI checks a screen condition before ea
 ```
 
 Loop modes: `while_visible: "Label"` (continue while present), `until_visible: "Label"` (continue until appears), `times: N` (fixed count). Steps inside are regular steps, including conditions and nested repeats.
+
+## Notifications
+
+When a push reaches the iPhone, macOS can show it on the Mac as a banner for a few seconds. `notifications` lists those banners and `open_notification` presses one, which opens it on the iPhone in iPhone Mirroring: a way to wait for a message or a code without opening the app first.
+
+- Only the iPhone's banners are listed. A banner counts as the iPhone's when the store macOS keeps for iPhone notifications (`iphoneNotificationStore`, under `~/Library/Group Containers/group.com.apple.UserNotifications`) holds a notification with the same text. The Mac's own notifications are never listed or pressed. When that store cannot be read (the app running mirroir-mcp needs Full Disk Access), nothing is listed.
+- Banners are read from Notification Center's Accessibility tree (`notificationSourceBundleID`). A banner that already went away is not listed; an iPhone app whose notifications are not set to show on the Mac never appears.
+
