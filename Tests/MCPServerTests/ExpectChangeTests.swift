@@ -37,6 +37,7 @@ final class ExpectChangeTests: XCTestCase {
         MirroirMCP.registerInputTools(server: server, registry: registry, policy: policy)
         MirroirMCP.registerTapTools(server: server, registry: registry, policy: policy)
         MirroirMCP.registerPressKeyTool(server: server, registry: registry, policy: policy)
+        MirroirMCP.registerRunStepsTools(server: server, registry: registry, policy: policy)
     }
 
     private func screen(_ texts: String...) -> ScreenDescriber.DescribeResult {
@@ -63,6 +64,24 @@ final class ExpectChangeTests: XCTestCase {
     private let swipeArgs: [String: JSONValue] = [
         "from_x": .number(200), "from_y": .number(600), "to_x": .number(200), "to_y": .number(200),
     ]
+
+    // MARK: - The run_steps step
+
+    func testARunStepFailsWhenItsActionChangesNothingAndStopsTheRun() {
+        describer.describeResult = screen("Timers")
+        let reply = call("run_steps", ["steps": .array([.string("expect_change: tap: @100,200"),
+                                                       .string("tap: @100,300")])])
+        XCTAssertTrue(reply.isError, reply.text)
+        XCTAssertTrue(reply.text.contains("still read the same"), reply.text)
+        XCTAssertEqual(input.tapCalls.count, 1, "the step after the failed one never runs")
+    }
+
+    func testARunStepPassesWhenItsActionChangesTheScreen() {
+        describer.describeResults = [screen("Timers"), screen("Start", "Cancel", "Lap")]
+        let reply = call("run_steps", ["steps": .array([.string("expect_change: tap: @100,200")])])
+        XCTAssertFalse(reply.isError, reply.text)
+        XCTAssertTrue(reply.text.contains("the screen changed after"), reply.text)
+    }
 
     // MARK: - The tools
 

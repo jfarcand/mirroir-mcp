@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Runs the structured condition and repeat steps: read the screen, check one element, run one action.
+// ABOUTME: Runs the structured condition, repeat and expect_change steps: read the screen, run one action, check it.
 // ABOUTME: Each action passes the caller's action guard and the executor's own checks, the same path as a top-level step.
 
 import Foundation
@@ -88,7 +88,40 @@ extension StepExecutor {
         }
     }
 
-    /// Run one action of a condition or repeat: the caller's guard first, then
+    // MARK: - expect_change
+
+    /// Read the screen, run `action`, then wait until the screen is no longer
+    /// the one read before it (`ScreenChangeWait`), for at most the wait_for
+    /// timeout. A screen that cannot be read first fails the step before the
+    /// action is sent, and a failed action fails it without the wait.
+    func executeExpectChange(action: SkillStep, stepIndex: Int,
+                             skillName: String, startTime: CFAbsoluteTime) -> StepResult {
+        let step = SkillStep.expectChange(action: action)
+        // The baseline and the wait use one reader: another one (icon detection on
+        // top of OCR) reads the same screen differently and would pass as a change.
+        guard let baseline = ocrDescriber.describe(settleTimeoutUs: 0) else {
+            return StepResult(step: step, status: .failed,
+                              message: captureFailureMessage() + " \(action.displayName) was not sent.",
+                              durationSeconds: elapsed(startTime))
+        }
+        let result = runAction(action, stepIndex: stepIndex, skillName: skillName)
+        if result.status.isFailure {
+            return StepResult(step: step, status: .failed,
+                              message: "\(action.displayName) failed: " + (result.message ?? "no reason given"),
+                              durationSeconds: elapsed(startTime))
+        }
+        let outcome = ScreenChangeWait.run(
+            from: baseline.elements, timeoutSeconds: config.waitForTimeoutSeconds,
+            describer: ocrDescriber, isCancelled: { call.isCancelled })
+        // The run's report ends with the screen as it is; the step names only the outcome.
+        let sentence = outcome.text.range(of: ActionExpectation.screenNowMarker)
+            .map { String(outcome.text[..<$0.lowerBound]) } ?? outcome.text
+        return StepResult(step: step, status: outcome.changed ? .passed : .failed,
+                          message: "ran \(action.displayName); \(sentence)",
+                          durationSeconds: elapsed(startTime))
+    }
+
+    /// Run one action of a condition, repeat or expect_change: the caller's guard first, then
     /// the same `execute` a top-level step goes through.
     private func runAction(_ action: SkillStep, stepIndex: Int, skillName: String) -> StepResult {
         if let stopped = actionGuard?(action) { return stopped }

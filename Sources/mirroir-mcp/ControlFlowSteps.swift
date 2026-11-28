@@ -13,8 +13,8 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: The structured forms of the condition and repeat steps: a visibility check that gates or repeats one action.
-// ABOUTME: Parses `visible "X" -> step` and `until visible "X", max N -> step`; any other value stays an AI-only step.
+// ABOUTME: The structured condition, repeat and expect_change steps: a screen check around one action.
+// ABOUTME: Parses `visible "X" -> step`, `until visible "X", max N -> step` and `expect_change: step`.
 
 import Foundation
 import HelperLib
@@ -59,6 +59,22 @@ enum ControlFlowSteps {
 
     static let conditionForm = "condition: visible \"Label\" -> tap: Label"
     static let repeatForm = "repeat: until visible \"Label\", max 8 -> swipe: up"
+
+    /// The step type of `expect_change: tap: Next`, the name the tools give the same check.
+    static let expectChangeKey = "expect_change"
+    static let expectChangeForm = "expect_change: tap: Next"
+
+    /// The step an `expect_change` value parses to: the one action whose
+    /// result must be another screen.
+    static func parseExpectChange(_ value: String) -> SkillStep {
+        guard !value.trimmingCharacters(in: .whitespaces).isEmpty else {
+            return .invalid(stepType: expectChangeKey, reason: "expected `\(expectChangeForm)`")
+        }
+        switch parseAction(value) {
+        case .action(let action): return .expectChange(action: action)
+        case .refused(let reason): return .invalid(stepType: expectChangeKey, reason: reason)
+        }
+    }
 
     /// The step a `condition` value parses to, or nil when the value is free
     /// text for an AI client.
@@ -145,7 +161,7 @@ enum ControlFlowSteps {
         case refused(String)
     }
 
-    /// The action a check gates or repeats: one plain step. A step that holds
+    /// The action a check gates, repeats or expects a change from: one plain step. A step that holds
     /// other steps, plays a model loop, changes target or needs an AI client is
     /// refused, so a condition or repeat stays one check and one action.
     private static func parseAction(_ text: String) -> ParsedAction {
@@ -157,7 +173,7 @@ enum ControlFlowSteps {
             return .refused("action \(type): \(reason)")
         case .skipped(let type, _):
             return .refused("action \(type) needs an AI client and cannot be checked")
-        case .condition, .repeatUntil, .measure, .scene, .switchTarget:
+        case .condition, .repeatUntil, .expectChange, .measure, .scene, .switchTarget:
             return .refused("action \(action.typeKey) cannot be nested: the action is one plain step")
         default:
             return .action(action)

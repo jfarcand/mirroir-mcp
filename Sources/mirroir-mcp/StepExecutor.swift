@@ -246,6 +246,9 @@ final class StepExecutor {
         case .repeatUntil(let check, let maxIterations, let body):
             result = executeRepeat(check: check, maxIterations: maxIterations, body: body,
                                    stepIndex: stepIndex, skillName: skillName, startTime: startTime)
+        case .expectChange(let action):
+            result = executeExpectChange(action: action, stepIndex: stepIndex,
+                                         skillName: skillName, startTime: startTime)
         case .scene(let skill, let budget, let decider):
             result = executeScene(skill: skill, budget: budget, decider: decider, stepIndex: stepIndex,
                                   skillName: skillName, startTime: startTime)

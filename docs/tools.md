@@ -356,6 +356,7 @@ Steps are intents — the AI maps each to the appropriate MCP tool calls:
 | `remember: "instruction"` | AI reads dynamic data from screen and holds it for later steps |
 | `condition: visible "Label" -> tap: Label` | runs the action only when the element is visible (`not visible` for absent); runs in `mirroir test` and `run_steps` — see below |
 | `repeat: until visible "Label", max 8 -> swipe: up` | runs the action until the element is visible, at most `max` times (1 to 50); runs in `mirroir test` and `run_steps` — see below |
+| `expect_change: tap: Next` | runs the action, then fails when it did not lead to another screen, like the tools' `expect_change: true`; runs in `mirroir test` and `run_steps` — see below |
 | `condition:` | Branch based on screen state — see below |
 | `repeat:` | Loop over steps until a screen condition is met — see below |
 | `verify: "instruction"` | AI-only step — the AI interprets the instruction against the current screen |
@@ -376,6 +377,13 @@ A `condition` or `repeat` written on one line, as one visibility check and one a
 - A repeat reads the screen before each run and passes as soon as its check holds, without running the action again. It fails when the check still does not hold after `max` runs, when a run fails, or when the call is cancelled between runs. `max` is required, from 1 to 50.
 - The action is one plain step: not another `condition` or `repeat`, not a `measure`, `scene`, `target` or AI-only step. It needs the same permission as when it runs on its own, and in `run_steps` it passes the same blocked-app and driving-mode checks.
 - The check is replayed live from a compiled skill: the recorded run says nothing about what the screen will show next time.
+
+`expect_change` wraps one action the same way: the screen is read, the action runs, and the step waits up to the `wait_for` timeout for another screen. It is judged the way the tools' `expect_change: true` is, so the clock, counters and a few words OCR reads differently are no change. A screen that cannot be read first fails the step before the action is sent.
+
+```yaml
+- expect_change: tap: Next
+- expect_change: press_key: return
+```
 
 Any other `condition` or `repeat` value is read by the AI, as described next, and `mirroir test` reports it not evaluated. The steps nested in a multi-line block belong to it: `mirroir test` and a compiled replay never run them on their own.
 

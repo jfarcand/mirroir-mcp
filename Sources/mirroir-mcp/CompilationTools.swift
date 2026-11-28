@@ -325,7 +325,7 @@ extension MirroirMCP {
             return recordProblem(action).map { "its action: \($0)" }
         case .scene:
             return "a scene step is a model loop and is never compiled"
-        case .condition(_, let action), .repeatUntil(_, _, let action):
+        case .condition(_, let action), .repeatUntil(_, _, let action), .expectChange(let action):
             return recordProblem(action).map { "its action: \($0)" }
         default:
             return nil

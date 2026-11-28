@@ -253,7 +253,8 @@ enum InlineStepRunner {
             if case .denied(let reason) = policy.checkAppLaunch(InputSimulation.openURLAppName) { return reason }
         case .setNetwork:
             if case .denied(let reason) = policy.checkAppLaunch(NetworkToggle.settingsAppName) { return reason }
-        case .measure(_, let action, _, _), .condition(_, let action), .repeatUntil(_, _, let action):
+        case .measure(_, let action, _, _), .condition(_, let action), .repeatUntil(_, _, let action),
+             .expectChange(let action):
             return denial(for: action, policy: policy)
         default:
             break
@@ -283,7 +284,8 @@ enum InlineStepRunner {
         case .drag: return "drag"
         case .switchTarget: return "switch_target"
         // Reading the screen is always allowed; the action is what needs permission.
-        case .condition(_, let action), .repeatUntil(_, _, let action): return toolName(of: action)
+        case .condition(_, let action), .repeatUntil(_, _, let action), .expectChange(let action):
+            return toolName(of: action)
         case .scene, .skipped, .invalid: return "run_steps"
         }
     }

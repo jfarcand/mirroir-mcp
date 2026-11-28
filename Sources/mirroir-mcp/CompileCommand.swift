@@ -354,8 +354,8 @@ enum CompileCommand {
             // Replayed live: a sleep would pass without running the action or the check.
             return .passthrough()
 
-        case .condition, .repeatUntil:
-            // Replayed live: whether the action runs depends on the screen at replay time.
+        case .condition, .repeatUntil, .expectChange:
+            // Replayed live: whether the action runs, or changed the screen, is decided at replay time.
             return .passthrough()
 
         case .skipped, .invalid:

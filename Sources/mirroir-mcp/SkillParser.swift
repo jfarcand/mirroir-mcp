@@ -78,6 +78,9 @@ enum SkillStep {
     indirect case condition(check: ScreenCheck, then: SkillStep)
     /// Run `body` until `check` holds, at most `maxIterations` times.
     indirect case repeatUntil(check: ScreenCheck, maxIterations: Int, body: SkillStep)
+    /// Run `action`, then wait until the screen is no longer the screen read
+    /// just before it; fails when it never changes.
+    indirect case expectChange(action: SkillStep)
     case skipped(stepType: String, reason: String)
     /// A step the parser could not turn into an action: an unknown verb or a
     /// malformed value. A skill holding one is refused before it runs.
@@ -109,6 +112,7 @@ enum SkillStep {
         case .scene: return "scene"
         case .condition: return "condition"
         case .repeatUntil: return "repeat"
+        case .expectChange: return ControlFlowSteps.expectChangeKey
         case .skipped(let stepType, _): return stepType
         case .invalid(let stepType, _): return stepType
         }
@@ -147,6 +151,7 @@ enum SkillStep {
         case .switchTarget(let selector): return selector.labelValue
         case .scene(let skill, _, _): return skill
         case .condition(let check, _), .repeatUntil(let check, _, _): return check.label
+        case .expectChange(let action): return action.labelValue
         case .skipped, .invalid: return nil
         }
     }
@@ -181,6 +186,8 @@ enum SkillStep {
             return "condition: \(check.displayName) -> \(action.displayName)"
         case .repeatUntil(let check, let max, let body):
             return "repeat: until \(check.displayName), max \(max) -> \(body.displayName)"
+        case .expectChange(let action):
+            return "\(ControlFlowSteps.expectChangeKey): \(action.displayName)"
         case .skipped(let type, _): return "\(type) (skipped)"
         case .invalid(let type, _): return "\(type) (invalid)"
         }
@@ -411,6 +418,8 @@ enum SkillParser {
             return parseMeasure(value)
         case "scene":
             return parseScene(value)
+        case ControlFlowSteps.expectChangeKey:
+            return ControlFlowSteps.parseExpectChange(value)
         // AI-only steps that cannot run deterministically
         case _ where aiOnlyStepTypes.contains(key):
             return .skipped(stepType: key,

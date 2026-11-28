@@ -43,7 +43,8 @@ extension MirroirMCP {
                 "scroll_to: Privacy", "home", and a checked action: \
                 "condition: visible \"Allow\" -> tap: Allow" (runs only when the element \
                 shows) or "repeat: until visible \"Done\", max 8 -> swipe: up" (runs until it \
-                shows, at most max times). Every step must be allowed by the \
+                shows, at most max times), and "expect_change: tap: Next" (fails when \
+                the action does not lead to another screen). Every step must be allowed by the \
                 permission policy, or nothing runs. The run stops at the first \
                 failed step and reports why; the reply ends with the text the \
                 screen shows afterwards, so one describe_screen confirms the result.

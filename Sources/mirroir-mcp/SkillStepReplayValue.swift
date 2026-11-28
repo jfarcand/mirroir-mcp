@@ -72,6 +72,8 @@ extension SkillStep {
             guard let label = Self.quoted(check.label), let body = body.nestedText else { return nil }
             return "until \(check.written(quotedLabel: label)), max \(maxIterations) "
                 + "\(ControlFlowSteps.arrow) \(body)"
+        case .expectChange(let action):
+            return action.nestedText
         case .launch, .tap, .type, .swipe, .assertVisible, .assertNotVisible, .screenshot,
              .openURL, .resetApp, .setNetwork, .scrollTo, .waitFor, .longPress, .pressKey,
              .home, .shake, .clearField, .skipped, .invalid:
@@ -98,7 +100,7 @@ extension SkillStep {
             return ([key] + modifiers).joined(separator: "+")
         case .waitFor(let label, _), .longPress(let label, _):
             return label
-        case .drag, .switchTarget, .measure, .scene, .condition, .repeatUntil, .home, .shake,
+        case .drag, .switchTarget, .measure, .scene, .condition, .repeatUntil, .expectChange, .home, .shake,
              .clearField, .skipped, .invalid:
             return nil
         }
@@ -111,7 +113,7 @@ extension SkillStep {
         switch self {
         case .waitFor(_, let timeout): return timeout != nil
         case .longPress(_, let durationMs): return durationMs != nil
-        case .drag, .switchTarget, .measure, .condition, .repeatUntil: return true
+        case .drag, .switchTarget, .measure, .condition, .repeatUntil, .expectChange: return true
         default: return false
         }
     }
@@ -150,12 +152,14 @@ extension SkillStep {
         case .repeatUntil(let check, let maxIterations, let body):
             return .repeatUntil(check: ScreenCheck(label: transform(check.label), visible: check.visible),
                                 maxIterations: maxIterations, body: body.mappingValues(transform))
+        case .expectChange(let action):
+            return .expectChange(action: action.mappingValues(transform))
         case .home, .shake, .clearField, .switchTarget, .scene, .skipped, .invalid:
             return self
         }
     }
 
-    /// A step written whole, `type: value`, as the action of a condition or repeat:
+    /// A step written whole, `type: value`, as the action of a condition, repeat or expect_change:
     /// a plain value quoted once, a structured one as it replays, a bare type for a
     /// step with no value (`home`). Nil when the value cannot be written back.
     var nestedText: String? {
