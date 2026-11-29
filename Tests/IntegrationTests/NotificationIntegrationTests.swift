@@ -38,6 +38,14 @@ final class NotificationIntegrationTests: XCTestCase {
 
     override func tearDown() {
         try? FileManager.default.removeItem(at: store)
+        // Leave no banner up and FakeMirroring back on Settings, where the next suites start.
+        let source = LiveNotificationBannerSource(bundleID: IntegrationTestHelper.fakeBundleID)
+        for banner in source.banners() ?? [] { _ = source.press(id: banner.id) }
+        if let bridge {
+            IntegrationTestHelper.resetScenario(bridge: bridge)
+            usleep(500_000)
+            IntegrationTestHelper.ensureWindowReady(bridge: bridge)
+        }
         super.tearDown()
     }
 
