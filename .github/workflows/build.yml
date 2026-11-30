@@ -60,8 +60,8 @@ concurrency:
 jobs:
   build:
     runs-on: macos-15
-    # The job takes ~40 min; twice that is a hang, not a slow runner.
-    timeout-minutes: 80
+    # The job now takes ~75 min (80 on a slow runner); a run past 100 is a hang.
+    timeout-minutes: 100
     permissions:
       contents: read
     steps:

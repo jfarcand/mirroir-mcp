@@ -131,6 +131,32 @@ final class InputGrantWarningTests: XCTestCase {
             + "Event posting: not permitted — turn it on " + AgentInstruction.waitForUser)
     }
 
+    /// After every input tool: with both grants held it must not name the
+    /// holding app, which walks the process tree and reads a bundle.
+    func testHeldGrantsReportNothingWithoutNamingTheHolder() {
+        var named = 0
+        let lacking = InputGrantCheck.missing(trusted: { true }, preflight: { true },
+                                              grantee: { named += 1; return nil })
+        XCTAssertTrue(lacking.isEmpty)
+        XCTAssertEqual(named, 0)
+    }
+
+    func testEachMissingGrantIsReportedWithTheHolderInItsFix() {
+        let holder = HostApp.Grantee.app(name: "iTerm")
+        var named = 0
+        let lacking = InputGrantCheck.missing(trusted: { false }, preflight: { false },
+                                              grantee: { named += 1; return holder })
+        let expected = [DoctorCommand.checkAccessibility(grantee: holder, trusted: false),
+                        InputGrantCheck.run(grantee: holder, preflight: { false })]
+        XCTAssertEqual(lacking.map(\.name), expected.map(\.name))
+        XCTAssertEqual(lacking.map(\.fixHint), expected.map(\.fixHint))
+        XCTAssertEqual(lacking.map(\.status), [.failed, .failed])
+        XCTAssertTrue(lacking.allSatisfy { $0.fixHint?.contains("iTerm") == true })
+        XCTAssertEqual(named, 1)
+        XCTAssertEqual(InputGrantCheck.missing(trusted: { true }, preflight: { false }, grantee: { holder }).map(\.name),
+                       [InputGrantCheck.name])
+    }
+
     /// The server adds the warning to a tool that sends input, never to a read.
     func testTheServerWarnsAfterAnInputToolOnly() {
         let server = MCPServer(policy: PermissionPolicy(skipPermissions: true, config: nil), transport: .stdio)

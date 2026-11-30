@@ -144,7 +144,7 @@ struct MirroirMCP {
         registerTools(server: server, registry: registry, policy: policy)
         // Set here, not in registerTools, so tests that register the tools
         // never read this Mac's grants into their replies.
-        server.setInputGrants(InputGrantCheck.live)
+        server.setInputGrants { InputGrantCheck.missing() }
         warmUpTextRecognition()
 
         // A touch, key, button or gesture left held would break input for the

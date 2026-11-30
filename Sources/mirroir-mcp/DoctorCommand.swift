@@ -316,8 +316,8 @@ enum DoctorCommand {
         )
     }
 
-    static func checkAccessibility(grantee: HostApp.Grantee?) -> DoctorCheck {
-        let trusted = AXIsProcessTrusted()
+    static func checkAccessibility(grantee: HostApp.Grantee?,
+                                   trusted: Bool = AXIsProcessTrusted()) -> DoctorCheck {
         if trusted {
             return DoctorCheck(
                 name: accessibilityCheckName,

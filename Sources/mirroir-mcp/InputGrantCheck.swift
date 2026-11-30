@@ -16,6 +16,7 @@
 // ABOUTME: The passive check that this process may post input events, shared by doctor and check_health.
 // ABOUTME: Asks macOS without posting anything, so it fits a read-only tool.
 
+import ApplicationServices
 import CoreGraphics
 import Foundation
 import HelperLib
@@ -64,6 +65,32 @@ enum InputGrantCheck {
         let lines = missing.map { "\($0.name): \($0.detail)" + ($0.fixHint.map { " — \($0)" } ?? "") }
         return "Warning: input may not have reached the phone. "
             + lines.joined(separator: " ") + " " + AgentInstruction.waitForUser
+    }
+
+    /// Only the grants input lacks, for the check that runs after every input
+    /// tool. While both grants hold it costs two system calls: naming the app
+    /// that holds them walks the process tree and reads its bundle, so that is
+    /// done only to word the fix for a missing grant.
+    ///
+    /// - Parameters:
+    ///   - trusted: the Accessibility trust check; the system call outside tests.
+    ///   - preflight: the event-posting check; the system call outside tests.
+    ///   - grantee: names the app that holds this process's grants.
+    static func missing(trusted: () -> Bool = { AXIsProcessTrusted() },
+                        preflight: () -> Bool = { CGPreflightPostEventAccess() },
+                        grantee: () -> HostApp.Grantee? = { HostApp.current }) -> [DoctorCheck] {
+        let accessibility = trusted()
+        let posting = preflight()
+        if accessibility && posting { return [] }
+        let holder = grantee()
+        var lacking: [DoctorCheck] = []
+        if !accessibility {
+            lacking.append(DoctorCommand.checkAccessibility(grantee: holder, trusted: false))
+        }
+        if !posting {
+            lacking.append(run(grantee: holder, preflight: { false }))
+        }
+        return lacking
     }
 
     /// The check as one `check_health` line: `[ok]`, `[WARN]` or `[FAIL]`,
