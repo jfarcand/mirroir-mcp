@@ -18,6 +18,7 @@
 
 import CoreGraphics
 import Foundation
+import HelperLib
 
 /// Whether macOS lets this process post the keyboard and pointer events every
 /// input tool sends. macOS answers it separately from the Accessibility trust
@@ -52,6 +53,17 @@ enum InputGrantCheck {
     @Sendable static func live() -> [DoctorCheck] {
         let grantee = HostApp.current
         return [DoctorCommand.checkAccessibility(grantee: grantee), run(grantee: grantee)]
+    }
+
+    /// The warning an input tool's reply carries when a grant input needs is
+    /// missing: macOS drops the events without an error, so the call can look
+    /// successful while nothing reached the phone. Nil when every grant passed.
+    static func warning(_ grants: [DoctorCheck]) -> String? {
+        let missing = grants.filter { $0.status == .failed }
+        guard !missing.isEmpty else { return nil }
+        let lines = missing.map { "\($0.name): \($0.detail)" + ($0.fixHint.map { " — \($0)" } ?? "") }
+        return "Warning: input may not have reached the phone. "
+            + lines.joined(separator: " ") + " " + AgentInstruction.waitForUser
     }
 
     /// The check as one `check_health` line: `[ok]`, `[WARN]` or `[FAIL]`,

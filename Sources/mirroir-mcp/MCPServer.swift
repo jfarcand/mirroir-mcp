@@ -30,6 +30,10 @@ final class MCPServer: Sendable {
     /// (`DrivingGuard`) in front of every input. Nil until tools are registered.
     private let screenReader = OSAllocatedUnfairLock(
         initialState: (@Sendable ([String: JSONValue]) -> ScreenDescriber.DescribeResult?)?.none)
+    /// The input grants as this Mac holds them, checked after each tool that
+    /// sends input so a missing grant is named in its reply. Nil: not checked.
+    private let inputGrants = OSAllocatedUnfairLock(
+        initialState: (@Sendable () -> [DoctorCheck])?.none)
     /// The remote target a tool call goes to, if any (carnet#102). Nil until tools are registered.
     private let remoteRoute = OSAllocatedUnfairLock(
         initialState: (@Sendable (String, [String: JSONValue]) -> RemoteTarget?)?.none)
@@ -59,6 +63,11 @@ final class MCPServer: Sendable {
     /// Set how a tool call finds the remote target it goes to.
     func setRemoteRoute(_ route: @escaping @Sendable (String, [String: JSONValue]) -> RemoteTarget?) {
         remoteRoute.withLock { $0 = route }
+    }
+
+    /// Set how the input grants are read for the warning after each input tool.
+    func setInputGrants(_ grants: @escaping @Sendable () -> [DoctorCheck]) {
+        inputGrants.withLock { $0 = grants }
     }
 
     /// Set how the driving check reads the screen of the target a call names.
@@ -430,6 +439,11 @@ final class MCPServer: Sendable {
             tool: toolName, arguments: arguments, failed: toolResult.isError)
         if let advice, policy.isToolVisible("run_steps") {
             replyContent.append(.text(advice))
+        }
+        if DrivingGuard.sendsInput(toolName) || DrivingGuard.stepByStepTools.contains(toolName),
+           let grants = inputGrants.withLock({ $0 }),
+           let warning = InputGrantCheck.warning(grants()) {
+            replyContent.append(.text(warning))
         }
         let content: JSONValue = .array(replyContent.map { $0.toJSON() })
         let result = completeResult([

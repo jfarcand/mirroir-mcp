@@ -13,10 +13,11 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Tests for the display crop behind the second ScreenCaptureKit path and check_health's capture line.
+// ABOUTME: Tests for the display-crop fallback, check_health's capture line and the missing-input-grant warning.
 // ABOUTME: Covers mirroir-mcp#99: a window capture that returns nothing with Screen Recording granted.
 
 import CoreGraphics
+import HelperLib
 import XCTest
 @testable import mirroir_mcp
 
@@ -109,5 +110,51 @@ final class CaptureHealthLineTests: XCTestCase {
             CaptureHealthLine.line(captureMs: 0, captured: false, miss: nil,
                                    screenRecordingGranted: true, grantee: grantee),
             expected, "with no recorded reason there is nothing better to say")
+    }
+}
+
+final class InputGrantWarningTests: XCTestCase {
+
+    private func check(_ name: String, _ status: CheckStatus) -> DoctorCheck {
+        DoctorCheck(name: name, status: status, detail: status == .passed ? "permitted" : "not permitted",
+                    fixHint: status == .passed ? nil : "turn it on")
+    }
+
+    func testEveryGrantInPlaceAddsNoWarning() {
+        XCTAssertNil(InputGrantCheck.warning([check("Accessibility", .passed), check("Event posting", .passed)]))
+    }
+
+    /// macOS drops the events without an error, so the reply must say it.
+    func testAMissingGrantIsNamedWithItsFix() {
+        let warning = InputGrantCheck.warning([check("Accessibility", .passed), check("Event posting", .failed)])
+        XCTAssertEqual(warning, "Warning: input may not have reached the phone. "
+            + "Event posting: not permitted — turn it on " + AgentInstruction.waitForUser)
+    }
+
+    /// The server adds the warning to a tool that sends input, never to a read.
+    func testTheServerWarnsAfterAnInputToolOnly() {
+        let server = MCPServer(policy: PermissionPolicy(skipPermissions: true, config: nil), transport: .stdio)
+        for name in ["tap", "screenshot"] {
+            server.registerTool(MCPToolDefinition(
+                name: name, description: name, inputSchema: [:], handler: { _ in .text("ok") }))
+        }
+        let failed = check("Event posting", .failed)
+        server.setInputGrants { [failed] }
+
+        XCTAssertEqual(texts(server, "tap"), ["ok", InputGrantCheck.warning([failed])!])
+        XCTAssertEqual(texts(server, "screenshot"), ["ok"])
+    }
+
+    private func texts(_ server: MCPServer, _ tool: String) -> [String] {
+        let response = server.handleRequest(JSONRPCRequest(
+            jsonrpc: "2.0", id: .number(1), method: "tools/call",
+            params: .object(["name": .string(tool), "arguments": .object([:])])))
+        guard case .object(let result) = response?.result, case .array(let content) = result["content"] else {
+            return []
+        }
+        return content.compactMap {
+            guard case .object(let item) = $0, case .string(let text) = item["text"] else { return nil }
+            return text
+        }
     }
 }

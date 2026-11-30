@@ -78,3 +78,22 @@ enum CaptureHealthLine {
         return nil
     }
 }
+
+/// What is known about the last screen capture, for wording a failed read.
+struct CaptureDiagnosis: Equatable {
+    /// Whether Screen Recording is granted; nil where it cannot be checked.
+    let screenRecordingGranted: Bool?
+    /// Why the last capture returned no image, if it did.
+    let miss: CaptureMiss?
+    /// Who holds the grant, for the instructions.
+    let grantee: HostApp.Grantee?
+
+    /// Nothing known: the read failure falls back to its plain wording.
+    static let unknown = CaptureDiagnosis(screenRecordingGranted: nil, miss: nil, grantee: nil)
+
+    /// This process's grant and the last capture it recorded.
+    static func current() -> CaptureDiagnosis {
+        CaptureDiagnosis(screenRecordingGranted: CaptureHealthLine.screenRecordingGranted(),
+                         miss: CaptureStats.shared.lastMiss(), grantee: HostApp.current)
+    }
+}

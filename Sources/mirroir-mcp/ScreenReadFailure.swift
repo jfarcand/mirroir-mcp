@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Words the error for a screen read that returned nothing, from the state the target's window is in.
-// ABOUTME: A minimized window is named as the cause instead of asking whether the window is visible.
+// ABOUTME: Names the cause it can see: a minimized window, Screen Recording not granted, or what returned no image.
 
 import Foundation
 import HelperLib
@@ -26,7 +26,13 @@ enum ScreenReadFailure {
     /// window is in `state`. A minimized window shows nothing to read, and an
     /// app that is not running has no window; no read brings either back, so
     /// the message says who has to.
-    static func message(_ what: String, targetName: String, state: WindowState) -> String {
+    ///
+    /// For a window that is there, the capture's own diagnosis decides: no
+    /// Screen Recording grant is named with how to give it, and a capture that
+    /// failed with the grant in place says what returned nothing. Only with
+    /// neither known does it fall back to asking whether the window is visible.
+    static func message(_ what: String, targetName: String, state: WindowState,
+                        capture: CaptureDiagnosis = .current()) -> String {
         switch state {
         case .minimized:
             return "\(what) The '\(targetName)' window is minimized, so it shows nothing to read. "
@@ -35,6 +41,14 @@ enum ScreenReadFailure {
             return "\(what) '\(targetName)' is not running, so there is no screen to read. "
                 + "The user must open iPhone Mirroring. " + AgentInstruction.waitForUser
         case .connected, .paused, .noWindow:
+            if capture.screenRecordingGranted == false {
+                return "\(what) Screen Recording is not granted, so the screen cannot be read. "
+                    + PermissionGuidance.hint(.screenRecording, grantee: capture.grantee) + " "
+                    + AgentInstruction.waitForUser
+            }
+            if let miss = capture.miss, miss != .noWindow {
+                return "\(what) The capture returned no image: \(miss.explanation)."
+            }
             return "\(what) Is the '\(targetName)' window visible?"
         }
     }

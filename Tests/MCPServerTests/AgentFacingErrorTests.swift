@@ -71,6 +71,29 @@ final class AgentFacingErrorTests: XCTestCase {
         XCTAssertTrue(message.contains("from the Dock"), message)
     }
 
+    /// Asking "is the window visible?" sent a user with a visible window to
+    /// reset Screen Recording again and again (mirroir-mcp#99).
+    func testAScreenReadWithoutScreenRecordingNamesTheGrant() {
+        let grantee = HostApp.Grantee.app(name: "iTerm")
+        let message = ScreenReadFailure.message(
+            "Failed to capture screenshot.", targetName: "iphone", state: .connected,
+            capture: CaptureDiagnosis(screenRecordingGranted: false, miss: .targetNotInFront(.captureError),
+                                      grantee: grantee))
+        XCTAssertTrue(message.hasPrefix(
+            "Failed to capture screenshot. Screen Recording is not granted, so the screen cannot be read. "
+            + PermissionGuidance.hint(.screenRecording, grantee: grantee)), message)
+        XCTAssertTrue(message.hasSuffix(AgentInstruction.waitForUser))
+    }
+
+    func testAScreenReadWithTheGrantInPlaceSaysWhatReturnedNothing() {
+        let message = ScreenReadFailure.message(
+            "Failed to capture screenshot.", targetName: "iphone", state: .connected,
+            capture: CaptureDiagnosis(screenRecordingGranted: true, miss: .targetNotInFront(.captureError),
+                                      grantee: nil))
+        XCTAssertEqual(message, "Failed to capture screenshot. The capture returned no image: "
+            + CaptureMiss.targetNotInFront(.captureError).explanation + ".")
+    }
+
     func testAScreenReadOfAMinimizedWindowSaysSo() {
         let minimized = ScreenReadFailure.message(
             "Failed to capture screenshot.", targetName: "iphone", state: .minimized)
@@ -80,10 +103,12 @@ final class AgentFacingErrorTests: XCTestCase {
         XCTAssertTrue(minimized.hasSuffix(AgentInstruction.waitForUser))
         for state in [WindowState.connected, .paused, .noWindow] {
             XCTAssertEqual(
-                ScreenReadFailure.message("Failed to capture screenshot.", targetName: "iphone", state: state),
+                ScreenReadFailure.message("Failed to capture screenshot.", targetName: "iphone", state: state,
+                                          capture: .unknown),
                 "Failed to capture screenshot. Is the 'iphone' window visible?")
         }
-        let gone = ScreenReadFailure.message("Failed to capture screenshot.", targetName: "iphone", state: .notRunning)
+        let gone = ScreenReadFailure.message("Failed to capture screenshot.", targetName: "iphone", state: .notRunning,
+                                             capture: .unknown)
         XCTAssertTrue(gone.hasPrefix(
             "Failed to capture screenshot. 'iphone' is not running, so there is no screen to read. "
             + "The user must open iPhone Mirroring."), gone)
