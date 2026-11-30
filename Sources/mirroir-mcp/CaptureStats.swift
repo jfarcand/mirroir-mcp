@@ -50,6 +50,7 @@ final class CaptureStats: @unchecked Sendable {
     private let lock = NSLock()
     private var sck = 0
     private var fallbackReasons: [WindowShotFailure: Int] = [:]
+    private var miss: CaptureMiss?
 
     /// Record a capture ScreenCaptureKit answered.
     func recordSCK() {
@@ -59,6 +60,21 @@ final class CaptureStats: @unchecked Sendable {
     /// Record a capture that fell back to the `screencapture` CLI.
     func recordFallback(_ reason: WindowShotFailure) {
         lock.withLock { fallbackReasons[reason, default: 0] += 1 }
+    }
+
+    /// Record that a capture returned no image, and why.
+    func recordMiss(_ reason: CaptureMiss) {
+        lock.withLock { miss = reason }
+    }
+
+    /// Record that a capture returned an image, clearing the last miss.
+    func recordCaptured() {
+        lock.withLock { miss = nil }
+    }
+
+    /// Why the most recent capture returned no image; nil after an image.
+    func lastMiss() -> CaptureMiss? {
+        lock.withLock { miss }
     }
 
     /// Current totals.

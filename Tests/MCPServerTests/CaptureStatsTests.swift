@@ -133,4 +133,53 @@ final class CaptureStatsTests: XCTestCase {
         XCTAssertNil(capture.captureWithInfo())
         XCTAssertEqual(bridge.activationCount, 1, "the fallback still tries to bring it forward")
     }
+
+    // MARK: - Why a capture returned nothing
+
+    /// check_health reads this to tell "Screen Recording is off" apart from a
+    /// capture that failed with the grant in place (mirroir-mcp#99).
+    func testANoImageReadWithTheTargetBehindRecordsWhyScreenCaptureKitFailed() {
+        let stats = CaptureStats()
+        let capture = ScreenCapture(
+            bridge: ActivationRecordingBridge(windowID: 7),
+            windowImages: FixedProvider(reply: .windowNotShareable), stats: stats)
+
+        XCTAssertNil(capture.captureWithInfo())
+
+        XCTAssertEqual(stats.lastMiss(), .targetNotInFront(.windowNotShareable))
+    }
+
+    func testAnImageClearsTheLastMiss() {
+        let stats = CaptureStats()
+        stats.recordMiss(.noWindow)
+        let capture = ScreenCapture(
+            bridge: ActivationRecordingBridge(windowID: 7),
+            windowImages: FixedProvider(reply: .image(Data([0x89, 0x50]))), stats: stats)
+
+        XCTAssertNotNil(capture.captureWithInfo())
+
+        XCTAssertNil(stats.lastMiss())
+    }
+
+    func testNoWindowIsRecordedAsSuch() {
+        let stats = CaptureStats()
+        let capture = ScreenCapture(
+            bridge: WindowlessBridge(), windowImages: FixedProvider(reply: .image(Data([0x89]))),
+            stats: stats)
+
+        XCTAssertNil(capture.captureWithInfo())
+
+        XCTAssertEqual(stats.lastMiss(), .noWindow)
+        XCTAssertEqual(stats.snapshot(), CaptureStatsSnapshot(sck: 0, fallbackReasons: [:]))
+    }
+}
+
+/// A bridge whose target has no window.
+private struct WindowlessBridge: WindowBridging {
+    let targetName = "windowless"
+    func findProcess() -> NSRunningApplication? { nil }
+    func getWindowInfo() -> WindowInfo? { nil }
+    func getState() -> WindowState { .noWindow }
+    func getOrientation() -> DeviceOrientation? { nil }
+    func activate() {}
 }

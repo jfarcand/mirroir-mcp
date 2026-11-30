@@ -48,20 +48,26 @@ final class ScreenCapture: Sendable {
     /// Capture the target window returning both screenshot data and window info.
     /// Single entry point — all other capture methods delegate here.
     func captureWithInfo() -> CaptureResult? {
-        guard let info = bridge.getWindowInfo() else { return nil }
+        guard let info = bridge.getWindowInfo() else {
+            stats.recordMiss(.noWindow)
+            return nil
+        }
 
         // Strategy 0: ScreenCaptureKit window capture. It reaches the window on
         // any Space, occluded or not, so it needs no activation and never steals
         // the user's focus. Preferred whenever a valid window ID is known.
+        var sckFailure = WindowShotFailure.noWindowID
         let shot: WindowShotOutcome = info.windowID == 0
             ? .unavailable(.noWindowID)
             : ScreenCaptureKitShot.capture(windowID: info.windowID, provider: windowImages)
         switch shot {
         case .captured(let data):
             stats.recordSCK()
+            stats.recordCaptured()
             return CaptureResult(data: data, info: info)
         case .unavailable(let reason):
             stats.recordFallback(reason)
+            sckFailure = reason
         }
 
         // Fallback to the screencapture CLI, which cannot see another Space. A
@@ -73,6 +79,7 @@ final class ScreenCapture: Sendable {
             usleep(EnvConfig.cursorSettleUs)
         } else if !bridge.isFrontmost() {
             DebugLog.log("ScreenCapture", "no fallback: '\(bridge.targetName)' is not in front")
+            stats.recordMiss(.targetNotInFront(sckFailure))
             return nil
         }
 
@@ -81,6 +88,7 @@ final class ScreenCapture: Sendable {
 
         // Strategy 1: window-ID capture (requires valid CGWindowID)
         if info.windowID != 0, let data = captureByWindowID(info.windowID, to: tempPath) {
+            stats.recordCaptured()
             return CaptureResult(data: data, info: info)
         }
 
@@ -94,9 +102,14 @@ final class ScreenCapture: Sendable {
         // reading that window as the target's screen would be a lie.
         guard bridge.isFrontmost() else {
             DebugLog.log("ScreenCapture", "region capture refused: '\(bridge.targetName)' is not in front")
+            stats.recordMiss(.targetNotInFront(sckFailure))
             return nil
         }
-        guard let data = captureByRegion(info, to: tempPath) else { return nil }
+        guard let data = captureByRegion(info, to: tempPath) else {
+            stats.recordMiss(.screencaptureFailed(sckFailure))
+            return nil
+        }
+        stats.recordCaptured()
         return CaptureResult(data: data, info: info)
     }
 

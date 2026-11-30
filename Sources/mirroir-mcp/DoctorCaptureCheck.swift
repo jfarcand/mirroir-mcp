@@ -31,16 +31,19 @@ enum DoctorCaptureCheck {
     static func run(grantee: HostApp.Grantee?) -> DoctorCheck {
         let target = IPhoneMirroringTarget.build(config: nil)
         let size = target.bridge.getWindowInfo()?.size
-        return verdict(target.ocrDescriber.describe(settleTimeoutUs: 0), windowSize: size, grantee: grantee)
+        let result = target.ocrDescriber.describe(settleTimeoutUs: 0)
+        return verdict(result, windowSize: size, grantee: grantee,
+                       miss: result == nil ? CaptureStats.shared.lastMiss() : nil)
     }
 
     /// The check for what one describe of the mirror returned.
     static func verdict(_ result: ScreenDescriber.DescribeResult?, windowSize: CGSize?,
-                        grantee: HostApp.Grantee?) -> DoctorCheck {
+                        grantee: HostApp.Grantee?, miss: CaptureMiss? = nil) -> DoctorCheck {
         let restart = PermissionGuidance.restart(grantee) + ": a Screen Recording grant takes effect only after a restart."
         let dimensions = windowSize.map { "\(Int($0.width))x\(Int($0.height))" } ?? "unknown size"
         guard let result else {
-            return DoctorCheck(name: name, status: .failed, detail: "no frame captured",
+            let detail = miss.map { "no frame captured: \($0.explanation)" } ?? "no frame captured"
+            return DoctorCheck(name: name, status: .failed, detail: detail,
                                fixHint: "Screen Recording is on but capture returned nothing: \(restart)")
         }
         if let failure = result.ocrFailure {

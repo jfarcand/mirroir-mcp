@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: One-shot ScreenCaptureKit capture of a single window by CGWindowID, as PNG data.
+// ABOUTME: One-shot ScreenCaptureKit capture of a single window by CGWindowID, as PNG data, then a display filtered to it.
 // ABOUTME: Grabs the window regardless of Space or occlusion, so capture needs no activation (no focus steal).
 
 import AppKit
@@ -149,21 +149,73 @@ struct ScreenCaptureKitProvider: WindowImageProviding {
             config.showsCursor = false
             config.ignoreShadowsSingleWindow = true
 
+            let retry = DisplayRetry(window: window, displays: content.displays)
             SCScreenshotManager.captureImage(
                 contentFilter: filter, configuration: config
             ) { image, error in
-                guard let image, let png = Self.png(from: image) else {
-                    reply(.failed(error.map { "\($0)" } ?? "no image"))
+                if let image, let png = Self.png(from: image) {
+                    reply(.image(png))
                     return
                 }
-                reply(.image(png))
+                let windowFailure = error.map { "\($0)" } ?? "no image"
+                guard let retry else {
+                    reply(.failed("window: \(windowFailure); display: no display holds the whole window"))
+                    return
+                }
+                retry.capture(windowFailure: windowFailure, reply: reply)
             }
         }
     }
 
     /// Encode a `CGImage` as PNG, matching the `screencapture` output format.
-    private static func png(from image: CGImage) -> Data? {
+    static func png(from image: CGImage) -> Data? {
         NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+    }
+}
+
+/// The second ScreenCaptureKit path, for a single-window capture that gave no
+/// image, as reported on macOS 27.0.1 for the iPhone Mirroring window while
+/// capturing the whole display worked (mirroir-mcp#99). The display filter
+/// includes only this window, so it is composited alone and a window covering
+/// it does not show through; cropped to the window's frame it is the picture
+/// the single-window capture would have given.
+///
+/// `@unchecked Sendable`: the filter and configuration are built once in
+/// `init`, never changed, and only handed to ScreenCaptureKit, which crosses
+/// queues with them itself.
+private struct DisplayRetry: @unchecked Sendable {
+    private let windowID: CGWindowID
+    private let filter: SCContentFilter
+    private let config: SCStreamConfiguration
+
+    /// nil when no display holds the whole window (see `WindowDisplayCrop`).
+    init?(window: SCWindow, displays: [SCDisplay]) {
+        guard let crop = WindowDisplayCrop.locate(
+            windowFrame: window.frame, displayFrames: displays.map(\.frame)
+        ) else { return nil }
+        windowID = window.windowID
+        filter = SCContentFilter(display: displays[crop.displayIndex], including: [window])
+        let scale = CGFloat(filter.pointPixelScale)
+        config = SCStreamConfiguration()
+        config.sourceRect = crop.sourceRect
+        config.width = Int(crop.sourceRect.width * scale)
+        config.height = Int(crop.sourceRect.height * scale)
+        config.showsCursor = false
+    }
+
+    func capture(windowFailure: String, reply: @escaping @Sendable (WindowImageReply) -> Void) {
+        let windowID = windowID
+        SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) { image, error in
+            guard let image, let png = ScreenCaptureKitProvider.png(from: image) else {
+                let displayFailure = error.map { "\($0)" } ?? "no image"
+                reply(.failed("window: \(windowFailure); display: \(displayFailure)"))
+                return
+            }
+            DebugLog.log("ScreenCaptureKitShot",
+                "window \(windowID): single-window capture gave no image (\(windowFailure)), "
+                + "the display capture did")
+            reply(.image(png))
+        }
     }
 }
 

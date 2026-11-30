@@ -121,6 +121,13 @@ final class DoctorHostAppTests: XCTestCase {
         XCTAssertTrue(check.fixHint?.contains("quit and reopen \"iTerm\"") ?? false, check.fixHint ?? "")
     }
 
+    func testNoFrameNamesWhyTheCaptureReturnedNothing() {
+        let check = DoctorCaptureCheck.verdict(nil, windowSize: size, grantee: nil,
+                                               miss: .targetNotInFront(.captureError))
+        XCTAssertEqual(check.detail, "no frame captured: "
+            + CaptureMiss.targetNotInFront(.captureError).explanation)
+    }
+
     func testABlankFrameFailsAndAnEmptyScreenOnlyWarns() {
         XCTAssertEqual(DoctorCaptureCheck.verdict(screen([], blank: true), windowSize: size,
                                                   grantee: nil).status, .failed)

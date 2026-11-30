@@ -132,13 +132,12 @@ extension MirroirMCP {
                 let captureMs = Int(
                     (DispatchTime.now().uptimeNanoseconds - captureStart.uptimeNanoseconds)
                     / 1_000_000)
-                if screenshot != nil {
-                    checks.append("[ok] Screen capture working (\(captureMs) ms)")
-                } else {
-                    checks.append("[FAIL] Screen capture failed — "
-                        + PermissionGuidance.hint(.screenRecording, grantee: HostApp.current))
-                    allOk = false
-                }
+                checks.append(CaptureHealthLine.line(
+                    captureMs: captureMs, captured: screenshot != nil,
+                    miss: screenshot == nil ? CaptureStats.shared.lastMiss() : nil,
+                    screenRecordingGranted: CaptureHealthLine.screenRecordingGranted(),
+                    grantee: HostApp.current))
+                if screenshot == nil { allOk = false }
 
                 // 4. Text recognition, against known text rather than the
                 // screen — a blank screen and a dead engine both read as zero
