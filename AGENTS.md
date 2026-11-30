@@ -28,10 +28,7 @@ The other direction, phone to Mac, carries `read_clipboard`: Cmd+C on the phone 
 the Mac's pasteboard about a second later, marked `com.apple.is-remote-clipboard`
 (measured on the XR, 2026-11-28: a Safari text field and Calculator's Copy). A text
 field's copy is UTF-8 plain text; Calculator's is `public.plain-text` only. Spotlight's
-field never sends its copy to the Mac. Delivery depends on the phone: an iPhone 16 on iOS 27,
-with Handoff on, copies (a value the Mac never held pasted back on the phone with Cmd+V)
-but sent nothing to the Mac in ten tries over 2026-11-27/28, before and after a restart of
-iPhone Mirroring, so `read_clipboard` fails there with its "Nothing arrived" message.
+field never sends its copy to the Mac.
 
 **Back navigation.** `press_key(key: "[", modifiers: ["command"])`
 does NOT navigate back: `Cmd+[` is a macOS convention that iOS apps do not
