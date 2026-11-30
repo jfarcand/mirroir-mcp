@@ -33,18 +33,29 @@ enum HostApp {
     enum Grantee: Equatable {
         /// An app that started mirroir-mcp and answers for it: a terminal,
         /// an editor, an AI client. The grant takes effect once it reopens.
-        case app(name: String)
+        /// `location` is set for an app outside the Applications folders, such
+        /// as the claude.app Claude Code installs under Application Support:
+        /// System Settings can list it beside an app with a similar name.
+        case app(name: String, bundleID: String? = nil, location: String? = nil)
         /// The serve LaunchAgent's own bundle, restarted through launchctl.
         case serveAgent
         /// mirroir-mcp answers for itself: the panes list it under `name`,
         /// and the app that started it must reopen to start it again.
-        case server(name: String)
+        case server(name: String, bundleID: String? = nil)
 
         /// The name System Settings lists.
         var displayName: String {
             switch self {
-            case .app(let name), .server(let name): return name
+            case .app(let name, _, _), .server(let name, _): return name
             case .serveAgent: return ServeAppBundle.displayName
+            }
+        }
+
+        /// The identifier `tccutil reset` takes, when the grantee is a bundle.
+        var bundleID: String? {
+            switch self {
+            case .app(_, let id, _), .server(_, let id): return id
+            case .serveAgent: return ServeAppBundle.identifier
             }
         }
     }
@@ -61,16 +72,33 @@ enum HostApp {
     ///
     /// - Returns: nil when the responsible process is neither this server nor
     ///   inside an app (an ssh session, a bare launchd job).
-    static func grantee(responsiblePath: String, isSelf: Bool) -> Grantee? {
+    static func grantee(
+        responsiblePath: String, isSelf: Bool,
+        bundleID: (String) -> String? = { Bundle(path: $0)?.bundleIdentifier }
+    ) -> Grantee? {
         let bundle = bundlePath(executable: responsiblePath)
         if isSelf {
             guard let bundle else {
                 return .server(name: (responsiblePath as NSString).lastPathComponent)
             }
             let name = displayName(bundlePath: bundle)
-            return name == ServeAppBundle.displayName ? .serveAgent : .server(name: name)
+            return name == ServeAppBundle.displayName
+                ? .serveAgent : .server(name: name, bundleID: bundleID(bundle))
         }
-        return bundle.map { .app(name: displayName(bundlePath: $0)) }
+        return bundle.map {
+            .app(name: displayName(bundlePath: $0), bundleID: bundleID($0), location: unusualLocation($0))
+        }
+    }
+
+    /// The folders System Settings' + button opens on, where an app is found
+    /// without being told where.
+    static let applicationFolders = ["/Applications/", "/System/Applications/"]
+
+    /// `path`, shortened to `~` under the home folder, when the app is outside
+    /// the Applications folders; nil when it is inside them.
+    static func unusualLocation(_ path: String, home: String = NSHomeDirectory()) -> String? {
+        guard !applicationFolders.contains(where: { path.hasPrefix($0) }) else { return nil }
+        return path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
     }
 
     /// The outermost `.app` bundle containing `executable` (`Claude.app`, not

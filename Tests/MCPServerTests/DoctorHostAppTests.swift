@@ -28,14 +28,34 @@ final class DoctorHostAppTests: XCTestCase {
     /// Measured: an npx server started from an iTerm shell is answered for by iTerm.
     func testAnAppThatAnswersForTheServerHoldsTheGrant() {
         let grantee = HostApp.grantee(responsiblePath: "/Applications/iTerm.app/Contents/MacOS/iTerm2",
-                                      isSelf: false)
-        XCTAssertEqual(grantee, .app(name: "iTerm"))
+                                      isSelf: false, bundleID: { _ in "com.googlecode.iterm2" })
+        XCTAssertEqual(grantee, .app(name: "iTerm", bundleID: "com.googlecode.iterm2"))
     }
 
     func testANestedHelperResolvesToTheAppThatShipsIt() {
         let helper = "/Applications/Claude.app/Contents/Frameworks/Claude Helper.app/Contents/MacOS/Claude Helper"
         XCTAssertEqual(HostApp.bundlePath(executable: helper), "/Applications/Claude.app")
-        XCTAssertEqual(HostApp.grantee(responsiblePath: helper, isSelf: false), .app(name: "Claude"))
+        XCTAssertEqual(HostApp.grantee(responsiblePath: helper, isSelf: false, bundleID: { _ in nil }),
+                       .app(name: "Claude"))
+    }
+
+    /// Claude Code inside the Claude app runs from its own claude.app under
+    /// Application Support, which the panes list beside "Claude"; reported by a
+    /// user of another iPhone Mirroring tool (phone-harness#17) and present on
+    /// this Mac at that path.
+    func testClaudeCodesOwnAppIsNamedWithWhereItIs() {
+        let app = "/Users/u/Library/Application Support/Claude/claude-code/2.1.330/4262a1273231/claude.app"
+        let grantee = HostApp.grantee(responsiblePath: app + "/Contents/MacOS/claude", isSelf: false,
+                                      bundleID: { $0 == app ? "com.anthropic.claude-code" : nil })
+        XCTAssertEqual(grantee, .app(name: "claude", bundleID: "com.anthropic.claude-code", location: app))
+    }
+
+    func testOnlyAnAppOutsideTheApplicationsFoldersGetsALocation() {
+        XCTAssertNil(HostApp.unusualLocation("/Applications/iTerm.app", home: "/Users/u"))
+        XCTAssertNil(HostApp.unusualLocation("/System/Applications/Utilities/Terminal.app", home: "/Users/u"))
+        XCTAssertEqual(HostApp.unusualLocation("/Users/u/Library/Application Support/X/x.app", home: "/Users/u"),
+                       "~/Library/Application Support/X/x.app")
+        XCTAssertEqual(HostApp.unusualLocation("/opt/tools/x.app", home: "/Users/u"), "/opt/tools/x.app")
     }
 
     /// Measured: Claude starts its servers through a disclaiming helper, so
@@ -67,7 +87,30 @@ final class DoctorHostAppTests: XCTestCase {
         XCTAssertEqual(hint, "Open System Settings > Privacy & Security > Screen Recording "
             + "(open \"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture\") "
             + "and turn on \"iTerm\". Then quit and reopen \"iTerm\": Screen Recording takes effect "
-            + "only after a restart.")
+            + "only after a restart. If it is already on and still fails, macOS may be keeping an old refusal: "
+            + "select it, remove it with the − button, then add it and turn it on again.")
+    }
+
+    /// A "Don't Allow" answer survives turning the switch off and on; the
+    /// reset command needs the bundle identifier, so it is given when known.
+    func testAKnownBundleGetsTheResetCommandForItsPane() {
+        let iTerm = HostApp.Grantee.app(name: "iTerm", bundleID: "com.googlecode.iterm2")
+        XCTAssertTrue(PermissionGuidance.hint(.screenRecording, grantee: iTerm)
+            .hasSuffix("(or run: tccutil reset ScreenCapture com.googlecode.iterm2)."))
+        XCTAssertTrue(PermissionGuidance.hint(.accessibility, grantee: iTerm)
+            .hasSuffix("(or run: tccutil reset Accessibility com.googlecode.iterm2)."))
+        XCTAssertTrue(PermissionGuidance.hint(.accessibility, grantee: .serveAgent)
+            .hasSuffix("(or run: tccutil reset Accessibility \(ServeAppBundle.identifier))."))
+    }
+
+    func testAnAppOutsideTheApplicationsFoldersIsPointedToByItsPath() {
+        let claude = HostApp.Grantee.app(name: "claude", bundleID: "com.anthropic.claude-code",
+                                         location: "~/Library/Application Support/Claude/claude-code/2.1.330/a/claude.app")
+        let hint = PermissionGuidance.hint(.accessibility, grantee: claude)
+        XCTAssertTrue(hint.contains("and turn on \"claude\", the app at "
+            + "~/Library/Application Support/Claude/claude-code/2.1.330/a/claude.app: the list can show another "
+            + "app with a similar name. If it is not listed, add it with the + button "
+            + "(press Cmd+Shift+G and paste that path)."), hint)
     }
 
     /// Under launchd the serve agent's own bundle holds the grants, and it
