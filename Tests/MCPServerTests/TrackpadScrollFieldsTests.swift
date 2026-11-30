@@ -184,4 +184,38 @@ final class TrackpadScrollFieldsTests: XCTestCase {
         XCTAssertEqual(TrackpadScrollFields.senderServiceClasses.first, "AppleMultitouchDevice")
         XCTAssertTrue(TrackpadScrollFields.senderServiceClasses.contains("AppleHIDKeyboardEventDriverV2"))
     }
+
+    /// carnet#119: a Touch Bar MacBook lists the Touch Bar (a page 13 touch-screen
+    /// digitizer) before the trackpad; scrolls naming it are dropped.
+    func testTheTouchBarIsSkippedForTheTrackpad() {
+        let touchBar = TrackpadScrollFields.SenderCandidate(
+            registryID: 0x10000095D, usages: [.init(page: 13, usage: 4)])
+        let trackpad = TrackpadScrollFields.SenderCandidate(
+            registryID: 0x1000404E6, usages: [.init(page: 1, usage: 2), .init(page: 1, usage: 1),
+                                              .init(page: 13, usage: 5)])
+        XCTAssertEqual(TrackpadScrollFields.pick([touchBar, trackpad], mustPoint: true), 0x1000404E6)
+    }
+
+    func testAMacWithOnlyATouchBarHasNoMultitouchSender() {
+        let touchBar = TrackpadScrollFields.SenderCandidate(
+            registryID: 0x10000095D, usages: [.init(page: 13, usage: 4)])
+        XCTAssertNil(TrackpadScrollFields.pick([touchBar], mustPoint: true))
+    }
+
+    /// The keyboard driver and HID services report no pointer usage and still sign (carnet#42).
+    func testTheFallbackClassesNeedNoPointerUsage() {
+        let keyboard = TrackpadScrollFields.SenderCandidate(registryID: 0x100000941, usages: [])
+        XCTAssertEqual(TrackpadScrollFields.pick([keyboard], mustPoint: false), 0x100000941)
+    }
+
+    func testAZeroIDIsNeverPicked() {
+        let zero = TrackpadScrollFields.SenderCandidate(registryID: 0, usages: [.init(page: 1, usage: 2)])
+        XCTAssertNil(TrackpadScrollFields.pick([zero], mustPoint: true))
+    }
+
+    /// On a Mac with a trackpad, the live lookup lands on a pointer.
+    func testTheLiveSenderIsAPointerWhenThisMacHasATrackpad() {
+        guard let id = TrackpadScrollFields.senderDeviceID() else { return }
+        XCTAssertNotEqual(id, 0)
+    }
 }

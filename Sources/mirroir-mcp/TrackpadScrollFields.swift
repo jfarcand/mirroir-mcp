@@ -114,17 +114,77 @@ enum TrackpadScrollFields {
                                        "IOHIDEventService"]
 
     /// The IORegistry ID of the first service of `senderServiceClasses` this
-    /// Mac has, or nil when it has none of them.
+    /// Mac has, or nil when it has none of them. Among multitouch devices
+    /// only a pointer counts: a Touch Bar is one too (a touch-screen
+    /// digitizer), and iPhone Mirroring drops scrolls that name it (carnet#119).
     static func senderDeviceID() -> UInt64? {
         for serviceClass in senderServiceClasses {
-            let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching(serviceClass))
-            guard service != IO_OBJECT_NULL else { continue }
-            defer { IOObjectRelease(service) }
-            var entryID: UInt64 = 0
-            if IORegistryEntryGetRegistryEntryID(service, &entryID) == KERN_SUCCESS {
-                return entryID
+            let candidates = services(of: serviceClass)
+            let mustPoint = serviceClass == pointerServiceClass
+            for skipped in candidates where mustPoint && !isPointer(skipped) {
+                DebugLog.log("swipe", "sender: skipped \(serviceClass) \(hex(skipped.registryID)), not a pointer")
+            }
+            if let id = pick(candidates, mustPoint: mustPoint) {
+                DebugLog.log("swipe", "sender: \(serviceClass) \(hex(id))")
+                return id
             }
         }
         return nil
+    }
+
+    private static func hex(_ id: UInt64) -> String { "0x" + String(id, radix: 16) }
+
+    /// The class whose services must report a pointer usage to sign a scroll.
+    static let pointerServiceClass = "AppleMultitouchDevice"
+
+    /// One service a scroll event may name: its registry ID and the HID
+    /// (usage page, usage) pairs it reports.
+    struct SenderCandidate: Equatable {
+        let registryID: UInt64
+        let usages: [HIDUsage]
+    }
+
+    struct HIDUsage: Equatable {
+        let page: Int
+        let usage: Int
+    }
+
+    /// Generic Desktop page: usage 1 is Pointer, 2 is Mouse. A trackpad reports both.
+    static func isPointer(_ candidate: SenderCandidate) -> Bool {
+        candidate.usages.contains { $0.page == 1 && ($0.usage == 1 || $0.usage == 2) }
+    }
+
+    /// The first candidate with a non-zero ID, or with `mustPoint` the first
+    /// that is also a pointer.
+    static func pick(_ candidates: [SenderCandidate], mustPoint: Bool) -> UInt64? {
+        candidates.first { $0.registryID != 0 && (!mustPoint || isPointer($0)) }?.registryID
+    }
+
+    /// Every service of `serviceClass`, in registry order.
+    private static func services(of serviceClass: String) -> [SenderCandidate] {
+        var iterator: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching(serviceClass),
+                                           &iterator) == KERN_SUCCESS else { return [] }
+        defer { IOObjectRelease(iterator) }
+        var found: [SenderCandidate] = []
+        while case let service = IOIteratorNext(iterator), service != IO_OBJECT_NULL {
+            defer { IOObjectRelease(service) }
+            var entryID: UInt64 = 0
+            guard IORegistryEntryGetRegistryEntryID(service, &entryID) == KERN_SUCCESS else { continue }
+            found.append(SenderCandidate(registryID: entryID, usages: usagePairs(of: service)))
+        }
+        return found
+    }
+
+    /// The service's `DeviceUsagePairs` property, or none when it has no such property.
+    private static func usagePairs(of service: io_object_t) -> [HIDUsage] {
+        let property = IORegistryEntryCreateCFProperty(service, "DeviceUsagePairs" as CFString,
+                                                       kCFAllocatorDefault, 0)?.takeRetainedValue()
+        guard let pairs = property as? [[String: Any]] else { return [] }
+        return pairs.compactMap { pair in
+            guard let page = pair["DeviceUsagePage"] as? Int, let usage = pair["DeviceUsage"] as? Int
+            else { return nil }
+            return HIDUsage(page: page, usage: usage)
+        }
     }
 }
