@@ -227,11 +227,29 @@ struct InterstitialPhrases: Sendable {
         }.filter { $0.count >= minFragmentLength }
     }
 
-    /// Reads each key's rendering in the Mac's language from the installed
-    /// app's strings framework.
+    /// Reads each key's rendering in the Mac's languages from the installed
+    /// app's strings framework. The languages are named explicitly: this
+    /// process has no localized bundle of its own, so a plain lookup answers
+    /// in the framework's development language, English, on every Mac.
     static func liveLocalizer(bundleID: String) -> (String) -> [String] {
         guard let bundle = stringsBundle(bundleID: bundleID) else { return { _ in [] } }
-        return { key in [bundle.localizedString(forKey: key, value: key, table: nil)] }
+        let languages = macLocalizations(available: bundle.localizations, preferred: Locale.preferredLanguages)
+        return { key in
+            // iPhone Mirroring ships with macOS 15 and later; naming the
+            // localization needs 15.4, so 15.0 to 15.3 read English only.
+            guard #available(macOS 15.4, *) else { return [] }
+            return languages.map {
+                bundle.localizedString(forKey: key, value: key, table: nil,
+                                       localizations: [Locale.Language(identifier: $0)])
+            }
+        }
+    }
+
+    /// The localizations of `available` that match the Mac's `preferred`
+    /// languages, most preferred first: a regional one (fr_CA) and its
+    /// language (fr) can both match, and their texts can differ.
+    static func macLocalizations(available: [String], preferred: [String]) -> [String] {
+        Bundle.preferredLocalizations(from: available, forPreferences: preferred)
     }
 
     /// The bundle inside the installed iPhone Mirroring app that carries its

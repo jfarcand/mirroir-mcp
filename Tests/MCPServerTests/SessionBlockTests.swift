@@ -27,6 +27,24 @@ final class SessionBlockTests: XCTestCase {
         InterstitialFixtures.frenchCanadian[key].map { [$0] } ?? []
     })
 
+    // MARK: - The Mac's languages
+
+    /// douche (2026-12-01): iPhone Mirroring's strings list fr_CA and fr, the
+    /// Mac prefers fr-CA, and the pause overlay reads fr_CA's "Connexion en
+    /// pause" where fr says "Connexion suspendue". Both are looked up.
+    func testARegionalLanguageAndItsLanguageAreBothLookedUp() {
+        let available = ["en_AU", "en", "en_CA", "en_GB", "fr_CA", "fr", "en_PH"]
+        XCTAssertEqual(InterstitialPhrases.macLocalizations(available: available, preferred: ["fr-CA", "en-CA"]),
+                       ["fr_CA", "fr"])
+    }
+
+    func testTheFrenchCanadianPauseOverlayIsResumedByPressingResume() {
+        let phrases = InterstitialPhrases(localize: { key in
+            key == "Connection Paused" ? ["Connexion en pause", "Connexion suspendue"] : []
+        })
+        XCTAssertEqual(phrases.move(for: ["Connexion en pause", "Reprendre"]), .pressResume)
+    }
+
     // MARK: - Corpus
 
     func testEveryEnglishInterstitialReadsAsPausedAndNamesItsMove() {
