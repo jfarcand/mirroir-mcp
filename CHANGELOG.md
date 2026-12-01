@@ -2,13 +2,27 @@
 
 What changed for you in each release. Full notes, with every commit, are on [GitHub Releases](https://github.com/jfarcand/mirroir-mcp/releases).
 
-## Unreleased
+## 0.54.0 (2026-12-01)
 
 - **Watch and drive the phone live.** `mirroir-mcp serve --viewer` serves a page at `http://127.0.0.1:8766/` (H.264 video, or JPEG where the browser has no decoder) and a VNC port, 5901, for Screen Sharing or TigerVNC. Click, hold, drag, scroll and type; ⌘1, ⌘2 and ⌘3 are Home, App Switcher and Spotlight. Both listen on loopback only, behind the serve token or the VNC password: forward them over SSH or Tailscale. An agent on the same serve wins: while its call runs, viewer input is dropped and the page says so ([live viewer](docs/cli.md#live-viewer)).
 
 - **Resume from the viewer, and without the Mac's pointer.** A "Connection Paused" overlay is now cleared with an Accessibility press: no click, so the Mac's front app and pointer stay put. A tap whose point was read on the paused screen is refused once the phone is back, instead of landing on whatever iOS shows. The viewer page gets a Resume button (⌘4), and a click on the paused screen resumes it.
 
 - **Viewer drags at your own speed.** In `viewerDragMode: scroll`, a drag reaches the phone in about the time you took, where it used to be slowed to 140 points per second (a 350-point drag took over 7 seconds). Agent swipes keep the measured pace.
+
+- **Watching stays live during the first read.** On `serve`, an agent call that arrives while macOS 27 compiles its text model waits for it without holding the phone, so the viewer keeps responding, and `status` says the warm-up is running.
+
+- **iPhone Mirroring's screens read in your Mac's language.** "Connection Paused", the iPhone in use and the other interruptions are now recognized on a Mac set to another language than English (French Canadian measured); before, only the English wording was.
+
+## 0.53.0 (2026-11-30)
+
+- **`read_clipboard`** copies on the iPhone and returns the text Universal Clipboard brings to the Mac.
+- **`expect_change`** wraps one `run_steps` action and fails when the screen stays the same; `scroll_to_top` reads the status bar and refuses only when there is none.
+- **`mirroir pause` / `resume`**, an activity log, and a check that names a missing input grant.
+- **Empty window captures** are retried through a display filtered to the window, and a failed read names a missing Screen Recording grant.
+- **HID scrolls** are signed with the trackpad, not a Touch Bar's multitouch device.
+
+## 0.52.0 (2026-11-28)
 
 - **Stop a long call.** Press Esc in your client (it sends `notifications/cancelled`), or close the connection to `mirroir-mcp serve`: `run_steps`, `scroll_to`, `measure` and `generate_skill` explore stop at their next check, between two actions on the phone, never during one. A cancelled explore keeps the screens it mapped.
 
@@ -18,7 +32,7 @@ What changed for you in each release. Full notes, with every commit, are on [Git
 
 - **One `serve` client no longer speaks for another.** Each request relies only on the capabilities it declared; an `initialize` from one HTTP client is no longer applied to the next. `classify_screen` works again for clients on the `initialize` handshake.
 
-- **The first screen read after an upgrade no longer waits for macOS.** On macOS 27, the first text read by a new build compiles Vision's model, which took close to a minute. The server now does that read in the background as it starts. On `serve`, an agent call that arrives before it ends waits for it without holding the phone, so the viewer stays live, and `status` says the warm-up is running.
+- **The first screen read after an upgrade no longer waits for macOS.** On macOS 27, the first text read by a new build compiles Vision's model, which took close to a minute. The server now does that read in the background as it starts.
 
 - **Every tool has a title, and says whether it reaches beyond the Mac.** `tools/list` gives each tool a display name (`Describe Screen`) and an `openWorldHint`: false only for the tools that read or write local files (skills, notes, targets).
 - **`set_network` uses Control Center on iOS 27.** On macOS 27 with an iPhone on iOS 27, it opens Control Center from iPhone Mirroring and sets the Airplane Mode, Wi-Fi or cellular data tile there, without opening the Settings app; that also covers cellular data on an iPhone with two SIMs, which Settings shows as a menu. Older iPhones and macOS 26 still go through Settings ([tools](docs/tools.md#set-network)).
