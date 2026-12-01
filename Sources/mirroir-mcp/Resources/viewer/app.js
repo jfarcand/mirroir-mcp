@@ -152,7 +152,10 @@ function showStatus(status) {
   const lines = [];
   if (status) {
     if (status.agentDriving) lines.push(['agent', 'An agent is driving the phone. Your input is dropped until its call ends.']);
-    if (status.paused) lines.push(['paused', 'iPhone Mirroring is paused. Press Resume, or the Resume button on the screen.']);
+    // A refusal that says why Resume cannot help replaces the generic paused line.
+    if (status.paused && !status.inputRefusal) {
+      lines.push(['paused', 'iPhone Mirroring is paused. Press Resume, or the Resume button on the screen.']);
+    }
     if (status.hostFocusBorrowed) lines.push(['focus', 'A drag is borrowing the Mac’s front app and pointer.']);
     if (status.inputRefusal) lines.push(['refusal', status.inputRefusal]);
     ui.dragMode.textContent = status.dragMode === 'scroll'

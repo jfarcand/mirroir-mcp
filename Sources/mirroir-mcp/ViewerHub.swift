@@ -350,7 +350,11 @@ final class ViewerHub: @unchecked Sendable {
     /// stream does not report, and text the phone copied.
     private func poll() {
         let paused = bridge.getState() == .paused
-        update { $0.paused = paused }
+        update {
+            // A refusal about the pause is stale once the phone is back.
+            if $0.paused, !paused { $0.inputRefusal = nil }
+            $0.paused = paused
+        }
         let count = pasteboard.changeCount
         let changed: Bool = lock.withLock {
             guard count != pasteboardCount else { return false }

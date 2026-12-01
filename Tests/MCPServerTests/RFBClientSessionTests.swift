@@ -264,6 +264,31 @@ final class RFBClientSessionTests: XCTestCase {
         XCTAssertEqual(hub.status.inputRefusal, "press_key is not allowed")
     }
 
+    /// A refusal about the pause ("the Mac's screen is locked") goes once the phone is back.
+    func testAPauseRefusalClearsWhenTheMirrorReconnects() throws {
+        let bridge = LockedWindowBridge()
+        hub = ViewerFixtures.hub(stream: stream, caller: caller, bridge: bridge)
+        let transport = InMemoryTransport()
+        let session = try RFBClientSession(hub: hub, transport: transport, auth: .preAuthenticatedToken,
+                                           kind: "web", throttle: nil)
+        session.start()
+        XCTAssertTrue(transport.waitStarted())
+        let client = RFBTranscript(transport: transport)
+        stream.publish(try ViewerFixtures.frame(sequence: 1))
+        _ = try client.handshakeToken()
+
+        bridge.setState(.paused)
+        XCTAssertTrue(waitUntil { self.hub.status.paused })
+        caller.refusals["resume"] = "iPhone Mirroring is paused, and Resume does not clear it."
+        hub.input.enqueue([.resume], frameWindowSize: nil)
+        hub.input.waitUntilIdle()
+        XCTAssertNotNil(hub.status.inputRefusal)
+
+        bridge.setState(.connected)
+        XCTAssertTrue(waitUntil { !self.hub.status.paused })
+        XCTAssertNil(hub.status.inputRefusal)
+    }
+
     func testTheBrowserClientGetsEveryH264FrameStartingWithAResetKeyframe() throws {
         hub = ViewerHub(stream: stream, bridge: LockedWindowBridge(), caller: caller, dragMode: .handback,
                         pasteboard: MemoryPasteboard(), pollInterval: .milliseconds(50),

@@ -80,7 +80,12 @@ final class LockedWindowBridge: WindowBridging, @unchecked Sendable {
 
     func findProcess() -> NSRunningApplication? { nil }
     func getWindowInfo() -> WindowInfo? { lock.withLock { info } }
-    func getState() -> WindowState { .connected }
+    private var state: WindowState = .connected
+
+    /// What `getState` answers from now on.
+    func setState(_ next: WindowState) { lock.withLock { state = next } }
+
+    func getState() -> WindowState { lock.withLock { state } }
     func getOrientation() -> DeviceOrientation? { .portrait }
     func activate() {}
     func isFrontmost() -> Bool { true }
