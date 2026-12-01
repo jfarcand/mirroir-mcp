@@ -386,9 +386,12 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
 
   <!-- Viewer: watch and drive the phone live -->
   <section id="viewer">
-    <h2>Watch and drive it live</h2>
+    <h2>Watch your agent, take the phone back</h2>
     <p>
-      <code>install-agent --viewer</code> adds a live view of the phone to <code>serve</code>: a page at <code>http://127.0.0.1:8766/</code> (paste the serve token) and a VNC port, 5901, for Screen Sharing or TigerVNC. Click to tap, hold to long-press, drag or scroll to swipe, type to send keys; ⌘1 to ⌘4 are Home, App Switcher, Spotlight and Resume. Each input is the same tool call an agent makes, under the same <code>permissions.json</code>, and taps, scrolls, keys and Resume leave the Mac's front app and pointer alone.
+      The viewer sits on the same MCP server your agent uses. You see every tap it makes as it happens, and when it is not driving you drive: your clicks and keys become the same MCP tool calls, under the same <code>permissions.json</code>, in turn with the agent's.
+    </p>
+    <p>
+      <code>install-agent --viewer</code> adds it to <code>serve</code>: a page at <code>http://127.0.0.1:8766/</code> (paste the serve token) and a VNC port, 5901, for Screen Sharing or TigerVNC. Click to tap, hold to long-press, drag or scroll to swipe, type to send keys; ⌘1 to ⌘4 are Home, App Switcher, Spotlight and Resume. Taps, scrolls, keys and Resume leave the Mac's front app and pointer alone.
     </p>
     <p>From another Mac, over SSH or Tailscale, forward both ports, then open <code>http://localhost:8766/</code>:</p>
     <pre class="snippet"><code>ssh -N -L 8766:127.0.0.1:8766 -L 5901:127.0.0.1:5901 you@your-mac</code></pre>

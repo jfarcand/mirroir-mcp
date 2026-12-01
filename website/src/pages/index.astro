@@ -253,8 +253,8 @@ app: Clock
         <p class="example-steps"><a href="https://github.com/jfarcand/mirroir-mcp#the-framework" rel="noopener noreferrer">Details on GitHub</a></p>
       </div>
     </div>
-    <h3 class="compare-title">Watch and drive it from anywhere</h3>
-    <p class="alt-install">See your real iPhone live in a browser or a VNC app, at the Mac or away over SSH or Tailscale, and drive it with mouse and keyboard. While your agent drives, the page says so and drops your input. <code>mirroir-mcp install-agent --viewer</code> &middot; <a href={`${docs}#viewer`}>How it works</a></p>
+    <h3 class="compare-title">Watch your agent, take the phone back</h3>
+    <p class="alt-install">The viewer is a seat on your agent's MCP session: watch every tap it makes on your real iPhone, live in a browser, from anywhere over SSH or Tailscale. When it stops, drive the phone yourself through the same tools and permissions. <code>mirroir-mcp install-agent --viewer</code> &middot; <a href={`${docs}#viewer`}>How it works</a></p>
     <h3 class="compare-title">A skill is a short Markdown file</h3>
     <Code code={skillTimer} lang="markdown" theme="github-dark" />
     <p class="alt-install">Steps match text on screen, not coordinates. Once compiled, <code>mirroir test</code> replays it without an LLM. <a href="https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/clock/set-timer.md" rel="noopener noreferrer">The full skill</a> &middot; <a href={`${docs}#skills`}>More skills</a></p>
@@ -270,6 +270,7 @@ app: Clock
       <li><strong><a href={`${repoDocs}skills-and-ci.md`} rel="noopener noreferrer">Skills.</a></strong> <code>generate_skill</code> explores an app and writes SKILL.md files.</li>
       <li><strong><a href={`${repoDocs}compiled-skills.md`} rel="noopener noreferrer">Compiled replay.</a></strong> <code>mirroir test</code> replays a skill with no AI in the loop.</li>
       <li><strong><a href={`${repoDocs}mirroir-run.md`} rel="noopener noreferrer">mirroir-run.</a></strong> One scenario across iPhone, browser and HTTP, with a <code>DRIFT</code> verdict.</li>
+      <li><strong><a href={`${docs}#viewer`}>Live viewer.</a></strong> Watch your agent drive the phone, and take over through the same tools.</li>
     </ul>
   </section>
   <!-- Install -->

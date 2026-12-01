@@ -137,7 +137,7 @@ What to know before relying on it:
 
 #### Live viewer
 
-`serve --viewer` adds a live view of the phone that you drive with the mouse, a touch screen or the keyboard, from a browser or a VNC client. Start it with `install-agent --viewer` (the LaunchAgent gets `--viewer`, and the VNC password `~/.mirroir-mcp/viewer-password` is created). Started by hand, `serve --viewer` refuses to start until that file exists: run `install-agent --viewer` once.
+`serve --viewer` puts you on the same MCP server as your agent: you watch every tap it makes on the phone, live, and when it is not driving you drive, with the mouse, a touch screen or the keyboard, from a browser or a VNC client. Your input becomes the same MCP tool calls, under the same `permissions.json`, in turn with the agent's. Start it with `install-agent --viewer` (the LaunchAgent gets `--viewer`, and the VNC password `~/.mirroir-mcp/viewer-password` is created). Started by hand, `serve --viewer` refuses to start until that file exists: run `install-agent --viewer` once.
 
 How it works:
 
