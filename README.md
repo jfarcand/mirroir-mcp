@@ -79,7 +79,8 @@ Start with OCR. Switch to vision when the screen is mostly icons, or its text is
 - **[Compiled replay](docs/compiled-skills.md).** `mirroir test` replays a skill from the CLI with no AI in the loop: deterministic, no tokens.
 - **[App knowledge](docs/APP.md.spec.md).** APP.md files and [screen recipes](docs/components.md#screen-patterns-recipes) describe an app's screens once, for every agent.
 - **[mirroir-run](docs/mirroir-run.md).** One YAML scenario drives the iPhone, a browser, HTTP and subprocesses, with a third verdict beside pass and fail: `DRIFT` (exit 65), when the output moved past its baseline.
-- **Notes and sharing.** `save_note` keeps one lesson per app for the next session; [`mirroir-mcp serve`](docs/cli.md#serve) shares the phone over HTTP. With `--viewer`, you also watch and drive it live from a browser or a VNC client ([live viewer](docs/cli.md#live-viewer)).
+- **Notes and sharing.** `save_note` keeps one lesson per app for the next session; [`mirroir-mcp serve`](docs/cli.md#serve) shares the phone over HTTP.
+- **[Live viewer](docs/cli.md#live-viewer).** `serve --viewer` lets you watch and drive the phone from a browser or a VNC client, on the Mac or from anywhere over SSH or Tailscale. Taps, scrolls and keys leave the Mac's front app alone.
 
 ## More demos
 

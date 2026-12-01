@@ -238,6 +238,7 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
       <li><a href="#testing">Testing</a></li>
       <li><a href="#compare">Compare</a></li>
       <li><a href="#serve">Serve</a></li>
+      <li><a href="#viewer">Viewer</a></li>
       <li><a href="#mirroir-run">mirroir-run</a></li>
       <li><a href="#more">More docs</a></li>
     </ul>
@@ -379,10 +380,20 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
     <p>From the other machine, forward the port and point the client at the forward:</p>
     <pre class="snippet"><code>{forwardSnippet}</code></pre>
     <p>
-      Add <code>--viewer</code> (<code>install-agent --viewer</code>) to watch and drive the phone live: a page at <code>http://127.0.0.1:8766/</code> (paste the token) and a VNC port, 5901, for Screen Sharing or TigerVNC (password in <code>~/.mirroir-mcp/viewer-password</code>). Each click, drag or key becomes the same tool call an agent makes, under the same <code>permissions.json</code>; taps, scrolls and keys leave the Mac's front app and pointer alone. From another Mac, over SSH or Tailscale, forward both ports and open <code>http://localhost:8766/</code>: <code>ssh -N -L 8766:127.0.0.1:8766 -L 5901:127.0.0.1:5901 you@your-mac</code>. While an agent's call runs, the page says so and drops your input. Controls and limits are in <a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/cli.md#live-viewer" rel="noopener noreferrer">the live viewer guide</a>.
-    </p>
-    <p>
       Whoever holds the token controls the phone, within what <code>permissions.json</code> allows. Read <a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/security.md" rel="noopener noreferrer">Security</a> first; options, grants and removal are in <a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/cli.md#serve" rel="noopener noreferrer"><code>docs/cli.md</code></a>.
+    </p>
+  </section>
+
+  <!-- Viewer: watch and drive the phone live -->
+  <section id="viewer">
+    <h2>Watch and drive it live</h2>
+    <p>
+      <code>install-agent --viewer</code> adds a live view of the phone to <code>serve</code>: a page at <code>http://127.0.0.1:8766/</code> (paste the serve token) and a VNC port, 5901, for Screen Sharing or TigerVNC. Click to tap, hold to long-press, drag or scroll to swipe, type to send keys; ⌘1 to ⌘4 are Home, App Switcher, Spotlight and Resume. Each input is the same tool call an agent makes, under the same <code>permissions.json</code>, and taps, scrolls, keys and Resume leave the Mac's front app and pointer alone.
+    </p>
+    <p>From another Mac, over SSH or Tailscale, forward both ports, then open <code>http://localhost:8766/</code>:</p>
+    <pre class="snippet"><code>ssh -N -L 8766:127.0.0.1:8766 -L 5901:127.0.0.1:5901 you@your-mac</code></pre>
+    <p>
+      An agent on the same serve wins: while its call runs, the page says so and drops your input. Controls and limits are in <a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/cli.md#live-viewer" rel="noopener noreferrer">the live viewer guide</a>.
     </p>
   </section>
 
