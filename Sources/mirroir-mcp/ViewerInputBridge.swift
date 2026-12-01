@@ -330,10 +330,16 @@ final class ViewerLoopToolCaller: ViewerToolCalling, @unchecked Sendable {
         guard ResumeOverlayEscape.resume(mirroring, tag: "viewer") else {
             return ViewerToolResult(text: "iPhone Mirroring's Resume button could not be pressed.", isError: true)
         }
+        // The overlay can give way to another screen, such as iPhone Mirroring
+        // asking for the Mac's password, so only a connected session counts.
         let deadline = Date().addingTimeInterval(TimeInterval(EnvConfig.resumeFromPausedUs) / 1_000_000)
-        while bridge.getState() == .paused, Date() < deadline { usleep(resumePollUs) }
-        guard bridge.getState() != .paused else {
-            return ViewerToolResult(text: "Resume was pressed, and iPhone Mirroring is still paused.", isError: true)
+        while bridge.getState() != .connected, Date() < deadline { usleep(resumePollUs) }
+        guard bridge.getState() == .connected else {
+            let next = mirroring.sessionBlock()
+            return ViewerToolResult(
+                text: "Resume was pressed, and iPhone Mirroring is not connected"
+                    + (next.map { ": the window says \($0.said). \($0.move.advice)" } ?? "."),
+                isError: true)
         }
         DebugLog.persist("viewer", "resumed iPhone Mirroring from the viewer")
         return ViewerToolResult(text: "Resumed.", isError: false)

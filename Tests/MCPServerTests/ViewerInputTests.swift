@@ -258,6 +258,19 @@ final class ViewerInputTests: XCTestCase {
         XCTAssertEqual(bridge.pressResumeCount, 1)
     }
 
+    /// douche, 2026-12-01: Resume was pressed and iPhone Mirroring then asked
+    /// for the Mac's password. That is not a resumed session.
+    func testResumeThatEndsOnAnotherScreenIsNotReportedAsResumed() {
+        let bridge = connectionPaused()
+        bridge.connectOnResume = false
+        let (caller, _, loop) = loopServer(windowSize: CGSize(width: 410, height: 898), state: .paused,
+                                           bridge: bridge)
+        defer { loop.close() }
+        let result = caller.resume(admit: { true })
+        XCTAssertTrue(result.isError, result.text)
+        XCTAssertEqual(bridge.pressResumeCount, 1)
+    }
+
     func testResumeLeavesAPauseItCannotClearToThePerson() {
         let bridge = StubBridge()
         bridge.block = SessionBlock(quoted: ["Mac is locked"], move: .unlockMac)
