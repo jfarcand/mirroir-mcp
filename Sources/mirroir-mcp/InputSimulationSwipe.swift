@@ -70,11 +70,18 @@ extension InputSimulation {
             from: CGPoint(x: startX, y: startY),
             to: CGPoint(x: endX, y: endY),
             durationMs: durationMs,
+            pace: Self.dragPace,
             targetPID: cursorFreePID
         )
         DebugLog.log("swipe", "CGEvent=\(result ? "OK" : "FAILED")")
         guard result else { return "CGEvent swipe failed" }
         return checkLivenessAfter(tag: "swipe", action: "The swipe")
+    }
+
+    /// A viewer swipe replays the person's own drag; an agent's keeps the
+    /// pace whose distance was measured.
+    static var dragPace: SwipeDragPace {
+        ViewerCallScope.current == nil ? .measured : .asRequested
     }
 
     /// Send the swipe's scroll events to the window's process, each addressed to
@@ -93,7 +100,7 @@ extension InputSimulation {
         DebugLog.log("swipe", "from=(\(fromX),\(fromY))->(\(toX),\(toY)) window \(info.windowID) duration=\(durationMs)ms; front app untouched")
         let result = CGEventInput.swipe(
             from: screen(fromX, fromY), to: screen(toX, toY), durationMs: durationMs,
-            targetPID: info.pid,
+            pace: Self.dragPace, targetPID: info.pid,
             stamp: { poster.stamp($0, at: midpoint, in: info) })
         DebugLog.log("swipe", "window events=\(result ? "OK" : "FAILED")")
         guard result else { return "Window swipe failed" }

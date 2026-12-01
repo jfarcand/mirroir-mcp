@@ -127,12 +127,13 @@ enum SwipeGestureProfile {
     }
 
     /// Compute the delta schedule for a swipe covering `deltaX`/`deltaY`
-    /// pixels over `durationMs` milliseconds.
-    static func plan(deltaX: Double, deltaY: Double, durationMs: Int) -> Plan {
+    /// pixels over `durationMs` milliseconds, a drag paced as `pace` says.
+    static func plan(deltaX: Double, deltaY: Double, durationMs: Int, pace: SwipeDragPace = .measured) -> Plan {
         let seconds = Double(max(durationMs, 1)) / 1000.0
         let distance = (deltaX * deltaX + deltaY * deltaY).squareRoot()
         guard distance / seconds >= flickVelocity else {
-            return dragPlan(deltaX: deltaX, deltaY: deltaY, distance: distance, durationMs: durationMs)
+            return dragPlan(deltaX: deltaX, deltaY: deltaY, distance: distance, durationMs: durationMs,
+                            pace: pace)
         }
         let dragStepCount = max(minimumDragSteps, durationMs / frameMs)
         let totalWheel1 = wheelDelta(deltaY * scrollAmplification)
@@ -164,11 +165,13 @@ enum SwipeGestureProfile {
         return Plan(drag: drag, momentum: momentum, durationMs: max(durationMs, 1))
     }
 
-    /// A deliberate drag: evenly spaced frames at no more than `maxDragSpeed`,
-    /// and no momentum, because the finger stops before it lifts.
+    /// A deliberate drag: evenly spaced frames, and no momentum, because the
+    /// finger stops before it lifts. A `.measured` drag goes no faster than
+    /// `maxDragSpeed`; an `.asRequested` one keeps its own duration.
     private static func dragPlan(deltaX: Double, deltaY: Double, distance: Double,
-                                 durationMs: Int) -> Plan {
-        let atMaxSpeed = distance.isFinite ? Int((distance / maxDragSpeed * 1000).rounded(.up)) : 0
+                                 durationMs: Int, pace: SwipeDragPace) -> Plan {
+        let atMaxSpeed = distance.isFinite && pace == .measured
+            ? Int((distance / maxDragSpeed * 1000).rounded(.up)) : 0
         let stretchedMs = min(max(durationMs, atMaxSpeed, 1), maxDragDurationMs)
         let uniform = [Double](repeating: 1.0, count: max(minimumDragSteps, stretchedMs / frameMs))
         let drag = steps(wheel1: wheelDelta(deltaY * dragAmplification),
@@ -216,4 +219,15 @@ enum SwipeGestureProfile {
         }
         return deltas
     }
+}
+
+/// How a slow swipe's drag is paced.
+enum SwipeDragPace: Sendable, Equatable {
+    /// No faster than `SwipeGestureProfile.maxDragSpeed`, the pace at which a
+    /// drag's distance on the phone matches the one asked for: an agent
+    /// chose that distance from the screen it read.
+    case measured
+    /// The duration the caller gave: a person on the live viewer drags at
+    /// their own speed and sees where the list stops.
+    case asRequested
 }

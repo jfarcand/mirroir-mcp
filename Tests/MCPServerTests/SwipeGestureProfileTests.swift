@@ -219,4 +219,34 @@ final class SwipeGestureProfileTests: XCTestCase {
         XCTAssertEqual(totalWheel1(plan), 0)
         XCTAssertEqual(totalWheel2(plan), 0)
     }
+
+    // MARK: - Drag pace
+
+    /// The 350 pt viewer drag measured at 7.4 s on douche: the measured pace
+    /// stretches it to 140 pt/s whatever duration was asked.
+    func testAMeasuredDragIsStretchedToTheMeasuredSpeed() {
+        let plan = SwipeGestureProfile.plan(deltaX: 0, deltaY: -350, durationMs: 1000)
+        XCTAssertEqual(plan.durationMs, 2500)
+        XCTAssertTrue(plan.momentum.isEmpty)
+    }
+
+    func testADragAsRequestedKeepsItsDuration() {
+        let plan = SwipeGestureProfile.plan(deltaX: 0, deltaY: -350, durationMs: 400, pace: .asRequested)
+        XCTAssertEqual(plan.durationMs, 400)
+        XCTAssertEqual(plan.drag.count, 400 / SwipeGestureProfile.frameMs)
+        XCTAssertTrue(plan.momentum.isEmpty)
+        XCTAssertEqual(totalWheel1(plan), Int32(-350 * SwipeGestureProfile.dragAmplification))
+    }
+
+    func testAFlickIsTheSameAtEitherPace() {
+        XCTAssertEqual(SwipeGestureProfile.plan(deltaX: 0, deltaY: -350, durationMs: 150, pace: .asRequested),
+                       SwipeGestureProfile.plan(deltaX: 0, deltaY: -350, durationMs: 150))
+    }
+
+    func testOnlyViewerSwipesKeepTheirOwnPace() {
+        XCTAssertEqual(InputSimulation.dragPace, .measured)
+        ViewerCallScope.$current.withValue(ViewerCallScope.Call(frameWindowSize: nil)) {
+            XCTAssertEqual(InputSimulation.dragPace, .asRequested)
+        }
+    }
 }

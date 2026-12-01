@@ -137,6 +137,7 @@ enum CGEventInput {
     /// and a `targetPID`, every event is addressed to the window, so neither the
     /// pointer nor the front app is involved.
     static func swipe(from start: CGPoint, to end: CGPoint, durationMs: Int,
+                      pace: SwipeDragPace = .measured,
                       targetPID: pid_t? = nil,
                       stamp: ((CGEvent) -> Void)? = nil) -> Bool {
         let durationMs = safeDurationMs(durationMs)
@@ -174,7 +175,7 @@ enum CGEventInput {
 
         let phaseMayBegin: Int64 = 128
         let plan = SwipeGestureProfile.plan(
-            deltaX: deltaX, deltaY: deltaY, durationMs: durationMs
+            deltaX: deltaX, deltaY: deltaY, durationMs: durationMs, pace: pace
         )
         let sender: TrackpadSender? = TrackpadSender.current()
 
@@ -212,6 +213,11 @@ enum CGEventInput {
         let momentumEnd: Int64 = 3
 
         // Drag phase: the finger is in contact and moving.
+        let dragStarted = DispatchTime.now().uptimeNanoseconds
+        defer {
+            let elapsedMs = (DispatchTime.now().uptimeNanoseconds - dragStarted) / 1_000_000
+            DebugLog.log("swipe", "\(plan.drag.count) drag frames planned for \(plan.durationMs) ms took \(elapsedMs) ms")
+        }
         for (index, step) in plan.drag.enumerated() {
             guard let scroll = makeScrollEvent(step, at: midpoint, velocity: dragVelocities[index],
                                                sender: sender) else { continue }

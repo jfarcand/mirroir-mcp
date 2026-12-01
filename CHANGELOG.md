@@ -6,6 +6,8 @@ What changed for you in each release. Full notes, with every commit, are on [Git
 
 - **Watch and drive the phone live.** `mirroir-mcp serve --viewer` serves a page at `http://127.0.0.1:8766/` (H.264 video, or JPEG where the browser has no decoder) and a VNC port, 5901, for Screen Sharing or TigerVNC. Click, hold, drag, scroll and type; ⌘1, ⌘2 and ⌘3 are Home, App Switcher and Spotlight. Both listen on loopback only, behind the serve token or the VNC password: forward them over SSH or Tailscale. An agent on the same serve wins: while its call runs, viewer input is dropped and the page says so ([live viewer](docs/cli.md#live-viewer)).
 
+- **Viewer drags at your own speed.** In `viewerDragMode: scroll`, a drag reaches the phone in about the time you took, where it used to be slowed to 140 points per second (a 350-point drag took over 7 seconds). Agent swipes keep the measured pace.
+
 - **Stop a long call.** Press Esc in your client (it sends `notifications/cancelled`), or close the connection to `mirroir-mcp serve`: `run_steps`, `scroll_to`, `measure` and `generate_skill` explore stop at their next check, between two actions on the phone, never during one. A cancelled explore keeps the screens it mapped.
 
 - **Progress on long calls.** A client that asks for progress (`progressToken`) sees each step of `run_steps`, each scroll of `scroll_to`, and explore's screens and actions as they happen. Over `serve`, the reply becomes an event stream when the client accepts one.
