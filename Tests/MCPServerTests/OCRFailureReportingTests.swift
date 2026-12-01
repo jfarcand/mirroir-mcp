@@ -180,14 +180,15 @@ struct OCRFailureReportingTests {
                 text: TextRecognitionSelfTest.probeText, tapX: 10, textTopY: 10,
                 textBottomY: 30, bboxWidth: 100, confidence: 0.99)]
             return recognizer
-        }, report: lines.append)
+        }, report: lines.append, tracker: TextRecognitionWarmUp())
         #expect(lines.waitForOne()?.hasPrefix("OCR warm-up read the probe in") == true)
     }
 
     @Test("The startup warm-up reports a broken engine instead of hiding it")
     func warmUpReportsAFailure() {
         let lines = WarmUpLines()
-        MirroirMCP.warmUpTextRecognition(using: { StubTextRecognizer() }, report: lines.append)
+        MirroirMCP.warmUpTextRecognition(using: { StubTextRecognizer() }, report: lines.append,
+                                         tracker: TextRecognitionWarmUp())
         #expect(lines.waitForOne()?.hasPrefix("OCR warm-up failed:") == true)
     }
 

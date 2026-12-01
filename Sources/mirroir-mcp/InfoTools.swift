@@ -222,7 +222,8 @@ extension MirroirMCP {
                         + "Dock. Bring the window back, then retry."
                 }
 
-                let notes = [OwnerPause.current().map(OwnerPause.statusLine), updateNotice()].compactMap { $0 }
+                let notes = [OwnerPause.current().map(OwnerPause.statusLine),
+                             TextRecognitionWarmUp.shared.statusLine(), updateNotice()].compactMap { $0 }
                 return .text(([mirroringStatus] + notes).joined(separator: "\n\n"))
             }
         ))

@@ -158,13 +158,17 @@ struct MirroirMCP {
     /// Read a known word once, in the background, as the server starts. On
     /// macOS 27 the first read by a new build compiles Vision's text model,
     /// which takes close to a minute; done here, that compile usually ends
-    /// before the agent's first screen read instead of during it.
+    /// before the agent's first screen read instead of during it. `tracker`
+    /// knows while it runs, so `serve` can hold agent calls off its loop.
     @discardableResult
     static func warmUpTextRecognition(
         using makeRecognizer: @escaping @Sendable () -> any TextRecognizing = { buildTextRecognizer() },
-        report: @escaping @Sendable (String) -> Void = { DebugLog.persist("startup", $0) }
+        report: @escaping @Sendable (String) -> Void = { DebugLog.persist("startup", $0) },
+        tracker: TextRecognitionWarmUp = .shared
     ) -> Thread {
+        tracker.begin()
         let warmUp = Thread {
+            defer { tracker.finish() }
             switch TextRecognitionSelfTest.run(using: makeRecognizer()) {
             case .passed(let milliseconds):
                 report("OCR warm-up read the probe in \(milliseconds) ms")

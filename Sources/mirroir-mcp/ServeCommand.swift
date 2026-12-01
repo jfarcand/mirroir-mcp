@@ -213,15 +213,20 @@ enum ServeCommand {
     /// it was meant for is no longer the screen showing. A client that leaves
     /// while its call runs cancels it, and the tool stops at its next check.
     /// While an agent's tool call runs, the viewer's clients are told an agent
-    /// is driving.
+    /// is driving. A tool call that arrives while the OCR warm-up runs waits
+    /// for it before taking its turn, so the loop stays free for the viewer.
     static func responder(
-        for server: MCPServer, endpoint: MCPHTTPEndpoint.Config, on loop: SerialJobLoop, viewer: ViewerHub? = nil
+        for server: MCPServer, endpoint: MCPHTTPEndpoint.Config, on loop: SerialJobLoop, viewer: ViewerHub? = nil,
+        warmUp: TextRecognitionWarmUp = .shared
     ) -> HTTPResponder {
         HTTPResponder(
             refuse: { MCPHTTPEndpoint.refusalBeforeBody($0, config: endpoint) },
             respond: { request, channel in
                 MCPHTTPEndpoint.respond(to: request, config: endpoint, channel: channel) { rpc, call in
-                    loop.perform {
+                    if TextRecognitionWarmUp.callWaits(method: rpc.method, toolName: rpc.params?.getToolName()) {
+                        warmUp.waitUntilFinished(isCancelled: { call.isCancelled })
+                    }
+                    return loop.perform {
                         guard !call.isCancelled else { return nil }
                         guard let viewer, rpc.method == "tools/call" else { return server.handleRequest(rpc, call: call) }
                         return viewer.duringAgentCall { server.handleRequest(rpc, call: call) }
