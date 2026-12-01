@@ -112,7 +112,9 @@ final class ViewerHub: @unchecked Sendable {
         input = ViewerInputBridge(caller: caller, pasteboard: pasteboard)
         input.observe(
             touchHeld: { [weak self] held in self?.update { $0.hostFocusBorrowed = held } },
-            result: { [weak self] result in self?.update { $0.inputRefusal = result.isError ? result.text : nil } })
+            result: { [weak self] result in
+                self?.update { $0.inputRefusal = result.isError && result != .pausedByMirroring ? result.text : nil }
+            })
     }
 
     /// A fresh id for a client about to attach.

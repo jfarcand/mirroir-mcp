@@ -31,11 +31,12 @@ const RECONNECT_DELAYS = [1, 2, 4, 8, 15, 30];
  */
 const CLIPBOARD_SYNC_MS = 1000;
 /** Command+digit shortcuts the server reads as phone buttons (RFBKeysym.swift). */
-const PHONE_BUTTONS = { home: '1', switcher: '2', spotlight: '3' };
+const PHONE_BUTTONS = { home: '1', switcher: '2', spotlight: '3', resume: '4' };
 
 const $ = (id) => document.getElementById(id);
 const ui = {
   canvas: $('screen'),
+  resumeButton: $('button-resume'),
   tokenForm: $('token-form'),
   tokenInput: $('token'),
   tokenError: $('token-error'),
@@ -151,7 +152,7 @@ function showStatus(status) {
   const lines = [];
   if (status) {
     if (status.agentDriving) lines.push(['agent', 'An agent is driving the phone. Your input is dropped until its call ends.']);
-    if (status.paused) lines.push(['paused', 'iPhone Mirroring is paused. Resume it on the Mac; the viewer does not.']);
+    if (status.paused) lines.push(['paused', 'iPhone Mirroring is paused. Press Resume, or the Resume button on the screen.']);
     if (status.hostFocusBorrowed) lines.push(['focus', 'A drag is borrowing the Mac’s front app and pointer.']);
     if (status.inputRefusal) lines.push(['refusal', status.inputRefusal]);
     ui.dragMode.textContent = status.dragMode === 'scroll'
@@ -165,6 +166,8 @@ function showStatus(status) {
     return item;
   }));
   ui.banner.hidden = lines.length === 0;
+  ui.resumeButton.hidden = !status?.paused;
+  ui.resumeButton.disabled = !session || Boolean(status?.agentDriving);
 }
 
 /** Text the phone copied: offered to the browser's clipboard. */

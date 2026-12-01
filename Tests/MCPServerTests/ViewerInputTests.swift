@@ -170,11 +170,11 @@ final class ViewerInputTests: XCTestCase {
     // MARK: - Through the server
 
     /// A server with the real tools over stub input, served on a loop thread.
-    private func loopServer(windowSize: CGSize, state: WindowState = .connected)
+    private func loopServer(windowSize: CGSize, state: WindowState = .connected,
+                            bridge: StubBridge = StubBridge())
         -> (ViewerLoopToolCaller, StubInput, SerialJobLoop) {
         let policy = PermissionPolicy(skipPermissions: true, config: nil)
         let server = MCPServer(policy: policy, transport: .http)
-        let bridge = StubBridge()
         bridge.windowInfo = WindowInfo(windowID: 1, position: .zero, size: windowSize, pid: 1)
         bridge.state = state
         let input = StubInput()
@@ -201,16 +201,81 @@ final class ViewerInputTests: XCTestCase {
         XCTAssertFalse(result.text.contains("Screen now:"), "a viewer click reads nothing back: \(result.text)")
     }
 
-    func testNothingIsSentWhileTheMirrorIsPausedAndNothingResumesIt() {
-        let (caller, input, loop) = loopServer(windowSize: CGSize(width: 410, height: 898), state: .paused)
+    /// A paused bridge showing "Connection Paused", connected again once Resume is pressed.
+    private func connectionPaused() -> StubBridge {
+        let bridge = StubBridge()
+        bridge.block = SessionBlock(quoted: ["Connection Paused", "[Resume]"], move: .pressResume)
+        bridge.connectOnResume = true
+        return bridge
+    }
+
+    func testNoInputIsSentWhileTheMirrorIsPaused() {
+        let bridge = connectionPaused()
+        let (caller, input, loop) = loopServer(windowSize: CGSize(width: 410, height: 898), state: .paused,
+                                               bridge: bridge)
         defer { loop.close() }
-        for tool in ["tap", "press_key"] {
-            let result = caller.call(tool: tool, arguments: ["x": .number(10), "y": .number(10), "key": .string("a")],
-                                     frameWindowSize: CGSize(width: 410, height: 898))
-            XCTAssertEqual(result, ViewerToolResult(text: ViewerLoopToolCaller.pausedRefusal, isError: true))
+        for tool in ["press_key", "swipe"] {
+            let result = caller.call(tool: tool, arguments: ["key": .string("a")], frameWindowSize: nil)
+            XCTAssertEqual(result, .pausedByMirroring)
         }
-        XCTAssertTrue(input.tapCalls.isEmpty)
         XCTAssertTrue(input.keyboardLog.isEmpty)
+        XCTAssertTrue(input.swipeCalls.isEmpty)
+        XCTAssertEqual(bridge.pressResumeCount, 0, "only Resume or a tap on the overlay resumes")
+    }
+
+    func testResumePressesResumeWhilePaused() {
+        let bridge = connectionPaused()
+        let (caller, input, loop) = loopServer(windowSize: CGSize(width: 410, height: 898), state: .paused,
+                                               bridge: bridge)
+        defer { loop.close() }
+        let result = caller.resume(admit: { true })
+        XCTAssertFalse(result.isError, result.text)
+        XCTAssertEqual(bridge.pressResumeCount, 1)
+        XCTAssertEqual(bridge.state, .connected)
+        XCTAssertTrue(input.tapCalls.isEmpty, "nothing is tapped on the phone")
+    }
+
+    func testATapOnThePausedOverlayResumesAndIsNotSent() {
+        let bridge = connectionPaused()
+        let (caller, input, loop) = loopServer(windowSize: CGSize(width: 410, height: 898), state: .paused,
+                                               bridge: bridge)
+        defer { loop.close() }
+        let result = caller.call(tool: "tap", arguments: ["x": .number(157), "y": .number(446)],
+                                 frameWindowSize: CGSize(width: 410, height: 898))
+        XCTAssertFalse(result.isError, result.text)
+        XCTAssertEqual(bridge.pressResumeCount, 1)
+        XCTAssertTrue(input.tapCalls.isEmpty, "the tap was read on the paused screen, so it is not sent")
+    }
+
+    /// serve hands the viewer the active target through `ActiveTargetWindowBridge`,
+    /// which forwards only `WindowBridging`: Resume must still reach the target's own bridge.
+    func testResumeReachesTheTargetThroughTheViewersBridge() {
+        let bridge = connectionPaused()
+        bridge.state = .paused
+        let registry = makeTestRegistry(bridge: bridge, input: StubInput(), describer: StubDescriber())
+        let result = ViewerLoopToolCaller.resume(ActiveTargetWindowBridge(registry: registry))
+        XCTAssertFalse(result.isError, result.text)
+        XCTAssertEqual(bridge.pressResumeCount, 1)
+    }
+
+    func testResumeLeavesAPauseItCannotClearToThePerson() {
+        let bridge = StubBridge()
+        bridge.block = SessionBlock(quoted: ["Mac is locked"], move: .unlockMac)
+        let (caller, _, loop) = loopServer(windowSize: CGSize(width: 410, height: 898), state: .paused,
+                                           bridge: bridge)
+        defer { loop.close() }
+        let result = caller.resume(admit: { true })
+        XCTAssertTrue(result.isError)
+        XCTAssertEqual(bridge.pressResumeCount, 0)
+    }
+
+    func testResumeIsDroppedWhenAnAgentOvertookIt() {
+        let bridge = connectionPaused()
+        let (caller, _, loop) = loopServer(windowSize: CGSize(width: 410, height: 898), state: .paused,
+                                           bridge: bridge)
+        defer { loop.close() }
+        XCTAssertEqual(caller.resume(admit: { false }), .overtakenByAgent)
+        XCTAssertEqual(bridge.pressResumeCount, 0)
     }
 
     func testACallAnAgentOvertookIsNotRun() {
@@ -264,6 +329,10 @@ final class GatedToolCaller: ViewerToolCalling, @unchecked Sendable {
         let admitted = admit()
         lock.withLock { answers.append(admitted) }
         return admitted ? ViewerToolResult(text: "ok", isError: false) : .overtakenByAgent
+    }
+
+    func resume(admit: @escaping @Sendable () -> Bool) -> ViewerToolResult {
+        call(tool: "resume", arguments: [:], frameWindowSize: nil, admit: admit)
     }
 
     var admitted: [Bool] { lock.withLock { answers } }

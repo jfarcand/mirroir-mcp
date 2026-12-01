@@ -195,72 +195,6 @@ final class InputSimulation: Sendable {
             + "input (\(state)). Describe the screen before the next action."
     }
 
-    /// Free a session suspended by a target interruption (on iPhone Mirroring: the
-    /// "iPhone camera is not available from Mac" OK dialog, or the plain "click to
-    /// resume" overlay) by running the registered `SessionEscapePlugin`s. The
-    /// framework is target-agnostic; the bundled plugins handle iPhone Continuity
-    /// dialogs via a real mouse click that frees the session even when CGEvent
-    /// input to the device is rejected. Interruptions can re-arm, so it retries.
-    /// Returns true if the session is connected (or was never paused).
-    func freePausedSession(tag: String) -> Bool {
-        guard bridge.getState() == .paused else { return true }
-        let click = escapeClick()
-        for attempt in 0 ..< EnvConfig.pausedDismissClickAttempts {
-            DebugLog.log(tag, "session paused — running escape plugins " +
-                "(attempt \(attempt + 1)/\(EnvConfig.pausedDismissClickAttempts))")
-            // Try registered escape plugins in order (camera dialog → resume overlay).
-            guard SessionEscapeRegistry.attemptEscape(
-                bridge: bridge, click: click, tag: tag) else {
-                // No plugin recognized this interruption — nothing more to try.
-                // A previous attempt's click can still be taking effect (the
-                // overlay fades after the session resumes), so give it the
-                // resume settle time before reporting the session as paused.
-                if attempt > 0 { usleep(EnvConfig.resumeFromPausedUs) }
-                return bridge.getState() == .connected
-            }
-            usleep(EnvConfig.resumeFromPausedUs)
-            if bridge.getState() == .connected {
-                DebugLog.log(tag, "session freed — now connected")
-                return true
-            }
-        }
-        return bridge.getState() == .connected
-    }
-
-    /// Ensure the target is connected, first freeing it from any interruption
-    /// (via the registered session-escape plugins) if needed, after launching a
-    /// target that is not running (`launchIfNotRunning`). Returns nil when
-    /// connected (possibly after freeing), or the state error when it still
-    /// cannot accept input.
-    func ensureConnected(tag: String) -> String? {
-        launchIfNotRunning(tag: tag)
-        // An escape plugin frees the session with a real click, which would
-        // lift a held touch, so a held touch leaves the paused state alone.
-        if !touchSession.isHeld, bridge.getState() == .paused {
-            _ = freePausedSession(tag: tag)
-            // A Connect press leaves the window reading "Connecting to".
-            waitForConnection(tag: tag)
-            restartIfResumeFailed(tag: tag)
-        }
-        return checkMirroringConnected(tag: tag)
-    }
-
-    /// A plain "Connection Paused" that pressing Resume did not clear: quit and reopen
-    /// iPhone Mirroring, which does (measured 2026-11-26, connected again in 4 s). Only
-    /// that overlay: an interstitial that needs the user (iPhone in use, Mac locked) is
-    /// left for them.
-    func restartIfResumeFailed(tag: String) {
-        guard bridge.getState() == .paused,
-              let menuBridge = bridge as? MenuActionCapable,
-              menuBridge.sessionBlock()?.move == .pressResume,
-              let restartable = bridge as? any MirroringRestartable else { return }
-        DebugLog.persist(tag, "Resume did not reconnect; restarting iPhone Mirroring")
-        var timing = MirroringRestart.Timing()
-        timing.connectSeconds = 30
-        let outcome = restartable.restart(timing: timing)
-        DebugLog.persist(tag, outcome.message(targetName: bridge.targetName))
-    }
-
     /// Common preamble for pointing operations (tap, swipe, drag, long press, double tap).
     /// Validates that the target is connected, the window exists, and coordinates are in bounds.
     /// Refuses first while a persistent touch is held (`TouchSession.heldRefusal`), so
@@ -287,8 +221,13 @@ final class InputSimulation: Sendable {
             DebugLog.log(tag, "REJECTED: touch held")
             return (nil, false, refusal, nil)
         }
-        if let stateError = ensureConnected(tag: tag) {
+        let connection = connectingFreeingPause(tag: tag)
+        if let stateError = connection.error {
             return (nil, false, stateError, nil)
+        }
+        if connection.freedPause {
+            DebugLog.log(tag, "REJECTED: point was read on the paused screen")
+            return (nil, false, Self.resumedRefusal, nil)
         }
 
         guard let firstRead = bridge.getWindowInfo() else {

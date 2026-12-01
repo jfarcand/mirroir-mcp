@@ -69,6 +69,15 @@ final class ViewerAssetsTests: XCTestCase {
         XCTAssertEqual(served.count, onDisk.count, "one path per file, index.html at /")
     }
 
+    /// The page's Resume button sends Command+4, which the server reads as Resume.
+    func testThePageOffersResumeAsCommandFour() throws {
+        let page = try String(contentsOf: viewerDirectory.appendingPathComponent("index.html"), encoding: .utf8)
+        let script = try String(contentsOf: viewerDirectory.appendingPathComponent("app.js"), encoding: .utf8)
+        XCTAssertTrue(page.contains(#"id="button-resume""#))
+        XCTAssertTrue(script.contains("resume: '4'"))
+        XCTAssertEqual(RFBModifierTracker.intents["4"], .resume)
+    }
+
     func testTheRootIsThePageAsHTML() throws {
         let port = try startHTTP()
         let (head, body) = try get("/", port: port)

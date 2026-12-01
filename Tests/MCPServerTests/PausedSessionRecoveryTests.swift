@@ -75,4 +75,38 @@ final class PausedSessionRecoveryTests: XCTestCase {
         bridge.connectOnResume = true
         XCTAssertNil(makeInput(bridge).ensureConnected(tag: "test"))
     }
+
+    func testFreeingAPauseIsReported() {
+        let bridge = StubBridge()
+        bridge.state = .paused
+        bridge.connectOnResume = true
+        let connection = makeInput(bridge).connectingFreeingPause(tag: "test")
+        XCTAssertNil(connection.error)
+        XCTAssertTrue(connection.freedPause)
+    }
+
+    func testAConnectedSessionFreesNothing() {
+        let connection = makeInput(StubBridge()).connectingFreeingPause(tag: "test")
+        XCTAssertNil(connection.error)
+        XCTAssertFalse(connection.freedPause)
+    }
+
+    /// The point was read on the paused screen ("Resume" on the overlay). Once
+    /// the phone is back it would land on whatever iOS shows, so it is not sent.
+    func testATapReadOnThePausedScreenIsNotSentAfterResume() {
+        let bridge = StubBridge()
+        bridge.state = .paused
+        bridge.block = SessionBlock(quoted: ["Connection Paused", "[Resume]"], move: .pressResume)
+        bridge.connectOnResume = true
+        XCTAssertEqual(makeInput(bridge).tap(x: 157, y: 446), InputSimulation.resumedRefusal)
+        XCTAssertEqual(bridge.pressResumeCount, 1)
+    }
+
+    func testASwipeReadOnThePausedScreenIsNotSentAfterResume() {
+        let bridge = StubBridge()
+        bridge.state = .paused
+        bridge.connectOnResume = true
+        let error = makeInput(bridge).swipe(fromX: 100, fromY: 600, toX: 100, toY: 300, durationMs: 300)
+        XCTAssertEqual(error, InputSimulation.resumedRefusal)
+    }
 }

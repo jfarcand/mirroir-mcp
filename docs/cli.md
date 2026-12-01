@@ -137,24 +137,48 @@ What to know before relying on it:
 
 #### Live viewer
 
-`serve --viewer` adds a live view of the phone that you drive with the mouse, a touch screen or the keyboard. `install-agent --viewer` sets it up in the LaunchAgent and creates the VNC password.
+`serve --viewer` adds a live view of the phone that you drive with the mouse, a touch screen or the keyboard, from a browser or a VNC client. Start it with `install-agent --viewer` (the LaunchAgent gets `--viewer`, and the VNC password `~/.mirroir-mcp/viewer-password` is created). Started by hand, `serve --viewer` refuses to start until that file exists: run `install-agent --viewer` once.
 
-- **Browser:** open `http://127.0.0.1:8766/` and paste the serve token. The page keeps it in that tab only, never in the URL. H.264 video where the browser decodes it (WebCodecs), JPEG frames otherwise.
-- **VNC:** `vnc://127.0.0.1:5901` in Screen Sharing or TigerVNC, with the password in `~/.mirroir-mcp/viewer-password`.
+How it works:
 
-Both listen on loopback only. From another machine, forward them:
+```
+browser ── WebSocket, port 8766 (serve token) ─┐
+                                               ├─> serve ─> tap, swipe, type_text… ─> iPhone Mirroring ─> iPhone
+VNC client ── port 5901 (VNC password) ────────┘   (the same tool calls as an agent, under permissions.json)
+```
+
+The screen comes back the other way: H.264 in Safari and Chrome (WebCodecs), JPEG in other browsers, changed areas to a VNC client.
+
+**On the Mac:** open `http://127.0.0.1:8766/` and paste the token from `~/.mirroir-mcp/serve-token`. The page keeps it in that tab only, never in the URL. Or open `vnc://127.0.0.1:5901` in Screen Sharing or TigerVNC with the VNC password.
+
+**From another Mac:** both ports listen on loopback only, so tunnel them over SSH. Over Tailscale, use the Mac's tailnet name as the SSH host:
 
 ```bash
 ssh -N -L 8766:127.0.0.1:8766 -L 5901:127.0.0.1:5901 you@your-mac
 ```
 
-Or, on a tailnet: run `tailscale serve --bg 8766` on the Mac and start serve with `--allow-origin https://<mac>.<tailnet>.ts.net`, then open that URL.
+Then open `http://localhost:8766/` (paste the token) or `vnc://localhost:5901` on the other Mac. Keep the same port numbers on both ends: the page checks that the `Host` names its own port. To serve the page through `tailscale serve --bg 8766` instead, run `serve --viewer --allow-origin https://<mac>.<tailnet>.ts.net` by hand (`install-agent` does not pass `--allow-origin`) and open that URL; the VNC port still needs the tunnel.
 
-- **Permissions:** viewer input runs as tool calls (`tap`, `long_press`, `swipe`, `touch`, `type_text`, `press_key`; Home, App Switcher and Spotlight are iPhone Mirroring's Cmd+1/2/3, sent through `press_key`) under the same `permissions.json`. With none of them allowed you can watch but not drive: the page shows why each input was refused.
-- **Input:** a click taps, a hold of half a second long-presses, a drag swipes, the wheel scrolls. ⌘1, ⌘2 and ⌘3 (or the page's buttons) are Home, App Switcher and Spotlight.
-- **Drags (`viewerDragMode`):** `handback`, the default, borrows the Mac's front app and pointer for the length of a drag and gives them back. `scroll` sends drags as scrolls and never touches the Mac. Clicks, keys and the wheel never take the front app.
-- **Clipboard:** text copied on the phone shows in the page. Text pasted into the page goes to the Mac's pasteboard and reaches the phone by Universal Clipboard.
-- **Sharing with an agent:** connect the agent to this serve's `/mcp`. While one of its tool calls runs, the viewer says "An agent is driving the phone" and drops viewer input rather than queuing it. A stdio mirroir-mcp is a separate process: the viewer cannot see its calls.
-- **Paused:** while iPhone Mirroring is paused or the Mac is locked, the viewer shows it and refuses input. It does not resume the session: resume it on the Mac.
+| Input | Reaches the phone as |
+|---|---|
+| Click | `tap` |
+| Hold half a second | `long_press` |
+| Drag | `touch` (`viewerDragMode` `handback`, the default) or one `swipe` on release (`scroll`) |
+| Wheel or trackpad scroll | `swipe` |
+| Characters (with Shift or Option), or the page's text field | `type_text`, typed with the keys of the iPhone's layout (`keyboardLayout`) |
+| Return, Delete, arrows, Command or Control chords | `press_key` |
+| ⌘1, ⌘2, ⌘3, or the page's buttons | Home, App Switcher, Spotlight |
+| ⌘4, the page's Resume button, or a click on the paused screen | Resume a paused iPhone Mirroring |
+| Text pasted into the page | the Mac's pasteboard, then the phone by Universal Clipboard |
 
-Read [Security](security.md#network-exposure) before turning this on: whoever holds the token controls the phone.
+Text copied on the phone shows in the page. Shift+Escape moves the keyboard off the screen.
+
+- **The Mac is left alone.** Clicks, holds, the wheel, keys, ⌘1 to ⌘4 and Resume do not change the Mac's front app or move its pointer. A `handback` drag borrows both for the length of the drag and gives them back; a `scroll` drag never takes them.
+- **Permissions:** every input is one of the tool calls above under the same `permissions.json`. With none of them allowed you can watch but not drive: the page shows why each input was refused.
+- **An agent wins.** Connect the agent to this serve's `/mcp`. While one of its tool calls runs, the page says "An agent is driving the phone" and viewer input is dropped, not queued. A stdio mirroir-mcp is a separate process: the viewer cannot see its calls.
+- **Paused:** when iPhone Mirroring shows "Connection Paused", press Resume on the page (or click the paused screen): it presses Resume without taking the Mac's front app. Other input waits until the phone is back. A locked Mac or an iPhone in use needs the person there; the page says which.
+- **Picker wheels** (dates, timers) ignore scroll gestures: drag them, in `handback` mode.
+- **Keyboard layout:** keys typed into the iPhone Mirroring window itself, at the Mac or through a Screen Sharing session of the whole Mac, use the iPhone's own hardware-keyboard layout (on a French CSA phone a US `/` types `é`). The viewer instead sends characters, which `type_text` types for the layout in `keyboardLayout`; `press_key` chords use US key positions.
+- **First read after an upgrade:** on macOS 27 the first screen read of a new build compiles Vision's text model, from about 45 seconds to over 2 minutes. The viewer keeps streaming meanwhile; an agent's call waits for it.
+
+Security in short: the page needs the serve token, the VNC port its own password, both are loopback only, and input is limited by `permissions.json`. Whoever holds the token controls the phone. Read [Security](security.md#network-exposure) before turning this on.

@@ -51,6 +51,39 @@ final class SessionEscapeTests: XCTestCase {
         XCTAssertTrue(clicks.isEmpty)
     }
 
+    /// "Connection Paused" shares the dialog buttons' "Resume" title. Clicking it
+    /// would take the host's focus, so the clicking escape leaves it alone.
+    func testContinuityDialogEscapeDeclinesConnectionPaused() {
+        let bridge = StubBridge()
+        bridge.state = .paused
+        bridge.pausedButtonPoint = CGPoint(x: 1548, y: 707)
+        bridge.block = SessionBlock(quoted: ["Connection Paused", "[Resume]"], move: .pressResume)
+        var clicks: [CGPoint] = []
+
+        let acted = ContinuityDialogEscape().attemptEscape(
+            bridge: bridge, click: { clicks.append($0) }, tag: "test")
+
+        XCTAssertFalse(acted)
+        XCTAssertTrue(clicks.isEmpty)
+    }
+
+    func testRegistryPressesResumeWithoutAClickOnConnectionPaused() {
+        let bridge = StubBridge()
+        bridge.state = .paused
+        bridge.pausedButtonPoint = CGPoint(x: 1548, y: 707)
+        bridge.block = SessionBlock(quoted: ["Connection Paused", "[Resume]"], move: .pressResume)
+        bridge.connectOnResume = true
+        var clicks: [CGPoint] = []
+
+        let acted = SessionEscapeRegistry.attemptEscape(
+            bridge: bridge, click: { clicks.append($0) }, tag: "test")
+
+        XCTAssertTrue(acted)
+        XCTAssertTrue(clicks.isEmpty, "no click: the host keeps its focus and cursor")
+        XCTAssertEqual(bridge.pressResumeCount, 1)
+        XCTAssertEqual(bridge.state, .connected)
+    }
+
     // MARK: - ResumeOverlayEscape
 
     func testResumeOverlayEscapePressesResume() {

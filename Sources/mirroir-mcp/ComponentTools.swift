@@ -96,7 +96,7 @@ extension MirroirMCP {
                 let state = bridge.getState()
                 if state == .paused {
                     if let menuBridge = bridge as? (any MenuActionCapable) {
-                        _ = menuBridge.pressResume()
+                        _ = ResumeOverlayEscape.resume(menuBridge, tag: "get_components")
                         usleep(EnvConfig.resumeFromPausedUs)
                     }
                 }

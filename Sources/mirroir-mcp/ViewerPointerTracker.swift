@@ -38,6 +38,8 @@ enum ViewerInputAction: Equatable, Sendable {
     case home
     case appSwitcher
     case spotlight
+    /// Resume a paused iPhone Mirroring session.
+    case resume
     /// Text the client copied, for the Mac's pasteboard (and so the phone's).
     case pasteboard(String)
 }

@@ -56,7 +56,10 @@ enum ViewerAssets {
 struct ActiveTargetWindowBridge: WindowBridging {
     let registry: TargetRegistry
 
-    private var bridge: any WindowBridging { registry.activeTarget.bridge }
+    /// The active target's own bridge, with the capabilities this wrapper
+    /// does not forward (resuming a paused session, among them).
+    var current: any WindowBridging { registry.activeTarget.bridge }
+    private var bridge: any WindowBridging { current }
 
     /// The active local target's registry name, which a tool's `target`
     /// argument takes.

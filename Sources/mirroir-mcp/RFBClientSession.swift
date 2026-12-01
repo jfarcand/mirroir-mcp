@@ -313,6 +313,7 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
         case .home: return .home
         case .appSwitcher: return .appSwitcher
         case .spotlight: return .spotlight
+        case .resume: return .resume
         }
     }
 

@@ -22,9 +22,12 @@ import HelperLib
 
 /// iPhone Mirroring escape: dismisses a Continuity dialog — e.g. "iPhone camera
 /// is not available from Mac" (the Instagram Story camera trap) or any titled
-/// OK/Resume prompt — by mouse-clicking its button. A real click frees the
+/// OK prompt — by mouse-clicking its button. A real click frees the
 /// session even when CGEvent input to the device is rejected and AX-press is
-/// inert on the button. Applies only to mirroring targets (`MenuActionCapable`);
+/// inert on the button. It declines a plain "Connection Paused": that overlay's
+/// Resume button shares the dialog buttons' titles, and clicking it activates
+/// iPhone Mirroring, so `ResumeOverlayEscape` presses it instead, without
+/// taking the host's focus. Applies only to mirroring targets (`MenuActionCapable`);
 /// returns false (no-op) for other targets so it can share one registry.
 struct ContinuityDialogEscape: SessionEscapePlugin {
     let id = "continuity-dialog"
@@ -33,6 +36,7 @@ struct ContinuityDialogEscape: SessionEscapePlugin {
         bridge: any WindowBridging, click: (CGPoint) -> Void, tag: String
     ) -> Bool {
         guard let mirroring = bridge as? MenuActionCapable,
+              mirroring.sessionBlock()?.move != .pressResume,
               let point = mirroring.pausedDismissButtonPoint() else { return false }
         DebugLog.log(tag, "escape[\(id)]: mouse-clicking dismiss button at " +
             "screen=(\(Int(point.x)),\(Int(point.y)))")
@@ -41,17 +45,26 @@ struct ContinuityDialogEscape: SessionEscapePlugin {
     }
 }
 
-/// iPhone Mirroring escape: resumes the plain "click to resume" overlay (no
-/// titled button) via AX-press. Tried after `ContinuityDialogEscape` so a precise
-/// titled button wins first. No-op for non-mirroring targets.
+/// iPhone Mirroring escape: resumes the "Connection Paused" overlay via AX-press,
+/// which leaves the host's front app and cursor alone. Tried after
+/// `ContinuityDialogEscape`, which handles the dialogs that need a real click.
+/// No-op for non-mirroring targets.
 struct ResumeOverlayEscape: SessionEscapePlugin {
-    let id = "resume-overlay"
+    static let escapeID = "resume-overlay"
+    let id = ResumeOverlayEscape.escapeID
 
     func attemptEscape(
         bridge: any WindowBridging, click: (CGPoint) -> Void, tag: String
     ) -> Bool {
         guard let mirroring = bridge as? MenuActionCapable else { return false }
-        DebugLog.log(tag, "escape[\(id)]: pressing Resume")
+        return Self.resume(mirroring, tag: tag)
+    }
+
+    /// Press Resume on the overlay: the one way mirroir resumes a paused session,
+    /// for the input preamble, `get_components` and the live viewer alike.
+    /// Returns false when nothing was pressed.
+    static func resume(_ mirroring: MenuActionCapable, tag: String) -> Bool {
+        DebugLog.log(tag, "escape[\(escapeID)]: pressing Resume")
         return mirroring.pressResume()
     }
 }

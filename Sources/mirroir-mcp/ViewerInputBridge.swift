@@ -177,6 +177,8 @@ final class ViewerInputBridge: @unchecked Sendable {
             report(pressShortcut(Self.appSwitcherShortcut))
         case .spotlight:
             report(pressShortcut(Self.spotlightShortcut))
+        case .resume:
+            report(caller.resume(admit: admission()))
         case .pasteboard(let text):
             if !pasteboard.replaceContents(with: text) {
                 report(ViewerToolResult(text: "The Mac's pasteboard refused the viewer's copied text.", isError: true))
@@ -205,14 +207,15 @@ final class ViewerInputBridge: @unchecked Sendable {
                        "duration_ms": .number(Double(durationMs))], size)
     }
 
+    /// Whether the running action may still run: not when an agent's call
+    /// began after it was taken from the queue.
+    private func admission() -> @Sendable () -> Bool {
+        guard let epoch = currentEpoch else { return { true } }
+        return { [self] in lock.withLock { agentEpoch } == epoch }
+    }
+
     private func call(_ tool: String, _ arguments: [String: JSONValue], _ size: CGSize?) -> ViewerToolResult {
-        let admit: @Sendable () -> Bool
-        if let epoch = currentEpoch {
-            admit = { [self] in lock.withLock { agentEpoch } == epoch }
-        } else {
-            admit = { true }
-        }
-        let result = caller.call(tool: tool, arguments: arguments, frameWindowSize: size, admit: admit)
+        let result = caller.call(tool: tool, arguments: arguments, frameWindowSize: size, admit: admission())
         if result.isError { DebugLog.log("viewer", "\(tool) refused: \(result.text)") }
         return result
     }
@@ -245,13 +248,13 @@ final class ViewerInputBridge: @unchecked Sendable {
 /// through `MCPServer.handleRequest`, run on the loop's thread in turn with
 /// every agent call, inside a `ViewerCallScope` naming the viewer's frame.
 ///
-/// While the mirror is paused nothing is called: the input tools would try to
-/// resume it (escape plugins, a restart), which takes the Mac's front and
-/// pointer, and resuming is the user's to do on the Mac.
+/// While the mirror is paused no input tool is called: their preamble could
+/// restart iPhone Mirroring, which takes the Mac's front. Resume is pressed
+/// instead, through Accessibility, when the viewer asks for it (`resume`) or
+/// taps the paused overlay; the tap itself is never sent.
 final class ViewerLoopToolCaller: ViewerToolCalling, @unchecked Sendable {
-    /// The answer to viewer input while the mirror is paused.
-    static let pausedRefusal = "iPhone Mirroring is paused. The viewer does not resume it: "
-        + "resume it on the Mac, and the viewer's input reaches the phone again."
+    /// How often a resume checks whether the session is back.
+    static let resumePollUs: useconds_t = 100_000
 
     private let server: MCPServer
     private let loop: SerialJobLoop
@@ -284,21 +287,63 @@ final class ViewerLoopToolCaller: ViewerToolCalling, @unchecked Sendable {
         // Judged on the loop's thread, just before the call: nothing else runs in between.
         let outcome = loop.perform { () -> LoopOutcome? in
             guard admit() else { return .overtaken }
-            guard bridge.getState() != .paused else { return .paused }
+            guard bridge.getState() != .paused else {
+                // A tap on the paused overlay means Resume; any other input waits for it.
+                return tool == "tap" ? .resumed(Self.resume(bridge)) : .paused
+            }
             return .answered(ViewerCallScope.$current.withValue(scope) { server.handleRequest(request) })
         }
         switch outcome {
         case .overtaken?: return .overtakenByAgent
-        case .paused?: return ViewerToolResult(text: Self.pausedRefusal, isError: true)
+        case .paused?: return .pausedByMirroring
+        case .resumed(let result)?: return result
         case .answered(let response)?: return Self.result(of: response)
         case nil: return Self.result(of: nil)
         }
+    }
+
+    func resume(admit: @escaping @Sendable () -> Bool) -> ViewerToolResult {
+        let bridge = self.bridge
+        let outcome = loop.perform { () -> ViewerToolResult? in
+            guard admit() else { return .overtakenByAgent }
+            return Self.resume(bridge)
+        }
+        return outcome ?? Self.result(of: nil)
+    }
+
+    /// Press Resume on a plain "Connection Paused" and wait for the session to
+    /// come back. Other interruptions (the Mac locked, the iPhone in use) need
+    /// the person at the phone or the Mac, and are only described.
+    static func resume(_ viewerBridge: any WindowBridging) -> ViewerToolResult {
+        let bridge = (viewerBridge as? ActiveTargetWindowBridge)?.current ?? viewerBridge
+        guard bridge.getState() == .paused else {
+            return ViewerToolResult(text: "iPhone Mirroring is not paused.", isError: false)
+        }
+        guard let mirroring = bridge as? MenuActionCapable,
+              let block = mirroring.sessionBlock(), block.move == .pressResume else {
+            let block = (bridge as? MenuActionCapable)?.sessionBlock()
+            return ViewerToolResult(
+                text: "iPhone Mirroring is paused, and Resume does not clear it"
+                    + (block.map { ": the window says \($0.said). \($0.move.advice)" } ?? "."),
+                isError: true)
+        }
+        guard ResumeOverlayEscape.resume(mirroring, tag: "viewer") else {
+            return ViewerToolResult(text: "iPhone Mirroring's Resume button could not be pressed.", isError: true)
+        }
+        let deadline = Date().addingTimeInterval(TimeInterval(EnvConfig.resumeFromPausedUs) / 1_000_000)
+        while bridge.getState() == .paused, Date() < deadline { usleep(resumePollUs) }
+        guard bridge.getState() != .paused else {
+            return ViewerToolResult(text: "Resume was pressed, and iPhone Mirroring is still paused.", isError: true)
+        }
+        DebugLog.persist("viewer", "resumed iPhone Mirroring from the viewer")
+        return ViewerToolResult(text: "Resumed.", isError: false)
     }
 
     /// What one turn on the loop came back with.
     private enum LoopOutcome: Sendable {
         case overtaken
         case paused
+        case resumed(ViewerToolResult)
         case answered(JSONRPCResponse?)
     }
 

@@ -56,6 +56,8 @@ enum RFBKeyAction: Equatable, Sendable {
     case appSwitcher
     /// Cmd+3: open Spotlight.
     case spotlight
+    /// Cmd+4: resume a paused iPhone Mirroring session.
+    case resume
 }
 
 /// X11 keysym tables (keysyms from X11 `keysymdef.h`; the RFC 6143 7.5.4
@@ -191,5 +193,6 @@ struct RFBModifierTracker: Equatable, Sendable {
         "1": .home,
         "2": .appSwitcher,
         "3": .spotlight,
+        "4": .resume,
     ]
 }

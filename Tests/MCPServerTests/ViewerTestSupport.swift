@@ -169,6 +169,11 @@ final class RecordingToolCaller: ViewerToolCalling, @unchecked Sendable {
         }
     }
 
+    /// Recorded as a call to "resume", so tests see it in order with the rest.
+    func resume(admit: @escaping @Sendable () -> Bool) -> ViewerToolResult {
+        call(tool: "resume", arguments: [:], frameWindowSize: nil, admit: admit)
+    }
+
     var calls: [Call] { lock.withLock { log } }
 }
 

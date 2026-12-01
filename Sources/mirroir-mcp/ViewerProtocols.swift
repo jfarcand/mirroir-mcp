@@ -46,6 +46,12 @@ struct ViewerToolResult: Equatable, Sendable {
     static let overtakenByAgent = ViewerToolResult(
         text: "An agent is driving the phone, so the viewer's input was dropped, not run.",
         isError: true)
+
+    /// The answer to viewer input while iPhone Mirroring is paused. The
+    /// status already says the mirror is paused, so the page does not repeat it.
+    static let pausedByMirroring = ViewerToolResult(
+        text: "iPhone Mirroring is paused, so the viewer's input was not sent. Press Resume.",
+        isError: true)
 }
 
 /// Runs viewer input as MCP tool calls, one at a time, in the same order as
@@ -62,6 +68,10 @@ protocol ViewerToolCalling: Sendable {
     /// `ViewerToolResult.overtakenByAgent`.
     func call(tool: String, arguments: [String: JSONValue], frameWindowSize: CGSize?,
               admit: @escaping @Sendable () -> Bool) -> ViewerToolResult
+
+    /// Resume a paused iPhone Mirroring session, in turn with every other
+    /// call, without taking the Mac's front or pointer. `admit` works as for `call`.
+    func resume(admit: @escaping @Sendable () -> Bool) -> ViewerToolResult
 }
 
 extension ViewerToolCalling {

@@ -251,6 +251,19 @@ final class RFBClientSessionTests: XCTestCase {
             "iPhone — paused")
     }
 
+    /// The status already says the mirror is paused; its refusal is not shown a second time.
+    func testAPausedRefusalIsNotRepeatedAsAnInputRefusal() {
+        caller.refusals["press_key"] = ViewerToolResult.pausedByMirroring.text
+        hub.input.enqueue([.pressKey(key: "a", modifiers: [])], frameWindowSize: nil)
+        hub.input.waitUntilIdle()
+        XCTAssertNil(hub.status.inputRefusal)
+
+        caller.refusals["press_key"] = "press_key is not allowed"
+        hub.input.enqueue([.pressKey(key: "a", modifiers: [])], frameWindowSize: nil)
+        hub.input.waitUntilIdle()
+        XCTAssertEqual(hub.status.inputRefusal, "press_key is not allowed")
+    }
+
     func testTheBrowserClientGetsEveryH264FrameStartingWithAResetKeyframe() throws {
         hub = ViewerHub(stream: stream, bridge: LockedWindowBridge(), caller: caller, dragMode: .handback,
                         pasteboard: MemoryPasteboard(), pollInterval: .milliseconds(50),

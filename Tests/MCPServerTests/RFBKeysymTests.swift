@@ -130,7 +130,8 @@ final class RFBKeysymTests: XCTestCase {
         XCTAssertEqual(actions([(0xFFEB, true), (0x31, true), (0x31, false), (0x32, true), (0x33, true)]),
                        [.home, .appSwitcher, .spotlight])
         XCTAssertEqual(actions([(0xFFE7, true), (0x31, true)]), [.home])
-        XCTAssertEqual(actions([(0xFFEB, true), (0x34, true)]), [.press(key: .character("4"), modifiers: [.command])])
+        XCTAssertEqual(actions([(0xFFEB, true), (0x34, true)]), [.resume])
+        XCTAssertEqual(actions([(0xFFEB, true), (0x35, true)]), [.press(key: .character("5"), modifiers: [.command])])
         XCTAssertEqual(actions([(0xFFEB, true), (0xFFE1, true), (0x31, true)]),
                        [.press(key: .character("1"), modifiers: [.command, .shift])])
         XCTAssertEqual(actions([(0x31, true)]), [.type("1")])
