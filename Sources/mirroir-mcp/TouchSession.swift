@@ -93,6 +93,9 @@ final class TouchSession: @unchecked Sendable {
         let restorePoint: CGPoint?
         /// Whether `engagePointer` hid the cursor for this contact.
         let pointerEngaged: Bool
+        /// Runs once the contact is released, however it ends: gives back
+        /// what the press borrowed (the Mac's front app).
+        let afterRelease: (@Sendable () -> Void)?
         /// Monotonic time of the last begin or move.
         var lastActivity: DispatchTime
         /// Distinguishes this contact from a later one, so a move that
@@ -142,23 +145,30 @@ final class TouchSession: @unchecked Sendable {
     }
 
     /// Press at `windowPoint` of `window` and keep the contact held.
+    ///
+    /// `afterRelease` runs once the contact is released by any path; when the
+    /// press itself fails it runs at once.
     func begin(at windowPoint: CGPoint, window: WindowInfo, targetPID: pid_t?,
-               restorePoint: CGPoint?) -> Result<TouchOutcome, TouchSessionError> {
+               restorePoint: CGPoint?,
+               afterRelease: (@Sendable () -> Void)? = nil) -> Result<TouchOutcome, TouchSessionError> {
         lock.lock()
         defer { lock.unlock() }
         if let held = contact {
+            afterRelease?()
             return .failure(.alreadyHeld(at: held.windowPoint))
         }
         let engaged = poster.engagePointer(targetPID: targetPID)
         let screenPoint = Contact.screenPoint(windowPoint, in: window)
         guard poster.press(at: screenPoint, targetPID: targetPID) else {
             poster.disengagePointer(engaged)
+            afterRelease?()
             return .failure(.eventPostFailed(action: "begin"))
         }
         generation += 1
         contact = Contact(windowPoint: windowPoint, window: window, screenPoint: screenPoint,
                           targetPID: targetPID, restorePoint: restorePoint,
-                          pointerEngaged: engaged, lastActivity: .now(), generation: generation)
+                          pointerEngaged: engaged, afterRelease: afterRelease,
+                          lastActivity: .now(), generation: generation)
         lastReleaseReason = nil
         armWatchdogLocked(after: inactivityTimeout)
         DebugLog.log("touch", "began at window=(\(Int(windowPoint.x)),\(Int(windowPoint.y)))")
@@ -278,6 +288,7 @@ final class TouchSession: @unchecked Sendable {
         if let restorePoint = held.restorePoint {
             poster.warpPointer(to: restorePoint)
         }
+        held.afterRelease?()
         contact = nil
         lastReleaseReason = reason
         watchdog?.cancel()

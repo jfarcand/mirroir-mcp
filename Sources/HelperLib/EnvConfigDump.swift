@@ -75,6 +75,14 @@ extension EnvConfig {
                 ("listenSilentStartSeconds", "\(listenSilentStartSeconds)"),
                 ("listenTrailingSilenceSeconds", "\(listenTrailingSilenceSeconds)"),
             ]),
+            ("Viewer", [
+                ("viewer", "\(viewer)"),
+                ("viewerPort", "\(viewerPort)"),
+                ("vncPort", "\(vncPort)"),
+                ("viewerDragMode", viewerDragMode),
+                ("viewerMaxFps", "\(viewerMaxFps)"),
+                ("viewerVideoBitrate", "\(viewerVideoBitrate)"),
+            ]),
             ("Keyboard", [
                 ("deadKeyDelayUs", "\(deadKeyDelayUs)"),
                 ("keyboardLayout", keyboardLayouts.joined(separator: ", ")),

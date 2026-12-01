@@ -28,15 +28,15 @@ enum HTTPServerError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .portInUse(let port): return "Port \(port) is in use. Pass --port."
+        case .portInUse(let port): return "Port \(port) is in use. Choose another port."
         case .failed(let reason): return "The listener could not start: \(reason)"
         }
     }
 }
 
-/// Serves HTTP on `127.0.0.1` only. The address is fixed in the type, not a
-/// parameter: the requests carry a bearer token and screen contents in clear
-/// text, which is safe on loopback and nowhere else.
+/// Serves HTTP on `127.0.0.1` only, bound through `LoopbackListener`: the
+/// requests carry a bearer token and screen contents in clear text, which is
+/// safe on loopback and nowhere else.
 ///
 /// Requests are answered one at a time, in the order their last byte arrived.
 /// A request whose client closes the connection while it waits or runs is
@@ -44,14 +44,10 @@ enum HTTPServerError: LocalizedError, Equatable {
 /// reply can stream server-sent events before it ends.
 final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
 
-    /// The only address the listener binds.
-    static let loopbackHost = "127.0.0.1"
     /// Connections served at once; one past this is answered 503 and closed.
     static let maxConnections = 16
     /// How long a connection may take to send its whole request.
     static let readTimeout: TimeInterval = 30
-    /// How long `start` waits for the listener to bind.
-    static let startTimeout: TimeInterval = 5
     /// Most bytes taken from a connection in one read.
     private static let readChunkBytes = 64 * 1024
 
@@ -81,71 +77,17 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
         queue.sync { listener?.port?.rawValue }
     }
 
-    /// The address the listener is told to bind.
-    static func localEndpoint(port: UInt16) -> NWEndpoint {
-        .hostPort(host: NWEndpoint.Host(loopbackHost), port: NWEndpoint.Port(rawValue: port) ?? .any)
-    }
-
     func start(responder: HTTPResponder) throws {
-        let parameters = NWParameters.tcp
-        parameters.requiredLocalEndpoint = Self.localEndpoint(port: requestedPort)
-        parameters.acceptLocalOnly = true
-        let listener: NWListener
-        do {
-            listener = try NWListener(using: parameters)
-        } catch {
-            throw HTTPServerError.failed(error.localizedDescription)
-        }
-
-        let ready = DispatchSemaphore(value: 0)
-        let startFailure = OSAllocatedUnfairLock(initialState: NWError?.none)
-        let answered = OSAllocatedUnfairLock(initialState: false)
-        let onFailure = self.onFailure
-        listener.stateUpdateHandler = { state in
-            // A port another process holds is reported as `failed` or, on some
-            // systems, as `waiting`: either way the listener is not serving.
-            let failure: NWError?
-            switch state {
-            case .ready: failure = nil
-            case .failed(let error), .waiting(let error): failure = error
-            default: return
-            }
-            let first = answered.withLock { seen -> Bool in
-                defer { seen = true }
-                return !seen
-            }
-            if first {
-                startFailure.withLock { $0 = failure }
-                ready.signal()
-            } else if let failure {
-                // It had started, and no longer serves: the owner decides
-                // what to do with a server nobody can reach.
-                onFailure(failure.localizedDescription)
-            }
-        }
-        listener.newConnectionHandler = { [weak self] connection in
-            self?.accept(connection, responder: responder)
-        }
-        listener.start(queue: queue)
-
-        guard ready.wait(timeout: .now() + Self.startTimeout) == .success else {
-            listener.cancel()
-            throw HTTPServerError.failed("no answer from the network stack after \(Int(Self.startTimeout)) s")
-        }
-        if let error = startFailure.withLock({ $0 }) {
-            listener.cancel()
-            if case .posix(let code) = error, code == .EADDRINUSE {
-                throw HTTPServerError.portInUse(requestedPort)
-            }
-            throw HTTPServerError.failed(error.localizedDescription)
-        }
+        let listener = try LoopbackListener.start(
+            port: requestedPort, queue: queue,
+            newConnection: { [weak self] connection in self?.accept(connection, responder: responder) },
+            onFailure: onFailure)
         queue.sync { self.listener = listener }
     }
 
     func stop() {
         queue.sync {
-            listener?.stateUpdateHandler = nil
-            listener?.cancel()
+            LoopbackListener.stop(listener)
             listener = nil
         }
     }

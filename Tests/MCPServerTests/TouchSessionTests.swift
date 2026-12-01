@@ -257,6 +257,61 @@ final class TouchSessionTests: XCTestCase {
         XCTAssertEqual(poster.events.last, .disengage(engaged: true))
     }
 
+    // MARK: - What the press borrowed
+
+    /// Counts how often a session gave back what a press borrowed.
+    private final class Handback: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+        func run() { lock.withLock { count += 1 } }
+        var runs: Int { lock.withLock { count } }
+    }
+
+    private func beginBorrowing(_ session: TouchSession, _ handback: Handback) -> Result<TouchOutcome, TouchSessionError> {
+        session.begin(at: CGPoint(x: 10, y: 20), window: window, targetPID: nil, restorePoint: nil,
+                      afterRelease: { handback.run() })
+    }
+
+    func testTheHandbackRunsOnceWhenTheTouchEndsOrIsCancelled() {
+        for release in [{ (session: TouchSession) in _ = session.end() },
+                        { (session: TouchSession) in _ = session.cancel() }] {
+            let (session, _) = makeSession()
+            let handback = Handback()
+            _ = beginBorrowing(session, handback)
+            XCTAssertEqual(handback.runs, 0, "nothing is given back while the touch is held")
+            release(session)
+            _ = session.cancel()
+            XCTAssertEqual(handback.runs, 1)
+        }
+    }
+
+    func testTheHandbackRunsWhenARotationReleasesTheTouch() {
+        let (session, _) = makeSession()
+        let handback = Handback()
+        _ = beginBorrowing(session, handback)
+        let landscape = WindowInfo(windowID: 1, position: .zero, size: CGSize(width: 868, height: 440), pid: 1)
+        _ = session.move(to: CGPoint(x: 1, y: 1), durationMs: 20, liveWindow: landscape)
+        XCTAssertEqual(handback.runs, 1)
+    }
+
+    func testARefusedBeginGivesBackAtOnce() {
+        let (session, poster) = makeSession()
+        poster.pressSucceeds = false
+        let failed = Handback()
+        _ = beginBorrowing(session, failed)
+        XCTAssertEqual(failed.runs, 1, "a press that failed holds nothing")
+
+        poster.pressSucceeds = true
+        let held = Handback()
+        _ = beginBorrowing(session, held)
+        let second = Handback()
+        XCTAssertEqual(beginBorrowing(session, second), .failure(.alreadyHeld(at: CGPoint(x: 10, y: 20))))
+        XCTAssertEqual(second.runs, 1, "a refused begin borrowed nothing to keep")
+        XCTAssertEqual(held.runs, 0)
+        _ = session.cancel()
+        XCTAssertEqual(held.runs, 1)
+    }
+
     func testMoveDurationOutsideBoundsIsRefusedWithoutPosting() {
         let (session, poster) = makeSession()
         _ = begin(session)

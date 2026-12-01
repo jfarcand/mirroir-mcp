@@ -31,6 +31,29 @@ final class ServeCommandTests: XCTestCase {
         XCTAssertEqual(config.allowedOrigins, [], "no browser origin is accepted unless named")
     }
 
+    func testTheViewerIsOffUnlessAsked() throws {
+        XCTAssertNil(try ServeCommand.parseArguments([]).viewer)
+        let viewer = try XCTUnwrap(try ServeCommand.parseArguments(["--viewer"]).viewer)
+        XCTAssertEqual(viewer, ViewerOptions(viewerPort: 8766, vncPort: 5901, passwordFile: ViewerPassword.defaultPath))
+    }
+
+    func testViewerPortsAreParsed() throws {
+        let config = try ServeCommand.parseArguments(["--viewer", "--viewer-port", "9766", "--vnc-port", "5999"])
+        XCTAssertEqual(config.viewer?.viewerPort, 9766)
+        XCTAssertEqual(config.viewer?.vncPort, 5999)
+        XCTAssertThrowsError(try ServeCommand.parseArguments(["--vnc-port", "0"]))
+        XCTAssertThrowsError(try ServeCommand.parseArguments(["--viewer-port"]))
+    }
+
+    func testAgentCallsShowAsDrivingOnlyWhileTheyRun() throws {
+        let stream = FedFrameStream()
+        let hub = ViewerFixtures.hub(stream: stream, caller: RecordingToolCaller())
+        let seen = hub.duringAgentCall { hub.status.agentDriving }
+        XCTAssertTrue(seen)
+        XCTAssertFalse(hub.status.agentDriving)
+        XCTAssertEqual(hub.desktopName, ViewerHub.baseName)
+    }
+
     func testRejectsANonNumericPort() {
         for raw in ["abc", "0", "65536", "-1", "80.5"] {
             XCTAssertThrowsError(try ServeCommand.parseArguments(["--port", raw]), raw)

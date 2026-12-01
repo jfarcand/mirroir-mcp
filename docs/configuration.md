@@ -85,6 +85,17 @@ Env-var names are derived from the camelCase key by inserting `_` before every u
 | `listenSilentStartSeconds` | `4.0` | Seconds of silence from the start after which `listen` stops and replies that nothing is playing (a muted or paused video) |
 | `listenTrailingSilenceSeconds` | `3.0` | Seconds of silence after sound after which `listen` stops and transcribes what it heard: the sound has ended |
 
+## Viewer
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `viewer` | `false` | Run the live viewer with `mirroir-mcp serve`, as `--viewer` does |
+| `viewerPort` | `8766` | Loopback port of the viewer's page and WebSocket (`--viewer-port` overrides it) |
+| `vncPort` | `5901` | Loopback port for native VNC clients such as Screen Sharing and TigerVNC (`--vnc-port` overrides it) |
+| `viewerDragMode` | `handback` | How a viewer press-and-drag reaches the phone: `handback` borrows the Mac's front app and pointer for the drag and gives them back after; `scroll` sends the drag as a scroll, which never touches the Mac's front app. A click, keys and the scroll wheel never take the front app in either mode |
+| `viewerMaxFps` | `30` | Most frames per second the live viewer's window stream captures (1 to 60) |
+| `viewerVideoBitrate` | `4000000` | Average H.264 bitrate of the live viewer's video, in bits per second |
+
 ## Exploration
 
 | Setting | Default | Description |
@@ -110,7 +121,7 @@ Env-var names are derived from the camelCase key by inserting `_` before every u
 |---------|---------|---------|-------------|
 | `mirroringBundleID` | `"com.apple.ScreenContinuity"` | `MIRROIR_BUNDLE_ID` | Bundle ID of the window to target. Override to point at a stand-in app (e.g. FakeMirroring) for local/CI runs |
 | `keepDisplayAwake` | `true` | `MIRROIR_KEEP_DISPLAY_AWAKE` | Keep the Mac's display awake (the assertion `caffeinate -d` holds: no display sleep, no screen saver) while a tool call, a `test`, `compile` or `record` run, or a screen recording is active. Synthetic input does not reset the idle timer, so without it the screen saver covers the mirror mid-run. Nothing is held between tool calls (run `caffeinate -d` for a run of many short calls), and a lock you trigger still wins |
-| `windowInput` | `"auto"` | `MIRROIR_WINDOW_INPUT` | How taps, keys and swipes reach iPhone Mirroring. `auto` sends them to its window, so your front app stays in front, on the macOS versions that was measured on (through macOS 26), and uses HID input, which brings iPhone Mirroring to the front, on later ones. `on` and `off` force the window path or HID input. `mirroir-mcp doctor` shows the path in use |
+| `windowInput` | `"auto"` | `MIRROIR_WINDOW_INPUT` | How taps, keys and swipes reach iPhone Mirroring. `auto` sends them to its window, so your front app stays in front, on the macOS versions that was measured on (through macOS 27.2), and uses HID input, which brings iPhone Mirroring to the front, on later ones. `on` and `off` force the window path or HID input. `mirroir-mcp doctor` shows the path in use |
 | `debugLogging` | `false` | `MIRROIR_DEBUG` | Verbose logging, as `--debug` turns on. The Claude extension's **Debug logging** option sets the variable |
 | `grantPollUs` | `2000000` | `MIRROIR_GRANT_POLL_US` | How often `mirroir doctor --fix` starts a new process to see whether a permission is on |
 | `grantWaitUs` | `300000000` | `MIRROIR_GRANT_WAIT_US` | How long `mirroir doctor --fix` waits for each permission before moving on |

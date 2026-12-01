@@ -30,8 +30,31 @@ import HelperLib
 /// macOS delivers, so it is the default there.
 enum WindowInputPolicy {
 
-    /// The newest macOS major version window records were measured on.
-    static let lastMeasuredMacOSMajor = 26
+    /// A macOS version as far as the policy reads it: major and minor.
+    struct MacOSVersion: Comparable, CustomStringConvertible {
+        let major: Int
+        let minor: Int
+
+        init(major: Int, minor: Int) {
+            self.major = major
+            self.minor = minor
+        }
+
+        init(_ version: OperatingSystemVersion) {
+            self.init(major: version.majorVersion, minor: version.minorVersion)
+        }
+
+        static func < (lhs: MacOSVersion, rhs: MacOSVersion) -> Bool {
+            (lhs.major, lhs.minor) < (rhs.major, rhs.minor)
+        }
+
+        var description: String { "\(major).\(minor)" }
+    }
+
+    /// The newest macOS window records were measured on: 27.2.1, where taps,
+    /// keys and swipes landed with another app in front. 27.3 drops them (#84),
+    /// so the ceiling names a minor version, not a major one.
+    static let lastMeasured = MacOSVersion(major: 27, minor: 2)
 
     /// The `windowInput` values: `auto` follows the macOS version, `on` and
     /// `off` force one path.
@@ -45,9 +68,9 @@ enum WindowInputPolicy {
         let reason: String
     }
 
-    /// The decision for a `windowInput` setting on a macOS major version.
+    /// The decision for a `windowInput` setting on a macOS version.
     /// An unknown setting value behaves like `auto` and says so.
-    static func decide(setting: String, macOSMajor: Int) -> Decision {
+    static func decide(setting: String, macOS: MacOSVersion) -> Decision {
         let raw = setting.lowercased()
         switch Mode(rawValue: raw) {
         case .on:
@@ -57,12 +80,12 @@ enum WindowInputPolicy {
         case .auto, nil:
             let prefix = raw.isEmpty || Mode(rawValue: raw) != nil
                 ? "" : "windowInput \"\(setting)\" is not auto, on or off; using auto. "
-            if macOSMajor <= lastMeasuredMacOSMajor {
+            if macOS <= lastMeasured {
                 return Decision(usesWindow: true,
-                                reason: prefix + "measured on macOS \(macOSMajor)")
+                                reason: prefix + "measured through macOS \(lastMeasured), this Mac runs \(macOS)")
             }
             return Decision(usesWindow: false,
-                            reason: prefix + "window input is not measured on macOS \(macOSMajor); "
+                            reason: prefix + "window input is not measured on macOS \(macOS); "
                                 + "set windowInput to on to try it")
         }
     }
@@ -70,7 +93,7 @@ enum WindowInputPolicy {
     /// The decision for this Mac and its settings.
     static var live: Decision {
         decide(setting: EnvConfig.windowInput,
-               macOSMajor: ProcessInfo.processInfo.operatingSystemVersion.majorVersion)
+               macOS: MacOSVersion(ProcessInfo.processInfo.operatingSystemVersion))
     }
 
     /// The window poster to build input with: the live SkyLight poster when

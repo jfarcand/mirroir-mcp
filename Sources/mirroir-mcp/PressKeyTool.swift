@@ -31,7 +31,7 @@ extension MirroirMCP {
             name: "press_key",
             description: """
                 Send a key press to the mirrored iPhone with optional modifiers. \
-                On iPhone Mirroring through macOS 26 the key goes to its window without \
+                On iPhone Mirroring through macOS 27.2 the key goes to its window without \
                 bringing it to the front; on a later macOS, and on other targets, the window \
                 is activated first. \
                 Supported keys: return, escape, tab, delete, space, up, down, left, right, \

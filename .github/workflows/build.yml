@@ -27,6 +27,7 @@ on:
       - 'runner/**'
       - '.github/actions/setup-embacle/**'
       - '.github/actions/setup-fake-mirroring/**'
+      - '.github/actions/setup-playwright/**'
       - '.github/workflows/build.yml'
   pull_request:
     branches: [main]
@@ -46,6 +47,7 @@ on:
       - 'runner/**'
       - '.github/actions/setup-embacle/**'
       - '.github/actions/setup-fake-mirroring/**'
+      - '.github/actions/setup-playwright/**'
       - '.github/workflows/build.yml'
   workflow_dispatch:
 
@@ -593,6 +595,20 @@ jobs:
           EOF
           mv "$BLOCKS" "$CONTRACT_DIR/$consumer-ios-blocks"
           done
+
+      # The live viewer end to end: serve --viewer against FakeMirroring, the
+      # page in headless Chromium (once without WebCodecs, which must draw Tight
+      # JPEG; then as the browser comes, logging the decoder it chose), a click
+      # on "General", and describe_screen through the same serve to see it opened.
+      - uses: ./.github/actions/setup-playwright
+        env:
+          MIRROIR_PLAYWRIGHT_HOME: /tmp/mirroir-pw
+      - name: Live viewer in a browser (FakeMirroring)
+        timeout-minutes: 10
+        env:
+          MIRROIR_PLAYWRIGHT_HOME: /tmp/mirroir-pw
+          MIRROIR_BINARY: .build/release/mirroir-mcp
+        run: scripts/viewer-e2e.sh
 
       # The integration suite starts from a FakeMirroring no lane has driven,
       # as setup-fake-mirroring leaves it; the lanes above leave their own

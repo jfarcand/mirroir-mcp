@@ -1,0 +1,72 @@
+/*
+ * Copyright 2026 Async-IO.org
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not
+ * use this file except in compliance with the License. You may obtain a copy of
+ * the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+ * WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+ * License for the specific language governing permissions and limitations under
+ * the License.
+ */
+// ABOUTME: System-boundary protocols of the live viewer: the byte pipe under one RFB client, and the tool loop its input runs on.
+// ABOUTME: TCP and WebSocket implement the pipe; the serve loop implements the tool calls; tests put doubles in both places.
+
+import CoreGraphics
+import Foundation
+import HelperLib
+
+/// The byte pipe under one RFB client: a raw TCP socket for native VNC
+/// clients, WebSocket binary messages for the browser page.
+protocol ViewerTransport: AnyObject, Sendable {
+    /// Start reading. `receive` gets the client's RFB bytes in order, in
+    /// whatever chunks they arrive; `closed` runs once when the pipe ends,
+    /// whoever ended it. Neither runs after `close()` returns, except one
+    /// already running.
+    func start(receive: @escaping @Sendable ([UInt8]) -> Void, closed: @escaping @Sendable () -> Void)
+    /// Send RFB bytes. `completion` runs once they left or the send failed.
+    func send(_ bytes: [UInt8], completion: @escaping @Sendable () -> Void)
+    /// End the pipe; `closed` follows.
+    func close()
+}
+
+/// What one viewer tool call answered.
+struct ViewerToolResult: Equatable, Sendable {
+    /// The reply text, or the refusal when `isError`.
+    let text: String
+    /// The tool refused or failed.
+    let isError: Bool
+
+    /// The answer to viewer input that an agent's tool call overtook: it is
+    /// not run, because the screen it was aimed at may no longer be showing.
+    static let overtakenByAgent = ViewerToolResult(
+        text: "An agent is driving the phone, so the viewer's input was dropped, not run.",
+        isError: true)
+}
+
+/// Runs viewer input as MCP tool calls, one at a time, in the same order as
+/// every other client's calls: permissions, guards and the activity log apply
+/// to the viewer exactly as to an agent.
+protocol ViewerToolCalling: Sendable {
+    /// Call `tool` with `arguments` and wait for its answer. `frameWindowSize`
+    /// is the window size, in points, of the frame the viewer computed the
+    /// call's coordinates on; a point action is refused when the live window
+    /// has another size. Nil for calls with no coordinates.
+    ///
+    /// `admit` is asked on the calling turn's thread, just before the call
+    /// runs; when it answers false the call is not run and the answer is
+    /// `ViewerToolResult.overtakenByAgent`.
+    func call(tool: String, arguments: [String: JSONValue], frameWindowSize: CGSize?,
+              admit: @escaping @Sendable () -> Bool) -> ViewerToolResult
+}
+
+extension ViewerToolCalling {
+    /// `call` for input that always runs.
+    func call(tool: String, arguments: [String: JSONValue], frameWindowSize: CGSize?) -> ViewerToolResult {
+        call(tool: tool, arguments: arguments, frameWindowSize: frameWindowSize, admit: { true })
+    }
+}

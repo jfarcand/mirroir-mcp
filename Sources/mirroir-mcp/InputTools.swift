@@ -138,6 +138,11 @@ extension MirroirMCP {
                                 durationMs: duration, cursorMode: cursorMode)
                 }
                 let reply = "Swiped from (\(Int(fromX)),\(Int(fromY))) to (\(Int(toX)),\(Int(toY)))"
+                // The viewer's next frame shows what its swipe did: no reads, no second swipe.
+                if ViewerCallScope.current != nil, expectation == nil {
+                    if let error = send() { return .error(error) }
+                    return .text(reply)
+                }
                 // With expect or expect_change, its check is the authority on what the swipe did.
                 guard let expectation else {
                     return swipeCheckingMovement(ctx: ctx, reply: reply, swipe: send)
@@ -229,7 +234,7 @@ extension MirroirMCP {
         server.registerTool(MCPToolDefinition(
             name: "type_text",
             description: """
-                Type text on the mirrored iPhone. On iPhone Mirroring through macOS 26 \
+                Type text on the mirrored iPhone. On iPhone Mirroring through macOS 27.2 \
                 the keys go to its window without bringing it to the front; on a later \
                 macOS, and on other targets, the window is activated first. \
                 A text field must be active on the iPhone. \

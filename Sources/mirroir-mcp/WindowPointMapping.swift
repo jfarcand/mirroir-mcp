@@ -32,6 +32,8 @@ struct WindowPointMapping {
     let yScale: Double
     /// True when the content sits inside dark borders on both axes (Larger display mode).
     let bordersDetected: Bool
+    /// Frame pixels per window point.
+    let backingScale: Double
 
     init(imageWidth: Int, imageHeight: Int, windowSize: CGSize, contentBounds: CGRect) {
         windowWidth = Double(windowSize.width)
@@ -40,8 +42,9 @@ struct WindowPointMapping {
         // The display backing scale is uniform (same for X and Y on macOS).
         // Derive it from the X dimension, which is reliable — screencapture
         // does not add extra horizontal content beyond the window bounds.
-        let backingScale = Double(imageWidth) / max(windowWidth, 1.0)
-        imagePointHeight = Double(imageHeight) / max(backingScale, .ulpOfOne)
+        let backingScale = max(Double(imageWidth) / max(windowWidth, 1.0), .ulpOfOne)
+        self.backingScale = backingScale
+        imagePointHeight = Double(imageHeight) / backingScale
 
         // Content-to-window scaling: only applied when ContentBoundsDetector
         // found SIGNIFICANT dark borders (Larger display mode). Small
@@ -74,6 +77,14 @@ struct WindowPointMapping {
             bboxWidth: bbox.width * windowWidth * xScale,
             confidence: confidence
         )
+    }
+
+    /// The window point for pixel (`x`, `y`) of the captured frame: the point
+    /// `element(text:bbox:confidence:)` gives text drawn at that pixel, so a
+    /// viewer click on something lands where `tap` on its text would, Larger
+    /// display borders included.
+    func windowPoint(pixelX x: Double, pixelY y: Double) -> CGPoint {
+        CGPoint(x: x / backingScale * xScale, y: y / backingScale * yScale)
     }
 
     /// Whether the element's tap point falls inside the window.

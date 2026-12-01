@@ -186,6 +186,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             action: #selector(setSlider90(_:)),
             keyEquivalent: ""
         ))
+        testMenu.addItem(NSMenuItem(
+            title: "Rotate",
+            action: #selector(rotateWindow(_:)),
+            keyEquivalent: ""
+        ))
         testMenuItem.submenu = testMenu
         mainMenu.addItem(testMenuItem)
 
@@ -195,6 +200,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func setSlider90(_ sender: Any?) {
         guard let view = window?.contentView as? FakeScreenView else { return }
         view.sliderFraction = 0.9
+        view.needsDisplay = true
+    }
+
+    /// Swap the window's width and height, the way iPhone Mirroring's window
+    /// turns when the phone rotates, so a frame stream can be seen following it.
+    @objc func rotateWindow(_ sender: Any?) {
+        guard let window, let view = window.contentView else { return }
+        let size = view.frame.size
+        let turned = NSSize(width: size.height, height: size.width)
+        window.setContentSize(turned)
+        view.frame = NSRect(origin: .zero, size: turned)
         view.needsDisplay = true
     }
 

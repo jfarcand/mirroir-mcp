@@ -92,6 +92,25 @@ final class VerifiedTextEntryTests: XCTestCase {
         XCTAssertEqual(screen.field, "hello world")
     }
 
+    func testAViewerCallTypesKeysWithoutReadingTheScreen() {
+        let screen = ScriptedField()
+        let result = ViewerCallScope.$current.withValue(ViewerCallScope.Call(frameWindowSize: nil)) {
+            screen.entry().enter(segments([("hello", .keyEvent)]))
+        }
+        XCTAssertTrue(result.success, result.error ?? "")
+        XCTAssertNil(result.notice)
+        XCTAssertEqual(screen.log, ["keys:hello"], "the person typing watches the screen; no OCR read slows the keys")
+    }
+
+    func testAViewerCallStillConfirmsAPaste() {
+        let screen = ScriptedField()
+        let result = ViewerCallScope.$current.withValue(ViewerCallScope.Call(frameWindowSize: nil)) {
+            screen.entry().enter(segments([("日本", .paste)]))
+        }
+        XCTAssertTrue(result.success, result.error ?? "")
+        XCTAssertTrue(screen.log.contains("read"), "a paste is still confirmed on screen: \(screen.log)")
+    }
+
     // MARK: - Keyed read-back
 
     /// Measured in Notes on an XR: "Thu teh adress is 12 Main st." landed as

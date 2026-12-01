@@ -373,11 +373,14 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
   <section id="serve">
     <h2>Drive the phone from an agent on another machine</h2>
     <p>
-      By default mirroir-mcp talks to one MCP client over standard input and output and opens no network port. <code>mirroir-mcp serve</code> speaks MCP over HTTP instead, on 127.0.0.1 only, behind a bearer token, with browsers refused and the same <code>permissions.json</code>. <code>install-agent</code> keeps it running as a LaunchAgent from its own app bundle, "mirroir serve", signed with a certificate kept in your login keychain, so its Accessibility and Screen Recording grants survive upgrades. It refuses a copy run through npx: install with Homebrew first.
+      By default mirroir-mcp talks to one MCP client over standard input and output and opens no network port. <code>mirroir-mcp serve</code> speaks MCP over HTTP instead, on 127.0.0.1 only, behind a bearer token, with browsers refused on the MCP endpoint and the same <code>permissions.json</code>. <code>install-agent</code> keeps it running as a LaunchAgent from its own app bundle, "mirroir serve", signed with a certificate kept in your login keychain, so its Accessibility and Screen Recording grants survive upgrades. It refuses a copy run through npx: install with Homebrew first.
     </p>
     <pre class="snippet"><code>{installAgentSnippet}</code></pre>
     <p>From the other machine, forward the port and point the client at the forward:</p>
     <pre class="snippet"><code>{forwardSnippet}</code></pre>
+    <p>
+      Add <code>--viewer</code> to watch and drive the phone live: a page at <code>http://127.0.0.1:8766/</code> (paste the token) and a VNC port, 5901, for Screen Sharing or TigerVNC. Forward both the same way: <code>ssh -N -L 8766:127.0.0.1:8766 -L 5901:127.0.0.1:5901 you@your-mac</code>. While an agent's call runs, the page says so and drops your input.
+    </p>
     <p>
       Whoever holds the token controls the phone, within what <code>permissions.json</code> allows. Read <a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/security.md" rel="noopener noreferrer">Security</a> first; options, grants and removal are in <a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/cli.md#serve" rel="noopener noreferrer"><code>docs/cli.md</code></a>.
     </p>

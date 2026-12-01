@@ -25,6 +25,8 @@ struct InstallAgentConfig: Equatable {
     let port: UInt16
     /// Write the plist to standard output and touch nothing.
     let printOnly: Bool
+    /// Run the live viewer too, and create its VNC password.
+    var viewer = false
 }
 
 /// Where `install-agent` reads and writes. Tests point it at a temporary directory.
@@ -35,6 +37,8 @@ struct InstallAgentPaths: Equatable {
     let bundle: String
     let plist: String
     let tokenFile: String
+    /// The viewer's VNC password, created when the viewer is on.
+    let viewerPasswordFile: String
     let log: String
 
     /// The paths of the user running the command.
@@ -44,6 +48,7 @@ struct InstallAgentPaths: Equatable {
             bundle: PermissionPolicy.globalConfigDir + "/\(ServeAppBundle.displayName).app",
             plist: NSHomeDirectory() + "/Library/LaunchAgents/\(InstallAgentCommand.label).plist",
             tokenFile: ServeToken.defaultPath,
+            viewerPasswordFile: ViewerPassword.defaultPath,
             log: PermissionPolicy.globalConfigDir + "/serve.log")
     }
 }
@@ -61,7 +66,7 @@ struct InstallAgentOutcome: Equatable {
 /// input need the Mac's login session: launchd starts the agent inside it,
 /// while a remote shell runs outside it.
 ///
-/// Usage: `mirroir-mcp install-agent [--port N] [--print]`
+/// Usage: `mirroir-mcp install-agent [--port N] [--viewer] [--print]`
 enum InstallAgentCommand {
 
     /// The word after `mirroir-mcp`.
@@ -86,6 +91,8 @@ enum InstallAgentCommand {
 
         Options:
           --port <n>   Port the agent serves on (default: \(ServeCommand.defaultPort))
+          --viewer     Serve the live viewer too, and create its VNC password in
+                       \(ViewerPassword.defaultPath) if there is none
           --print      Print the plist and write nothing
           --help, -h   Show this help
         """
@@ -97,6 +104,7 @@ enum InstallAgentCommand {
     static func parseArguments(_ args: [String]) throws -> InstallAgentConfig {
         var port = ServeCommand.defaultPort
         var printOnly = false
+        var viewer = false
         var i = 0
         while i < args.count {
             let arg = args[i]
@@ -109,12 +117,14 @@ enum InstallAgentCommand {
                 port = try ServeCommand.parsePort(args[i], flag: arg)
             case "--print":
                 printOnly = true
+            case "--viewer":
+                viewer = true
             default:
                 throw CLIArguments.unrecognized(arg, command: commandName)
             }
             i += 1
         }
-        return InstallAgentConfig(port: port, printOnly: printOnly)
+        return InstallAgentConfig(port: port, printOnly: printOnly, viewer: viewer)
     }
 
     static func run(arguments: [String]) -> Int32 {
@@ -134,10 +144,11 @@ enum InstallAgentCommand {
     /// The agent's launchd job. It runs in the graphical login session only
     /// (`Aqua`), starts at login, and is restarted when it dies; it never
     /// holds the token, which `serve` reads from its own file.
-    static func plist(executable: String, port: UInt16, logPath: String) -> [String: Any] {
+    static func plist(executable: String, port: UInt16, logPath: String, viewer: Bool = false) -> [String: Any] {
         [
             "Label": label,
-            "ProgramArguments": [executable, ServeCommand.commandName, "--port", String(port)],
+            "ProgramArguments": [executable, ServeCommand.commandName, "--port", String(port)]
+                + (viewer ? ["--viewer"] : []),
             "RunAtLoad": true,
             "KeepAlive": ["SuccessfulExit": false],
             "LimitLoadToSessionType": "Aqua",
@@ -154,7 +165,8 @@ enum InstallAgentCommand {
     ///     so its grants are tied to that one build.
     static func install(config: InstallAgentConfig, paths: InstallAgentPaths,
                         sign: (String) -> String?,
-                        isAdHocSigned: (String) -> Bool = ServeSigningIdentity.isAdHocSigned) -> InstallAgentOutcome {
+                        isAdHocSigned: (String) -> Bool = ServeSigningIdentity.isAdHocSigned,
+                        viewerSetting: Bool = EnvConfig.viewer) -> InstallAgentOutcome {
         let resolved = URL(fileURLWithPath: paths.executable).resolvingSymlinksInPath().path
         let channel = InstallChannel.of(executable: resolved) {
             FileManager.default.fileExists(atPath: $0 + "/.git")
@@ -169,7 +181,7 @@ enum InstallAgentCommand {
         do {
             data = try PropertyListSerialization.data(
                 fromPropertyList: plist(executable: ServeAppBundle.executablePath(in: paths.bundle),
-                                        port: config.port, logPath: paths.log),
+                                        port: config.port, logPath: paths.log, viewer: config.viewer),
                 format: .xml, options: 0)
         } catch {
             return InstallAgentOutcome(exitCode: 1, standardError: "Error: the plist could not be built: \(error)")
@@ -180,11 +192,17 @@ enum InstallAgentCommand {
         }
 
         let replacesAdHoc = isAdHocSigned(paths.bundle)
+        // Settings can turn the viewer on without the flag; serve then needs the password too.
+        let viewerOn = config.viewer || viewerSetting
         do {
             // Read it back, new or not: a token file `serve` would refuse must
             // fail here, not every ten seconds under launchd.
             _ = try ServeToken.create(path: paths.tokenFile)
             _ = try ServeToken.load(path: paths.tokenFile)
+            if viewerOn {
+                _ = try ViewerPassword.create(path: paths.viewerPasswordFile)
+                _ = try ViewerPassword.load(path: paths.viewerPasswordFile)
+            }
             try FileManager.default.createDirectory(
                 atPath: (paths.bundle as NSString).deletingLastPathComponent,
                 withIntermediateDirectories: true)
@@ -202,10 +220,15 @@ enum InstallAgentCommand {
             Stop it:  launchctl bootout gui/$(id -u)/\(label)
             The token is in \(paths.tokenFile); give it to your MCP client as the header
             Authorization: Bearer <token>.
-            The agent serves http://\(NetworkHTTPServer.loopbackHost):\(config.port)\(MCPHTTPEndpoint.path) \
+            The agent serves http://\(LoopbackListener.host):\(config.port)\(MCPHTTPEndpoint.path) \
             and logs to \(paths.log).
             \(grantText)
             """
+        if viewerOn {
+            text += "\nThe viewer's VNC password is in \(paths.viewerPasswordFile). The page is "
+                + "http://\(LoopbackListener.host):\(TimingConstants.viewerPort)/ (it asks for the token) and "
+                + "VNC clients connect to vnc://\(LoopbackListener.host):\(TimingConstants.vncPort) through a tunnel."
+        }
         if replacesAdHoc { text += "\n" + adHocResetText }
         return InstallAgentOutcome(exitCode: 0, standardOutput: text)
     }

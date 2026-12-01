@@ -79,7 +79,7 @@ Start with OCR. Switch to vision when the screen is mostly icons, or its text is
 - **[Compiled replay](docs/compiled-skills.md).** `mirroir test` replays a skill from the CLI with no AI in the loop: deterministic, no tokens.
 - **[App knowledge](docs/APP.md.spec.md).** APP.md files and [screen recipes](docs/components.md#screen-patterns-recipes) describe an app's screens once, for every agent.
 - **[mirroir-run](docs/mirroir-run.md).** One YAML scenario drives the iPhone, a browser, HTTP and subprocesses, with a third verdict beside pass and fail: `DRIFT` (exit 65), when the output moved past its baseline.
-- **Notes and sharing.** `save_note` keeps one lesson per app for the next session; [`mirroir-mcp serve`](docs/cli.md#serve) shares the phone over HTTP.
+- **Notes and sharing.** `save_note` keeps one lesson per app for the next session; [`mirroir-mcp serve`](docs/cli.md#serve) shares the phone over HTTP. With `--viewer`, you also watch and drive it live from a browser or a VNC client ([live viewer](docs/cli.md#live-viewer)).
 
 ## More demos
 
@@ -109,7 +109,7 @@ Start with OCR. Switch to vision when the screen is mostly icons, or its text is
 ## Why mirroir
 
 - **Nothing to install on the phone.** The iPhone stays stock: no signing, no provisioning profile, no on-device agent.
-- **Your Mac stays yours.** Through macOS 26, taps, typing and swipes reach the mirror without bringing it to the front, so you can keep working; on later macOS they bring it forward.
+- **Your Mac stays yours.** Through macOS 27.2, taps, typing and swipes reach the mirror without bringing it to the front, so you can keep working; on later macOS they bring it forward.
 - **It hears the phone, too.** [`listen`](docs/tools.md#listening) turns what the phone plays, a reel's narration or a voice message, into text. macOS transcribes it on the Mac: the audio never leaves it. Needs macOS 26.
 
 ## Safety

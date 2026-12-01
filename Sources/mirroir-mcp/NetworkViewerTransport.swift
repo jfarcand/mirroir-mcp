@@ -1,0 +1,165 @@
+/*
+ * Copyright 2026 Async-IO.org
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not
+ * use this file except in compliance with the License. You may obtain a copy of
+ * the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+ * WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+ * License for the specific language governing permissions and limitations under
+ * the License.
+ */
+// ABOUTME: The viewer's byte pipe over a Network.framework connection: raw TCP for VNC clients, WebSocket frames for the page.
+// ABOUTME: Answers WebSocket pings and closes itself, and reports the end of the pipe exactly once.
+
+import Foundation
+import Network
+
+/// `ViewerTransport` over one accepted `NWConnection`.
+final class NetworkViewerTransport: ViewerTransport, @unchecked Sendable {
+    // @unchecked Sendable: `parser` is touched only on `queue`, where every
+    // receive completion runs; the handlers and flags are under `lock`.
+
+    /// How RFB bytes travel on the connection.
+    enum Framing {
+        /// The connection is the RFB stream (native VNC).
+        case raw
+        /// RFB bytes travel in WebSocket binary messages (the browser page).
+        case webSocket
+    }
+
+    /// Most bytes taken from the connection in one read.
+    private static let readChunkBytes = 64 * 1024
+
+    private let connection: NWConnection
+    private let framing: Framing
+    private let queue: DispatchQueue
+    private var initialBytes: [UInt8]
+    private var parser = WebSocketFrameParser()
+    private let lock = NSLock()
+    private var receiveHandler: (@Sendable ([UInt8]) -> Void)?
+    private var closedHandler: (@Sendable () -> Void)?
+    private var finished = false
+
+    /// - Parameters:
+    ///   - connection: An accepted connection, started on `queue` or not yet started.
+    ///   - initialBytes: Bytes already read past the HTTP upgrade request.
+    init(connection: NWConnection, framing: Framing, queue: DispatchQueue, initialBytes: [UInt8] = []) {
+        self.connection = connection
+        self.framing = framing
+        self.queue = queue
+        self.initialBytes = initialBytes
+    }
+
+    func start(receive: @escaping @Sendable ([UInt8]) -> Void, closed: @escaping @Sendable () -> Void) {
+        lock.withLock {
+            receiveHandler = receive
+            closedHandler = closed
+        }
+        connection.stateUpdateHandler = { [weak self] state in
+            switch state {
+            case .failed, .cancelled: self?.finish()
+            default: break
+            }
+        }
+        if connection.state == .setup { connection.start(queue: queue) }
+        queue.async { [self] in
+            let early = initialBytes
+            initialBytes = []
+            if !early.isEmpty { deliver(early) }
+            read()
+        }
+    }
+
+    func send(_ bytes: [UInt8], completion: @escaping @Sendable () -> Void) {
+        let wire = framing == .webSocket ? WebSocketFraming.binary(bytes) : bytes
+        connection.send(content: Data(wire), completion: .contentProcessed { _ in completion() })
+    }
+
+    /// End the pipe once what was already sent has left: a refusal written
+    /// just before the close still reaches the client.
+    func close() {
+        if !lock.withLock({ finished }) {
+            if framing == .webSocket {
+                sendControlThenCancel(WebSocketFraming.close(code: WebSocketFraming.CloseCode.normal))
+            } else {
+                let connection = self.connection
+                connection.send(content: nil, contentContext: .finalMessage, isComplete: true,
+                                completion: .contentProcessed { _ in connection.cancel() })
+            }
+        }
+        finish()
+    }
+
+    /// Runs on `queue`.
+    private func read() {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: Self.readChunkBytes) {
+            [weak self] data, _, isComplete, error in
+            guard let self, !self.lock.withLock({ self.finished }) else { return }
+            if let data, !data.isEmpty { self.deliver([UInt8](data)) }
+            if isComplete || error != nil {
+                self.connection.cancel()
+                self.finish()
+            } else {
+                self.read()
+            }
+        }
+    }
+
+    /// Runs on `queue`: hand bytes to the session, unwrapping WebSocket frames.
+    private func deliver(_ bytes: [UInt8]) {
+        guard let receive = lock.withLock({ receiveHandler }) else { return }
+        guard framing == .webSocket else {
+            receive(bytes)
+            return
+        }
+        parser.append(bytes)
+        do {
+            while let message = try parser.next() {
+                switch message {
+                case .binary(let payload):
+                    receive(payload)
+                case .ping(let payload):
+                    let pong = WebSocketFraming.frame(opcode: WebSocketFraming.Opcode.pong, payload: payload)
+                    connection.send(content: Data(pong), completion: .contentProcessed { _ in })
+                case .pong:
+                    break
+                case .close:
+                    sendControlThenCancel(WebSocketFraming.close(code: WebSocketFraming.CloseCode.normal))
+                    finish()
+                    return
+                }
+            }
+        } catch let error as WebSocketError {
+            DebugLog.log("viewer", "WebSocket closed: \(error)")
+            sendControlThenCancel(WebSocketFraming.close(code: error.closeCode))
+            finish()
+        } catch {
+            connection.cancel()
+            finish()
+        }
+    }
+
+    private func sendControlThenCancel(_ frame: [UInt8]) {
+        let connection = self.connection
+        connection.send(content: Data(frame), completion: .contentProcessed { _ in connection.cancel() })
+    }
+
+    /// Report the end of the pipe, once.
+    private func finish() {
+        let closed: (@Sendable () -> Void)? = lock.withLock {
+            guard !finished else { return nil }
+            finished = true
+            defer {
+                receiveHandler = nil
+                closedHandler = nil
+            }
+            return closedHandler
+        }
+        closed?()
+    }
+}

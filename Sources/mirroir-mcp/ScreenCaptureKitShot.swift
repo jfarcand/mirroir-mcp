@@ -124,12 +124,29 @@ enum ScreenCaptureKitShot {
     }
 }
 
-/// Production `WindowImageProviding`: ScreenCaptureKit's completion-handler API.
-struct ScreenCaptureKitProvider: WindowImageProviding {
+/// What looking a window up in ScreenCaptureKit's shareable content found.
+///
+/// `@unchecked Sendable`: `SCContentFilter`, `SCWindow` and `SCDisplay` are not
+/// marked Sendable, but nothing mutates them after ScreenCaptureKit hands them
+/// over; they only cross from its callback queue to the thread that starts a
+/// capture with them.
+enum ScreenCaptureKitWindowLookup: @unchecked Sendable {
+    /// A filter capturing the window alone, wherever it is, plus the window and
+    /// the displays, for the screenshot's display-filtered retry.
+    case found(SCContentFilter, window: SCWindow, displays: [SCDisplay])
+    /// The window is not in the shareable content (closed, or not capturable).
+    case notShareable
+    /// The shareable content could not be read.
+    case failed(String)
+}
 
-    func captureWindowImage(
-        windowID: CGWindowID, reply: @escaping @Sendable (WindowImageReply) -> Void
-    ) {
+/// Finds one window by `CGWindowID` in ScreenCaptureKit's shareable content and
+/// sizes a capture of it. The one lookup the screenshot and the viewer's frame
+/// stream both go through.
+enum ScreenCaptureKitWindow {
+
+    /// Look the window up and hand back a desktop-independent filter for it.
+    static func lookUp(windowID: CGWindowID, reply: @escaping @Sendable (ScreenCaptureKitWindowLookup) -> Void) {
         SCShareableContent.getExcludingDesktopWindows(
             false, onScreenWindowsOnly: false
         ) { content, error in
@@ -138,20 +155,51 @@ struct ScreenCaptureKitProvider: WindowImageProviding {
                 return
             }
             guard let window = content.windows.first(where: { $0.windowID == windowID }) else {
-                reply(.windowNotShareable)
+                reply(.notShareable)
                 return
             }
+            reply(.found(SCContentFilter(desktopIndependentWindow: window), window: window, displays: content.displays))
+        }
+    }
 
-            let filter = SCContentFilter(desktopIndependentWindow: window)
-            let config = SCStreamConfiguration()
-            config.width = Int(filter.contentRect.width * CGFloat(filter.pointPixelScale))
-            config.height = Int(filter.contentRect.height * CGFloat(filter.pointPixelScale))
-            config.showsCursor = false
-            config.ignoreShadowsSingleWindow = true
+    /// The window's size in pixels: its content rect in points times the
+    /// display's backing scale, so a capture is pixel for pixel.
+    static func pixelSize(of filter: SCContentFilter) -> (width: Int, height: Int) {
+        (Int(filter.contentRect.width * CGFloat(filter.pointPixelScale)),
+         Int(filter.contentRect.height * CGFloat(filter.pointPixelScale)))
+    }
 
-            let retry = DisplayRetry(window: window, displays: content.displays)
+    /// A configuration capturing the window at `pixelSize(of:)`, without the
+    /// cursor or the window shadow.
+    static func configuration(for filter: SCContentFilter) -> SCStreamConfiguration {
+        let config = SCStreamConfiguration()
+        let size = pixelSize(of: filter)
+        config.width = size.width
+        config.height = size.height
+        config.showsCursor = false
+        config.ignoreShadowsSingleWindow = true
+        return config
+    }
+}
+
+/// Production `WindowImageProviding`: ScreenCaptureKit's completion-handler API.
+struct ScreenCaptureKitProvider: WindowImageProviding {
+
+    func captureWindowImage(
+        windowID: CGWindowID, reply: @escaping @Sendable (WindowImageReply) -> Void
+    ) {
+        ScreenCaptureKitWindow.lookUp(windowID: windowID) { lookup in
+            let filter: SCContentFilter
+            let retry: DisplayRetry?
+            switch lookup {
+            case .found(let found, let window, let displays):
+                filter = found
+                retry = DisplayRetry(window: window, displays: displays)
+            case .notShareable: reply(.windowNotShareable); return
+            case .failed(let message): reply(.failed(message)); return
+            }
             SCScreenshotManager.captureImage(
-                contentFilter: filter, configuration: config
+                contentFilter: filter, configuration: ScreenCaptureKitWindow.configuration(for: filter)
             ) { image, error in
                 if let image, let png = Self.png(from: image) {
                     reply(.image(png))

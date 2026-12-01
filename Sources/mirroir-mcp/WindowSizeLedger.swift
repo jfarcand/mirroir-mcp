@@ -29,7 +29,10 @@ enum WindowSizeLedger {
     /// A change smaller than this, in points, is window-server rounding, not a resize.
     static let tolerance: CGFloat = 1.5
 
+    /// Remember the size a read saw. A read made for a viewer call is not
+    /// the agent's read, so it leaves the ledger alone.
     static func record(target: String, size: CGSize) {
+        guard ViewerCallScope.current == nil else { return }
         sizes.withLock { $0[target] = size }
     }
 
@@ -42,14 +45,26 @@ enum WindowSizeLedger {
     }
 
     /// Why a point action must not run on a window now `current`, or nil when the last
-    /// read was at the same size (or nothing was read yet).
+    /// read was at the same size (or nothing was read yet). A viewer call is judged
+    /// against the frame it was computed on instead of the agent's last read.
     static func refusal(target: String, current: CGSize) -> String? {
-        guard let read = lastRead(target: target),
-              abs(read.width - current.width) > tolerance
-                || abs(read.height - current.height) > tolerance else { return nil }
-        let size = { (s: CGSize) in "\(Int(s.width.rounded()))x\(Int(s.height.rounded()))" }
-        return "The '\(target)' window is now \(size(current)) points; the screen was last read at "
-            + "\(size(read)), so coordinates from that read point elsewhere now. Nothing was sent. "
+        if let viewer = ViewerCallScope.current {
+            guard let frame = viewer.frameWindowSize, differs(frame, current) else { return nil }
+            return "The '\(target)' window is now \(describe(current)) points; the viewer's frame showed it at "
+                + "\(describe(frame)). Nothing was sent: the next frame shows the window as it is."
+        }
+        guard let read = lastRead(target: target), differs(read, current) else { return nil }
+        return "The '\(target)' window is now \(describe(current)) points; the screen was last read at "
+            + "\(describe(read)), so coordinates from that read point elsewhere now. Nothing was sent. "
             + "Describe the screen again and use its coordinates."
+    }
+
+    /// Whether two window sizes differ by more than rounding.
+    static func differs(_ lhs: CGSize, _ rhs: CGSize) -> Bool {
+        abs(lhs.width - rhs.width) > tolerance || abs(lhs.height - rhs.height) > tolerance
+    }
+
+    private static func describe(_ size: CGSize) -> String {
+        "\(Int(size.width.rounded()))x\(Int(size.height.rounded()))"
     }
 }

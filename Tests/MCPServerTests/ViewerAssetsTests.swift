@@ -1,0 +1,124 @@
+/*
+ * Copyright 2026 Async-IO.org
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not
+ * use this file except in compliance with the License. You may obtain a copy of
+ * the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+ * WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+ * License for the specific language governing permissions and limitations under
+ * the License.
+ */
+// ABOUTME: Tests for the viewer page's embedded files: every file on disk is served, with the type a browser requires.
+// ABOUTME: The real ViewerAssets table goes through the real listener, so Host is still judged before a file is served.
+
+import Foundation
+import XCTest
+import HelperLib
+@testable import mirroir_mcp
+
+final class ViewerAssetsTests: XCTestCase {
+
+    private var http: ViewerHTTPListener?
+
+    override func tearDown() {
+        http?.stop()
+        super.tearDown()
+    }
+
+    /// `Sources/mirroir-mcp/Resources/viewer`, found from this file's path.
+    private var viewerDirectory: URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/mirroir-mcp/Resources/viewer")
+    }
+
+    private func startHTTP() throws -> UInt16 {
+        let hub = ViewerFixtures.hub(stream: FedFrameStream(), caller: RecordingToolCaller())
+        let listener = ViewerHTTPListener(
+            config: ViewerEndpointConfig(port: 0, token: String(repeating: "ab", count: 32), allowedOrigins: []),
+            hub: hub, assets: ViewerAssets.files) { _ in }
+        try listener.start()
+        http = listener
+        return try XCTUnwrap(listener.boundPort)
+    }
+
+    /// The response head and body of one GET.
+    private func get(_ path: String, port: UInt16, host: String? = nil) throws -> (head: String, body: [UInt8]) {
+        let client = try SocketClient(port: port)
+        client.send("GET \(path) HTTP/1.1\r\nHost: \(host ?? "127.0.0.1:\(port)")\r\n\r\n")
+        let head = try client.responseHead()
+        let length = head.split(separator: "\r\n")
+            .first { $0.lowercased().hasPrefix("content-length:") }
+            .flatMap { Int($0.split(separator: ":")[1].trimmingCharacters(in: .whitespaces)) } ?? 0
+        return (head, try client.read(length))
+    }
+
+    func testEveryFileOfThePageIsEmbeddedAndServed() throws {
+        // Dot-files (a Finder .DS_Store) are not part of the page.
+        let onDisk = try FileManager.default.contentsOfDirectory(atPath: viewerDirectory.path)
+            .filter { !$0.hasPrefix(".") }.sorted()
+        XCTAssertFalse(onDisk.isEmpty)
+        let served = Set(ViewerAssets.files.keys)
+        for name in onDisk where name != "index.html" {
+            XCTAssertTrue(served.contains("/\(name)"), "\(name) is not in ViewerAssets.files")
+        }
+        XCTAssertEqual(served.count, onDisk.count, "one path per file, index.html at /")
+    }
+
+    func testTheRootIsThePageAsHTML() throws {
+        let port = try startHTTP()
+        let (head, body) = try get("/", port: port)
+        XCTAssertTrue(head.hasPrefix("HTTP/1.1 200 "), head)
+        XCTAssertTrue(head.contains("Content-Type: text/html; charset=utf-8\r\n"), head)
+        XCTAssertTrue(head.contains("X-Content-Type-Options: nosniff\r\n"), head)
+        XCTAssertTrue(head.contains("Content-Security-Policy: \(ViewerHTTPListener.contentSecurityPolicy)\r\n"), head)
+        XCTAssertTrue(ViewerHTTPListener.contentSecurityPolicy.contains("frame-ancestors 'none'"))
+        XCTAssertEqual(body, try Array(Data(contentsOf: viewerDirectory.appendingPathComponent("index.html"))))
+    }
+
+    func testEveryReferencedFileIsServedWithItsType() throws {
+        let port = try startHTTP()
+        var referenced: Set<String> = []
+        for (path, asset) in ViewerAssets.files {
+            let text = String(decoding: asset.bytes, as: UTF8.self)
+            referenced.formUnion(Self.references(in: text, pattern: #"(?:href|src)="(/[^"]+)""#))
+            referenced.formUnion(Self.references(in: text, pattern: #"from '\./([^']+)'"#).map { "/\($0)" })
+            if path.hasSuffix(".js") {
+                XCTAssertEqual(asset.contentType, "text/javascript; charset=utf-8", path)
+            }
+        }
+        XCTAssertTrue(referenced.isSuperset(of: ["/viewer.css", "/app.js", "/rfb-session.js"]), "\(referenced)")
+        for path in referenced {
+            let asset = try XCTUnwrap(ViewerAssets.files[path], "\(path) is referenced but not served")
+            let (head, body) = try get(path, port: port)
+            XCTAssertTrue(head.hasPrefix("HTTP/1.1 200 "), "\(path): \(head)")
+            XCTAssertTrue(head.contains("Content-Type: \(asset.contentType)\r\n"), "\(path): \(head)")
+            XCTAssertEqual(body, asset.bytes, path)
+        }
+    }
+
+    func testAnUnknownPathIsNotFound() throws {
+        let port = try startHTTP()
+        XCTAssertTrue(try get("/index.htm", port: port).head.hasPrefix("HTTP/1.1 404 "))
+        XCTAssertTrue(try get("/../Package.swift", port: port).head.hasPrefix("HTTP/1.1 404 "))
+    }
+
+    func testThePageIsRefusedToAnotherHost() throws {
+        let port = try startHTTP()
+        let (head, body) = try get("/", port: port, host: "rebound.example:\(port)")
+        XCTAssertTrue(head.hasPrefix("HTTP/1.1 403 "), head)
+        XCTAssertFalse(String(decoding: body, as: UTF8.self).contains("<html"))
+    }
+
+    private static func references(in text: String, pattern: String) -> Set<String> {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        let range = NSRange(text.startIndex..., in: text)
+        return Set(regex.matches(in: text, range: range).compactMap { match in
+            Range(match.range(at: 1), in: text).map { String(text[$0]) }
+        })
+    }
+}

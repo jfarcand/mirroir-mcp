@@ -1,0 +1,80 @@
+<!doctype html>
+<!--
+  Copyright 2026 Async-IO.org
+
+  Licensed under the Apache License, Version 2.0 (the "License"); you may not
+  use this file except in compliance with the License. You may obtain a copy of
+  the License at
+
+  http://www.apache.org/licenses/LICENSE-2.0
+
+  Unless required by applicable law or agreed to in writing, software
+  distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+  WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+  License for the specific language governing permissions and limitations under
+  the License.
+-->
+<!-- ABOUTME: The live viewer page served by `mirroir-mcp serve --viewer`: the phone's screen, its buttons and status. -->
+<!-- ABOUTME: Everything it loads comes from the same server; the token is typed in here, never passed in the URL. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light dark">
+  <title>mirroir viewer</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/viewer.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body data-state="idle">
+  <header class="bar">
+    <h1>mirroir viewer</h1>
+    <p id="connection" class="connection" role="status" aria-live="polite">Not connected</p>
+  </header>
+
+  <form id="token-form" class="panel" hidden autocomplete="off">
+    <label for="token">Serve token</label>
+    <p class="hint">Paste the contents of <code>~/.mirroir-mcp/serve-token</code> from the Mac. It stays in this tab only.</p>
+    <div class="row">
+      <input id="token" name="token" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" required>
+      <button type="submit">Connect</button>
+    </div>
+    <p id="token-error" class="error" role="alert"></p>
+  </form>
+
+  <ul id="banner" class="banner" hidden aria-live="polite"></ul>
+
+  <main class="stage">
+    <canvas id="screen" width="0" height="0" tabindex="0" role="application" aria-roledescription="phone screen"
+            aria-label="Live phone screen. Click to tap, hold to long press, drag to swipe, type to send keys. Shift+Escape leaves it."></canvas>
+  </main>
+
+  <nav class="buttons" aria-label="Phone buttons">
+    <button id="button-home" type="button" data-needs-connection disabled title="Command 1">Home</button>
+    <button id="button-switcher" type="button" data-needs-connection disabled title="Command 2">App Switcher</button>
+    <button id="button-spotlight" type="button" data-needs-connection disabled title="Command 3">Spotlight</button>
+  </nav>
+
+  <form id="type-form" class="panel row" autocomplete="off">
+    <label class="visually-hidden" for="type-text">Text to type on the phone</label>
+    <input id="type-text" type="text" placeholder="Type on the phone" spellcheck="false" autocapitalize="off">
+    <button type="submit" data-needs-connection disabled>Send</button>
+    <button id="button-return" type="button" data-needs-connection disabled aria-label="Return key">Return</button>
+  </form>
+
+  <section id="clipboard" class="panel" hidden aria-labelledby="clipboard-label">
+    <label id="clipboard-label" for="clipboard-text">The phone copied</label>
+    <textarea id="clipboard-text" rows="2" readonly></textarea>
+    <div class="row">
+      <button id="clipboard-copy" type="button">Copy</button>
+      <button id="clipboard-close" type="button">Dismiss</button>
+    </div>
+  </section>
+
+  <footer class="bar footer">
+    <span id="drag-mode"></span>
+    <button id="forget-token" type="button" class="link">Forget token</button>
+  </footer>
+</body>
+</html>

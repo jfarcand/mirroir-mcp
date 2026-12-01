@@ -129,6 +129,7 @@ enum HTTPRequestParser {
     static let singleValuedHeaders: Set<String> = [
         "content-length", "content-type", "authorization", "origin", "host",
         "mcp-protocol-version", "mcp-method", "mcp-name",
+        "upgrade", "sec-websocket-key", "sec-websocket-version", "sec-websocket-protocol",
     ]
 
     /// The characters a header name may hold (RFC 9110 `token`).

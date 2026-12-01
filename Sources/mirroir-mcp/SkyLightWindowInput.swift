@@ -56,9 +56,10 @@ extension WindowEventPosting {
 /// is how keystrokes posted to the process find it.
 ///
 /// Measured on macOS 26.5 against iPhone Mirroring and FakeMirroring: taps,
-/// double taps, long presses and keystrokes land with another app in front;
-/// drag records lose their intermediate points, so drags and swipes stay on
-/// the HID path.
+/// double taps, long presses and keystrokes land with another app in front.
+/// Measured on macOS 27.2.1 against iPhone Mirroring: taps and keystrokes
+/// land with another app in front. On both, drag records lose their
+/// intermediate points, so drags stay on the HID path.
 final class SkyLightWindowPoster: WindowEventPosting, @unchecked Sendable {
 
     private typealias ProcessForPID = @convention(c) (pid_t, UnsafeMutableRawPointer) -> Int32

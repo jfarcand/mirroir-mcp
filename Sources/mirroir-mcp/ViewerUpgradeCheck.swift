@@ -1,0 +1,122 @@
+/*
+ * Copyright 2026 Async-IO.org
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not
+ * use this file except in compliance with the License. You may obtain a copy of
+ * the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+ * WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+ * License for the specific language governing permissions and limitations under
+ * the License.
+ */
+// ABOUTME: Judges the viewer's HTTP requests before anything is served: Host, Origin, the WebSocket upgrade and the token.
+// ABOUTME: The token rides in Sec-WebSocket-Protocol as mirroir.token.<hex>, is compared in constant time, and is never echoed.
+
+import Foundation
+
+/// What the viewer's HTTP listener accepts, fixed when it starts.
+struct ViewerEndpointConfig: Sendable, Equatable {
+    /// The port the listener is bound to (the one the browser sees in Host).
+    let port: UInt16
+    /// The serve token a WebSocket must present.
+    let token: String
+    /// Origins accepted besides the page's own, e.g. a `tailscale serve` URL.
+    let allowedOrigins: Set<String>
+}
+
+/// The checks the viewer's HTTP listener applies to a request head.
+enum ViewerUpgradeCheck {
+
+    /// Where the RFB WebSocket is opened.
+    static let socketPath = "/rfb"
+
+    /// The subprotocol the server selects. The client offers it beside its
+    /// token entry, so the server can answer with a name that is not the token.
+    static let protocolName = "mirroir.rfb"
+
+    /// The prefix of the subprotocol entry that carries the token.
+    static let tokenPrefix = "mirroir.token."
+
+    /// What to do with a request.
+    enum Verdict: Equatable {
+        /// Serve the request (a page or asset).
+        case serve
+        /// Switch to a WebSocket: send `switchingProtocols(acceptKey:)`.
+        case upgrade(acceptKey: String)
+        /// Refuse with this response and close.
+        case refuse(HTTPResponse)
+    }
+
+    /// The Host values a request may carry: the loopback names at `port`, and
+    /// the host of every allowed origin (a proxy such as `tailscale serve`
+    /// passes its own name). Anything else is a DNS-rebinding page.
+    static func allowedHosts(config: ViewerEndpointConfig) -> Set<String> {
+        var hosts: Set<String> = ["\(LoopbackListener.host):\(config.port)", "localhost:\(config.port)"]
+        for origin in config.allowedOrigins {
+            if let components = URLComponents(string: origin), let host = components.host {
+                hosts.insert(components.port.map { "\(host):\($0)" } ?? host)
+            }
+        }
+        return hosts
+    }
+
+    /// Judge a request head (its body is never read: no viewer route takes one).
+    static func judge(_ request: HTTPRequest, config: ViewerEndpointConfig) -> Verdict {
+        guard request.method == "GET" else {
+            return .refuse(.text(405, "Only GET is served here.", headers: ["Allow": "GET"]))
+        }
+        guard let host = request.headers["host"], allowedHosts(config: config).contains(host) else {
+            return .refuse(.text(403, "Host is not this viewer's address."))
+        }
+        guard request.path == socketPath else { return .serve }
+
+        guard let origin = request.headers["origin"] else {
+            return .refuse(.text(403, "A WebSocket without an Origin is refused."))
+        }
+        guard origin == "http://\(host)" || config.allowedOrigins.contains(origin) else {
+            return .refuse(.text(403, "Origin \(origin) is not allowed. Pass --allow-origin to accept it."))
+        }
+        guard request.headers["upgrade"]?.lowercased() == "websocket",
+              headerTokens(request.headers["connection"]).contains("upgrade") else {
+            return .refuse(.text(400, "Expected a WebSocket upgrade."))
+        }
+        guard request.headers["sec-websocket-version"] == WebSocketFraming.version else {
+            return .refuse(.text(400, "Only WebSocket version 13 is spoken.",
+                                 headers: ["Sec-WebSocket-Version": WebSocketFraming.version]))
+        }
+        guard let key = request.headers["sec-websocket-key"], WebSocketFraming.isValidKey(key) else {
+            return .refuse(.text(400, "Missing or malformed Sec-WebSocket-Key."))
+        }
+        let offered = headerTokens(request.headers["sec-websocket-protocol"], lowercased: false)
+        guard offered.contains(protocolName) else {
+            return .refuse(.text(400, "The subprotocol \(protocolName) must be offered."))
+        }
+        let presented = offered.first { $0.hasPrefix(tokenPrefix) }.map { String($0.dropFirst(tokenPrefix.count)) }
+        guard let presented, ServeToken.matches(presented: presented, expected: config.token) else {
+            return .refuse(.text(401, "Missing or wrong token."))
+        }
+        return .upgrade(acceptKey: WebSocketFraming.acceptKey(for: key))
+    }
+
+    /// The comma-separated tokens of a header value, trimmed.
+    static func headerTokens(_ value: String?, lowercased: Bool = true) -> [String] {
+        (value ?? "").split(separator: ",").map {
+            let token = $0.trimmingCharacters(in: .whitespaces)
+            return lowercased ? token.lowercased() : token
+        }
+    }
+
+    /// The 101 response that completes the upgrade. It names only
+    /// `protocolName`, never the token entry the client also offered.
+    static func switchingProtocols(acceptKey: String) -> [UInt8] {
+        Array(("HTTP/1.1 101 Switching Protocols\r\n"
+            + "Upgrade: websocket\r\n"
+            + "Connection: Upgrade\r\n"
+            + "Sec-WebSocket-Accept: \(acceptKey)\r\n"
+            + "Sec-WebSocket-Protocol: \(protocolName)\r\n\r\n").utf8)
+    }
+}

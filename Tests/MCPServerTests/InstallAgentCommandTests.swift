@@ -35,12 +35,12 @@ final class InstallAgentCommandTests: XCTestCase {
     /// Signing is stubbed except where a test checks the real signature.
     private let signed: (String) -> String? = { _ in nil }
 
-    private func install(port: UInt16 = 8765, printOnly: Bool = false,
+    private func install(port: UInt16 = 8765, printOnly: Bool = false, viewer: Bool = false,
                          paths: InstallAgentPaths? = nil,
                          replacingAdHoc: Bool = false) -> InstallAgentOutcome {
-        InstallAgentCommand.install(config: InstallAgentConfig(port: port, printOnly: printOnly),
+        InstallAgentCommand.install(config: InstallAgentConfig(port: port, printOnly: printOnly, viewer: viewer),
                                     paths: paths ?? self.paths(), sign: signed,
-                                    isAdHocSigned: { _ in replacingAdHoc })
+                                    isAdHocSigned: { _ in replacingAdHoc }, viewerSetting: false)
     }
 
     override func tearDownWithError() throws {
@@ -51,7 +51,8 @@ final class InstallAgentCommandTests: XCTestCase {
         InstallAgentPaths(
             executable: executable ?? binary, bundle: directory + "/config/mirroir serve.app",
             plist: directory + "/LaunchAgents/agent.plist",
-            tokenFile: directory + "/config/serve-token", log: directory + "/config/serve.log")
+            tokenFile: directory + "/config/serve-token", viewerPasswordFile: directory + "/config/viewer-password",
+            log: directory + "/config/serve.log")
     }
 
     private func decode(_ data: Data) throws -> [String: Any] {
@@ -149,11 +150,34 @@ final class InstallAgentCommandTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: directory), ["bin"])
     }
 
+    func testTheViewerFlagCreatesAPrivatePasswordAndRunsServeWithTheViewer() throws {
+        let outcome = install(viewer: true)
+        XCTAssertEqual(outcome.exitCode, 0, outcome.standardError)
+        let password = try ViewerPassword.load(path: paths().viewerPasswordFile)
+        XCTAssertEqual(password.count, ViewerPassword.length)
+        var info = stat()
+        XCTAssertEqual(stat(paths().viewerPasswordFile, &info), 0)
+        XCTAssertEqual(info.st_mode & 0o777, 0o600)
+        let plist = try decode(try Data(contentsOf: URL(fileURLWithPath: paths().plist)))
+        let arguments = try XCTUnwrap(plist["ProgramArguments"] as? [String])
+        XCTAssertEqual(arguments.last, "--viewer")
+        XCTAssertNotNil(try ServeCommand.parseArguments(Array(arguments.dropFirst(2))).viewer)
+        XCTAssertFalse(outcome.standardOutput.contains(password), "the password is never printed")
+        XCTAssertTrue(outcome.standardOutput.contains(paths().viewerPasswordFile))
+    }
+
+    func testWithoutTheViewerNoPasswordIsCreated() throws {
+        XCTAssertEqual(install().exitCode, 0)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: paths().viewerPasswordFile))
+    }
+
     func testArguments() throws {
         XCTAssertEqual(try InstallAgentCommand.parseArguments([]),
                        InstallAgentConfig(port: ServeCommand.defaultPort, printOnly: false))
         XCTAssertEqual(try InstallAgentCommand.parseArguments(["--print", "--port", "9001"]),
                        InstallAgentConfig(port: 9001, printOnly: true))
+        XCTAssertEqual(try InstallAgentCommand.parseArguments(["--viewer"]),
+                       InstallAgentConfig(port: ServeCommand.defaultPort, printOnly: false, viewer: true))
         XCTAssertThrowsError(try InstallAgentCommand.parseArguments(["--port"])) {
             XCTAssertEqual($0 as? CLIArgumentError, .missingValue(flag: "--port"))
         }

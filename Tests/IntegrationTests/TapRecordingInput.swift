@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Test-only InputProviding decorator that records tap coordinates while forwarding every call.
+// ABOUTME: Test-only InputProviding decorator that records taps, swipes, touches and typed text while forwarding every call.
 // ABOUTME: Lets FakeMirroring end-to-end tests assert on the physical tap sequence.
 
 import XCTest
@@ -28,6 +28,9 @@ final class TapRecordingInput: InputProviding, @unchecked Sendable {
     private let base: any InputProviding
     private let lock = NSLock()
     private var tapLog: [CGPoint] = []
+    private var swipeLog: [(from: CGPoint, to: CGPoint)] = []
+    private var touchLog: [TouchCommand] = []
+    private var typeLog: [String] = []
 
     init(wrapping base: any InputProviding) {
         self.base = base
@@ -47,9 +50,19 @@ final class TapRecordingInput: InputProviding, @unchecked Sendable {
         return base.tap(x: x, y: y, cursorMode: cursorMode)
     }
 
+    /// Ordered swipes observed so far, as window points.
+    var recordedSwipes: [(from: CGPoint, to: CGPoint)] { lock.withLock { swipeLog } }
+
+    /// Ordered touch commands observed so far.
+    var recordedTouches: [TouchCommand] { lock.withLock { touchLog } }
+
+    /// Text typed so far, one entry per call.
+    var recordedTypes: [String] { lock.withLock { typeLog } }
+
     func swipe(fromX: Double, fromY: Double, toX: Double, toY: Double,
                durationMs: Int, cursorMode: CursorMode?) -> String? {
-        base.swipe(fromX: fromX, fromY: fromY, toX: toX, toY: toY,
+        lock.withLock { swipeLog.append((CGPoint(x: fromX, y: fromY), CGPoint(x: toX, y: toY))) }
+        return base.swipe(fromX: fromX, fromY: fromY, toX: toX, toY: toY,
                    durationMs: durationMs, cursorMode: cursorMode)
     }
 
@@ -68,7 +81,10 @@ final class TapRecordingInput: InputProviding, @unchecked Sendable {
     }
 
     func shake() -> TypeResult { base.shake() }
-    func typeText(_ text: String) -> TypeResult { base.typeText(text) }
+    func typeText(_ text: String) -> TypeResult {
+        lock.withLock { typeLog.append(text) }
+        return base.typeText(text)
+    }
     func rememberKeyboardLayout(_ name: String) -> String? { base.rememberKeyboardLayout(name) }
     func pressKey(keyName: String, modifiers: [String]) -> TypeResult {
         base.pressKey(keyName: keyName, modifiers: modifiers)
@@ -77,7 +93,8 @@ final class TapRecordingInput: InputProviding, @unchecked Sendable {
     func ensureConnected(tag: String) -> String? { base.ensureConnected(tag: tag) }
     func openURL(_ url: String) -> String? { base.openURL(url) }
     func touch(_ command: TouchCommand) -> Result<TouchOutcome, TouchSessionError> {
-        base.touch(command)
+        lock.withLock { touchLog.append(command) }
+        return base.touch(command)
     }
     func gesture(_ request: GestureRequest) -> String? { base.gesture(request) }
     func holdKeys(_ request: HeldKeysRequest) -> String? { base.holdKeys(request) }

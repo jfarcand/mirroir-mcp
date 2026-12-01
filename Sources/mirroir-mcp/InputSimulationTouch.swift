@@ -43,13 +43,19 @@ extension InputSimulation {
         if let held = touchSession.heldPosition {
             return .failure(.alreadyHeld(at: held.windowPoint))
         }
+        // The held button needs the HID path, which brings the mirror to the
+        // front; the front goes back to the user's app when the touch ends.
+        let handback = beginFrontHandback()
+        let pid = targetPID
         let prep = preparePointingInput(tag: "touch", x: x, y: y)
         guard let info = prep.info else {
+            handback.finish(targetPID: pid)
             return .failure(.rejected(prep.error ?? "Unknown error"))
         }
         DebugLog.log("touch", "begin relative=(\(x),\(y)) window=(\(Int(info.position.x)),\(Int(info.position.y)))")
         return touchSession.begin(at: CGPoint(x: x, y: y), window: info,
-                                  targetPID: cursorFreePID, restorePoint: saveCursor())
+                                  targetPID: cursorFreePID, restorePoint: saveCursor(),
+                                  afterRelease: { handback.finish(targetPID: pid) })
     }
 
     private func moveTouch(x: Double, y: Double,

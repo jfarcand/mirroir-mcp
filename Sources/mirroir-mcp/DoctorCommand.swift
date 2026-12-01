@@ -90,6 +90,7 @@ enum DoctorCommand {
         checks.append(EmbacleVersionCheck.run())
         checks.append(contentsOf: PromptOverrideCheck.run())
         checks.append(contentsOf: checkConfiguredTargets())
+        checks.append(DoctorViewerCheck.run())
 
         let status = report(checks, config: config, useColor: useColor)
         guard config.fix else { return status }

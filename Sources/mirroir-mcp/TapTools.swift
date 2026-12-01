@@ -121,12 +121,15 @@ extension MirroirMCP {
                    let resized = WindowSizeLedger.refusal(target: ctx.name, current: size) {
                     return .error(resized)
                 }
+                // The viewer's next frame is its report: a click reads nothing.
+                let viewerCall = ViewerCallScope.current != nil
                 let outcome = PointTapReport.run(
                     described: "Tapped at (\(ScreenshotGeometry.whole(point.x)), "
                         + "\(ScreenshotGeometry.whole(point.y)))\(origin)",
                     tapped: InlineStepRunner.pointName((Double(point.x), Double(point.y))),
-                    read: { ctx.ocrDescriber.describe(settleTimeoutUs: 0) },
-                    tap: { input.tap(x: point.x, y: point.y, cursorMode: cursorMode) })
+                    read: { viewerCall ? nil : ctx.ocrDescriber.describe(settleTimeoutUs: 0) },
+                    tap: { input.tap(x: point.x, y: point.y, cursorMode: cursorMode) },
+                    wait: { if !viewerCall { usleep(EnvConfig.stepSettlingDelayMs * 1000) } })
                 switch outcome {
                 case .success(let reply):
                     guard let expectation else { return .text(reply) }

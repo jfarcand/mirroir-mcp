@@ -62,7 +62,7 @@ final class ServeTokenTests: XCTestCase {
         for mode in [0o644, 0o640, 0o604] {
             let path = try write(valid, mode: mode)
             XCTAssertThrowsError(try ServeToken.load(path: path)) {
-                XCTAssertEqual($0 as? ServeToken.LoadError, .permissionsTooOpen(path, mode: UInt16(mode)))
+                XCTAssertEqual($0 as? PrivateFile.LoadError, .permissionsTooOpen(path, mode: UInt16(mode)))
             }
         }
         let path = try write(valid, mode: 0o644)
@@ -77,7 +77,7 @@ final class ServeTokenTests: XCTestCase {
         let link = directory + "/link"
         try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: target)
         XCTAssertThrowsError(try ServeToken.load(path: link)) {
-            XCTAssertEqual($0 as? ServeToken.LoadError, .notRegularFile(link))
+            XCTAssertEqual($0 as? PrivateFile.LoadError, .notRegularFile(link))
         }
     }
 
@@ -87,7 +87,7 @@ final class ServeTokenTests: XCTestCase {
         for mode in [0o777, 0o775, 0o757] {
             try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: directory)
             XCTAssertThrowsError(try ServeToken.load(path: path)) {
-                XCTAssertEqual($0 as? ServeToken.LoadError, .directoryTooOpen(directory, mode: UInt16(mode)))
+                XCTAssertEqual($0 as? PrivateFile.LoadError, .directoryTooOpen(directory, mode: UInt16(mode)))
             }
         }
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: directory)
@@ -98,14 +98,14 @@ final class ServeTokenTests: XCTestCase {
         let path = directory + "/token"
         try FileManager.default.createDirectory(atPath: path, withIntermediateDirectories: false)
         XCTAssertThrowsError(try ServeToken.load(path: path)) {
-            XCTAssertEqual($0 as? ServeToken.LoadError, .notRegularFile(path))
+            XCTAssertEqual($0 as? PrivateFile.LoadError, .notRegularFile(path))
         }
     }
 
     func testLoadRejectsAShortToken() throws {
         let path = try write(String(valid.dropLast()), mode: 0o600)
         XCTAssertThrowsError(try ServeToken.load(path: path)) {
-            XCTAssertEqual($0 as? ServeToken.LoadError, .tooShort(path))
+            XCTAssertEqual($0 as? PrivateFile.LoadError, .tooShort(path, minimum: ServeToken.minimumLength))
         }
     }
 
@@ -117,9 +117,9 @@ final class ServeTokenTests: XCTestCase {
     func testMissingFileNamesInstallAgent() {
         let path = directory + "/absent"
         XCTAssertThrowsError(try ServeToken.load(path: path)) {
-            XCTAssertEqual($0 as? ServeToken.LoadError, .missing(path))
+            XCTAssertEqual($0 as? PrivateFile.LoadError, .missing(path))
             XCTAssertEqual($0.localizedDescription,
-                           "No token file at \(path). Run `mirroir-mcp install-agent`, which creates it.")
+                           "No file at \(path). Run `mirroir-mcp install-agent`, which creates it.")
         }
     }
 

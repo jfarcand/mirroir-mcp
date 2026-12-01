@@ -72,7 +72,17 @@ let package = Package(
             dependencies: ["HelperLib"] + embacleDependencies,
             // Compiled into the executable, not a bundle beside it: an install
             // that copies the binary alone (Homebrew, npm) still carries it.
-            resources: [.embedInCode("Resources/system-phrases.md")],
+            resources: [
+                .embedInCode("Resources/system-phrases.md"),
+                // The live viewer's page (ViewerAssets): one entry per file.
+                .embedInCode("Resources/viewer/index.html"),
+                .embedInCode("Resources/viewer/viewer.css"),
+                .embedInCode("Resources/viewer/app.js"),
+                .embedInCode("Resources/viewer/rfb-wire.js"),
+                .embedInCode("Resources/viewer/rfb-session.js"),
+                .embedInCode("Resources/viewer/painter.js"),
+                .embedInCode("Resources/viewer/input.js"),
+            ],
             swiftSettings: embacleSwiftSettings,
             linkerSettings: [
                 .linkedFramework("ApplicationServices"),

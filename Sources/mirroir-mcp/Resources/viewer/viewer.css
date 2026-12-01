@@ -1,0 +1,175 @@
+/*
+ * Copyright 2026 Async-IO.org
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not
+ * use this file except in compliance with the License. You may obtain a copy of
+ * the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+ * WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+ * License for the specific language governing permissions and limitations under
+ * the License.
+ */
+/* ABOUTME: Styles of the live viewer page: the phone screen scaled to fit, its buttons, banner and token form. */
+/* ABOUTME: Light and dark follow the system; the canvas keeps the framebuffer's aspect at any window size. */
+
+:root {
+  --bg: #f4f4f2;
+  --surface: #ffffff;
+  --text: #1c1c1e;
+  --muted: #6b6b70;
+  --border: #d6d6d2;
+  --accent: #0a62d0;
+  --accent-text: #ffffff;
+  --warn-bg: #fff3cd;
+  --warn-text: #5c4400;
+  --error: #b3261e;
+  --screen-edge: #111111;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121214;
+    --surface: #1d1d20;
+    --text: #ececef;
+    --muted: #a0a0a8;
+    --border: #34343a;
+    --accent: #4c9bff;
+    --accent-text: #0b0b0c;
+    --warn-bg: #3a2f0b;
+    --warn-text: #ffe08a;
+    --error: #ff8a80;
+    --screen-edge: #000000;
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px calc(8px + env(safe-area-inset-bottom));
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+}
+
+.bar {
+  width: 100%;
+  max-width: 720px;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+h1 { margin: 0; font-size: 15px; font-weight: 600; }
+
+.connection { margin: 0; color: var(--muted); text-align: right; }
+body[data-state="connected"] .connection { color: var(--text); }
+
+.panel {
+  width: 100%;
+  max-width: 720px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.row { display: flex; gap: 8px; align-items: center; }
+.row input { flex: 1; min-width: 0; }
+form.panel.row { padding: 8px; }
+
+label { font-weight: 600; }
+.hint { margin: 4px 0 8px; color: var(--muted); }
+.error { margin: 8px 0 0; color: var(--error); min-height: 1em; }
+.error:empty { display: none; }
+
+input, textarea, button { font: inherit; color: inherit; }
+
+input, textarea {
+  padding: 6px 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+textarea { width: 100%; margin: 6px 0; resize: vertical; }
+
+button {
+  padding: 6px 12px;
+  background: var(--accent);
+  color: var(--accent-text);
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+}
+button:disabled { opacity: 0.45; cursor: default; }
+button.link { background: none; color: var(--accent); padding: 0; }
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.banner {
+  width: 100%;
+  max-width: 720px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+.banner li {
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
+.stage {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+#screen {
+  display: block;
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 14px;
+  background: var(--screen-edge);
+  box-shadow: 0 0 0 1px var(--border);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+body:not([data-state="connected"]) #screen { opacity: 0.5; }
+#screen[width="0"] { visibility: hidden; }
+
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+
+.footer { color: var(--muted); font-size: 12px; }
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+[hidden] { display: none !important; }

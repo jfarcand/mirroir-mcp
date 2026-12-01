@@ -40,7 +40,7 @@ struct MacFront: Sendable {
 
 /// What one gesture borrowed, and how to return it. `finish()` puts the pointer
 /// back and, if the front changed hands during the gesture, returns it.
-struct FrontHandback {
+struct FrontHandback: Sendable {
     private let front: MacFront
     private let ownerBefore: pid_t?
     private let pointerBefore: CGPoint?

@@ -17,7 +17,7 @@ See [Security](security.md) for the full threat model and recommendations.
 
 ## Why does my cursor jump when the AI is working?
 
-On iPhone Mirroring it only jumps for some gestures. Taps, typing and swipes (`tap`, `double_tap`, `long_press`, `type_text`, `press_key`, `launch_app`, `swipe`, `scroll_to`) are sent straight to the iPhone Mirroring window: your front app keeps focus and the cursor stays where it is. That holds through macOS 26; on a later macOS they are HID input too, unless `windowInput` is `on`. `drag`, `pinch` and `rotate` use HID input: they bring iPhone Mirroring forward for their duration, then return the front and the pointer. `hold_keys` and `touch` bring it to the front and leave it there.
+On iPhone Mirroring it only jumps for some gestures. Taps, typing and swipes (`tap`, `double_tap`, `long_press`, `type_text`, `press_key`, `launch_app`, `swipe`, `scroll_to`) are sent straight to the iPhone Mirroring window: your front app keeps focus and the cursor stays where it is. That holds through macOS 27.2; on a later macOS they are HID input too, unless `windowInput` is `on`. `drag`, `pinch` and `rotate` use HID input: they bring iPhone Mirroring forward for their duration, then return the front and the pointer. `hold_keys` and `touch` bring it to the front and leave it there.
 
 **Mitigations for gestures:**
 
@@ -39,7 +39,7 @@ Only through Universal Clipboard. `Cmd+V` pastes the iPhone's clipboard, and the
 
 ## How does input reach the iPhone?
 
-Through macOS 26, taps, keys and swipes are events addressed to the iPhone Mirroring window; drags and two-finger gestures, and all input on a later macOS, are CGEvent posts on the system HID path. The iPhone Mirroring app (`com.apple.ScreenContinuity`) relays both to the connected iPhone. No kernel extensions, no root privileges, no helper daemons.
+Through macOS 27.2, taps, keys and swipes are events addressed to the iPhone Mirroring window; drags and two-finger gestures, and all input on a later macOS, are CGEvent posts on the system HID path. The iPhone Mirroring app (`com.apple.ScreenContinuity`) relays both to the connected iPhone. No kernel extensions, no root privileges, no helper daemons.
 
 ## Does it work with non-US keyboard layouts?
 

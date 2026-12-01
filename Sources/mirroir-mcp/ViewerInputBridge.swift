@@ -1,0 +1,316 @@
+/*
+ * Copyright 2026 Async-IO.org
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not
+ * use this file except in compliance with the License. You may obtain a copy of
+ * the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+ * WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+ * License for the specific language governing permissions and limitations under
+ * the License.
+ */
+// ABOUTME: Runs viewer input on the phone one action at a time as MCP tool calls, coalescing motion that piles up meanwhile.
+// ABOUTME: Tracks the held touch for the "host focus borrowed" badge and reports the last refusal to the hub.
+
+import CoreGraphics
+import Foundation
+import HelperLib
+
+/// The viewer's input worker. Every client's actions land in one queue, so
+/// two people driving at once take turns, and each action becomes a tool call
+/// on the serve loop, so a viewer action and an agent's call never overlap.
+/// While a call runs, newer touch moves collapse into one (a touch refuses
+/// overlapping moves), wheel clicks add up and typed text joins.
+///
+/// Input never runs behind an agent: what arrives while an agent's tool call
+/// runs is dropped, and so is what was still queued, or waiting for the loop,
+/// when an agent's call began. Releasing a held touch and handing copied text
+/// to the pasteboard always run.
+///
+/// Session accumulator: the queue and the flags are under `lock`; calls run
+/// on `worker`, one at a time.
+final class ViewerInputBridge: @unchecked Sendable {
+
+    private let caller: any ViewerToolCalling
+    private let pasteboard: any PasteboardAccessing
+    private var onTouchHeld: @Sendable (Bool) -> Void = { _ in }
+    private var onResult: @Sendable (ViewerToolResult) -> Void = { _ in }
+    private let scrollSwipeMs: Int
+    private let worker = DispatchQueue(label: "mirroir.viewer.input")
+    private let lock = NSLock()
+    private var queue = ViewerInputQueue()
+    private var draining = false
+    /// Bumped as each agent tool call begins; a viewer call runs only when it
+    /// has not moved since the call was taken off the queue.
+    private var agentEpoch: UInt64 = 0
+    private var agentCalls = 0
+    // Confined to `worker`.
+    private var touchHeld = false
+    // Confined to `worker`: the agent epoch the running item was taken at,
+    // nil for input that always runs.
+    private var currentEpoch: UInt64?
+
+    init(caller: any ViewerToolCalling, pasteboard: any PasteboardAccessing = GeneralPasteboard(),
+         scrollSwipeMs: Int = TimingConstants.viewerScrollSwipeMs) {
+        self.caller = caller
+        self.pasteboard = pasteboard
+        self.scrollSwipeMs = scrollSwipeMs
+    }
+
+    /// Say who hears about the input, before the first `enqueue`.
+    ///
+    /// - Parameters:
+    ///   - touchHeld: Told when a viewer touch starts and stops holding the
+    ///     phone (and the Mac's front app with it).
+    ///   - result: Told what each call answered.
+    func observe(touchHeld: @escaping @Sendable (Bool) -> Void,
+                 result: @escaping @Sendable (ViewerToolResult) -> Void) {
+        lock.withLock {
+            onTouchHeld = touchHeld
+            onResult = result
+        }
+    }
+
+    /// Queue `actions`, computed on a frame of `frameWindowSize` points.
+    func enqueue(_ actions: [ViewerInputAction], frameWindowSize: CGSize?) {
+        guard !actions.isEmpty else { return }
+        let (start, dropped): (Bool, Bool) = lock.withLock {
+            let admitted = agentCalls > 0 ? actions.filter(Self.alwaysRuns) : actions
+            for action in admitted { queue.append(action, frameWindowSize: frameWindowSize) }
+            let dropped = admitted.count < actions.count
+            guard !admitted.isEmpty, !draining else { return (false, dropped) }
+            draining = true
+            return (true, dropped)
+        }
+        if dropped { report(.overtakenByAgent) }
+        if start { worker.async { [self] in drain() } }
+    }
+
+    /// An agent's tool call is about to run: drop the queued input it overtakes.
+    func agentCallStarted() {
+        let dropped: Bool = lock.withLock {
+            agentEpoch &+= 1
+            agentCalls += 1
+            return queue.removeAll { !Self.alwaysRuns($0) } > 0
+        }
+        if dropped { report(.overtakenByAgent) }
+    }
+
+    /// An agent's tool call finished.
+    func agentCallEnded() {
+        lock.withLock { agentCalls -= 1 }
+    }
+
+    /// Input that runs even behind an agent: it lifts a held touch or only
+    /// touches the Mac's pasteboard.
+    private static func alwaysRuns(_ action: ViewerInputAction) -> Bool {
+        switch action {
+        case .touchEnd, .touchCancel, .pasteboard: return true
+        default: return false
+        }
+    }
+
+    /// Wait until every queued action has run; for tests and shutdown.
+    func waitUntilIdle() {
+        worker.sync {}
+        while lock.withLock({ draining }) { worker.sync {} }
+    }
+
+    private func drain() {
+        while let (item, epoch) = lock.withLock({ () -> (ViewerInputQueue.Item, UInt64)? in
+            guard let next = queue.popFirst() else {
+                draining = false
+                return nil
+            }
+            return (next, agentEpoch)
+        }) {
+            run(item, epoch: epoch)
+        }
+    }
+
+    private func run(_ item: ViewerInputQueue.Item, epoch: UInt64) {
+        let size = item.frameWindowSize
+        currentEpoch = Self.alwaysRuns(item.action) ? nil : epoch
+        defer { currentEpoch = nil }
+        switch item.action {
+        case .tap(let point):
+            report(call("tap", ["x": number(point.x), "y": number(point.y)], size))
+        case .longPress(let point, let durationMs):
+            report(call("long_press", ["x": number(point.x), "y": number(point.y),
+                                       "duration_ms": .number(Double(durationMs))], size))
+        case .touchBegin(let point):
+            let result = call("touch", ["action": .string("begin"), "x": number(point.x), "y": number(point.y)], size)
+            setTouchHeld(!result.isError)
+            report(result)
+        case .touchMove(let point, let durationMs):
+            guard touchHeld else { return }
+            let result = call("touch", ["action": .string("move"), "x": number(point.x), "y": number(point.y),
+                                        "duration_ms": .number(Double(durationMs))], size)
+            // A move refused because the window changed size released the touch.
+            if result.isError { release(action: "cancel") }
+            report(result)
+        case .touchEnd:
+            guard touchHeld else { return }
+            release(action: "end")
+        case .touchCancel:
+            guard touchHeld else { return }
+            release(action: "cancel")
+        case .swipe(let from, let to, let durationMs):
+            report(swipe(from: from, to: to, durationMs: durationMs, size: size))
+        case .scroll(let at, let dx, let dy):
+            let to = clamped(CGPoint(x: at.x + dx, y: at.y + dy), in: size)
+            report(swipe(from: at, to: to, durationMs: scrollSwipeMs, size: size))
+        case .type(let text):
+            report(call("type_text", ["text": .string(text)], nil))
+        case .pressKey(let key, let modifiers):
+            report(call("press_key", ["key": .string(key), "modifiers": .array(modifiers.map { .string($0) })], nil))
+        // iPhone Mirroring's own shortcuts, sent as keys: the keyboard path
+        // reaches the window without taking the Mac's front, where the
+        // press_home family goes through the app's menu, which needs it.
+        case .home:
+            report(pressShortcut(Self.homeShortcut))
+        case .appSwitcher:
+            report(pressShortcut(Self.appSwitcherShortcut))
+        case .spotlight:
+            report(pressShortcut(Self.spotlightShortcut))
+        case .pasteboard(let text):
+            if !pasteboard.replaceContents(with: text) {
+                report(ViewerToolResult(text: "The Mac's pasteboard refused the viewer's copied text.", isError: true))
+            }
+        }
+    }
+
+    /// iPhone Mirroring's View menu shortcuts (Cmd+1, Cmd+2, Cmd+3).
+    static let homeShortcut = "1"
+    static let appSwitcherShortcut = "2"
+    static let spotlightShortcut = "3"
+
+    private func pressShortcut(_ key: String) -> ViewerToolResult {
+        call("press_key", ["key": .string(key), "modifiers": .array([.string("command")])], nil)
+    }
+
+    private func release(action: String) {
+        let result = call("touch", ["action": .string(action)], nil)
+        setTouchHeld(false)
+        report(result)
+    }
+
+    private func swipe(from: CGPoint, to: CGPoint, durationMs: Int, size: CGSize?) -> ViewerToolResult {
+        call("swipe", ["from_x": number(from.x), "from_y": number(from.y),
+                       "to_x": number(to.x), "to_y": number(to.y),
+                       "duration_ms": .number(Double(durationMs))], size)
+    }
+
+    private func call(_ tool: String, _ arguments: [String: JSONValue], _ size: CGSize?) -> ViewerToolResult {
+        let admit: @Sendable () -> Bool
+        if let epoch = currentEpoch {
+            admit = { [self] in lock.withLock { agentEpoch } == epoch }
+        } else {
+            admit = { true }
+        }
+        let result = caller.call(tool: tool, arguments: arguments, frameWindowSize: size, admit: admit)
+        if result.isError { DebugLog.log("viewer", "\(tool) refused: \(result.text)") }
+        return result
+    }
+
+    private func report(_ result: ViewerToolResult) {
+        let handler = lock.withLock { onResult }
+        handler(result)
+    }
+
+    private func setTouchHeld(_ held: Bool) {
+        guard held != touchHeld else { return }
+        touchHeld = held
+        let handler = lock.withLock { onTouchHeld }
+        handler(held)
+    }
+
+    private func number(_ value: CGFloat) -> JSONValue {
+        .number(Double(value))
+    }
+
+    /// `point` kept one point inside a window of `size`, so a scroll near an
+    /// edge still lands on the phone.
+    private func clamped(_ point: CGPoint, in size: CGSize?) -> CGPoint {
+        guard let size, size.width > 2, size.height > 2 else { return point }
+        return CGPoint(x: min(max(point.x, 1), size.width - 1), y: min(max(point.y, 1), size.height - 1))
+    }
+}
+
+/// `ViewerToolCalling` on the serve loop: each call is a `tools/call`
+/// through `MCPServer.handleRequest`, run on the loop's thread in turn with
+/// every agent call, inside a `ViewerCallScope` naming the viewer's frame.
+///
+/// While the mirror is paused nothing is called: the input tools would try to
+/// resume it (escape plugins, a restart), which takes the Mac's front and
+/// pointer, and resuming is the user's to do on the Mac.
+final class ViewerLoopToolCaller: ViewerToolCalling, @unchecked Sendable {
+    /// The answer to viewer input while the mirror is paused.
+    static let pausedRefusal = "iPhone Mirroring is paused. The viewer does not resume it: "
+        + "resume it on the Mac, and the viewer's input reaches the phone again."
+
+    private let server: MCPServer
+    private let loop: SerialJobLoop
+    private let bridge: any WindowBridging
+    private let lock = NSLock()
+    private var nextID = 0
+
+    init(server: MCPServer, loop: SerialJobLoop, bridge: any WindowBridging) {
+        self.server = server
+        self.loop = loop
+        self.bridge = bridge
+    }
+
+    func call(tool: String, arguments: [String: JSONValue], frameWindowSize: CGSize?,
+              admit: @escaping @Sendable () -> Bool) -> ViewerToolResult {
+        let id: Int = lock.withLock {
+            nextID += 1
+            return nextID
+        }
+        // Named, so the call goes to the window the viewer shows even while
+        // switch_target has made another Mac's serve the agent's target.
+        var named = arguments
+        named["target"] = .string(bridge.targetName)
+        let request = JSONRPCRequest(
+            id: .string("viewer-\(id)"), method: "tools/call",
+            params: .object(["name": .string(tool), "arguments": .object(named)]))
+        let scope = ViewerCallScope.Call(frameWindowSize: frameWindowSize)
+        let server = self.server
+        let bridge = self.bridge
+        // Judged on the loop's thread, just before the call: nothing else runs in between.
+        let outcome = loop.perform { () -> LoopOutcome? in
+            guard admit() else { return .overtaken }
+            guard bridge.getState() != .paused else { return .paused }
+            return .answered(ViewerCallScope.$current.withValue(scope) { server.handleRequest(request) })
+        }
+        switch outcome {
+        case .overtaken?: return .overtakenByAgent
+        case .paused?: return ViewerToolResult(text: Self.pausedRefusal, isError: true)
+        case .answered(let response)?: return Self.result(of: response)
+        case nil: return Self.result(of: nil)
+        }
+    }
+
+    /// What one turn on the loop came back with.
+    private enum LoopOutcome: Sendable {
+        case overtaken
+        case paused
+        case answered(JSONRPCResponse?)
+    }
+
+    /// The text and error flag of a `tools/call` response.
+    static func result(of response: JSONRPCResponse?) -> ViewerToolResult {
+        guard let response else { return ViewerToolResult(text: "No answer from the server.", isError: true) }
+        if let error = response.error { return ViewerToolResult(text: error.message, isError: true) }
+        let isError = response.result?.member("isError")?.asBool() ?? false
+        var lines: [String] = []
+        if case .array(let content)? = response.result?.member("content") {
+            lines = content.compactMap { $0.member("text")?.asString() }
+        }
+        return ViewerToolResult(text: lines.joined(separator: "\n"), isError: isError)
+    }
+}

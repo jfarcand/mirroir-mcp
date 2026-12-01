@@ -13,11 +13,12 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: System-boundary protocols for what the target shows and plays: screenshot capture, window images,
-// ABOUTME: recording, an app's audio, on-device speech-to-text, text recognition and the screen describers.
+// ABOUTME: System-boundary protocols for what the target shows and plays: screenshot capture, window images, the live
+// ABOUTME: frame stream and its video encoder, recording, an app's audio, speech-to-text, text recognition, describers.
 
 import AppKit
 import CoreGraphics
+import CoreVideo
 import Foundation
 import HelperLib
 
@@ -59,6 +60,159 @@ enum WindowImageReply: Sendable {
 protocol WindowImageProviding: Sendable {
     func captureWindowImage(
         windowID: CGWindowID, reply: @escaping @Sendable (WindowImageReply) -> Void)
+}
+
+/// Where a window frame stream stands, as its subscribers are told.
+enum WindowStreamState: Equatable, Sendable {
+    /// No subscriber, so no stream.
+    case stopped
+    /// A subscriber arrived and the stream is opening.
+    case starting
+    /// Frames of the window arrive at this pixel size.
+    case streaming(windowID: CGWindowID, pixelWidth: Int, pixelHeight: Int)
+    /// The target has no window (closed, minimized, the app not running);
+    /// the stream opens again when one appears.
+    case noWindow
+    /// The stream failed and is retried after a backoff.
+    case failed(WindowStreamFailure)
+}
+
+/// Why a window frame stream is not delivering frames.
+enum WindowStreamFailure: Equatable, Sendable {
+    /// The window is not in ScreenCaptureKit's shareable content.
+    case notShareable
+    /// ScreenCaptureKit refused to start the stream, after the brief-failure retries.
+    case startRefused(String)
+    /// A running stream stopped with this error.
+    case stoppedWithError(String)
+}
+
+/// What a frame stream subscriber receives, in order, on the stream's delivery queue.
+enum WindowFrameEvent: Sendable {
+    /// A complete frame with new pixels.
+    case frame(WindowFrame)
+    /// The stream's state changed.
+    case state(WindowStreamState)
+}
+
+/// A subscriber's handle, given back to unsubscribe.
+struct WindowFrameSubscription: Hashable, Sendable {
+    let id: UInt64
+}
+
+/// A live stream of the target window's frames, shared by every subscriber
+/// (ScreenCaptureKit in production). The stream runs while at least one
+/// subscriber is registered: the first one starts it, the last one leaving
+/// stops it. Events reach subscribers on one dedicated serial queue, never the
+/// main thread or the tool loop, so a handler must not block it for long.
+protocol WindowFrameStreaming: AnyObject, Sendable {
+    /// Register `handler`. It first receives the current state and, when the
+    /// stream has one, the latest frame (a full refresh), then every event.
+    func subscribe(_ handler: @escaping @Sendable (WindowFrameEvent) -> Void) -> WindowFrameSubscription
+    /// Remove a subscriber. No event reaches it once this returns, except one
+    /// its handler is already running.
+    func unsubscribe(_ subscription: WindowFrameSubscription)
+    /// The newest complete frame, for a full refresh; nil when not streaming.
+    var latestFrame: WindowFrame? { get }
+    /// The current state.
+    var state: WindowStreamState { get }
+}
+
+/// What one capture callback carried, before the stream turns it into a frame.
+struct CapturedWindowSample: @unchecked Sendable {
+    /// What the capture says of this sample.
+    enum Status: Sendable, Equatable {
+        /// New pixels.
+        case complete
+        /// Nothing changed since the previous frame.
+        case idle
+        /// Blank, suspended, started, stopped: no usable pixels.
+        case other
+    }
+    let status: Status
+    /// The pixels (BGRA, sRGB); nil when the sample carries none. Never
+    /// written after delivery, which is why the sample may cross queues.
+    let pixelBuffer: CVPixelBuffer?
+    /// The changed regions, in frame pixels; nil when the capture names none.
+    let dirtyRects: [CGRect]?
+}
+
+/// Callbacks a capture session reports through, on the queue it was opened with.
+struct WindowCaptureCallbacks: Sendable {
+    /// One sample of the window.
+    let sample: @Sendable (CapturedWindowSample) -> Void
+    /// The session stopped by itself, with this error.
+    let stopped: @Sendable (String) -> Void
+}
+
+/// The answer to opening or resizing a capture session.
+enum WindowCaptureOpening: Sendable {
+    /// The session runs and delivers frames of this pixel size.
+    case running(pixelWidth: Int, pixelHeight: Int)
+    /// The window is not in the shareable content.
+    case notShareable
+    /// The capture API refused; `isBrief` when the next try is likely to work
+    /// (SCStream error -3811, "Failed to start stream").
+    case failed(String, isBrief: Bool)
+}
+
+/// One open video capture of one window (an `SCStream` in production).
+protocol WindowCaptureSession: AnyObject, Sendable {
+    /// Follow a new size of the same window. Blocks until the capture answers.
+    func resize() -> WindowCaptureOpening
+    /// Stop the capture. Blocks until it has stopped; no callback follows.
+    func stop()
+}
+
+/// Opens video captures of a window: the ScreenCaptureKit boundary under
+/// `WindowFrameStream`.
+protocol WindowCaptureSessionOpening: Sendable {
+    /// Open a capture of `windowID` at most `maxFps` frames per second,
+    /// reporting through `callbacks` on `queue`. Blocks until the capture
+    /// started or failed; `session` is nil unless the answer is `.running`.
+    func open(windowID: CGWindowID, maxFps: Int, queue: DispatchQueue,
+              callbacks: WindowCaptureCallbacks) -> (session: (any WindowCaptureSession)?, answer: WindowCaptureOpening)
+}
+
+/// One encoded video frame, Annex-B, ready for an Open H.264 rectangle.
+struct EncodedVideoFrame: Equatable, Sendable {
+    /// The `WindowFrame.sequence` it encodes.
+    let sequence: UInt64
+    /// Start-code-delimited NAL units; a keyframe starts with SPS and PPS.
+    let annexB: [UInt8]
+    /// An IDR frame a decoder can start from.
+    let isKeyframe: Bool
+    /// The first frame of a new encoder session (start, or a size change):
+    /// a decoder must drop its context before this frame.
+    let startsNewContext: Bool
+    /// The frame size in pixels.
+    let pixelWidth: Int
+    let pixelHeight: Int
+    /// Seconds from handing the frame to the encoder to this output.
+    let encodeSeconds: Double
+}
+
+/// Why an encoder produced no frame.
+enum VideoEncodingError: Error, Equatable, Sendable {
+    /// The compression session could not be created at this size.
+    case sessionCreationFailed(status: Int32, width: Int, height: Int)
+    /// The encoder refused or failed one frame.
+    case encodeFailed(status: Int32)
+    /// The encoder's output could not be turned into Annex-B.
+    case malformedOutput(String)
+}
+
+/// Encodes window frames into a video stream (VideoToolbox H.264 in
+/// production). Output arrives asynchronously, in frame order, on the
+/// encoder's own serial queue.
+protocol VideoFrameEncoding: AnyObject, Sendable {
+    /// Encode one frame. A frame of another size than the previous one
+    /// starts a new session, whose first frame is a keyframe.
+    func encode(_ frame: WindowFrame)
+    /// Make the next encoded frame a keyframe (a new client, a refresh request).
+    func requestKeyframe()
+    /// Tear the session down; no output follows once frames in flight are done.
+    func invalidate()
 }
 
 /// What stopping a recording produced.

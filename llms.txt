@@ -17,7 +17,7 @@ The name is the old French spelling of *miroir* (mirror).
 
 ## Architecture
 
-Single-process design. Input is CGEvent HID events; on iPhone Mirroring, taps, keys and swipes are addressed to its window instead through macOS 26, so the front app keeps the focus.
+Single-process design. Input is CGEvent HID events; on iPhone Mirroring, taps, keys and swipes are addressed to its window instead through macOS 27.2, so the front app keeps the focus.
 
 1. **mirroir-mcp** (user process) — MCP server, window discovery via AXUIElement, screen capture, Vision OCR, coordinate mapping, CGEvent input (pointing + keyboard), skill system. Communicates with MCP clients over stdin/stdout JSON-RPC 2.0.
 
@@ -241,7 +241,7 @@ Opt-in via `~/.mirroir-mcp/permissions.json`:
 }
 ```
 
-Kill switch: quitting iPhone Mirroring, unlocking the iPhone, locking the Mac's screen, or quitting the MCP client ends all input at once; an app the user quit is never reopened by the agent. By default the MCP server communicates exclusively via stdin/stdout: no network ports, no sockets, no daemons. The opt-in `mirroir-mcp serve` command serves the same tools over HTTP on 127.0.0.1 behind a bearer token, for an agent that reaches the Mac through an SSH port forward; it is never started for you.
+Kill switch: quitting iPhone Mirroring, unlocking the iPhone, locking the Mac's screen, or quitting the MCP client ends all input at once; an app the user quit is never reopened by the agent. By default the MCP server communicates exclusively via stdin/stdout: no network ports, no sockets, no daemons. The opt-in `mirroir-mcp serve` command serves the same tools over HTTP on 127.0.0.1 behind a bearer token, for an agent that reaches the Mac through an SSH port forward; it is never started for you. `serve --viewer` adds a live viewer on 127.0.0.1: a browser page (port 8766, H.264 or JPEG over a WebSocket that needs the serve token, Host and Origin checks) and a VNC port (5901, password in `~/.mirroir-mcp/viewer-password`, wrong guesses braked). Viewer input is dropped while an agent's tool call on the same serve runs, and refused while iPhone Mirroring is paused.
 
 - [Security model](docs/security.md)
 - [Permissions reference](docs/permissions.md)
@@ -341,7 +341,7 @@ Multi-target configuration via `targets.json` for controlling multiple windows s
 
 ## Known Limitations
 
-- **Focus stealing**: On iPhone Mirroring through macOS 26, taps, keystrokes and swipes are sent to its window and leave the front app alone; on a later macOS they are HID input and bring it to the front. Drags and two-finger gestures use HID input: they bring iPhone Mirroring forward for their duration, then return the front and the pointer.
+- **Focus stealing**: On iPhone Mirroring through macOS 27.2, taps, keystrokes and swipes are sent to its window and leave the front app alone; on a later macOS they are HID input and bring it to the front. Drags and two-finger gestures use HID input: they bring iPhone Mirroring forward for their duration, then return the front and the pointer.
 - **Clipboard paste**: `type_text` pastes characters that have no key (emoji, CJK) through Universal Clipboard and confirms each paste by OCR. With Handoff off the paste fails; emoji cannot be confirmed.
 - **Keyboard layout gaps**: `keyboardLayout` must match the iPhone's hardware-keyboard layout. Characters that layout has no key for are pasted through the clipboard.
 - **iOS autocorrect**: Applied to typed text. Disable in iPhone Settings if problematic.

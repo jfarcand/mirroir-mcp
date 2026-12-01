@@ -52,10 +52,14 @@ struct VerifiedTextEntry {
     /// posted and every pasted run was seen on screen.
     func enter(_ segments: [InputSimulation.TypeSegment], misreadings: [String] = []) -> TypeResult {
         let keyedOnly = segments.allSatisfy { $0.method == .keyEvent }
+        // Keyed text is read back for an agent, who cannot see the screen. A
+        // viewer's typing is watched live by the person typing, so it skips
+        // the reads and arrives as fast as the keys can be posted.
+        let readsBack = keyedOnly && ViewerCallScope.current == nil
         // What the screen held before any key, so the read-back counts only
         // text the keys added: the typed word is often on screen already (an
         // icon label behind Spotlight, a search result).
-        let before = keyedOnly ? readScreen() : nil
+        let before = readsBack ? readScreen() : nil
         var entered = ""
         for (index, segment) in segments.enumerated() {
             let remaining = segments[index...].map(\.text).joined()
@@ -73,7 +77,7 @@ struct VerifiedTextEntry {
                 entered += segment.text
             }
         }
-        guard keyedOnly else { return TypeResult(success: true, error: nil) }
+        guard readsBack else { return TypeResult(success: true, error: nil) }
         let readBack = keyedReadBack(entered, before: before ?? [], misreadings: misreadings)
         return TypeResult(success: true, error: nil, notice: readBack.notice,
                           misreadingShown: readBack.misread)

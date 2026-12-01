@@ -25,6 +25,8 @@ struct ServeConfig: Equatable {
     let port: UInt16
     let tokenFile: String
     let allowedOrigins: Set<String>
+    /// The live viewer's ports and password file, when it runs.
+    var viewer: ViewerOptions?
 }
 
 /// A `serve` command line refused for a reason no other command has.
@@ -42,7 +44,7 @@ enum ServeArgumentError: LocalizedError, Equatable {
 
 /// Runs the MCP server behind an HTTP endpoint on `127.0.0.1`.
 ///
-/// Usage: `mirroir-mcp serve [--port N] [--token-file PATH] [--allow-origin ORIGIN]...`
+/// Usage: `mirroir-mcp serve [--port N] [--token-file PATH] [--allow-origin ORIGIN]... [--viewer ...]`
 enum ServeCommand {
 
     /// The word after `mirroir-mcp`.
@@ -70,6 +72,12 @@ enum ServeCommand {
                                   (default: \(ServeToken.defaultPath))
           --allow-origin <origin> Accept requests whose Origin header is this value.
                                   Repeatable. By default every Origin is refused.
+          --viewer                Also serve the live viewer: a page and WebSocket at
+                                  http://127.0.0.1:<viewer-port>/ (the token above) and
+                                  a VNC port for Screen Sharing or TigerVNC (the password
+                                  in \(ViewerPassword.defaultPath)). Both on loopback only.
+          --viewer-port <n>       Port of the viewer's page (default: \(TimingConstants.viewerPort))
+          --vnc-port <n>          Port for VNC clients (default: \(TimingConstants.vncPort))
           --help, -h              Show this help
 
         Tools are limited by permissions.json, read as the stdio server reads it:
@@ -85,6 +93,9 @@ enum ServeCommand {
         var port = defaultPort
         var tokenFile = ServeToken.defaultPath
         var allowedOrigins: Set<String> = []
+        var viewer = EnvConfig.viewer
+        var viewerPort = try parsePort(String(EnvConfig.viewerPort), flag: "viewerPort")
+        var vncPort = try parsePort(String(EnvConfig.vncPort), flag: "vncPort")
 
         var i = 0
         func value(for flag: String) throws -> String {
@@ -104,6 +115,12 @@ enum ServeCommand {
                 tokenFile = (try value(for: arg) as NSString).expandingTildeInPath
             case "--allow-origin":
                 allowedOrigins.insert(try value(for: arg))
+            case "--viewer":
+                viewer = true
+            case "--viewer-port":
+                viewerPort = try parsePort(try value(for: arg), flag: arg)
+            case "--vnc-port":
+                vncPort = try parsePort(try value(for: arg), flag: arg)
             case _ where PermissionPolicy.skipPermissionsOptions.contains(arg):
                 throw ServeArgumentError.skipPermissionsRefused(arg)
             default:
@@ -111,7 +128,10 @@ enum ServeCommand {
             }
             i += 1
         }
-        return ServeConfig(port: port, tokenFile: tokenFile, allowedOrigins: allowedOrigins)
+        let options = viewer
+            ? ViewerOptions(viewerPort: viewerPort, vncPort: vncPort, passwordFile: ViewerPassword.defaultPath)
+            : nil
+        return ServeConfig(port: port, tokenFile: tokenFile, allowedOrigins: allowedOrigins, viewer: options)
     }
 
     /// A port number from a command line: 1 to 65535.
@@ -137,31 +157,51 @@ enum ServeCommand {
             fputs("Error: \(error.localizedDescription)\n", stderr)
             return CLIDispatch.usageExitCode
         }
+        var password: String?
         do {
             token = try ServeToken.load(path: config.tokenFile)
+            if let viewer = config.viewer { password = try ViewerPassword.load(path: viewer.passwordFile) }
         } catch {
             fputs("Error: \(error.localizedDescription)\n", stderr)
             return 1
         }
 
-        let server = MirroirMCP.startServer(skipPermissions: false, transport: .http)
+        let (server, registry) = MirroirMCP.startServer(skipPermissions: false, transport: .http)
         let mainThread = SerialJobLoop()
+        let exitOnFailure: @Sendable (String) -> Void = { reason in
+            DebugLog.persist("serve", "a listener stopped serving (\(reason)); exiting")
+            Darwin.exit(listenerFailureExitCode)
+        }
+        var viewer: ViewerService?
+        if let options = config.viewer, let password {
+            let viewerBridge = ActiveTargetWindowBridge(registry: registry)
+            do {
+                viewer = try ViewerService.start(
+                    options: options, token: token, password: password, allowedOrigins: config.allowedOrigins,
+                    caller: ViewerLoopToolCaller(server: server, loop: mainThread, bridge: viewerBridge),
+                    bridge: viewerBridge,
+                    dragMode: ViewerService.configuredDragMode, onFailure: exitOnFailure)
+            } catch {
+                fputs("Error: the viewer could not start: \(error.localizedDescription)\n", stderr)
+                return 1
+            }
+            DebugLog.persist("serve", "viewer: http://\(LoopbackListener.host):\(options.viewerPort)/ and "
+                + "vnc://\(LoopbackListener.host):\(options.vncPort) (password file \(options.passwordFile))")
+        }
         let endpoint = MCPHTTPEndpoint.Config(token: token, allowedOrigins: config.allowedOrigins)
         // A listener that stops serving leaves a process nobody can reach.
         // Exiting lets launchd start a fresh one, and releases held input on the way out.
-        let listener = NetworkHTTPServer(port: config.port) { reason in
-            DebugLog.persist("serve", "the listener stopped serving (\(reason)); exiting")
-            Darwin.exit(listenerFailureExitCode)
-        }
+        let listener = NetworkHTTPServer(port: config.port, onFailure: exitOnFailure)
         do {
-            try listener.start(responder: responder(for: server, endpoint: endpoint, on: mainThread))
+            try listener.start(responder: responder(for: server, endpoint: endpoint, on: mainThread,
+                                                    viewer: viewer?.hub))
         } catch {
             fputs("Error: \(error.localizedDescription)\n", stderr)
             return 1
         }
         // The token itself is never printed or logged; only where it lives.
         DebugLog.persist("serve", "mirroir-mcp serve: listening on "
-            + "http://\(NetworkHTTPServer.loopbackHost):\(listener.boundPort ?? config.port)"
+            + "http://\(LoopbackListener.host):\(listener.boundPort ?? config.port)"
             + "\(MCPHTTPEndpoint.path) (token file \(config.tokenFile))")
         mainThread.run()
     }
@@ -172,14 +212,20 @@ enum ServeCommand {
     /// whose client has gone by the time its turn comes is not run: the screen
     /// it was meant for is no longer the screen showing. A client that leaves
     /// while its call runs cancels it, and the tool stops at its next check.
+    /// While an agent's tool call runs, the viewer's clients are told an agent
+    /// is driving.
     static func responder(
-        for server: MCPServer, endpoint: MCPHTTPEndpoint.Config, on loop: SerialJobLoop
+        for server: MCPServer, endpoint: MCPHTTPEndpoint.Config, on loop: SerialJobLoop, viewer: ViewerHub? = nil
     ) -> HTTPResponder {
         HTTPResponder(
             refuse: { MCPHTTPEndpoint.refusalBeforeBody($0, config: endpoint) },
             respond: { request, channel in
                 MCPHTTPEndpoint.respond(to: request, config: endpoint, channel: channel) { rpc, call in
-                    loop.perform { call.isCancelled ? nil : server.handleRequest(rpc, call: call) }
+                    loop.perform {
+                        guard !call.isCancelled else { return nil }
+                        guard let viewer, rpc.method == "tools/call" else { return server.handleRequest(rpc, call: call) }
+                        return viewer.duringAgentCall { server.handleRequest(rpc, call: call) }
+                    }
                 }
             })
     }
