@@ -23,13 +23,16 @@
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="light dark">
   <title>mirroir viewer</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" href="/mirroir-logo.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/viewer.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body data-state="idle">
   <header class="bar">
-    <h1>mirroir viewer</h1>
+    <a class="brand" href="https://mirroir.dev" target="_blank" rel="noopener noreferrer" title="mirroir.dev">
+      <img src="/mirroir-logo.svg" alt="mirroir" width="32" height="40">
+      <h1>mirroir viewer</h1>
+    </a>
     <p id="connection" class="connection" role="status" aria-live="polite">Not connected</p>
   </header>
 

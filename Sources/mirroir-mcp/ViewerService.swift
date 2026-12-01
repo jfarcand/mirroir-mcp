@@ -39,6 +39,7 @@ enum ViewerAssets {
     static let css = "text/css; charset=utf-8"
     /// ES modules are refused under `nosniff` without a JavaScript type.
     static let javascript = "text/javascript; charset=utf-8"
+    static let svg = "image/svg+xml"
 
     static let files: [String: ViewerAsset] = [
         "/": ViewerAsset(contentType: html, bytes: PackageResources.index_html),
@@ -48,6 +49,7 @@ enum ViewerAssets {
         "/rfb-session.js": ViewerAsset(contentType: javascript, bytes: PackageResources.rfb_session_js),
         "/painter.js": ViewerAsset(contentType: javascript, bytes: PackageResources.painter_js),
         "/input.js": ViewerAsset(contentType: javascript, bytes: PackageResources.input_js),
+        "/mirroir-logo.svg": ViewerAsset(contentType: svg, bytes: PackageResources.mirroir_logo_svg),
     ]
 }
 

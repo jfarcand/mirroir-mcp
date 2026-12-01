@@ -82,6 +82,7 @@ let package = Package(
                 .embedInCode("Resources/viewer/rfb-session.js"),
                 .embedInCode("Resources/viewer/painter.js"),
                 .embedInCode("Resources/viewer/input.js"),
+                .embedInCode("Resources/viewer/mirroir-logo.svg"),
             ],
             swiftSettings: embacleSwiftSettings,
             linkerSettings: [
