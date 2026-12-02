@@ -393,7 +393,11 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
     <p>
       <code>install-agent --viewer</code> adds it to <code>serve</code>: a page at <code>http://127.0.0.1:8766/</code> (paste the serve token) and a VNC port, 5901, for Screen Sharing or TigerVNC. Click to tap, hold to long-press, drag or scroll to swipe, type to send keys; ⌘1 to ⌘4 are Home, App Switcher, Spotlight and Resume. Taps, scrolls, keys and Resume leave the Mac's front app and pointer alone.
     </p>
-    <p>From another Mac, over SSH or Tailscale, forward both ports, then open <code>http://localhost:8766/</code>:</p>
+    <p>
+      <strong>VNC:</strong> the phone is also a standard VNC server (RFB 3.3 to 3.8) on port 5901, so any VNC app connects: macOS Screen Sharing at <code>vnc://localhost:5901</code>, with the password in <code>~/.mirroir-mcp/viewer-password</code>. The browser page gets H.264 video; VNC apps get the changed areas of the screen.
+    </p>
+    <img src={`${import.meta.env.BASE_URL}viewer-architecture.svg`} alt="A VNC app, a browser tab and an AI agent reach mirroir serve on the host Mac through SSH or Tailscale. One screen capture feeds every viewer; viewer input and the agent's tool calls enter the same serial job loop before reaching iPhone Mirroring." width="960" height="400" style="max-width:100%;height:auto" />
+    <p>From another Mac, over SSH or Tailscale, forward both ports, then open <code>http://localhost:8766/</code> or <code>vnc://localhost:5901</code>:</p>
     <pre class="snippet"><code>ssh -N -L 8766:127.0.0.1:8766 -L 5901:127.0.0.1:5901 you@your-mac</code></pre>
     <p>
       An agent on the same serve wins: while its call runs, the page says so and drops your input. Controls and limits are in <a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/cli.md#live-viewer" rel="noopener noreferrer">the live viewer guide</a>.

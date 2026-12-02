@@ -254,7 +254,7 @@ app: Clock
       </div>
     </div>
     <h3 class="compare-title">Watch your agent, take the phone back</h3>
-    <p class="alt-install">The viewer is a seat on your agent's MCP session: watch every tap it makes on your real iPhone, live in a browser, from anywhere over SSH or Tailscale. When it stops, drive the phone yourself through the same tools and permissions. <code>mirroir-mcp install-agent --viewer</code> &middot; <a href={`${docs}#viewer`}>How it works</a></p>
+    <p class="alt-install">The viewer is a seat on your agent's MCP session: watch every tap it makes on your real iPhone, live in a browser, from anywhere over SSH or Tailscale. When it stops, drive the phone yourself through the same tools and permissions. Any VNC app works too: point macOS Screen Sharing at <code>vnc://localhost:5901</code>. <code>mirroir-mcp install-agent --viewer</code> &middot; <a href={`${docs}#viewer`}>How it works</a></p>
     <h3 class="compare-title">A skill is a short Markdown file</h3>
     <Code code={skillTimer} lang="markdown" theme="github-dark" />
     <p class="alt-install">Steps match text on screen, not coordinates. Once compiled, <code>mirroir test</code> replays it without an LLM. <a href="https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/clock/set-timer.md" rel="noopener noreferrer">The full skill</a> &middot; <a href={`${docs}#skills`}>More skills</a></p>

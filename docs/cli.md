@@ -139,6 +139,8 @@ What to know before relying on it:
 
 `serve --viewer` puts you on the same MCP server as your agent: you watch every tap it makes on the phone, live, and when it is not driving you drive, with the mouse, a touch screen or the keyboard, from a browser or a VNC client. Your input becomes the same MCP tool calls, under the same `permissions.json`, in turn with the agent's. Start it with `install-agent --viewer` (the LaunchAgent gets `--viewer`, and the VNC password `~/.mirroir-mcp/viewer-password` is created). Started by hand, `serve --viewer` refuses to start until that file exists: run `install-agent --viewer` once.
 
+![How the live viewer works: a VNC app, a browser and an AI agent share one mirroir serve on the host Mac](viewer-architecture.svg)
+
 How it works:
 
 ```
