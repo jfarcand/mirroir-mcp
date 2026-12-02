@@ -4,7 +4,7 @@ Every way to install mirroir-mcp, the per-client setup, and how to update or rem
 
 ## Requirements
 
-- macOS 15+ on Apple Silicon (on an Intel Mac, build from source)
+- macOS 15+ (the npx and `.mcpb` installs are Apple Silicon only; Homebrew and the curl script build from source)
 - iPhone connected via [iPhone Mirroring](https://support.apple.com/en-us/120421)
 
 ## Install

@@ -4,7 +4,7 @@
 
 ## Overview
 
-mirroir-mcp gives AI agents eyes and hands on a real iPhone. Any LLM with MCP support can screenshot the phone, read the screen via OCR, decide what to do, and execute taps, types, and swipes, with nothing installed on the phone. The agent loop (observe, reason, act) runs on whatever model the MCP client uses. For repeatable workflows, capture them as skills — numbered-step SKILL.md files the AI follows adaptively. It connects via the macOS iPhone Mirroring feature (macOS 15+ on Apple Silicon) and exposes a JSON-RPC 2.0 MCP server over stdio, or over HTTP with `mirroir-mcp serve`.
+mirroir-mcp gives AI agents eyes and hands on a real iPhone. Any LLM with MCP support can screenshot the phone, read the screen via OCR, decide what to do, and execute taps, types, and swipes, with nothing installed on the phone. The agent loop (observe, reason, act) runs on whatever model the MCP client uses. For repeatable workflows, capture them as skills — numbered-step SKILL.md files the AI follows adaptively. It connects via the macOS iPhone Mirroring feature (macOS 15+) and exposes a JSON-RPC 2.0 MCP server over stdio, or over HTTP with `mirroir-mcp serve`.
 
 The name is the old French spelling of *miroir* (mirror).
 
@@ -40,7 +40,7 @@ npx -y mirroir-mcp install
 brew tap jfarcand/tap && brew install mirroir-mcp
 ```
 
-Requires macOS 15+ on an Apple Silicon Mac and an iPhone connected via iPhone Mirroring.
+Requires macOS 15+ and an iPhone connected via iPhone Mirroring. The npx and `.mcpb` installs ship an Apple Silicon binary; Homebrew and the curl script build from source.
 
 ## MCP Tools (45 total)
 
