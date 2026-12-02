@@ -79,10 +79,12 @@ Start with OCR. Switch to vision when the screen is mostly icons, or its text is
 - **[Compiled replay](docs/compiled-skills.md).** `mirroir test` replays a compiled skill from the CLI with no AI in the loop: deterministic, no tokens.
 - **[App knowledge](docs/APP.md.spec.md).** APP.md files and [screen recipes](docs/components.md#screen-patterns-recipes) describe an app's screens once, for every agent.
 - **[mirroir-run](docs/mirroir-run.md).** One YAML scenario drives the iPhone, a browser, HTTP and subprocesses, with a third verdict beside pass and fail: `DRIFT` (exit 65), when the output moved past its baseline.
-- **Notes and sharing.** `save_note` keeps one lesson per app for the next session; [`mirroir-mcp serve`](docs/cli.md#serve) shares the phone with agents on other computers over MCP Streamable HTTP, through SSH or Tailscale.
-- **[Live viewer](docs/cli.md#live-viewer).** The phone for clients that can't connect over MCP, from anywhere over SSH or Tailscale. mirroir speaks the standard VNC protocol (RFB 3.3 to 3.8), so a VNC client, such as a GitHub Actions job through a tunnel, can see and drive the phone (tested with macOS Screen Sharing). A browser page streams it too, so a browser agent such as Claude in Chrome can work from the picture. Input from either becomes the same tool calls as an agent's, under the same permissions, and you can watch any run live.
+- **Notes and sharing.** `save_note` keeps one lesson per app for the next session; [`mirroir-mcp serve`](docs/cli.md#serve) shares the phone with agents on other computers over MCP Streamable HTTP.
+- **[Live viewer](docs/cli.md#live-viewer).** The phone for clients that can't connect over MCP, from another computer. mirroir speaks the standard VNC protocol (RFB 3.3 to 3.8), so a VNC client, such as a GitHub Actions job through a tunnel, can see and drive the phone (tested with macOS Screen Sharing). A browser page streams it too, so a browser agent such as Claude in Chrome can work from the picture. Input from either becomes the same tool calls as an agent's, under the same permissions, and you can watch any run live.
 
+<p align="center">
   <img src="website/public/viewer-clients.png" alt="The same iPhone screen, Clock's stopwatch, open at once in macOS Screen Sharing over VNC (left) and in the mirroir viewer page in Chrome (right)" width="320" />
+</p>
 
 ## More demos
 

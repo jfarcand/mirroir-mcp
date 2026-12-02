@@ -1,5 +1,5 @@
 <!-- mirroir serve: one process on the host Mac, three ways in. Edit this file directly; website/public/viewer-architecture.svg is a copy. -->
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 420" width="1080" height="420" role="img" aria-label="From another machine, over SSH or Tailscale, a VNC client, a browser tab and an MCP client over Streamable HTTP reach one mirroir serve process on the host Mac. One capture of the iPhone Mirroring window feeds every viewer; viewer input and agent tool calls enter the same serial job loop before reaching the phone.">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 420" width="1080" height="420" role="img" aria-label="From another machine, a VNC client, a browser tab and an MCP client over Streamable HTTP reach one mirroir serve process on the host Mac. One capture of the iPhone Mirroring window feeds every viewer; viewer input and agent tool calls enter the same serial job loop before reaching the phone.">
   <rect x="0" y="0" width="1080" height="420" rx="12" fill="#2e1f0f"/>
   <defs>
     <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -24,7 +24,6 @@
     <text x="115" y="340" text-anchor="middle" font-size="11" fill-opacity="0.7">any MCP client</text>
 
     <!-- the network boundary -->
-    <text x="228" y="30" text-anchor="middle" font-size="11" fill-opacity="0.7">SSH or Tailscale</text>
     <line x1="228" y1="40" x2="228" y2="394" stroke="#f5f0eb" stroke-opacity="0.3" stroke-dasharray="4 4"/>
 
     <!-- the serve process -->
