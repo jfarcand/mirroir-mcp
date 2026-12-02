@@ -250,11 +250,12 @@ app: Clock
         <p class="example-steps"><a href="https://github.com/jfarcand/mirroir-mcp#the-framework" rel="noopener noreferrer">Details on GitHub</a></p>
       </div>
     </div>
-    <h3 class="compare-title">Watch your agent, take the phone back</h3>
-    <p class="alt-install">The viewer is a seat on your agent's MCP session: watch every tap it makes on your real iPhone, from anywhere over SSH or Tailscale. When it stops, drive the phone yourself through the same tools and permissions.</p>
+    <h3 class="compare-title">Reach the phone without MCP</h3>
+    <p class="alt-install">Not every client can connect to a phone over MCP. The viewer opens the same phone, live, to the ones that can't, from anywhere over SSH or Tailscale, and you can watch any run as it happens.</p>
     <ul class="short-list">
-      <li><strong>In a browser.</strong> Open <code>http://127.0.0.1:8766/</code>: H.264 video, or JPEG where the browser can't decode it.</li>
-      <li><strong>Over VNC.</strong> mirroir speaks the VNC protocol (RFB 3.3 to 3.8): point macOS Screen Sharing at <code>vnc://127.0.0.1:5901</code>.</li>
+      <li><strong>Over VNC.</strong> mirroir speaks the standard VNC protocol (RFB 3.3 to 3.8), so a VNC client, such as a GitHub Actions job through a tunnel, can see and drive the phone. Tested with macOS Screen Sharing at <code>vnc://127.0.0.1:5901</code>.</li>
+      <li><strong>In a browser.</strong> <code>http://127.0.0.1:8766/</code> streams the phone and takes clicks and keys, so a browser agent such as Claude in Chrome can work from the picture.</li>
+      <li><strong>Same rules.</strong> Input from either becomes the same tool calls as an agent's, under the same permissions.</li>
     </ul>
     <p class="alt-install"><code>mirroir-mcp install-agent --viewer</code> &middot; <a href={`${docs}#viewer`}>How it works</a></p>
     <h3 class="compare-title">A skill is a short Markdown file</h3>
@@ -272,7 +273,7 @@ app: Clock
       <li><strong><a href={`${repoDocs}skills-and-ci.md`} rel="noopener noreferrer">Skills.</a></strong> <code>generate_skill</code> explores an app and writes SKILL.md files.</li>
       <li><strong><a href={`${repoDocs}compiled-skills.md`} rel="noopener noreferrer">Compiled replay.</a></strong> <code>mirroir test</code> replays a compiled skill with no AI in the loop.</li>
       <li><strong><a href={`${repoDocs}mirroir-run.md`} rel="noopener noreferrer">mirroir-run.</a></strong> One scenario across iPhone, browser and HTTP, with a <code>DRIFT</code> verdict.</li>
-      <li><strong><a href={`${docs}#viewer`}>Live viewer.</a></strong> Watch your agent drive the phone, and take over through the same tools.</li>
+      <li><strong><a href={`${docs}#viewer`}>Live viewer.</a></strong> The phone over VNC and in a browser, for clients that can't use MCP, and to watch a run live.</li>
     </ul>
   </section>
   <!-- Install -->

@@ -80,7 +80,7 @@ Start with OCR. Switch to vision when the screen is mostly icons, or its text is
 - **[App knowledge](docs/APP.md.spec.md).** APP.md files and [screen recipes](docs/components.md#screen-patterns-recipes) describe an app's screens once, for every agent.
 - **[mirroir-run](docs/mirroir-run.md).** One YAML scenario drives the iPhone, a browser, HTTP and subprocesses, with a third verdict beside pass and fail: `DRIFT` (exit 65), when the output moved past its baseline.
 - **Notes and sharing.** `save_note` keeps one lesson per app for the next session; [`mirroir-mcp serve`](docs/cli.md#serve) shares the phone over HTTP.
-- **[Live viewer](docs/cli.md#live-viewer).** A seat on your agent's MCP session: watch every tap it makes on the phone, live in a browser from anywhere over SSH or Tailscale, and drive it yourself through the same tools and permissions when the agent is not. It also serves the phone over VNC: macOS Screen Sharing connects at `vnc://127.0.0.1:5901`.
+- **[Live viewer](docs/cli.md#live-viewer).** The phone for clients that can't connect over MCP, from anywhere over SSH or Tailscale. mirroir speaks the standard VNC protocol (RFB 3.3 to 3.8), so a VNC client, such as a GitHub Actions job through a tunnel, can see and drive the phone (tested with macOS Screen Sharing at `vnc://127.0.0.1:5901`). A browser page streams it too, so a browser agent such as Claude in Chrome can work from the picture. Input from either becomes the same tool calls as an agent's, under the same permissions, and you can watch any run live.
 
   ![How the live viewer works: a VNC app, a browser and an AI agent share one mirroir serve on the host Mac](docs/viewer-architecture.svg)
 
