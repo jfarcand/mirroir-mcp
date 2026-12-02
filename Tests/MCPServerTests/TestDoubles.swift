@@ -314,6 +314,17 @@ final class StubTextRecognizer: TextRecognizing, @unchecked Sendable {
         if let failure { throw failure }
         return elements
     }
+
+    /// A recognizer that reads back `TextRecognitionSelfTest`'s probe, so a
+    /// check_health under test passes its text-recognition check without
+    /// loading Apple Vision.
+    @Sendable static func readingTheProbe() -> any TextRecognizing {
+        let recognizer = StubTextRecognizer()
+        recognizer.elements = [RawTextElement(
+            text: TextRecognitionSelfTest.probeText, tapX: 10, textTopY: 10,
+            textBottomY: 30, bboxWidth: 100, confidence: 0.99)]
+        return recognizer
+    }
 }
 
 // MARK: - Frame capture doubles

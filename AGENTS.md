@@ -482,7 +482,10 @@ swift build
 #    TWO passes, because XCTest and swift-testing deadlock when run together in
 #    parallel, and it runs both under a throwaway home. This is exactly what
 #    every workflow in .github/workflows/ runs — never a bare `swift test`:
-#    outside the script, the isolation guard tests fail and name it.
+#    outside the script, the isolation guard tests fail and name it. The
+#    XCTest pass runs one xctest process per class across the cores; the
+#    swift-testing pass stays serial, because its Vision and CoreML tests
+#    block pool threads and hang a parallel run on 3-core CI runners.
 scripts/unit-tests.sh
 ```
 

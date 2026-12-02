@@ -24,11 +24,15 @@ extension MirroirMCP {
     /// `UpdateCheck.liveNotice` in the server, a fixed answer in tests.
     /// `inputGrants` reports the grants input needs: `InputGrantCheck.live` in
     /// the server, fixed checks in tests, which run without the Mac's grants.
+    /// `makeTextRecognizer` builds the engine check_health's self-test reads its
+    /// probe with: `buildTextRecognizer` in the server, a stub in tests, which
+    /// would otherwise load Apple Vision's model in every test process.
     static func registerInfoTools(
         server: MCPServer,
         registry: TargetRegistry,
         updateNotice: @escaping @Sendable () -> String?,
-        inputGrants: @escaping @Sendable () -> [DoctorCheck]
+        inputGrants: @escaping @Sendable () -> [DoctorCheck],
+        makeTextRecognizer: @escaping @Sendable () -> any TextRecognizing
     ) {
         // get_orientation — report device orientation
         server.registerTool(MCPToolDefinition(
@@ -142,7 +146,7 @@ extension MirroirMCP {
                 // 4. Text recognition, against known text rather than the
                 // screen — a blank screen and a dead engine both read as zero
                 // elements, so only a probe we drew ourselves tells them apart.
-                switch TextRecognitionSelfTest.run(using: MirroirMCP.buildTextRecognizer()) {
+                switch TextRecognitionSelfTest.run(using: makeTextRecognizer()) {
                 case .passed(let ms):
                     checks.append("[ok] Text recognition working (\(ms) ms)")
                 case .failed(let reason):

@@ -87,7 +87,7 @@ The packaging script creates the standard `Contents/MacOS/` + `Contents/Info.pli
 
 ### Unit Tests (`scripts/unit-tests.sh`)
 
-Run without any external dependencies, and without the developer's own configuration: the script points the home directory at a throwaway folder and loads no `settings.json`, so `~/.mirroir-mcp` and a project-local settings file cannot change a result. It makes one pass per test runner (`xctest`, then `swift-testing`), because the two deadlock in one invocation; anything after the runner name goes to `swift test`. Three test targets:
+Run without any external dependencies, and without the developer's own configuration: the script points the home directory at a throwaway folder and loads no `settings.json`, so `~/.mirroir-mcp` and a project-local settings file cannot change a result. It makes one pass per test runner (`xctest`, then `swift-testing`), because the two deadlock in one invocation; anything after the runner name goes to `swift test`. With no options, the XCTest pass runs one `xctest` process per test class, as many at once as the Mac has cores; the swift-testing pass runs serially. Three test targets:
 
 | Target | Tests | What It Validates |
 |--------|-------|-------------------|

@@ -40,7 +40,8 @@ final class InfoToolHandlerTests: XCTestCase {
         self.grants = grants
         let registry = makeTestRegistry(bridge: bridge, input: input, capture: capture)
         MirroirMCP.registerInfoTools(server: server, registry: registry, updateNotice: { nil },
-                                     inputGrants: { grants.checks })
+                                     inputGrants: { grants.checks },
+                                     makeTextRecognizer: StubTextRecognizer.readingTheProbe)
     }
 
     private func callTool(_ name: String, args: [String: JSONValue] = [:]) -> JSONRPCResponse {

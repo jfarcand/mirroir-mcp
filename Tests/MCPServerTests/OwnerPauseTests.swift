@@ -137,7 +137,8 @@ final class OwnerPauseTests: XCTestCase {
         let registry = makeTestRegistry(bridge: StubBridge(), input: input, describer: describer)
         MirroirMCP.registerTapTools(server: server, registry: registry, policy: policy)
         MirroirMCP.registerInfoTools(server: server, registry: registry, updateNotice: { nil },
-                                     inputGrants: { [] })
+                                     inputGrants: { [] },
+                                     makeTextRecognizer: StubTextRecognizer.readingTheProbe)
         return server
     }
 
