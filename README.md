@@ -14,7 +14,7 @@
 
 ### Let your agent use your real iPhone: errands across your apps, automations, even games.
 
-**Your phone. Your apps. Your agent.** Cloud phone services rent you a phone. mirroir drives the one in your pocket, and turns what your agent does once into skills and tests you keep.
+**Your phone. Your apps. Your agent.** mirroir drives the iPhone in your pocket, and turns what your agent does once into skills and tests you keep.
 
 <p align="center">
   <a href="https://mirroir.dev/?utm_source=github&utm_medium=readme&utm_campaign=header">Website</a> ·
