@@ -1156,3 +1156,46 @@ footer p {
   font-size: 0.85rem;
   text-align: left;
 }
+
+/* Viewer block: the copy beside one capture of both clients. */
+.viewer-block {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 2rem;
+  align-items: center;
+  margin: 1rem 0 0.5rem;
+}
+
+.viewer-copy p {
+  color: var(--color-muted);
+  margin: 0;
+}
+
+.viewer-shot {
+  margin: 0;
+}
+
+.viewer-shot img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.viewer-shot figcaption {
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--color-muted);
+  text-align: center;
+}
+
+@media (max-width: 720px) {
+  .viewer-block {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+
+  .viewer-shot {
+    max-width: 280px;
+    margin: 0 auto;
+  }
+}
