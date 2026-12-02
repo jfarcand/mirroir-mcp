@@ -399,7 +399,7 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
     <p>
       <strong>VNC:</strong> <code>serve --viewer</code> also serves the phone as a VNC server (RFB 3.3 to 3.8) on port 5901. macOS Screen Sharing connects at <code>vnc://127.0.0.1:5901</code>, with the password in <code>~/.mirroir-mcp/viewer-password</code>. The browser page gets H.264 video (JPEG where the browser can't decode it); VNC apps get the changed areas of the screen.
     </p>
-    <img src={`${import.meta.env.BASE_URL}viewer-architecture.svg`} alt="A VNC app, a browser tab and an AI agent reach mirroir serve on the host Mac through SSH or Tailscale. One screen capture feeds every viewer; viewer input and the agent's tool calls enter the same serial job loop before reaching iPhone Mirroring." width="960" height="400" style="max-width:100%;height:auto" />
+    <img src={`${import.meta.env.BASE_URL}viewer-architecture.svg`} alt="From another machine, over SSH or Tailscale, a VNC client, a browser tab and an MCP client over Streamable HTTP reach mirroir serve on the host Mac. One screen capture feeds every viewer; viewer input and the agent's tool calls enter the same serial job loop before reaching iPhone Mirroring." width="1080" height="420" style="max-width:100%;height:auto" />
     <p>From another Mac, over SSH or Tailscale, forward both ports, then open <code>http://localhost:8766/</code> or <code>vnc://localhost:5901</code>:</p>
     <pre class="snippet"><code>ssh -N -L 8766:127.0.0.1:8766 -L 5901:127.0.0.1:5901 you@your-mac</code></pre>
     <p>
