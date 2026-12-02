@@ -4,7 +4,7 @@ Every way to install mirroir-mcp, the per-client setup, and how to update or rem
 
 ## Requirements
 
-- macOS 15+
+- macOS 15+ on Apple Silicon (on an Intel Mac, build from source)
 - iPhone connected via [iPhone Mirroring](https://support.apple.com/en-us/120421)
 
 ## Install
@@ -59,7 +59,7 @@ openclaw plugins install --link --force --accept-capabilities ./plugins/openclaw
 
 The package is [plugins/openclaw](../plugins/openclaw/README.md): the server, the operating manual as a skill, and a `before_tool_call` gate. Read-only tools run unasked, every other mirroir call asks the owner first, and a sender OpenClaw knows is not the owner is refused. Its gate is tested in CI with `node --test`. On OpenClaw 2026.11.8, a Gateway started the server and gave its tools to an agent turn through Tool Search: a read-only call ran unasked, a call that can change the phone waited for the owner in the Control UI and ran after **Allow once**, and with no approval surface connected it was refused.
 
-or from [Hermes Agent](https://github.com/NousResearch/hermes-agent) 0.21.6 or later, as a plugin that brings the server, the operating manual as a skill, and an approval prompt before every call that can change the phone:
+or from [Hermes Agent](https://github.com/NousResearch/hermes-agent) (tested with 0.23.0), as a plugin that brings the server, the operating manual as a skill, and an approval prompt before every call that can change the phone:
 
 ```bash
 hermes plugins install jfarcand/mirroir-mcp/plugins/hermes --enable

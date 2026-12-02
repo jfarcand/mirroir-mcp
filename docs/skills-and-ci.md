@@ -84,6 +84,8 @@ git clone https://github.com/jfarcand/mirroir-skills ~/.mirroir-mcp/skills
 
 ## From Exploration to CI
 
+CI here means a macOS runner with iPhone Mirroring connected to the phone; a hosted Linux runner can't reach an iPhone.
+
 The `generate_skill` tool lets an AI agent explore an app and produce SKILL.md files. It uses [breadth-first search](https://en.wikipedia.org/wiki/Breadth-first_search) (BFS) to traverse the app as a navigation graph — screens are nodes, tappable elements are edges. The explorer describes each screen, matches elements against [component definitions](components.md) to decide what to tap, visits child screens, and backtracks via the back chevron. Duplicate screens are skipped via structural fingerprinting. See [Component Detection](components.md) below for how the explorer interprets raw elements into structured UI components.
 
 The explorer works viewport-by-viewport: after calibrating the page length, it builds a plan from the current viewport, taps elements top-to-bottom, scrolls down to reveal more content, and rebuilds the plan for each new viewport. This approach works with both OCR and AI vision describers. Pass `seed` for deterministic ordering across runs.
@@ -129,10 +131,10 @@ Two modes: **autonomous exploration** (BFS) and **guided session** (manual step-
 **Autonomous BFS exploration** — the agent explores on its own:
 
 ```
-Explore the Settings app and generate a skill that checks the iOS version.
+Explore the Clock app and generate a skill that starts a one-minute timer.
 ```
 
-This calls `generate_skill(action: "explore", app_name: "Settings", goal: "check iOS version")` under the hood. The explorer launches the app, runs BFS from the root screen, and outputs a SKILL.md for the discovered path.
+This calls `generate_skill(action: "explore", app_name: "Clock", goal: "start a one-minute timer")` under the hood. The explorer launches the app, runs BFS from the root screen, and outputs a SKILL.md for the discovered path.
 
 | Parameter | Default | Description |
 |-----------|---------|-------------|

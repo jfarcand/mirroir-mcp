@@ -151,7 +151,7 @@ VNC client ── port 5901 (VNC password) ────────┘   (the sa
 
 The screen comes back the other way: H.264 in Safari and Chrome (WebCodecs), JPEG in other browsers, changed areas to a VNC client.
 
-**On the Mac:** open `http://127.0.0.1:8766/` and paste the token from `~/.mirroir-mcp/serve-token`. The page keeps it in that tab only, never in the URL. Or open `vnc://127.0.0.1:5901` in Screen Sharing or TigerVNC with the VNC password.
+**On the Mac:** open `http://127.0.0.1:8766/` and paste the token from `~/.mirroir-mcp/serve-token`. The page keeps it in that tab only, never in the URL. Or open `vnc://127.0.0.1:5901` in macOS Screen Sharing with the VNC password.
 
 **From another Mac:** both ports listen on loopback only, so tunnel them over SSH. Over Tailscale, use the Mac's tailnet name as the SSH host:
 
@@ -175,12 +175,12 @@ Then open `http://localhost:8766/` (paste the token) or `vnc://localhost:5901` o
 
 Text copied on the phone shows in the page. Shift+Escape moves the keyboard off the screen.
 
-- **The Mac is left alone.** Clicks, holds, the wheel, keys, ⌘1 to ⌘4 and Resume do not change the Mac's front app or move its pointer. A `handback` drag borrows both for the length of the drag and gives them back; a `scroll` drag never takes them.
+- **The Mac is left alone** (through macOS 27.2; see `windowInput`). Clicks, holds, the wheel, keys, ⌘1 to ⌘4 and Resume do not change the Mac's front app or move its pointer. A `handback` drag borrows both for the length of the drag and gives them back; a `scroll` drag never takes them.
 - **Permissions:** every input is one of the tool calls above under the same `permissions.json`. With none of them allowed you can watch but not drive: the page shows why each input was refused.
 - **An agent wins.** Connect the agent to this serve's `/mcp`. While one of its tool calls runs, the page says "An agent is driving the phone" and viewer input is dropped, not queued. A stdio mirroir-mcp is a separate process: the viewer cannot see its calls.
 - **Paused:** when iPhone Mirroring shows "Connection Paused", press Resume on the page (or click the paused screen): it presses Resume without taking the Mac's front app. Other input waits until the phone is back. A locked Mac or an iPhone in use needs the person there; the page says which.
 - **Picker wheels** (dates, timers) ignore scroll gestures: drag them, in `handback` mode.
 - **Keyboard layout:** keys typed into the iPhone Mirroring window itself, at the Mac or through a Screen Sharing session of the whole Mac, use the iPhone's own hardware-keyboard layout (on a French CSA phone a US `/` types `é`). The viewer instead sends characters, which `type_text` types for the layout in `keyboardLayout`; `press_key` chords use US key positions.
-- **First read after an upgrade:** on macOS 27 the first screen read of a new build compiles Vision's text model, from about 45 seconds to over 2 minutes. The viewer keeps streaming meanwhile; an agent's call waits for it.
+- **First read after an upgrade:** on macOS 27 the first screen read of a new build compiles Vision's text model, from about 45 seconds to several minutes. The viewer keeps streaming meanwhile; an agent's call waits for it.
 
 Security in short: the page needs the serve token, the VNC port its own password, both are loopback only, and input is limited by `permissions.json`. Whoever holds the token controls the phone. Read [Security](security.md#network-exposure) before turning this on.

@@ -1,10 +1,10 @@
 # mirroir-mcp
 
-> Give your AI eyes, hands, and a real iPhone. An MCP server that lets any AI agent see the screen, tap what it needs, and figure the rest out — through macOS iPhone Mirroring. Also supports macOS windows. 45 tools, any MCP client (Claude Code, Cursor, Copilot, ChatGPT, Codex). Written in Swift. Apache 2.0 licensed.
+> Give your AI eyes, hands, and a real iPhone. An MCP server that lets any AI agent see the screen, tap what it needs, and figure the rest out — through macOS iPhone Mirroring. Also supports macOS windows. 45 tools, any MCP client (Claude Code, Cursor, Copilot, Codex, OpenClaw). Written in Swift. Apache 2.0 licensed.
 
 ## Overview
 
-mirroir-mcp gives AI agents eyes and hands on a real iPhone. Any LLM with MCP support can screenshot the phone, read the screen via OCR, decide what to do, and execute taps, types, and swipes — no jailbreak, no simulator, no app SDK. The agent loop (observe, reason, act) runs on any model: Claude, GPT, Gemini, or local Ollama. For repeatable workflows, capture them as skills — numbered-step SKILL.md files the AI follows adaptively. It connects via the macOS iPhone Mirroring feature (macOS 15+) and exposes a JSON-RPC 2.0 MCP server over stdio.
+mirroir-mcp gives AI agents eyes and hands on a real iPhone. Any LLM with MCP support can screenshot the phone, read the screen via OCR, decide what to do, and execute taps, types, and swipes, with nothing installed on the phone. The agent loop (observe, reason, act) runs on whatever model the MCP client uses. For repeatable workflows, capture them as skills — numbered-step SKILL.md files the AI follows adaptively. It connects via the macOS iPhone Mirroring feature (macOS 15+ on Apple Silicon) and exposes a JSON-RPC 2.0 MCP server over stdio, or over HTTP with `mirroir-mcp serve`.
 
 The name is the old French spelling of *miroir* (mirror).
 
@@ -40,9 +40,9 @@ npx -y mirroir-mcp install
 brew tap jfarcand/tap && brew install mirroir-mcp
 ```
 
-Requires macOS 15+ and an iPhone connected via iPhone Mirroring.
+Requires macOS 15+ on an Apple Silicon Mac and an iPhone connected via iPhone Mirroring.
 
-## MCP Tools (42 total)
+## MCP Tools (45 total)
 
 ### Screen (read-only, always available)
 - `screenshot` — Capture iPhone screen as base64 PNG
@@ -241,7 +241,7 @@ Opt-in via `~/.mirroir-mcp/permissions.json`:
 }
 ```
 
-Kill switch: quitting iPhone Mirroring, unlocking the iPhone, locking the Mac's screen, or quitting the MCP client ends all input at once; an app the user quit is never reopened by the agent. By default the MCP server communicates exclusively via stdin/stdout: no network ports, no sockets, no daemons. The opt-in `mirroir-mcp serve` command serves the same tools over HTTP on 127.0.0.1 behind a bearer token, for an agent that reaches the Mac through an SSH port forward; it is never started for you. `serve --viewer` adds a live viewer on 127.0.0.1: a browser page (port 8766, H.264 or JPEG over a WebSocket that needs the serve token, Host and Origin checks) and a VNC port (5901, password in `~/.mirroir-mcp/viewer-password`, wrong guesses braked). Viewer input becomes the same tool calls an agent makes (`tap`, `long_press`, `touch`, `swipe`, `type_text`, `press_key`) under `permissions.json`; it is dropped while an agent's tool call on the same serve runs, and refused while iPhone Mirroring is paused. From another Mac, tunnel both ports over SSH (`ssh -N -L 8766:127.0.0.1:8766 -L 5901:127.0.0.1:5901 you@your-mac`).
+Kill switch: quitting iPhone Mirroring, unlocking the iPhone, locking the Mac's screen, or quitting the MCP client ends all input at once; an app the user quit is never reopened by the agent. By default the MCP server communicates via stdin/stdout: no listening ports, no daemons; its one outbound call is a daily version check (`updateCheck: false` turns it off). The opt-in `mirroir-mcp serve` command serves the same tools over HTTP on 127.0.0.1 behind a bearer token, for an agent that reaches the Mac through an SSH port forward; it is never started for you. `serve --viewer` adds a live viewer on 127.0.0.1: a browser page (port 8766, H.264 or JPEG over a WebSocket that needs the serve token, Host and Origin checks) and a VNC port (5901, password in `~/.mirroir-mcp/viewer-password`, wrong guesses braked). Viewer input becomes the same tool calls an agent makes (`tap`, `long_press`, `touch`, `swipe`, `type_text`, `press_key`) under `permissions.json`; it is dropped while an agent's tool call on the same serve runs, and refused while iPhone Mirroring is paused. From another Mac, tunnel both ports over SSH (`ssh -N -L 8766:127.0.0.1:8766 -L 5901:127.0.0.1:5901 you@your-mac`).
 
 - [Security model](docs/security.md)
 - [Permissions reference](docs/permissions.md)

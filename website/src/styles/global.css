@@ -20,7 +20,6 @@
   --color-brand: #4ade80;
   --color-brand-hover: #6ee7a0;
   --color-on-brand: #1a1008;
-  --color-column-highlight: rgba(74, 222, 128, 0.08);
   --max-width: 936px;
 }
 
@@ -1133,66 +1132,6 @@ footer p {
 .compare-title {
   margin-top: 2rem;
   text-align: center;
-}
-
-.compare-wrap {
-  overflow-x: auto;
-  margin: 1rem 0 1.5rem;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-code-bg);
-}
-
-.compare-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.82rem;
-  line-height: 1.45;
-}
-
-.compare-table th,
-.compare-table td {
-  padding: 0.6rem 0.7rem;
-  border-bottom: 1px solid var(--color-border);
-  text-align: left;
-  vertical-align: top;
-  color: var(--color-muted);
-}
-
-.compare-table thead th {
-  color: var(--color-text);
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.compare-table tbody th {
-  color: var(--color-text);
-  font-weight: 600;
-  min-width: 11rem;
-}
-
-.compare-table td:nth-child(2) {
-  color: var(--color-text);
-  background: var(--color-column-highlight);
-}
-
-.compare-table tbody tr:last-child th,
-.compare-table tbody tr:last-child td {
-  border-bottom: none;
-}
-
-/* The row labels stay in view while the other columns scroll sideways. */
-.compare-table th:first-child {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  background: var(--color-code-bg);
-}
-
-@media (max-width: 700px) {
-  .compare-table tbody th {
-    min-width: 8.5rem;
-  }
 }
 
 .hero-flow {

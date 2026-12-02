@@ -275,7 +275,7 @@ Without a skills directory the simulator loads no packs and integration tests la
 
 ## Design Rationale
 
-**Why not XCUITest?** XCUITest is designed for testing your own app's UI. iPhone Mirroir MCP tests the interaction between a CLI tool and a third-party window via system-level APIs (Accessibility, CGWindow, Vision). XCUITest cannot target other processes.
+**Why FakeMirroring and not an app-UI test target?** The suite tests a CLI driving a third-party macOS window through Accessibility, CGWindow and Vision, which an app-UI test target does not exercise.
 
 **Why not mock the APIs?** Mocking `AXUIElement`, `CGWindowListCopyWindowInfo`, and `VNRecognizeTextRequest` would test the mock, not the integration. FakeMirroring exercises the real API call chain — if Apple changes how `AXUIElementCopyAttributeValue` works in a new macOS version, the tests catch it.
 

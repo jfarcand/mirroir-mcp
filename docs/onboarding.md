@@ -27,7 +27,7 @@ Compare with the prerequisites:
 | Requirement | Why |
 |---|---|
 | macOS 15 (Sequoia) or later | iPhone Mirroring ships with macOS 15 |
-| A Mac with Apple silicon, or an Intel Mac with a T2 chip | Apple's requirement for iPhone Mirroring |
+| A Mac with Apple silicon, or an Intel Mac with a T2 chip | Apple's requirement for iPhone Mirroring. mirroir's prebuilt binary is Apple silicon only: on an Intel Mac, build it from source |
 | iPhone on iOS 18 or later, signed in to the same Apple Account as the Mac | Apple's requirement for iPhone Mirroring |
 | Bluetooth and Wi-Fi on, iPhone near the Mac | Mirroring runs over Continuity |
 | iPhone Mirroring available in the user's region | Apple does not offer it everywhere, notably not in the European Union ([Apple's page](https://support.apple.com/en-us/120421)) |

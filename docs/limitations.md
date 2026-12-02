@@ -88,7 +88,7 @@ So each paste is read back from the screen with local OCR before the next clipbo
 
 ### Spotlight can hold a previous query
 
-After an app is launched from Spotlight, iOS can reopen Spotlight still showing that query. In that state the iPhone ignores typed keys and Return — the Mac's own keyboard included — while taps still land, and on an iPhone XR (iOS 26) the keyboard stayed dead until iPhone Mirroring was quit and relaunched. Two Spotlight launches in a row hit it every time, which is exactly a `reset_app` followed by `launch`.
+After an app is launched from Spotlight, iOS can reopen Spotlight still showing that query. In that state the iPhone ignores typed keys and Return — the Mac's own keyboard included — while taps still land, and on an iPhone XR (iOS 18) the keyboard stayed dead until iPhone Mirroring was quit and relaunched. Two Spotlight launches in a row hit it every time, which is exactly a `reset_app` followed by `launch`.
 
 `launch_app` (and a skill's `launch` step) therefore works like this:
 

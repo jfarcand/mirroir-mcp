@@ -91,7 +91,7 @@ Env-var names are derived from the camelCase key by inserting `_` before every u
 |---------|---------|-------------|
 | `viewer` | `false` | Run the live viewer with `mirroir-mcp serve`, as `--viewer` does |
 | `viewerPort` | `8766` | Loopback port of the viewer's page and WebSocket (`--viewer-port` overrides it) |
-| `vncPort` | `5901` | Loopback port for native VNC clients such as Screen Sharing and TigerVNC (`--vnc-port` overrides it) |
+| `vncPort` | `5901` | Loopback port for native VNC clients such as macOS Screen Sharing (`--vnc-port` overrides it) |
 | `viewerDragMode` | `handback` | How a viewer press-and-drag reaches the phone: `handback` borrows the Mac's front app and pointer for the drag and gives them back after; `scroll` sends the drag as one swipe when you let go, which never touches the Mac's front app (picker wheels need `handback`). A click, keys and the scroll wheel never take the front app in either mode |
 | `viewerMaxFps` | `30` | Most frames per second the live viewer's window stream captures (1 to 60) |
 | `viewerVideoBitrate` | `4000000` | Average H.264 bitrate of the live viewer's video, in bits per second |

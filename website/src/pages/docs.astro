@@ -236,7 +236,7 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
       <li><a href="#tools">Tools</a></li>
       <li><a href="#skills">Skills</a></li>
       <li><a href="#testing">Testing</a></li>
-      <li><a href="#compare">Compare</a></li>
+      <li><a href="#compare">At a glance</a></li>
       <li><a href="#serve">Serve</a></li>
       <li><a href="#viewer">Viewer</a></li>
       <li><a href="#mirroir-run">mirroir-run</a></li>
@@ -280,7 +280,7 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
       <button class="copy-btn" data-copy={pluginCmd}>Copy</button>
     </div>
     <p class="alt-install">
-      or as a <a href="https://github.com/NousResearch/hermes-agent" rel="noopener noreferrer">Hermes Agent</a> plugin (Hermes 0.21.6 or later), which asks before every call that can change the phone:
+      or as a <a href="https://github.com/NousResearch/hermes-agent" rel="noopener noreferrer">Hermes Agent</a> plugin (tested with Hermes 0.23.0), which asks before every call that can change the phone:
     </p>
     <div class="install-block install-block-alt">
       <code><span class="prompt">$</span> {hermesCmd}</code>
@@ -325,6 +325,7 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
           <li><code>screenshot</code> <span>Capture screen as PNG</span></li>
           <li><code>describe_screen</code> <span>OCR or LLM vision with tap coordinates</span></li>
           <li><code>listen</code> <span>Hear what the phone plays, transcribed on the Mac</span></li>
+          <li><code>read_clipboard</code> <span>Copy on the iPhone, read the text on the Mac</span></li>
           <li><code>classify_screen</code> <span>Group screen elements into UI components with an AI model</span></li>
           <li><code>start_recording</code> <span>Begin video recording</span></li>
           <li><code>stop_recording</code> <span>End recording, get file path</span></li>
@@ -345,6 +346,8 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
           <li><code>press_back</code> <span>Go back via the OCR-detected back chevron</span></li>
           <li><code>spotlight</code> <span>Open Spotlight search</span></li>
           <li><code>scroll_to</code> <span>Scroll toward the content you name until its text shows, or the end is reached</span></li>
+          <li><code>scroll_to_top</code> <span>Tap the status bar to jump to the top of a list</span></li>
+          <li><code>restart_mirroring</code> <span>Quit and reopen iPhone Mirroring</span></li>
           <li><code>reset_app</code> <span>Force-quit app via App Switcher</span></li>
           <li><code>set_network</code> <span>Toggle airplane, Wi-Fi, cellular</span></li>
           <li><code>measure</code> <span>Time screen transitions</span></li>
@@ -391,10 +394,10 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
       The viewer sits on the same MCP server your agent uses. You see every tap it makes as it happens, and when it is not driving you drive: your clicks and keys become the same MCP tool calls, under the same <code>permissions.json</code>, in turn with the agent's.
     </p>
     <p>
-      <code>install-agent --viewer</code> adds it to <code>serve</code>: a page at <code>http://127.0.0.1:8766/</code> (paste the serve token) and a VNC port, 5901, for Screen Sharing or TigerVNC. Click to tap, hold to long-press, drag or scroll to swipe, type to send keys; ⌘1 to ⌘4 are Home, App Switcher, Spotlight and Resume. Taps, scrolls, keys and Resume leave the Mac's front app and pointer alone.
+      <code>install-agent --viewer</code> adds it to <code>serve</code>: a page at <code>http://127.0.0.1:8766/</code> (paste the serve token) and a VNC port, 5901, tested with macOS Screen Sharing. Click to tap, hold to long-press, drag or scroll to swipe, type to send keys; ⌘1 to ⌘4 are Home, App Switcher, Spotlight and Resume. Through macOS 27.2, taps, scrolls, keys and Resume leave the Mac's front app and pointer alone.
     </p>
     <p>
-      <strong>VNC:</strong> the phone is also a standard VNC server (RFB 3.3 to 3.8) on port 5901, so any VNC app connects: macOS Screen Sharing at <code>vnc://localhost:5901</code>, with the password in <code>~/.mirroir-mcp/viewer-password</code>. The browser page gets H.264 video; VNC apps get the changed areas of the screen.
+      <strong>VNC:</strong> <code>serve --viewer</code> also serves the phone as a VNC server (RFB 3.3 to 3.8) on port 5901. macOS Screen Sharing connects at <code>vnc://127.0.0.1:5901</code>, with the password in <code>~/.mirroir-mcp/viewer-password</code>. The browser page gets H.264 video (JPEG where the browser can't decode it); VNC apps get the changed areas of the screen.
     </p>
     <img src={`${import.meta.env.BASE_URL}viewer-architecture.svg`} alt="A VNC app, a browser tab and an AI agent reach mirroir serve on the host Mac through SSH or Tailscale. One screen capture feeds every viewer; viewer input and the agent's tool calls enter the same serial job loop before reaching iPhone Mirroring." width="960" height="400" style="max-width:100%;height:auto" />
     <p>From another Mac, over SSH or Tailscale, forward both ports, then open <code>http://localhost:8766/</code> or <code>vnc://localhost:5901</code>:</p>
@@ -417,6 +420,7 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
     <Code code={skillExpo} lang="markdown" theme="github-dark" />
     <h3 class="compare-title">Cross-app workflow</h3>
     <Code code={skillWaze} lang="markdown" theme="github-dark" />
+    <p class="install-hint">These two need an AI client: block conditions, loops and <code>Remember</code> steps don't replay without an LLM.</p>
     <h3 class="compare-title">macOS window (experimental)</h3>
     <Code code={skillSpotify} lang="markdown" theme="github-dark" />
 
@@ -427,15 +431,12 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
       <code>$&#123;VAR&#125;</code> placeholders resolve from environment variables, so the same skill works across accounts and devices.
     </p>
     <p>
-      Install the full library as a Claude Code plugin<sup>*</sup>:
+      Install the full library as a Claude Code plugin:
     </p>
     <div class="install-block install-block-alt">
       <code><span class="prompt">$</span> claude plugin marketplace add jfarcand/mirroir-mcp &amp;&amp; claude plugin install skills@mirroir</code>
       <button class="copy-btn" data-copy="claude plugin marketplace add jfarcand/mirroir-mcp &amp;&amp; claude plugin install skills@mirroir">Copy</button>
     </div>
-    <p class="install-hint">
-      <sup>*</sup> Also supported by GitHub Copilot.
-    </p>
     <div class="skill-search-wrap">
       <input
         type="text"
@@ -538,33 +539,17 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
 
   <TestingSection />
 
-  <!-- How it compares -->
+  <!-- What mirroir does -->
   <section id="compare">
-    <h2>How it compares</h2>
-    <div class="compare-wrap">
-      <table class="compare-table">
-        <thead>
-          <tr>
-            <th></th>
-            <th>mirroir</th>
-            <th><a href="https://github.com/phone-harness/phone-harness" rel="noopener noreferrer">phone-harness</a></th>
-            <th><a href="https://github.com/mobile-next/mobile-mcp" rel="noopener noreferrer">mobile-mcp</a></th>
-            <th><a href="https://github.com/appium/appium" rel="noopener noreferrer">Appium</a></th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr><th>Physical iPhone, no Developer Mode or signing</th><td>Yes &mdash; stock phone via iPhone Mirroring</td><td>Yes &mdash; stock phone via iPhone Mirroring</td><td>USB-connected, trusted device</td><td>No &mdash; WebDriverAgent via Xcode, Developer Mode</td></tr>
-          <tr><th>App Store apps you can't build</th><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes, on a provisioned device</td></tr>
-          <tr><th>Your own iPhone from any MCP client</th><td>Yes</td><td>No &mdash; its MCP server is cloud-only; local phones use its CLI</td><td>Yes</td><td>Through the separate <a href="https://github.com/appium/appium-mcp" rel="noopener noreferrer">appium-mcp</a></td></tr>
-          <tr><th>Replay without an LLM</th><td>Yes &mdash; compiled skills</td><td>Python scripts you write; no recorder or compiled replay</td><td>No &mdash; the agent drives every run</td><td>Yes &mdash; test code</td></tr>
-          <tr><th>Distinct drift verdict</th><td>Yes &mdash; <code>DRIFT</code>, exit 65</td><td>No</td><td>No</td><td>No</td></tr>
-          <tr><th>One scenario across iPhone + web + HTTP</th><td>Yes &mdash; <code>mirroir-run</code></td><td>No</td><td>No</td><td>Via your own test code</td></tr>
-          <tr><th>Android</th><td>No</td><td>Yes</td><td>Yes</td><td>Yes</td></tr>
-          <tr><th>iOS Simulator</th><td>No</td><td>No</td><td>Yes</td><td>Yes</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <p>phone-harness is the closest tool here: it also drives a stock iPhone through iPhone Mirroring, and it adds Android and hosted phones, which mirroir doesn't have. mobile-mcp and Appium cover Android and simulators too. mirroir goes further after the agent's first run: that run becomes a replay that needs no LLM, and a test that tells you when the output moves.</p>
+    <h2>What mirroir does, and doesn't</h2>
+    <ul class="short-list">
+      <li><strong>A stock iPhone.</strong> It drives your phone through macOS iPhone Mirroring: no Developer Mode, no signing, nothing installed on the phone, and App Store apps you didn't build.</li>
+      <li><strong>Any MCP client.</strong> Claude Code, Codex, Cursor, Claude Desktop, Hermes, OpenClaw, over stdio or <code>serve</code>.</li>
+      <li><strong>Replay with no LLM.</strong> A skill compiles into a replay that <code>mirroir test</code> runs without a model.</li>
+      <li><strong>A drift verdict.</strong> <code>mirroir-run</code> exits 65 with <code>DRIFT</code> when the output moves.</li>
+      <li><strong>One scenario across iPhone, web and HTTP.</strong> iOS blocks run on a Mac with the phone; web, process and HTTP blocks run anywhere.</li>
+      <li><strong>Not covered:</strong> Android, the iOS Simulator, and real-time multi-touch.</li>
+    </ul>
   </section>
 
   <!-- mirroir-run: cross-platform replay -->

@@ -4,7 +4,7 @@ What changed for you in each release. Full notes, with every commit, are on [Git
 
 ## 0.54.0 (2026-12-01)
 
-- **Watch and drive the phone live.** `mirroir-mcp serve --viewer` serves a page at `http://127.0.0.1:8766/` (H.264 video, or JPEG where the browser has no decoder) and a VNC port, 5901, for Screen Sharing or TigerVNC. Click, hold, drag, scroll and type; ⌘1, ⌘2 and ⌘3 are Home, App Switcher and Spotlight. Both listen on loopback only, behind the serve token or the VNC password: forward them over SSH or Tailscale. An agent on the same serve wins: while its call runs, viewer input is dropped and the page says so ([live viewer](docs/cli.md#live-viewer)).
+- **Watch and drive the phone live.** `mirroir-mcp serve --viewer` serves a page at `http://127.0.0.1:8766/` (H.264 video, or JPEG where the browser has no decoder) and a VNC port, 5901, tested with macOS Screen Sharing. Click, hold, drag, scroll and type; ⌘1, ⌘2 and ⌘3 are Home, App Switcher and Spotlight. Both listen on loopback only, behind the serve token or the VNC password: forward them over SSH or Tailscale. An agent on the same serve wins: while its call runs, viewer input is dropped and the page says so ([live viewer](docs/cli.md#live-viewer)).
 
 - **Resume from the viewer, and without the Mac's pointer.** A "Connection Paused" overlay is now cleared with an Accessibility press: no click, so the Mac's front app and pointer stay put. A tap whose point was read on the paused screen is refused once the phone is back, instead of landing on whatever iOS shows. The viewer page gets a Resume button (⌘4), and a click on the paused screen resumes it.
 

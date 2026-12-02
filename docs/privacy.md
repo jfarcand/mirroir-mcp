@@ -2,7 +2,7 @@
 
 Effective November 6, 2026. This policy covers mirroir-mcp and the mirroir plugin, published by Jean-Francois Arcand.
 
-mirroir runs on your Mac. The publisher runs no server for it, has no accounts, collects no analytics, and receives none of your data.
+mirroir runs on your Mac. The publisher runs no server for it, has no accounts, and receives none of your data; mirroir itself collects no analytics. The mirroir.dev website uses Cloudflare Web Analytics.
 
 ## What mirroir reads
 

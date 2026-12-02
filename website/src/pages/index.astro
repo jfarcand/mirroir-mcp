@@ -40,7 +40,7 @@ app: Clock
 
 <Layout
   title="mirroir-mcp: real iPhone automation for AI agents over MCP"
-  description="Let your AI agent use your real iPhone over MCP, with no Developer Mode, Xcode or WebDriverAgent. Build agents and automations across any app, play games, then replay a flow without an LLM."
+  description="Let your AI agent use your real iPhone over MCP, through macOS iPhone Mirroring, with nothing installed on the phone. Run errands across your apps, play games, then compile a flow into a replay with no LLM."
   softwareVersion={version}
 >
   <!-- Hero -->
@@ -51,7 +51,7 @@ app: Clock
       Let your agent use your real iPhone.
     </p>
     <p class="subtitle">
-      A personal agent, a game player, and automation that replays without an LLM. <strong>No Developer Mode, no connector, no password handed to anyone.</strong>
+      Any MCP agent drives your iPhone through macOS iPhone Mirroring: errands across your apps, games, and flows that compile into replays with no LLM. <strong>Nothing to install on the phone.</strong>
     </p>
     <div class="hero-cta">
       <a class="btn-primary" href="#demo">Watch the demo</a>
@@ -59,10 +59,7 @@ app: Clock
       <a class="btn-secondary" href="https://github.com/jfarcand/mirroir-mcp" rel="noopener noreferrer">View on GitHub</a>
     </div>
     <p class="hero-requirements">
-      <strong>Your phone. Your apps. Your agent.</strong> mirroir drives the iPhone in your pocket, and turns what your agent does once into skills and tests you keep.
-    </p>
-    <p class="hero-requirements">
-      Needs macOS 15 or later and <a href="https://support.apple.com/en-us/120421" rel="noopener noreferrer">iPhone Mirroring</a>.
+      Needs an Apple Silicon Mac with macOS 15 or later and <a href="https://support.apple.com/en-us/120421" rel="noopener noreferrer">iPhone Mirroring</a>.
     </p>
   </header>
 
@@ -239,7 +236,7 @@ app: Clock
     <div class="example-cards">
       <div class="example-card">
         <p class="example-prompt">Your personal agent</p>
-        <p class="example-steps">Errands across the apps already signed in on your phone. It reads the screen and listens: a saved recipe reel becomes a grocery list. No connector, no password handed to anyone.</p>
+        <p class="example-steps">Errands across the apps already signed in on your phone. It reads the screen and, on macOS 26, listens: a saved recipe reel becomes a grocery list.</p>
         <p class="example-steps"><a href="https://github.com/jfarcand/mirroir-mcp#more-demos" rel="noopener noreferrer">Details on GitHub</a></p>
       </div>
       <div class="example-card">
@@ -249,12 +246,12 @@ app: Clock
       </div>
       <div class="example-card">
         <p class="example-prompt">Automation</p>
-        <p class="example-steps">A flow that worked becomes a skill that replays without an LLM. <code>mirroir-run</code> runs it in CI with the web and your API, and flags drift.</p>
+        <p class="example-steps">A flow that worked becomes a skill that compiles into a replay with no LLM. On a Mac with your iPhone, <code>mirroir-run</code> runs it with web and API checks, and flags drift.</p>
         <p class="example-steps"><a href="https://github.com/jfarcand/mirroir-mcp#the-framework" rel="noopener noreferrer">Details on GitHub</a></p>
       </div>
     </div>
     <h3 class="compare-title">Watch your agent, take the phone back</h3>
-    <p class="alt-install">The viewer is a seat on your agent's MCP session: watch every tap it makes on your real iPhone, live in a browser, from anywhere over SSH or Tailscale. When it stops, drive the phone yourself through the same tools and permissions. Any VNC app works too: point macOS Screen Sharing at <code>vnc://localhost:5901</code>. <code>mirroir-mcp install-agent --viewer</code> &middot; <a href={`${docs}#viewer`}>How it works</a></p>
+    <p class="alt-install">The viewer is a seat on your agent's MCP session: watch every tap it makes on your real iPhone, live in a browser, from anywhere over SSH or Tailscale. When it stops, drive the phone yourself through the same tools and permissions. It also serves the phone over VNC: macOS Screen Sharing connects at <code>vnc://127.0.0.1:5901</code>. <code>mirroir-mcp install-agent --viewer</code> &middot; <a href={`${docs}#viewer`}>How it works</a></p>
     <h3 class="compare-title">A skill is a short Markdown file</h3>
     <Code code={skillTimer} lang="markdown" theme="github-dark" />
     <p class="alt-install">Steps match text on screen, not coordinates. Once compiled, <code>mirroir test</code> replays it without an LLM. <a href="https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/clock/set-timer.md" rel="noopener noreferrer">The full skill</a> &middot; <a href={`${docs}#skills`}>More skills</a></p>
@@ -264,11 +261,11 @@ app: Clock
   <section id="how-it-works">
     <h2>How it works</h2>
     <Code code={pipeline} lang="text" theme="github-dark" />
-    <p>Your agent drives the phone through mirroir's tools. What it learns stays: an exploration becomes a skill, a skill compiles to a replay that needs no model, and the replay runs in CI.</p>
+    <p>Your agent drives the phone through mirroir's tools. What it learns stays: an exploration becomes a skill, a skill compiles to a replay that needs no model, and the replay runs in CI on a Mac with the phone connected.</p>
     <ul class="short-list">
       <li><strong><a href={`${repoDocs}tools.md`} rel="noopener noreferrer">Tools.</a></strong> 45 MCP tools to tap, type, swipe, read the screen and listen.</li>
       <li><strong><a href={`${repoDocs}skills-and-ci.md`} rel="noopener noreferrer">Skills.</a></strong> <code>generate_skill</code> explores an app and writes SKILL.md files.</li>
-      <li><strong><a href={`${repoDocs}compiled-skills.md`} rel="noopener noreferrer">Compiled replay.</a></strong> <code>mirroir test</code> replays a skill with no AI in the loop.</li>
+      <li><strong><a href={`${repoDocs}compiled-skills.md`} rel="noopener noreferrer">Compiled replay.</a></strong> <code>mirroir test</code> replays a compiled skill with no AI in the loop.</li>
       <li><strong><a href={`${repoDocs}mirroir-run.md`} rel="noopener noreferrer">mirroir-run.</a></strong> One scenario across iPhone, browser and HTTP, with a <code>DRIFT</code> verdict.</li>
       <li><strong><a href={`${docs}#viewer`}>Live viewer.</a></strong> Watch your agent drive the phone, and take over through the same tools.</li>
     </ul>
@@ -308,7 +305,7 @@ app: Clock
     <h2>Safety</h2>
     <ul class="short-list">
       <li><strong>Read-only by default.</strong> Tools that change anything stay hidden until you allow them.</li>
-      <li><strong>Block apps.</strong> Keep the agent out of Wallet or your bank.</li>
+      <li><strong>Block apps.</strong> List Wallet or your bank, and mirroir won't open them or tap their icons.</li>
       <li><strong>Stop anytime.</strong> Quit iPhone Mirroring or lock the Mac.</li>
     </ul>
     <p><a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/security.md" rel="noopener noreferrer">Security model</a></p>
@@ -320,15 +317,15 @@ app: Clock
     <div class="faq-list">
       <details>
         <summary>Does it work with any iPhone app?</summary>
-        <p>Yes. If iPhone Mirroring shows it, your agent can use it.</p>
+        <p>Any app iPhone Mirroring shows, through taps, swipes, typing and two-finger gestures. Real-time multi-touch games stay out of reach.</p>
       </details>
       <details>
         <summary>Will it take over my Mac?</summary>
-        <p>Through macOS 27.2, no: taps and typing reach the phone while you keep working; a drag or pinch brings iPhone Mirroring forward for a moment. On later macOS, each action brings it forward.</p>
+        <p>Through macOS 27.2, taps, typing and scrolls reach the phone while you keep working. Opening an app, Home, the App Switcher and Spotlight bring iPhone Mirroring to the front, and so does a drag or pinch for a moment. On later macOS, each action brings it forward.</p>
       </details>
       <details>
         <summary>Does my phone's audio leave my Mac?</summary>
-        <p>No. macOS transcribes it on the Mac. Screenshots go to the model that runs your agent.</p>
+        <p>No. On macOS 26, macOS transcribes it on the Mac. Screenshots go to the model that runs your agent.</p>
       </details>
       <details>
         <summary>Which agents work with it?</summary>

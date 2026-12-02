@@ -1,6 +1,6 @@
-# Replay anywhere with `mirroir-run`
+# Replay across surfaces with `mirroir-run`
 
-The Rust runner that replays one scenario across the iPhone, the web, HTTP and subprocesses.
+The Rust runner that replays one scenario across the iPhone, the web, HTTP and subprocesses. Web, HTTP and process blocks run on any OS; iOS blocks need a Mac with iPhone Mirroring connected.
 
 `mirroir-mcp` drives the iPhone — AX + OCR + BFS exploration. `mirroir-run` replays `.mirroir/` SkillStep scenarios against **web, process, HTTP, and iOS** surfaces: web through Playwright, subprocesses and HTTP natively, and each `target: { kind: ios }` block handed to `mirroir-mcp test` on a Mac with iPhone Mirroring connected. Both read one SkillStep grammar, so a single scenario can drive a browser and a phone and check that they show the same thing. A single Rust binary (`runner/` in this repo); web, process and HTTP scenarios run on Linux CI with no macOS dependency. How the two binaries meet: [Web and iOS in one scenario](web-and-ios.md).
 
@@ -58,11 +58,11 @@ Prebuilt binaries for macOS (Intel + Apple Silicon), Linux (gnu + musl), and Win
 - run: mirroir-run    # replays the nearest .mirroir/mirroir.yaml
 ```
 
-Installs the released `mirroir-run` binary (Linux x64, macOS arm64/x64, Windows x64), verifies its SHA-256 and adds it to `PATH`. Web scenarios also need Playwright: add `jfarcand/mirroir-mcp/.github/actions/setup-playwright@main`. See [`actions/setup-mirroir-run`](../actions/setup-mirroir-run/README.md).
+Installs the released `mirroir-run` binary (Linux x64, macOS arm64/x64, Windows x64), verifies its SHA-256 and adds it to `PATH`. Web scenarios also need Playwright: add `jfarcand/mirroir-mcp/.github/actions/setup-playwright@main`. On a Linux runner, keep iOS scenarios out of the plan: they need a macOS host with the phone connected, and the runner refuses them elsewhere. See [`actions/setup-mirroir-run`](../actions/setup-mirroir-run/README.md).
 
 ### Bring your Maestro flows
 
-Maestro flows run on a real, stock iPhone through `mirroir-run`:
+Maestro flows run on a real, stock iPhone through `mirroir-run`, on a Mac with iPhone Mirroring connected:
 
 ```bash
 mirroir-run import maestro flows/*.yaml -o .mirroir/apps/shop/scenarios \

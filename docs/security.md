@@ -50,7 +50,7 @@ The [kill switch](#kill-switch) is the same as on stdio: unlock the iPhone, lock
 
 ## No Root Required
 
-The MCP server runs as a regular user process. All input is delivered via the macOS CGEvent API, which requires only Accessibility permissions — no root privileges, no daemons, no kernel extensions.
+The MCP server runs as a regular user process. Input is posted as CGEvents and, through macOS 27.2, as event records addressed to the iPhone Mirroring window. Accessibility is the grant it needs: no root privileges, no kernel extensions, and no daemon unless you install the opt-in `serve` agent.
 
 ## Fail-Closed Permissions
 

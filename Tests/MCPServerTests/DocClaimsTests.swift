@@ -64,9 +64,12 @@ final class DocClaimsTests: XCTestCase {
         for page in Self.publicPages {
             for line in Self.read(page).components(separatedBy: "\n") {
                 let expected = line.contains("readonlyTools") ? PermissionPolicy.readonlyTools.count : count
-                for match in Self.matches(#"\b(\d+) (?:MCP )?tools\b"#, in: line) {
+                // "45 tools", "45 MCP tools", and a heading's "Tools (45 total)".
+                let pattern = #"(?i)\b(\d+) (?:MCP )?tools\b|\btools \((\d+) total\)"#
+                for match in Self.matches(pattern, in: line) {
                     claims += 1
-                    XCTAssertEqual(Int(match[1]), expected, "\(page) claims \(match[0])")
+                    let claimed = match[1].isEmpty ? match[2] : match[1]
+                    XCTAssertEqual(Int(claimed), expected, "\(page) claims \(match[0])")
                 }
             }
         }
@@ -79,6 +82,16 @@ final class DocClaimsTests: XCTestCase {
         let table = Self.matches(#"(?m)^\| `([a-z_]+)` \|"#, in: toolList).map { $0[1] }
         XCTAssertEqual(Set(table).count, table.count, "a tool listed twice")
         XCTAssertEqual(Set(table), Set(OperatingManualTests.registeredCatalog().keys))
+    }
+
+    /// The tool grid on mirroir.dev/docs names every registered tool once.
+    func testTheWebsiteToolGridListsExactlyTheRegisteredTools() {
+        let page = Self.read("website/src/pages/docs.astro")
+        let grid = page.components(separatedBy: #"<div class="tool-grid">"#).dropFirst().first ?? ""
+        let section = grid.components(separatedBy: "</section>").first ?? ""
+        let listed = Self.matches(#"<li><code>([a-z_]+)</code>"#, in: section).map { $0[1] }
+        XCTAssertEqual(Set(listed).count, listed.count, "a tool listed twice")
+        XCTAssertEqual(Set(listed), Set(OperatingManualTests.registeredCatalog().keys))
     }
 
     /// Every `MIRROIR_*` variable some code reads: literal names in the Swift

@@ -11,7 +11,7 @@ To limit exposure:
   ```json
   { "allow": ["tap", "swipe", "type_text"], "blockedApps": ["Wallet", "Banking"] }
   ```
-- **Kill switch**: Quit iPhone Mirroring, unlock the iPhone, lock the Mac's screen, or quit the MCP client: each ends all input at once, and an app you quit is never reopened for the agent. Nothing runs in the background unless you install the opt-in [`serve` agent](cli.md#serve) yourself.
+- **Kill switch**: Quit iPhone Mirroring, unlock the iPhone, lock the Mac's screen, or run `mirroir pause`: no further input reaches the phone (a call already running stops at its next check), and an app you quit is never reopened for the agent. Nothing runs in the background unless you install the opt-in [`serve` agent](cli.md#serve) yourself.
 
 See [Security](security.md) for the full threat model and recommendations.
 
@@ -31,7 +31,7 @@ See [Known Limitations](limitations.md#focus-stealing) for details.
 
 ## Does it work with any iPhone app?
 
-Yes. The MCP server operates at the screen level through macOS iPhone Mirroring — it taps, swipes, and types as if a human were interacting with the phone. No source code access, no app SDK, and no jailbreak required. If you can see it on screen, the AI can interact with it.
+Yes. The MCP server operates at the screen level through macOS iPhone Mirroring — it taps, swipes, and types as if a human were interacting with the phone. No source code access and nothing installed on the phone. It has one pointer touch plus pinch and rotate, no edge-swipe-back, and picker wheels need a drag rather than a scroll; real-time multi-touch games stay out of reach.
 
 ## Can it paste text from my Mac clipboard?
 
@@ -39,7 +39,7 @@ Only through Universal Clipboard. `Cmd+V` pastes the iPhone's clipboard, and the
 
 ## How does input reach the iPhone?
 
-Through macOS 27.2, taps, keys and swipes are events addressed to the iPhone Mirroring window; drags and two-finger gestures, and all input on a later macOS, are CGEvent posts on the system HID path. The iPhone Mirroring app (`com.apple.ScreenContinuity`) relays both to the connected iPhone. No kernel extensions, no root privileges, no helper daemons.
+Through macOS 27.2, taps, keys and swipes are events addressed to the iPhone Mirroring window; drags and two-finger gestures, and all input on a later macOS, are CGEvent posts on the system HID path. The iPhone Mirroring app (`com.apple.ScreenContinuity`) relays both to the connected iPhone. No kernel extensions, no root privileges, and no helper daemon unless you install the opt-in `serve` agent.
 
 ## Does it work with non-US keyboard layouts?
 
@@ -83,7 +83,7 @@ To disable: **iPhone Settings > General > Keyboard > Auto-Correction > Off**.
 
 ## Can multiple agents control the phone at once?
 
-No. The MCP server communicates via stdin/stdout, so each MCP client session connects to one server instance. Multiple server instances posting CGEvent input simultaneously would cause unpredictable behavior — macOS routes events to the frontmost window, not to specific processes. Use one MCP session at a time.
+One tool call runs at a time. Several clients can share one [`mirroir-mcp serve`](cli.md#serve), which runs their calls in order, and the live viewer takes its turn in the same queue. Two separate servers driving the same phone at once are not supported: their input would interleave.
 
 ## What is embacle and do I need it?
 
@@ -109,10 +109,10 @@ See [AI Vision Mode](screen-intelligence.md#ai-vision-mode-embacle) for full set
 
 | | Local OCR (default) | AI Vision (embacle) |
 |---|---|---|
-| Speed | ~200-500ms per screen | ~1-3s per screen |
+| Speed | Under a second once warm; the first read of a new build on macOS 27 can take minutes | Seconds per screen |
 | Cost | Free, offline | Uses API credits via CLI agent |
 | Output | Raw text fragments with coordinates | Semantic UI elements (buttons, cards, tabs) |
-| Best for | Speed-critical skill execution, regression testing, CI | Exploration of unfamiliar apps, complex layouts |
+| Best for | Skill replay and regression runs on a Mac with the phone connected | Exploration of unfamiliar apps, complex layouts |
 
 Use local OCR when speed matters and text is sufficient. Use AI vision when the agent needs to understand UI structure — especially during `generate_skill(action: "explore")` where semantic elements produce better exploration plans. You can combine both: use vision for exploration, then switch to OCR for compiled skill replay.
 

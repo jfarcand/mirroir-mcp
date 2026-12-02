@@ -6,7 +6,7 @@ name = "mirroir-run"
 version = "0.5.0"
 edition = "2024"
 license = "Apache-2.0"
-description = "Cross-platform replayer for mirroir SkillStep YAML scenarios — drives web (Chrome via CDP, Firefox/WebKit via WebDriver), generic process, and HTTP targets."
+description = "Cross-platform replayer for mirroir SkillStep YAML scenarios — drives web (through Playwright), iOS (through mirroir-mcp), generic process, and HTTP targets, with a DRIFT verdict."
 repository = "https://github.com/jfarcand/mirroir-mcp"
 readme = "README.md"
 # Policy floor: track current stable. The code's *technical* minimum is 1.88

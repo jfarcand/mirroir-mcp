@@ -30,11 +30,11 @@
 </p>
 <p align="center"><em>"Be my DJ": the agent asks for a vibe, builds a Gui Boratto-style playlist in Spotify and starts it. A real iPhone, sped up.</em></p>
 
-No Developer Mode, no Xcode, nothing installed on the phone. mirroir-mcp drives your iPhone through macOS iPhone Mirroring, with the apps already signed in on it: no connector, no OAuth, no password handed to anyone. It works with Claude, Codex, Cursor and other AI apps that support MCP, through [45 tools](docs/tools.md).
+mirroir-mcp drives your iPhone through macOS iPhone Mirroring, with the apps already signed in on it and nothing installed on the phone. It works with Claude, Codex, Cursor and other AI apps that support MCP, through [45 tools](docs/tools.md).
 
 ## Quick start
 
-You need macOS 15 or later and an iPhone connected through [iPhone Mirroring](https://support.apple.com/en-us/120421). Paste this into your coding agent (Claude Code, Codex, Cursor, OpenClaw, …):
+You need an Apple Silicon Mac with macOS 15 or later, and an iPhone connected through [iPhone Mirroring](https://support.apple.com/en-us/120421). Paste this into your coding agent (Claude Code, Codex, Cursor, OpenClaw, …):
 
 ```text
 Set up mirroir-mcp so you can drive my iPhone: follow https://github.com/jfarcand/mirroir-mcp/blob/main/docs/onboarding.md step by step, and finish by reading back what my iPhone screen shows.
@@ -57,7 +57,7 @@ your agent ──MCP──▶ mirroir ──iPhone Mirroring──▶ your iPhon
    explore ──▶ SKILL.md ──▶ compile ──▶ replay, no LLM ──▶ CI: pass · fail · DRIFT
 ```
 
-Your agent drives the phone through mirroir's tools. What it learns stays: an exploration becomes a skill, a skill compiles to a replay that needs no model, and the replay runs in CI.
+Your agent drives the phone through mirroir's tools. What it learns stays: an exploration becomes a skill, a skill compiles to a replay that needs no model, and the replay runs in CI on a Mac with the phone connected.
 
 ## How it reads the screen
 
@@ -65,7 +65,7 @@ Your agent drives the phone through mirroir's tools. What it learns stays: an ex
 
 | | Local OCR (default) | AI vision |
 |---|---|---|
-| What it reads | Text, with exact tap points ([Apple Vision OCR](docs/screen-intelligence.md#apple-vision-ocr-default)); icons through an on-device [YOLO model](docs/yolo-models.md) | Text and icons by name ("Wi-Fi", "Spotify"), including faint labels and on/off states OCR can miss |
+| What it reads | Text, with exact tap points ([Apple Vision OCR](docs/screen-intelligence.md#apple-vision-ocr-default)); icons by pixel clustering, or an on-device [YOLO model](docs/yolo-models.md) you install | Text and icons by name ("Wi-Fi", "Spotify"), including faint labels and on/off states OCR can miss |
 | Where it runs | On your Mac, free | Through your agent ([`embacle`](docs/screen-intelligence.md#ai-vision-mode-embacle) by default), about 25k tokens and a few seconds per read |
 | Tap points | Exact | Approximate, so check before tapping near the bottom of the screen |
 | Setting | `"screenDescriberMode": "ocr"` | `"screenDescriberMode": "vision"` |
@@ -76,11 +76,11 @@ Start with OCR. Switch to vision when the screen is mostly icons, or its text is
 
 - **[Tools](docs/tools.md).** 45 MCP tools: tap, type, swipe, read the screen, listen, launch, and [`run_steps`](docs/tools.md#tool-list) to repeat a sequence in one call.
 - **[Skills](docs/skills-and-ci.md#skills).** `generate_skill` explores an app and writes SKILL.md files your agent follows.
-- **[Compiled replay](docs/compiled-skills.md).** `mirroir test` replays a skill from the CLI with no AI in the loop: deterministic, no tokens.
+- **[Compiled replay](docs/compiled-skills.md).** `mirroir test` replays a compiled skill from the CLI with no AI in the loop: deterministic, no tokens.
 - **[App knowledge](docs/APP.md.spec.md).** APP.md files and [screen recipes](docs/components.md#screen-patterns-recipes) describe an app's screens once, for every agent.
 - **[mirroir-run](docs/mirroir-run.md).** One YAML scenario drives the iPhone, a browser, HTTP and subprocesses, with a third verdict beside pass and fail: `DRIFT` (exit 65), when the output moved past its baseline.
 - **Notes and sharing.** `save_note` keeps one lesson per app for the next session; [`mirroir-mcp serve`](docs/cli.md#serve) shares the phone over HTTP.
-- **[Live viewer](docs/cli.md#live-viewer).** A seat on your agent's MCP session: watch every tap it makes on the phone, live in a browser from anywhere over SSH or Tailscale, and drive it yourself through the same tools and permissions when the agent is not. The phone is also a standard VNC server: any VNC app, such as macOS Screen Sharing at `vnc://localhost:5901`, connects.
+- **[Live viewer](docs/cli.md#live-viewer).** A seat on your agent's MCP session: watch every tap it makes on the phone, live in a browser from anywhere over SSH or Tailscale, and drive it yourself through the same tools and permissions when the agent is not. It also serves the phone over VNC: macOS Screen Sharing connects at `vnc://127.0.0.1:5901`.
 
   ![How the live viewer works: a VNC app, a browser and an AI agent share one mirroir serve on the host Mac](docs/viewer-architecture.svg)
 
@@ -112,15 +112,15 @@ Start with OCR. Switch to vision when the screen is mostly icons, or its text is
 ## Why mirroir
 
 - **Nothing to install on the phone.** The iPhone stays stock: no signing, no provisioning profile, no on-device agent.
-- **Your Mac stays yours.** Through macOS 27.2, taps, typing and swipes reach the mirror without bringing it to the front, so you can keep working; on later macOS they bring it forward.
+- **Your Mac stays yours.** Through macOS 27.2, taps, typing and scrolls reach the mirror without bringing it to the front, so you can keep working. Opening an app, Home, the App Switcher, Spotlight and drags do bring it forward, and on later macOS every action does.
 - **It hears the phone, too.** [`listen`](docs/tools.md#listening) turns what the phone plays, a reel's narration or a voice message, into text. macOS transcribes it on the Mac: the audio never leaves it. Needs macOS 26.
 
 ## Safety
 
-- **Read-only by default.** Only the 14 read-only tools are exposed until you allow more in [`permissions.json`](docs/permissions.md); `blockedApps` keeps agents out of apps like Wallet.
-- **Passwords stay yours.** mirroir never presses a password or Touch ID sheet.
+- **Read-only by default.** Only the 14 read-only tools are exposed until you allow more in [`permissions.json`](docs/permissions.md); `blockedApps` refuses to open the apps you list, such as Wallet, or tap their icons.
+- **Passwords stay yours.** mirroir never answers the Mac's password or Touch ID prompt, and tells agents never to type a password on the phone.
 - **No telemetry.** The only default network call is a daily version check (`updateCheck: false` turns it off).
-- **Kill switch.** Quit iPhone Mirroring, lock the Mac or quit the MCP client: input stops at once.
+- **Kill switch.** Quit iPhone Mirroring, lock the Mac, or run `mirroir pause`: no further input reaches the phone.
 
 See [Security](docs/security.md) and [SECURITY.md](SECURITY.md).
 
