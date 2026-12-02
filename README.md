@@ -82,7 +82,7 @@ Start with OCR. Switch to vision when the screen is mostly icons, or its text is
 - **Notes and sharing.** `save_note` keeps one lesson per app for the next session; [`mirroir-mcp serve`](docs/cli.md#serve) shares the phone over HTTP.
 - **[Live viewer](docs/cli.md#live-viewer).** The phone for clients that can't connect over MCP, from anywhere over SSH or Tailscale. mirroir speaks the standard VNC protocol (RFB 3.3 to 3.8), so a VNC client, such as a GitHub Actions job through a tunnel, can see and drive the phone (tested with macOS Screen Sharing). A browser page streams it too, so a browser agent such as Claude in Chrome can work from the picture. Input from either becomes the same tool calls as an agent's, under the same permissions, and you can watch any run live.
 
-  <img src="website/public/viewer-clients.png" alt="The same iPhone screen, Clock's stopwatch, open at once in the mirroir viewer page in Chrome and in macOS Screen Sharing over VNC" width="560" />
+  <img src="website/public/viewer-clients.png" alt="The same iPhone screen, Clock's stopwatch, open at once in the mirroir viewer page in Chrome and in macOS Screen Sharing over VNC" width="400" />
 
   ![How the live viewer works: a VNC app, a browser and an AI agent share one mirroir serve on the host Mac](docs/viewer-architecture.svg)
 
