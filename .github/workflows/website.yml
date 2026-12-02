@@ -3,7 +3,8 @@ name: Deploy website
 on:
   push:
     branches: [main]
-    paths: ["website/**"]
+    # The pages read the version from server.json, which a release bumps.
+    paths: ["website/**", "server.json", ".github/workflows/website.yml"]
   workflow_dispatch:
 
 permissions:
