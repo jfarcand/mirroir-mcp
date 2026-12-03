@@ -29,7 +29,7 @@ Claude, Codex, Cursor or any MCP agent taps, types, swipes and reads your iPhone
   <img src="website/public/spotify-dj-playlist.gif" alt="The Claude app and a real iPhone side by side: the agent asks what to play, builds a five-track Gui Boratto-style playlist in Spotify, then starts it" width="100%" />
 </p>
 
-**More to ask:** read your schedule, reply to an email, catch up on WhatsApp, find food deals, see what your Strava friends did yesterday. [Browse the 51 skills](https://mirroir.dev/?utm_source=github&utm_medium=readme&utm_campaign=skills#skills). Anything that sends, posts, saves or calls waits for your yes.
+**More to ask:** read your schedule, reply to an email, catch up on WhatsApp, find food deals, see what your Strava friends did yesterday. [Browse the 52 skills](https://mirroir.dev/?utm_source=github&utm_medium=readme&utm_campaign=skills#skills). Anything that sends, posts, saves or calls waits for your yes.
 
 ## Quick start
 
