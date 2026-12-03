@@ -51,9 +51,24 @@ final class MCPServer: Sendable {
     let transport: MCPTransport
     /// The stdio connection while `run(input:output:)` serves it; nil over HTTP.
     let stdioSession = OSAllocatedUnfairLock(initialState: StdioSession?.none)
-    init(policy: PermissionPolicy, transport: MCPTransport) {
+    /// The protocol extensions this server supports, advertised under
+    /// `capabilities.extensions`. A serve that accepts OAuth machine clients
+    /// names `OAuthMetadata.clientCredentialsExtension`; stdio names none.
+    let extensions: [String]
+    init(policy: PermissionPolicy, transport: MCPTransport, extensions: [String] = []) {
         self.policy = policy
         self.transport = transport
+        self.extensions = extensions
+    }
+
+    /// What `server/discover` says the server can do: tools, and the
+    /// extensions it supports.
+    var capabilities: JSONValue {
+        var fields: [String: JSONValue] = ["tools": .object([:])]
+        if !extensions.isEmpty {
+            fields["extensions"] = .object(Dictionary(uniqueKeysWithValues: extensions.map { ($0, .object([:])) }))
+        }
+        return .object(fields)
     }
 
     func registerTool(_ tool: MCPToolDefinition) {
@@ -278,9 +293,7 @@ final class MCPServer: Sendable {
         let supported = Self.supportedProtocolVersions.map { JSONValue.string($0) }
         var fields: [String: JSONValue] = [
             "supportedVersions": .array(supported),
-            "capabilities": .object([
-                "tools": .object([:]),
-            ]),
+            "capabilities": capabilities,
             "instructions": .string(OperatingManual.essentials),
         ]
         // Identity and capabilities are the same for every client, so the
@@ -314,7 +327,8 @@ final class MCPServer: Sendable {
         let result: JSONValue = .object([
             "protocolVersion": .string(negotiatedVersion),
             // `tools` is the only capability we implement. Sampling belongs to
-            // the client, so it is never advertised here.
+            // the client, so it is never advertised here. Extensions are named
+            // in `server/discover` only, where the extension specs place them.
             "capabilities": .object([
                 "tools": .object([:]),
             ]),

@@ -124,6 +124,12 @@ enum CLIDispatch {
             validate: { _ = try ServeCommand.parseArguments($0) },
             run: ServeCommand.run(arguments:)),
         CLISubcommand(
+            name: AuthCommand.commandName,
+            summary: "Make the owner key and manage the OAuth machine clients of serve's public mode",
+            usage: { AuthCommand.usage },
+            validate: { _ = try AuthCommand.parseArguments($0) },
+            run: { AuthCommand.run(arguments: $0) }),
+        CLISubcommand(
             name: InstallAgentCommand.commandName,
             summary: "Write the LaunchAgent that keeps serve running in your login session",
             usage: { InstallAgentCommand.usage },

@@ -13,13 +13,14 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: The brake on wrong VNC passwords: a process-wide failure count, a growing delay, and a lockout window.
+// ABOUTME: The brake on wrong passwords, such as the VNC password: a failure count, a growing delay, a lockout window.
 // ABOUTME: Also caps the connections that have not authenticated yet, so parallel guesses cannot outrun the delay.
 
 import Foundation
 import HelperLib
 
-/// Slows down guessing the eight-character VNC password.
+/// Slows down guessing a password, such as the eight-character VNC password.
+/// Each guarded secret has its own instance, so its count is its own.
 ///
 /// Every connection asks `begin` before the handshake starts and reports how
 /// it ended with `end`. Each wrong password in a row doubles the delay before
@@ -30,14 +31,15 @@ import HelperLib
 /// gives no more guesses than one socket does.
 ///
 /// Session accumulator: all state is under `lock`; the clock is injected.
-final class ViewerAuthThrottle: @unchecked Sendable {
+final class AuthThrottle: @unchecked Sendable {
 
     /// Whether a new connection may try to authenticate.
     enum Admission: Equatable {
         /// It may; report the outcome with `end`.
         case admitted
-        /// It may not, for `reason`; close it without a challenge.
-        case refused(reason: String)
+        /// It may not, for `reason`, for at least `retryAfter` seconds; close
+        /// it without a challenge.
+        case refused(reason: String, retryAfter: TimeInterval)
     }
 
     /// How an admitted attempt ended.
@@ -54,6 +56,8 @@ final class ViewerAuthThrottle: @unchecked Sendable {
     private let lockoutSeconds: TimeInterval
     private let maxLockoutSeconds: TimeInterval
     private let maxPending: Int
+    /// What the log calls the guarded secret's door when it locks, e.g. "VNC port".
+    private let subject: String
     private let now: @Sendable () -> TimeInterval
 
     private let lock = NSLock()
@@ -62,6 +66,11 @@ final class ViewerAuthThrottle: @unchecked Sendable {
     private var consecutiveLockouts = 0
     private var lockedUntil: TimeInterval = 0
     private var pending = 0
+    /// When the last failed attempt's held slot is given back.
+    private var pendingReleaseAt: TimeInterval = 0
+
+    /// The shortest wait a refusal names, in seconds.
+    static let minimumRetryAfter: TimeInterval = 1
 
     init(baseDelay: TimeInterval = Double(TimingConstants.viewerAuthFailureBaseDelayMs) / 1000,
          maxDelay: TimeInterval = Double(TimingConstants.viewerAuthFailureMaxDelayMs) / 1000,
@@ -69,6 +78,7 @@ final class ViewerAuthThrottle: @unchecked Sendable {
          lockoutSeconds: TimeInterval = TimeInterval(TimingConstants.viewerAuthLockoutSeconds),
          maxLockoutSeconds: TimeInterval = TimeInterval(TimingConstants.viewerAuthLockoutMaxSeconds),
          maxPending: Int = TimingConstants.viewerMaxPendingHandshakes,
+         subject: String = "VNC port",
          now: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.baseDelay = baseDelay
         self.maxDelay = maxDelay
@@ -76,6 +86,7 @@ final class ViewerAuthThrottle: @unchecked Sendable {
         self.lockoutSeconds = lockoutSeconds
         self.maxLockoutSeconds = maxLockoutSeconds
         self.maxPending = maxPending
+        self.subject = subject
         self.now = now
     }
 
@@ -85,10 +96,12 @@ final class ViewerAuthThrottle: @unchecked Sendable {
             let current = now()
             if current < lockedUntil {
                 let seconds = Int((lockedUntil - current).rounded(.up))
-                return .refused(reason: "too many wrong passwords; try again in \(seconds) s")
+                return .refused(reason: "too many wrong passwords; try again in \(seconds) s",
+                                retryAfter: TimeInterval(seconds))
             }
             guard pending < maxPending else {
-                return .refused(reason: "another connection is authenticating; try again")
+                let wait = max((pendingReleaseAt - current).rounded(.up), Self.minimumRetryAfter)
+                return .refused(reason: "another connection is authenticating; try again", retryAfter: wait)
             }
             pending += 1
             return .admitted
@@ -120,12 +133,16 @@ final class ViewerAuthThrottle: @unchecked Sendable {
                     consecutiveLockouts += 1
                     // One more wrong password after the lockout locks again.
                     consecutiveFailures = lockoutThreshold - 1
-                    DebugLog.persist("viewer", "VNC port locked for \(Int(lockout)) s after repeated wrong passwords")
+                    DebugLog.persist("viewer", "\(subject) locked for \(Int(lockout)) s after repeated wrong passwords")
                 }
+                pendingReleaseAt = max(pendingReleaseAt, now() + delay)
+                // With no refusal delay to wait out, the slot frees at once,
+                // so the next attempt is judged on the failure count alone.
+                if delay <= 0 { pending = max(0, pending - 1) }
                 return delay
             }
         }
-        if outcome == .failed {
+        if outcome == .failed, delay > 0 {
             releaseQueue.asyncAfter(deadline: .now() + delay) { [self] in
                 lock.withLock { pending = max(0, pending - 1) }
             }

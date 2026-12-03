@@ -49,6 +49,10 @@ protocol ViewerHubClient: AnyObject, Sendable {
     func statusChanged()
     /// The phone copied text, which reached the Mac's pasteboard.
     func cutText(_ text: String)
+    /// The OAuth access token the client connected with, if any.
+    var authority: ViewerSessionAuthority? { get }
+    /// That token no longer admits it (expired, revoked, its client removed): the client must close.
+    func authorityEnded()
 }
 
 /// Shared sessions: every client sees the same screen and any of them may
@@ -164,6 +168,25 @@ final class ViewerHub: @unchecked Sendable {
         stoppedEncoder?.invalidate()
         stoppedTimer?.cancel()
         if let stoppedSubscription { stream.unsubscribe(stoppedSubscription) }
+    }
+
+    /// Close every client connected under the grant `grantID`.
+    func revoke(grantID: String) {
+        let revoked = lock.withLock { clients.values.filter { $0.authority?.grantID == grantID } }
+        revoked.forEach { $0.authorityEnded() }
+    }
+
+    /// Ask `gate` again about the token every OAuth client connected with,
+    /// and close those it no longer admits. Clients without a token (the
+    /// static serve token, VNC) are left alone. The gate is asked outside the
+    /// lock: verifying may fire revocation hooks that call `revoke`.
+    func closeSessions(failing gate: AccessGate) {
+        let held = lock.withLock { clients.values.filter { $0.authority != nil } }
+        for client in held {
+            guard let authority = client.authority,
+                  case .refused = gate.admit(bearer: authority.bearer) else { continue }
+            client.authorityEnded()
+        }
     }
 
     /// Start or stop H.264 for a client. Returns false when the encoder

@@ -14,18 +14,32 @@
  * the License.
  */
 // ABOUTME: Judges the viewer's HTTP requests before anything is served: Host, Origin, the WebSocket upgrade and the token.
-// ABOUTME: The token rides in Sec-WebSocket-Protocol as mirroir.token.<hex>, is compared in constant time, and is never echoed.
+// ABOUTME: The token rides in Sec-WebSocket-Protocol as mirroir.token.<token>, is judged by the gate, and is never echoed.
 
 import Foundation
 
 /// What the viewer's HTTP listener accepts, fixed when it starts.
-struct ViewerEndpointConfig: Sendable, Equatable {
+struct ViewerEndpointConfig: Sendable {
     /// The port the listener is bound to (the one the browser sees in Host).
     let port: UInt16
-    /// The serve token a WebSocket must present.
-    let token: String
+    /// Judges the token a WebSocket presents.
+    let gate: AccessGate
     /// Origins accepted besides the page's own, e.g. a `tailscale serve` URL.
     let allowedOrigins: Set<String>
+}
+
+/// The OAuth access token a viewer session was opened with, and the grant it
+/// belongs to. The session lasts only while the token does: it is asked of
+/// the gate again on every revocation tick, and a refusal (expiry,
+/// revocation, client removal) closes the session. Its description never
+/// shows the token.
+struct ViewerSessionAuthority: Equatable, Sendable, CustomStringConvertible {
+    /// The grant the token belongs to, whose revocation closes the session at once.
+    let grantID: String
+    /// The access token as presented, asked of the gate again while the session lasts.
+    let bearer: String
+
+    var description: String { "ViewerSessionAuthority(grantID: \(grantID))" }
 }
 
 /// The checks the viewer's HTTP listener applies to a request head.
@@ -45,8 +59,9 @@ enum ViewerUpgradeCheck {
     enum Verdict: Equatable {
         /// Serve the request (a page or asset).
         case serve
-        /// Switch to a WebSocket: send `switchingProtocols(acceptKey:)`.
-        case upgrade(acceptKey: String)
+        /// Switch to a WebSocket: send `switchingProtocols(acceptKey:)`. An
+        /// OAuth token is the session's authority: the session ends with it.
+        case upgrade(acceptKey: String, authority: ViewerSessionAuthority? = nil)
         /// Refuse with this response and close.
         case refuse(HTTPResponse)
     }
@@ -67,7 +82,7 @@ enum ViewerUpgradeCheck {
     /// Judge a request head (its body is never read: no viewer route takes one).
     static func judge(_ request: HTTPRequest, config: ViewerEndpointConfig) -> Verdict {
         guard request.method == "GET" else {
-            return .refuse(.text(405, "Only GET is served here.", headers: ["Allow": "GET"]))
+            return .refuse(ViewerHTTPRoutes.getOnly)
         }
         guard let host = request.headers["host"], allowedHosts(config: config).contains(host) else {
             return .refuse(.text(403, "Host is not this viewer's address."))
@@ -80,6 +95,13 @@ enum ViewerUpgradeCheck {
         guard origin == "http://\(host)" || config.allowedOrigins.contains(origin) else {
             return .refuse(.text(403, "Origin \(origin) is not allowed. Pass --allow-origin to accept it."))
         }
+        return upgrade(request, gate: config.gate)
+    }
+
+    /// Judge a WebSocket upgrade to the RFB socket whose Host and Origin the
+    /// listener has already accepted: the upgrade headers, the subprotocol,
+    /// then the token, which `gate` judges.
+    static func upgrade(_ request: HTTPRequest, gate: AccessGate) -> Verdict {
         guard request.headers["upgrade"]?.lowercased() == "websocket",
               headerTokens(request.headers["connection"]).contains("upgrade") else {
             return .refuse(.text(400, "Expected a WebSocket upgrade."))
@@ -95,11 +117,23 @@ enum ViewerUpgradeCheck {
         guard offered.contains(protocolName) else {
             return .refuse(.text(400, "The subprotocol \(protocolName) must be offered."))
         }
-        let presented = offered.first { $0.hasPrefix(tokenPrefix) }.map { String($0.dropFirst(tokenPrefix.count)) }
-        guard let presented, ServeToken.matches(presented: presented, expected: config.token) else {
+        let token = presentedToken(offered)
+        switch gate.admit(bearer: token) {
+        case .refused:
             return .refuse(.text(401, "Missing or wrong token."))
+        case .admitted(let grant):
+            var authority: ViewerSessionAuthority?
+            if let grant, let token { authority = ViewerSessionAuthority(grantID: grant.grantID, bearer: token) }
+            return .upgrade(acceptKey: WebSocketFraming.acceptKey(for: key), authority: authority)
         }
-        return .upgrade(acceptKey: WebSocketFraming.acceptKey(for: key))
+    }
+
+    /// The token in the first `mirroir.token.` entry of the offered
+    /// subprotocols, or nil when there is none. Any subprotocol-name
+    /// characters pass through to the gate: the hex serve token and the
+    /// base64url OAuth access tokens alike.
+    static func presentedToken(_ offered: [String]) -> String? {
+        offered.first { $0.hasPrefix(tokenPrefix) }.map { String($0.dropFirst(tokenPrefix.count)) }
     }
 
     /// The comma-separated tokens of a header value, trimmed.

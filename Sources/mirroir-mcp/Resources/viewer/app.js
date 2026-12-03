@@ -13,15 +13,24 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: The viewer page's controller: the token form, the connection and its reconnects, the status banner and buttons.
-// ABOUTME: The token lives in sessionStorage only; it is never put in the URL or written to the console.
+// ABOUTME: The viewer page's controller: sign-in (serve token on loopback, OAuth on the public listener), the connection,
+// ABOUTME: reconnects, banner and buttons. Tokens live in sessionStorage only, never in a URL or the console.
 
 import { Painter, h264Supported } from './painter.js';
 import { RFBSession } from './rfb-session.js';
 import { KEYSYM_RETURN, attachInput, keysymForCharacter } from './input.js';
+import {
+  authorizeURL, challengeFor, exchangeCode, isPublicMode, randomValue, readCallback, refreshTokens,
+} from './oauth.js';
 
-/** sessionStorage key of the serve token. */
+/** sessionStorage key of the token the socket presents: the serve token, or an OAuth access token. */
 const TOKEN_KEY = 'mirroir.viewer.token';
+/** sessionStorage keys of the OAuth refresh token, the access token's expiry, and a sign-in in progress. */
+const REFRESH_KEY = 'mirroir.viewer.refresh';
+const EXPIRY_KEY = 'mirroir.viewer.expiry';
+const PENDING_KEY = 'mirroir.viewer.pending';
+/** On the public listener the page signs in with OAuth; on loopback it asks for the serve token. */
+const PUBLIC = isPublicMode(location);
 /** Reconnect delays after an established session drops, in seconds. */
 const RECONNECT_DELAYS = [1, 2, 4, 8, 15, 30];
 /**
@@ -40,6 +49,8 @@ const ui = {
   tokenForm: $('token-form'),
   tokenInput: $('token'),
   tokenError: $('token-error'),
+  signIn: $('sign-in'),
+  signInMessage: $('sign-in-message'),
   connection: $('connection'),
   banner: $('banner'),
   dragMode: $('drag-mode'),
@@ -55,23 +66,93 @@ let reconnectAttempt = 0;
 let reconnectTimer = null;
 let videoEnabled = null;
 
-function readToken() {
+function readStored(key) {
   try {
-    return sessionStorage.getItem(TOKEN_KEY);
+    return sessionStorage.getItem(key);
   } catch {
     return null;
   }
 }
 
-function storeToken(token) {
+function store(key, value) {
   try {
-    if (token === null) sessionStorage.removeItem(TOKEN_KEY); else sessionStorage.setItem(TOKEN_KEY, token);
+    if (value === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, value);
   } catch {
-    // Storage refused (a private window): the token lasts as long as this page.
+    // Storage refused (a private window): the value lasts as long as this page.
   }
 }
 
-let currentToken = readToken();
+function storeToken(token) {
+  store(TOKEN_KEY, token);
+}
+
+let currentToken = readStored(TOKEN_KEY);
+/** Whether a refresh was already tried since the last established session. */
+let refreshTried = false;
+
+/** Keep tokens from the token endpoint; null forgets them all. */
+function storeTokens(tokens) {
+  currentToken = tokens ? tokens.accessToken : null;
+  storeToken(currentToken);
+  store(REFRESH_KEY, tokens ? tokens.refreshToken : null);
+  store(EXPIRY_KEY, tokens ? String(tokens.expiresAt) : null);
+}
+
+/** Send the browser to the authorize page, remembering the PKCE verifier and state for its answer. */
+async function signIn() {
+  const verifier = randomValue(crypto);
+  const state = randomValue(crypto);
+  store(PENDING_KEY, JSON.stringify({ verifier, state }));
+  location.assign(authorizeURL(location.origin, await challengeFor(verifier, crypto.subtle), state));
+}
+
+/** Ask the owner to sign in; never redirects on its own, so a refusal cannot loop. */
+function showSignIn(message) {
+  setState('idle', 'Not signed in');
+  ui.signIn.hidden = false;
+  ui.signInMessage.textContent = message || 'Sign in with the owner key to see the phone.';
+}
+
+/** Trade the stored refresh token for new tokens; false when there is none or it is refused. */
+async function refreshAccess() {
+  const refreshToken = readStored(REFRESH_KEY);
+  if (!refreshToken) return false;
+  try {
+    storeTokens(await refreshTokens(fetch, location.origin, refreshToken));
+    return true;
+  } catch {
+    storeTokens(null);
+    return false;
+  }
+}
+
+/** Public mode: finish a sign-in the server sent the browser back from, refresh, or sign in. */
+async function startPublic() {
+  ui.tokenForm.hidden = true;
+  const pending = JSON.parse(readStored(PENDING_KEY) || 'null');
+  const callback = readCallback(location.search, location.origin, pending && pending.state);
+  if (callback.kind !== 'none') {
+    store(PENDING_KEY, null);
+    history.replaceState(null, '', location.pathname);
+  }
+  if (callback.kind === 'error') {
+    showSignIn(callback.message);
+    return;
+  }
+  if (callback.kind === 'code') {
+    try {
+      storeTokens(await exchangeCode(fetch, location.origin, callback.code, pending.verifier));
+    } catch (error) {
+      showSignIn(`Sign-in failed (${error.message}).`);
+      return;
+    }
+  }
+  if (!currentToken && callback.kind === 'none' && !(await refreshAccess())) {
+    await signIn();
+    return;
+  }
+  connect();
+}
 
 function setState(state, text) {
   document.body.dataset.state = state;
@@ -100,7 +181,12 @@ function socketURL() {
 
 async function connect() {
   clearTimeout(reconnectTimer);
+  if (PUBLIC && currentToken && Number(readStored(EXPIRY_KEY)) <= Date.now()) await refreshAccess();
   if (!currentToken) {
+    if (PUBLIC) {
+      showSignIn('The session ended. Sign in again with the owner key.');
+      return;
+    }
     setState('idle', 'Not connected');
     showTokenForm();
     return;
@@ -115,7 +201,9 @@ async function connect() {
       onEstablished: (width, height, name) => {
         everEstablished = true;
         reconnectAttempt = 0;
+        refreshTried = false;
         ui.tokenForm.hidden = true;
+        ui.signIn.hidden = true;
         document.title = `${name} · mirroir viewer`;
         ui.canvas.setAttribute('aria-label', `Live screen of ${name}, ${width} by ${height} pixels. Shift+Escape leaves it.`);
         setState('connected', 'Connected');
@@ -136,6 +224,17 @@ function closed(which, established, reason) {
   releaseInput();
   session = null;
   showStatus(null);
+  if (PUBLIC && !established) {
+    // The access token may have expired or been revoked: refresh once, then ask for a sign-in.
+    if (refreshTried) {
+      storeTokens(null);
+      showSignIn(`The viewer did not connect (${reason}). Sign in again with the owner key.`);
+      return;
+    }
+    refreshTried = true;
+    refreshAccess().then(() => connect());
+    return;
+  }
   if (!established && !everEstablished) {
     setState('idle', 'Not connected');
     showTokenForm(`The viewer did not connect (${reason}). Check the token, and that serve runs with --viewer.`);
@@ -215,15 +314,21 @@ ui.tokenForm.addEventListener('submit', (event) => {
   connect();
 });
 
+$('sign-in-button').addEventListener('click', () => { signIn(); });
+
 $('forget-token').addEventListener('click', () => {
   currentToken = null;
-  storeToken(null);
+  storeTokens(null);
   everEstablished = false;
   clearTimeout(reconnectTimer);
   const current = session;
   session = null;
   if (current) current.stop('token forgotten');
   showStatus(null);
+  if (PUBLIC) {
+    showSignIn('Signed out of this tab.');
+    return;
+  }
   setState('idle', 'Not connected');
   showTokenForm();
 });
@@ -244,4 +349,4 @@ $('clipboard-copy').addEventListener('click', () => {
 });
 $('clipboard-close').addEventListener('click', () => { ui.clipboard.hidden = true; });
 
-connect();
+if (PUBLIC) startPublic(); else connect();

@@ -88,7 +88,7 @@ final class ViewerListenerTests: XCTestCase {
     private var stream: FedFrameStream!
     private var hub: ViewerHub!
     private var vnc: RFBTCPListener?
-    private var http: ViewerHTTPListener?
+    private var http: NetworkHTTPServer?
 
     override func setUp() {
         super.setUp()
@@ -102,7 +102,7 @@ final class ViewerListenerTests: XCTestCase {
         super.tearDown()
     }
 
-    private func startVNC(throttle: ViewerAuthThrottle = ViewerAuthThrottle(baseDelay: 0.01, maxDelay: 0.02))
+    private func startVNC(throttle: AuthThrottle = AuthThrottle(baseDelay: 0.01, maxDelay: 0.02))
         throws -> UInt16 {
         let listener = RFBTCPListener(port: 0, password: ViewerFixtures.password, hub: hub, throttle: throttle) { _ in }
         try listener.start()
@@ -110,12 +110,13 @@ final class ViewerListenerTests: XCTestCase {
         return try XCTUnwrap(listener.boundPort)
     }
 
-    private func startHTTP(assets: [String: ViewerAsset] = [:]) throws -> UInt16 {
-        let listener = ViewerHTTPListener(
-            config: ViewerEndpointConfig(port: 0, token: token, allowedOrigins: []), hub: hub, assets: assets) { _ in }
-        try listener.start()
-        http = listener
-        return try XCTUnwrap(listener.boundPort)
+    private func startHTTP(assets: [String: ViewerAsset] = [:], allowedOrigins: Set<String> = [],
+                           readTimeout: TimeInterval = NetworkHTTPServer.readTimeout) throws -> UInt16 {
+        let server = try ViewerService.startHTTP(
+            port: 0, gate: AccessGate(credential: .serveToken(token)), allowedOrigins: allowedOrigins, hub: hub,
+            assets: assets, readTimeout: readTimeout) { _ in }
+        http = server
+        return try XCTUnwrap(server.boundPort)
     }
 
     func testBothListenersAnswerOnLoopbackOnly() throws {
@@ -165,7 +166,7 @@ final class ViewerListenerTests: XCTestCase {
     }
 
     func testTheLockoutRefusesTheNextConnectionBeforeAnyChallenge() throws {
-        let port = try startVNC(throttle: ViewerAuthThrottle(baseDelay: 0.001, maxDelay: 0.001,
+        let port = try startVNC(throttle: AuthThrottle(baseDelay: 0.001, maxDelay: 0.001,
                                                              lockoutThreshold: 1, lockoutSeconds: 60))
         let first = try SocketClient(port: port)
         XCTAssertEqual(try authenticate(first, password: "guessing"), 1)
@@ -228,5 +229,82 @@ final class ViewerListenerTests: XCTestCase {
         let missing = try SocketClient(port: port)
         missing.send("GET /other HTTP/1.1\r\nHost: localhost:\(port)\r\n\r\n")
         XCTAssertTrue(try missing.responseHead().hasPrefix("HTTP/1.1 404 "))
+    }
+
+    func testAnAllowedOriginOpensTheSocketThroughItsProxyHost() throws {
+        let port = try startHTTP(allowedOrigins: ["https://phone.tailnet.ts.net"])
+        let client = try SocketClient(port: port)
+        client.send(upgradeRequest(port: port, host: "phone.tailnet.ts.net", origin: "https://phone.tailnet.ts.net"))
+        let head = try client.responseHead()
+        XCTAssertTrue(head.hasPrefix("HTTP/1.1 101 Switching Protocols\r\n"), head)
+        XCTAssertEqual(try client.read(2), [0x82, 12])
+    }
+
+    /// A token that does not match the serve token is refused before any
+    /// session starts, and the refusal never echoes what the client sent.
+    func testANonMatchingTokenIsRefusedAndNeverEchoed() throws {
+        let port = try startHTTP()
+        let client = try SocketClient(port: port)
+        client.send(upgradeRequest(port: port, token: "mat_Zm9vYmFyYmF6cXV4LWJhc2U2NHVybF90b2tlbg"))
+        let head = try client.responseHead()
+        XCTAssertTrue(head.hasPrefix("HTTP/1.1 401 "), head)
+        XCTAssertFalse(head.contains("mat_Zm9v"), "the token is never echoed")
+        XCTAssertEqual(stream.subscriberCount, 0)
+    }
+
+    func testAMethodOtherThanGETIsRefusedOnEveryPath() throws {
+        let port = try startHTTP(assets: ["/": ViewerAsset(contentType: "text/html; charset=utf-8",
+                                                          bytes: Array("<p>viewer</p>".utf8))])
+        let page = try SocketClient(port: port)
+        page.send("POST / HTTP/1.1\r\nHost: 127.0.0.1:\(port)\r\nContent-Length: 0\r\n\r\n")
+        let pageHead = try page.responseHead()
+        XCTAssertTrue(pageHead.hasPrefix("HTTP/1.1 405 "), pageHead)
+        XCTAssertTrue(pageHead.contains("Allow: GET\r\n"), pageHead)
+
+        let socket = try SocketClient(port: port)
+        // The parser asks any POST for its length (411) before a route sees it.
+        socket.send(upgradeRequest(port: port).replacingOccurrences(
+            of: "GET /rfb HTTP/1.1\r\n", with: "POST /rfb HTTP/1.1\r\nContent-Length: 0\r\n"))
+        let socketHead = try socket.responseHead()
+        XCTAssertTrue(socketHead.hasPrefix("HTTP/1.1 405 "), socketHead)
+        XCTAssertEqual(stream.subscriberCount, 0)
+    }
+
+    /// The read deadline bounds the request only: an upgraded session keeps
+    /// talking after it has passed.
+    func testAnUpgradedSessionOutlivesTheReadDeadline() throws {
+        let port = try startHTTP(readTimeout: 0.2)
+        let client = try SocketClient(port: port)
+        client.send(upgradeRequest(port: port))
+        XCTAssertTrue(try client.responseHead().hasPrefix("HTTP/1.1 101 "))
+        XCTAssertEqual(try client.read(2), [0x82, 12])
+        XCTAssertEqual(try client.read(12), Array("RFB 003.008\n".utf8))
+        Thread.sleep(forTimeInterval: 0.5)
+        client.send(Self.maskedBinaryFrame(Array("RFB 003.008\n".utf8)))
+        XCTAssertEqual(try client.read(2), [0x82, 2], "the session answers after the deadline")
+        XCTAssertEqual(try client.read(2), [1, RFBSecurityType.mirroirToken.rawValue])
+    }
+
+    /// Started on port 0, the Host rule names the port the system chose.
+    func testThePortChosenBySystemIsTheOneHostMustName() throws {
+        let port = try startHTTP(assets: ["/": ViewerAsset(contentType: "text/html; charset=utf-8",
+                                                          bytes: Array("<p>viewer</p>".utf8))])
+        let bound = try SocketClient(port: port)
+        bound.send("GET / HTTP/1.1\r\nHost: 127.0.0.1:\(port)\r\n\r\n")
+        XCTAssertTrue(try bound.responseHead().hasPrefix("HTTP/1.1 200 "))
+
+        let other = try SocketClient(port: port)
+        other.send("GET / HTTP/1.1\r\nHost: 127.0.0.1:\(port == 1 ? 2 : port - 1)\r\n\r\n")
+        XCTAssertTrue(try other.responseHead().hasPrefix("HTTP/1.1 403 "))
+        let zero = try SocketClient(port: port)
+        zero.send("GET / HTTP/1.1\r\nHost: 127.0.0.1:0\r\n\r\n")
+        XCTAssertTrue(try zero.responseHead().hasPrefix("HTTP/1.1 403 "), "not the port that was asked for")
+    }
+
+    /// A client's binary frame, masked as RFC 6455 requires of a client.
+    private static func maskedBinaryFrame(_ payload: [UInt8]) -> [UInt8] {
+        let mask: [UInt8] = [0x37, 0xFA, 0x21, 0x3D]
+        return [0x82, 0x80 | UInt8(payload.count)] + mask
+            + payload.enumerated().map { $0.element ^ mask[$0.offset & 3] }
     }
 }

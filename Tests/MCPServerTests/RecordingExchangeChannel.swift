@@ -36,6 +36,9 @@ final class RecordingExchangeChannel: HTTPExchangeChannel, @unchecked Sendable {
 
     var isAbandoned: Bool { state.withLock { $0.departed } }
 
+    /// The address the request claims to come from.
+    let peer = PeerAddress(host: "127.0.0.1")
+
     /// The events streamed so far, each one JSON message.
     var events: [Data] { state.withLock { $0.events } }
 

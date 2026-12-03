@@ -78,8 +78,8 @@ struct MirroirMCP {
     /// the requests: the permission policy, the log, the agent runtime, the
     /// targets, the tools, and the release of held input on every way out.
     /// Returns the server and the targets it drives.
-    static func startServer(skipPermissions: Bool,
-                            transport: MCPTransport) -> (server: MCPServer, registry: TargetRegistry) {
+    static func startServer(skipPermissions: Bool, transport: MCPTransport,
+                            extensions: [String] = []) -> (server: MCPServer, registry: TargetRegistry) {
         DebugLog.start()
         DebugLog.persist("startup", "version: \(GitVersion.commitHash)")
         if DebugLog.enabled {
@@ -137,7 +137,7 @@ struct MirroirMCP {
         }
 
         let registry = buildTargetRegistry()
-        let server = MCPServer(policy: policy, transport: transport)
+        let server = MCPServer(policy: policy, transport: transport, extensions: extensions)
 
         // Log active targets
         let targetNames = registry.allTargetNames

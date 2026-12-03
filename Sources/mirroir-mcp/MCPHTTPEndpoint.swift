@@ -30,8 +30,8 @@ enum MCPHTTPEndpoint {
 
     /// What the endpoint needs to know about its deployment.
     struct Config: Sendable {
-        /// The bearer token every request must present.
-        let token: String
+        /// Judges the bearer credential every request must present.
+        let gate: AccessGate
         /// `Origin` values accepted. Empty refuses every browser page; MCP
         /// clients send no `Origin` and are not affected.
         let allowedOrigins: Set<String>
@@ -81,12 +81,11 @@ enum MCPHTTPEndpoint {
         if let origin = request.headers["origin"], !config.allowedOrigins.contains(origin) {
             return .text(403, "Origin \(origin) is not allowed. Pass --allow-origin to accept it.")
         }
-        guard let authorization = request.headers["authorization"],
-              authorization.hasPrefix(bearerPrefix),
-              ServeToken.matches(presented: String(authorization.dropFirst(bearerPrefix.count)),
-                                 expected: config.token) else {
+        let bearer = request.headers["authorization"]
+            .flatMap { $0.hasPrefix(bearerPrefix) ? String($0.dropFirst(bearerPrefix.count)) : nil }
+        if case .refused(let challenge) = config.gate.admit(bearer: bearer) {
             return .text(401, "Send the header Authorization: Bearer <token>.",
-                         headers: ["WWW-Authenticate": "Bearer"])
+                         headers: ["WWW-Authenticate": challenge])
         }
         let contentType = request.headers["content-type"]?
             .split(separator: ";").first?.trimmingCharacters(in: .whitespaces).lowercased()

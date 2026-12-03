@@ -33,6 +33,11 @@ struct TargetConfig: Codable, Sendable {
     var url: String? = nil
     /// For a `mirroir-remote` target: the environment variable holding that serve's token.
     var tokenEnv: String? = nil
+    /// For a `mirroir-remote` target in public mode: the environment variable
+    /// holding the client id of a machine client made there with `auth client add`.
+    var clientIDEnv: String? = nil
+    /// The environment variable holding that machine client's secret.
+    var clientSecretEnv: String? = nil
 
     enum CodingKeys: String, CodingKey {
         case type
@@ -41,6 +46,8 @@ struct TargetConfig: Codable, Sendable {
         case windowTitleContains = "window_title_contains"
         case url
         case tokenEnv = "token_env"
+        case clientIDEnv = "client_id_env"
+        case clientSecretEnv = "client_secret_env"
     }
 }
 

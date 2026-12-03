@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: System-boundary protocols for services outside the Mac's own APIs: a vision model, a scene's move picker,
-// ABOUTME: the HTTP listener. Window, input and capture boundaries have their own *Protocols.swift files.
+// ABOUTME: the HTTP listener, another Mac's serve. Window, input and capture boundaries have their own *Protocols.swift.
 
 import Foundation
 
@@ -68,10 +68,34 @@ protocol HTTPServing: Sendable {
 protocol HTTPExchangeChannel: AnyObject, Sendable {
     /// Whether the client has closed its connection.
     var isAbandoned: Bool { get }
+    /// The address the request came from.
+    var peer: PeerAddress { get }
     /// Run `hook` when the client closes its connection, or at once if it has.
     func onAbandon(_ hook: @escaping @Sendable () -> Void)
     /// Send one server-sent event carrying `json`. The first event turns the
     /// reply into a `text/event-stream`; the responder then ends it with
     /// `HTTPReply.streamEnded`.
     func sendEvent(_ json: Data)
+}
+
+// MARK: - Remote Transport
+
+/// One HTTP request to another Mac's serve or its authorization server.
+struct RemoteRequest: Sendable, Equatable {
+    var method = "POST"
+    let url: URL
+    var headers: [String: String] = [:]
+    var body: Data?
+}
+
+/// What came back: the status and the body.
+struct RemoteReply: Sendable, Equatable {
+    let status: Int
+    let body: Data
+}
+
+/// Sends one request to a remote target and waits for its answer.
+protocol RemoteTransport: Sendable {
+    /// Send `request`; the HTTP status and body, or why nothing came back.
+    func send(_ request: RemoteRequest, timeoutSeconds: Double) -> Result<RemoteReply, RemoteTargetError>
 }

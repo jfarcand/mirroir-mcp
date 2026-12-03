@@ -33,11 +33,12 @@ final class NetworkHTTPServerTests: XCTestCase {
     private func start(
         readTimeout: TimeInterval = NetworkHTTPServer.readTimeout,
         refuse: @escaping @Sendable (HTTPRequest) -> HTTPResponse? = { _ in nil },
+        lane: @escaping @Sendable (HTTPRequest) -> HTTPLane = { _ in .device },
         respond: @escaping @Sendable (HTTPRequest, any HTTPExchangeChannel) -> HTTPReply
     ) throws -> UInt16 {
-        let server = NetworkHTTPServer(port: 0, readTimeout: readTimeout) { _ in }
+        let server = NetworkHTTPServer(mode: .loopback(port: 0), readTimeout: readTimeout) { _ in }
         servers.append(server)
-        try server.start(responder: HTTPResponder(refuse: refuse, respond: respond))
+        try server.start(responder: HTTPResponder(refuse: refuse, respond: respond, lane: lane))
         return try XCTUnwrap(server.boundPort)
     }
 
@@ -114,7 +115,7 @@ final class NetworkHTTPServerTests: XCTestCase {
 
     func testASecondListenerOnTheSamePortIsRefused() throws {
         let port = try start { _ in .text(200, "first") }
-        let second = NetworkHTTPServer(port: port) { _ in }
+        let second = NetworkHTTPServer(mode: .loopback(port: port)) { _ in }
         let responder = HTTPResponder(refuse: { _ in nil }, respond: { _, _ in .whole(.text(200, "second")) })
         XCTAssertThrowsError(try second.start(responder: responder)) {
             XCTAssertEqual($0 as? HTTPServerError, .portInUse(port))
@@ -166,6 +167,47 @@ final class NetworkHTTPServerTests: XCTestCase {
         XCTAssertEqual(lock.withLock { overlap.value.worst }, 1, "two tool calls never overlap")
         XCTAssertEqual(Set(lock.withLock { answers.value }), Set((0..<6).map { "call-\($0)\n" }),
                        "each connection got its own answer")
+    }
+
+    func testAnAuthorizationRequestIsAnsweredWhileADeviceCallHoldsItsQueue() throws {
+        let release = DispatchSemaphore(value: 0)
+        let deviceStarted = expectation(description: "device call running")
+        let port = try start(lane: { $0.path.hasPrefix("/oauth/") ? .authorization : .device }) { request, _ in
+            if request.path == "/mcp" {
+                deviceStarted.fulfill()
+                release.wait()
+                return .whole(.text(200, "device"))
+            }
+            return .whole(.text(200, "token"))
+        }
+
+        let deviceAnswered = expectation(description: "device answered")
+        var device = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/mcp")!)
+        device.httpMethod = "POST"
+        device.httpBody = Data("{}".utf8)
+        URLSession(configuration: .ephemeral).dataTask(with: device) { _, _, _ in deviceAnswered.fulfill() }.resume()
+        wait(for: [deviceStarted], timeout: 10)
+
+        let tokenAnswer = Box<String>("")
+        let tokenAnswered = expectation(description: "token answered")
+        var token = URLRequest(url: URL(string: "http://127.0.0.1:\(port)/oauth/token")!)
+        token.httpMethod = "POST"
+        token.httpBody = Data("grant_type=x".utf8)
+        URLSession(configuration: .ephemeral).dataTask(with: token) { data, _, _ in
+            tokenAnswer.value = String(decoding: data ?? Data(), as: UTF8.self)
+            tokenAnswered.fulfill()
+        }.resume()
+        wait(for: [tokenAnswered], timeout: 10)
+        XCTAssertEqual(tokenAnswer.value, "token\n", "answered while the device call still holds its queue")
+
+        release.signal()
+        wait(for: [deviceAnswered], timeout: 10)
+    }
+
+    func testEveryRequestTakesTheDeviceLaneByDefault() {
+        let responder = HTTPResponder(refuse: { _ in nil }, respond: { _, _ in .whole(.text(200, "")) })
+        let request = HTTPRequest(method: "POST", path: "/oauth/token", headers: [:], body: Data())
+        XCTAssertEqual(responder.lane(request), .device)
     }
 
     /// Sends raw bytes and returns everything the server writes before closing.
@@ -282,7 +324,7 @@ final class NetworkHTTPServerTests: XCTestCase {
 
     func testAListenerThatStopsItselfDoesNotReportAFailure() throws {
         let failures = Box<[String]>([])
-        let server = NetworkHTTPServer(port: 0) { failures.value.append($0) }
+        let server = NetworkHTTPServer(mode: .loopback(port: 0)) { failures.value.append($0) }
         try server.start(responder: HTTPResponder(refuse: { _ in nil }, respond: { _, _ in .whole(.text(200, "ok")) }))
         server.stop()
         Thread.sleep(forTimeInterval: 0.2)

@@ -15,7 +15,7 @@
   the License.
 -->
 <!-- ABOUTME: The live viewer page served by `mirroir-mcp serve --viewer`: the phone's screen, its buttons and status. -->
-<!-- ABOUTME: Everything it loads comes from the same server; the token is typed in here, never passed in the URL. -->
+<!-- ABOUTME: Everything it loads comes from the same server; no token is ever passed in the URL. -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -23,14 +23,14 @@
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="light dark">
   <title>mirroir viewer</title>
-  <link rel="icon" href="/mirroir-logo.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/viewer.css">
-  <script type="module" src="/app.js"></script>
+  <link rel="icon" href="mirroir-logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="viewer.css">
+  <script type="module" src="app.js"></script>
 </head>
 <body data-state="idle">
   <header class="bar">
     <a class="brand" href="https://mirroir.dev" target="_blank" rel="noopener noreferrer" title="mirroir.dev">
-      <img src="/mirroir-logo.svg" alt="mirroir" width="32" height="40">
+      <img src="mirroir-logo.svg" alt="mirroir" width="32" height="40">
       <h1>mirroir viewer</h1>
     </a>
     <p id="connection" class="connection" role="status" aria-live="polite">Not connected</p>
@@ -45,6 +45,11 @@
     </div>
     <p id="token-error" class="error" role="alert"></p>
   </form>
+
+  <section id="sign-in" class="panel" hidden aria-labelledby="sign-in-message">
+    <p id="sign-in-message" role="alert"></p>
+    <button id="sign-in-button" type="button">Sign in</button>
+  </section>
 
   <ul id="banner" class="banner" hidden aria-live="polite"></ul>
 
@@ -78,7 +83,7 @@
 
   <footer class="bar footer">
     <span id="drag-mode"></span>
-    <button id="forget-token" type="button" class="link">Forget token</button>
+    <button id="forget-token" type="button" class="link">Sign out</button>
   </footer>
 </body>
 </html>

@@ -1,0 +1,127 @@
+/*
+ * Copyright 2026 Async-IO.org
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not
+ * use this file except in compliance with the License. You may obtain a copy of
+ * the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+ * WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+ * License for the specific language governing permissions and limitations under
+ * the License.
+ */
+// ABOUTME: Fixed-window request limits per OAuth endpoint and client address, IPv6 grouped by its /64 like one host.
+// ABOUTME: Bounded memory: past its address cap, ended windows are dropped first, then the oldest.
+
+import Darwin
+import Foundation
+import HelperLib
+
+/// Caps how often one address may call each OAuth endpoint, so the owner-key
+/// form and the token endpoint cannot be hammered. One IPv6 host usually owns
+/// a whole /64, so its addresses share one count.
+///
+/// Session accumulator: all state is under `lock`; the clock is injected.
+final class OAuthRateLimiter: @unchecked Sendable {
+
+    /// The endpoints counted separately.
+    enum Endpoint: Hashable, Sendable, CaseIterable {
+        case metadata
+        case authorize
+        /// `/oauth/token` and `/oauth/revoke`.
+        case token
+        /// `/oauth/register`.
+        case register
+    }
+
+    enum Decision: Equatable, Sendable {
+        case allowed
+        /// Refused; the window ends in `retryAfter` whole seconds.
+        case limited(retryAfter: Int)
+    }
+
+    /// The requests per window each endpoint allows by default.
+    static let standardLimits: [Endpoint: Int] = [
+        .metadata: TimingConstants.oauthMetadataRequestsPerWindow,
+        .authorize: TimingConstants.oauthAuthorizeRequestsPerWindow,
+        .token: TimingConstants.oauthTokenRequestsPerWindow,
+        .register: TimingConstants.oauthRegisterRequestsPerWindow,
+    ]
+
+    /// Bytes of an IPv6 address that name its network: the /64.
+    private static let ipv6PrefixBytes = 8
+
+    private struct Key: Hashable {
+        let endpoint: Endpoint
+        let address: String
+    }
+
+    private struct Window {
+        let start: TimeInterval
+        var count: Int
+    }
+
+    private let limits: [Endpoint: Int]
+    private let window: TimeInterval
+    private let maxAddresses: Int
+    private let now: @Sendable () -> TimeInterval
+
+    private let lock = NSLock()
+    private var windows: [Key: Window] = [:]
+
+    init(limits: [Endpoint: Int] = OAuthRateLimiter.standardLimits,
+         window: TimeInterval = TimeInterval(TimingConstants.oauthRateWindowSeconds),
+         maxAddresses: Int = TimingConstants.oauthRateLimiterMaxAddresses,
+         now: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
+        self.limits = limits
+        self.window = window
+        self.maxAddresses = maxAddresses
+        self.now = now
+    }
+
+    /// Count one request to `endpoint` from `peer`, and say whether it may proceed.
+    func admit(_ endpoint: Endpoint, from peer: PeerAddress) -> Decision {
+        guard let limit = limits[endpoint] else { return .allowed }
+        let key = Key(endpoint: endpoint, address: Self.addressKey(peer.host))
+        return lock.withLock {
+            let current = now()
+            var entry = windows[key].flatMap { current - $0.start < window ? $0 : nil }
+                ?? Window(start: current, count: 0)
+            guard entry.count < limit else {
+                return .limited(retryAfter: max(1, Int((entry.start + window - current).rounded(.up))))
+            }
+            entry.count += 1
+            windows[key] = entry
+            prune(at: current)
+            return .allowed
+        }
+    }
+
+    /// The address a count is kept under: an IPv4 address as is (also when
+    /// written IPv4-mapped), an IPv6 address as its /64 prefix.
+    static func addressKey(_ host: String) -> String {
+        let bare = host.split(separator: "%", maxSplits: 1).first.map(String.init) ?? host
+        var v4 = in_addr()
+        if inet_pton(AF_INET, bare, &v4) == 1 { return bare }
+        var v6 = in6_addr()
+        guard inet_pton(AF_INET6, bare, &v6) == 1 else { return bare }
+        let bytes = withUnsafeBytes(of: &v6) { Array($0) }
+        let mappedPrefix: [UInt8] = Array(repeating: 0, count: 10) + [0xFF, 0xFF]
+        if Array(bytes.prefix(12)) == mappedPrefix {
+            return bytes.suffix(4).map(String.init).joined(separator: ".")
+        }
+        return bytes.prefix(ipv6PrefixBytes).map { String(format: "%02x", $0) }.joined() + "::/64"
+    }
+
+    /// Keep at most `maxAddresses` windows: ended ones go first, then the oldest.
+    private func prune(at current: TimeInterval) {
+        guard windows.count > maxAddresses else { return }
+        windows = windows.filter { current - $0.value.start < window }
+        guard windows.count > maxAddresses else { return }
+        let oldest = windows.sorted { $0.value.start < $1.value.start }.prefix(windows.count - maxAddresses)
+        oldest.forEach { windows[$0.key] = nil }
+    }
+}

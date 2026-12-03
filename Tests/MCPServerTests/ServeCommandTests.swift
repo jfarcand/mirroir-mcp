@@ -54,6 +54,57 @@ final class ServeCommandTests: XCTestCase {
         XCTAssertEqual(hub.desktopName, ViewerHub.baseName)
     }
 
+    func testPublicModeIsOffUnlessAURLIsGiven() throws {
+        XCTAssertNil(try ServeCommand.parseArguments([]).publicMode)
+        XCTAssertThrowsError(try ServeCommand.parseArguments(["--public-port", "8443"])) {
+            XCTAssertEqual($0 as? ServeArgumentError, .publicOptionWithoutURL("--public-port"))
+        }
+        XCTAssertThrowsError(try ServeCommand.parseArguments(["--tls-key", "/k.pem"]))
+    }
+
+    func testPublicModeFlagsAreParsed() throws {
+        let config = try ServeCommand.parseArguments(["--public-url", "https://phone.example.com",
+                                                      "--public-port", "8443", "--tls-cert", "~/c.pem",
+                                                      "--tls-key", "/k.pem"])
+        let publicMode = try XCTUnwrap(config.publicMode)
+        XCTAssertEqual(publicMode.publicURL, try PublicURL("https://phone.example.com"))
+        XCTAssertEqual(publicMode.port, 8443)
+        XCTAssertEqual(publicMode.certificatePath, ("~/c.pem" as NSString).expandingTildeInPath)
+        XCTAssertEqual(publicMode.keyPath, "/k.pem")
+        let defaults = try XCTUnwrap(try ServeCommand.parseArguments(["--public-url", "https://a.example"]).publicMode)
+        XCTAssertEqual(defaults.port, 443)
+        XCTAssertTrue(defaults.certificatePath.hasSuffix("/.mirroir-mcp/tls/fullchain.pem"))
+        XCTAssertTrue(defaults.keyPath.hasSuffix("/.mirroir-mcp/tls/privkey.pem"))
+        XCTAssertThrowsError(try ServeCommand.parseArguments(["--public-url", "https://a.example/mcp"]))
+        XCTAssertThrowsError(try ServeCommand.parseArguments(["--public-url"]))
+    }
+
+    func testPublicModeRefusesToStartWithoutAnOwnerKeyOrAServableCertificate() throws {
+        let directory = NSTemporaryDirectory() + "public-prepare-" + UUID().uuidString
+        defer { try? FileManager.default.removeItem(atPath: directory) }
+        let files = try TLSTestCertificates()
+        defer { files.remove() }
+        try files.makeChain()
+        func options(_ url: String) throws -> PublicServe.Options {
+            PublicServe.Options(publicURL: try PublicURL(url), port: 443,
+                                certificatePath: files.path("fullchain.pem"), keyPath: files.path("leaf.key"))
+        }
+        XCTAssertThrowsError(try PublicServe.prepare(try options("https://localhost"), oauthDirectory: directory,
+                                                     viewer: false)) {
+            XCTAssertEqual($0 as? PublicServe.SetupError, .ownerKeyMissing(directory))
+        }
+        try OwnerKey.store(OwnerKey.generate(), in: directory)
+        XCTAssertThrowsError(try PublicServe.prepare(try options("https://phone.example.com"),
+                                                     oauthDirectory: directory, viewer: false)) {
+            XCTAssertEqual($0 as? TLSListener.ServeError, .doesNotCover(host: "phone.example.com"))
+        }
+        let prepared = try PublicServe.prepare(try options("https://localhost"), oauthDirectory: directory, viewer: true)
+        XCTAssertNotNil(prepared.viewerGate)
+        XCTAssertEqual(PublicServe.resources(for: try PublicURL("https://localhost"), viewer: true).map(\.scope),
+                       ["mcp", "viewer"], "/mcp first: the root metadata document describes the first resource")
+        XCTAssertEqual(PublicServe.resources(for: try PublicURL("https://localhost"), viewer: false).count, 1)
+    }
+
     func testRejectsANonNumericPort() {
         for raw in ["abc", "0", "65536", "-1", "80.5"] {
             XCTAssertThrowsError(try ServeCommand.parseArguments(["--port", raw]), raw)
@@ -111,7 +162,7 @@ final class ServeCommandTests: XCTestCase {
         Thread { loop.run() }.start()
         let token = String(repeating: "k", count: ServeToken.minimumLength)
         let responder = ServeCommand.responder(
-            for: server, endpoint: MCPHTTPEndpoint.Config(token: token, allowedOrigins: []), on: loop)
+            for: server, endpoint: MCPHTTPEndpoint.Config(gate: AccessGate(credential: .serveToken(token)), allowedOrigins: []), on: loop)
         let request = HTTPRequest(
             method: "POST", path: "/mcp",
             headers: ["authorization": "Bearer " + token, "content-type": "application/json"],

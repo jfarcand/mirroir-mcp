@@ -23,10 +23,10 @@ By default the MCP server communicates exclusively via stdin/stdout with the MCP
 
 `mirroir-mcp serve` is the opt-in exception. It is never started for you: not by the installers, not by the plugins, not by the server itself. When you run it:
 
-- **It listens on `127.0.0.1` only.** There is no option to bind another address. To reach it from another machine you forward the port over SSH (`ssh -N -L 8765:127.0.0.1:8765 you@your-mac`), so the traffic travels inside your SSH session.
+- **It listens on `127.0.0.1` by default.** To reach it from another machine you forward the port over SSH (`ssh -N -L 8765:127.0.0.1:8765 you@your-mac`), so the traffic travels inside your SSH session. `--public-url` adds a second, HTTPS listener on every interface that takes OAuth access tokens only; it is covered under [Public mode](#public-mode). The points below are about the loopback listeners.
 - **Every request needs a bearer token.** The token is 32 random bytes kept in `~/.mirroir-mcp/serve-token`. `serve` refuses to start if that file is a symlink, belongs to another user, or is readable by anyone but you. The token is never printed or logged.
 - **No browser can call `/mcp`.** A request carrying an `Origin` header is refused with 403 unless you named that origin with `--allow-origin`, and no CORS preflight is answered, so a page cannot call it even from an allowed origin.
-- **The live viewer (`--viewer`) is opt-in, and also on `127.0.0.1` only.** Its page is a browser page, so it is guarded differently:
+- **The live viewer (`--viewer`) is opt-in, and also on `127.0.0.1`** (in public mode, also under `/viewer/` on the public listener). Its page is a browser page, so it is guarded differently:
   - every request must carry a `Host` of `127.0.0.1:<port>`, `localhost:<port>` or an `--allow-origin` host, which defeats DNS rebinding. The page's files hold no secret.
   - the WebSocket that carries the screen and the input also needs an `Origin` of that same address (or an allowed one) and the serve token, sent in `Sec-WebSocket-Protocol`, compared in constant time and never echoed. The page keeps the token in the tab's `sessionStorage`, never in the URL.
 - **Viewer input is tool calls under `permissions.json`**, like an agent's: a viewer can do only what the file allows.
@@ -38,15 +38,40 @@ By default the MCP server communicates exclusively via stdin/stdout with the MCP
 What this does not protect against, stated plainly:
 
 - **Whoever holds the token controls the phone** within what `permissions.json` allows: messages, purchases, anything those tools can reach. The server asks for no per-action approval; consent is whatever the remote agent's host enforces.
-- **The token is static.** It has no scope and no expiry. To rotate it, delete the file, run `mirroir-mcp install-agent` again, restart the agent and update your client.
+- **The serve token is static.** It has no scope and no expiry, which is why the public listener never accepts it. To rotate it, delete the file, run `mirroir-mcp install-agent` again, restart the agent and update your client.
 - **Any process running as you can read the token file**, and any local process of any user can connect to the port; only the token stops it.
 - **The client cannot tell who answers on the port.** If the agent is not running, another local user's process can listen on the same port and collect the token from the next request. This design assumes a Mac you do not share.
-- **The connection is plain HTTP.** That is safe on loopback and inside an SSH forward. Do not put it behind a proxy that exposes it without TLS: the token and every screenshot would cross the network in clear text. The same goes for the viewer's ports; `tailscale serve` adds TLS.
+- **The loopback connection is plain HTTP.** That is safe on loopback and inside an SSH forward. Do not put it behind a proxy that exposes it without TLS: the token and every screenshot would cross the network in clear text. The same goes for the viewer's ports; `tailscale serve` adds TLS.
 - **Screen contents leave the Mac.** Screenshots and screen text, including one-time codes and messages, go to wherever the remote agent runs, and the viewer streams the live screen to every client that connects.
 - **A LaunchAgent is persistent background access.** Once installed it starts at every login until you run `launchctl bootout gui/$(id -u)/dev.mirroir.serve` and delete `~/Library/LaunchAgents/dev.mirroir.serve.plist`. It runs from its own app bundle, `~/.mirroir-mcp/mirroir serve.app`, which holds its own Accessibility and Screen Recording grants under the name "mirroir serve": removing the agent does not remove them, so turn them off in Privacy & Security too.
 - **The bundle is signed with a certificate in your login keychain.** `install-agent` creates a self-signed code-signing certificate, "mirroir serve local signing", so the grants hold across upgrades. macOS grants them to whatever bundle with the identifier `dev.mirroir.serve` that certificate signs: any process running as you can use the key to sign other code under that identifier and inherit both grants. A process running as you can already read the token and drive the agent, so this adds no access, but delete the certificate when you remove the agent.
 
 The [kill switch](#kill-switch) is the same as on stdio: unlock the iPhone, lock the Mac, or stop the agent. See [CLI tools](cli.md#serve) for setup.
+
+## Public mode
+
+`serve --public-url https://<host>` puts `/mcp`, OAuth 2.1 and (with `--viewer`) the viewer on one HTTPS listener, port 443 of every interface. Setup is in [Public mode](public-mode.md). Native VNC never joins it: 5901 stays on loopback ([#100](https://github.com/jfarcand/mirroir-mcp/issues/100)).
+
+How it is guarded:
+
+- **TLS 1.2 or later, HSTS.** The certificate and its EC key are read from files you supply; the key must be yours and mode 0600, is held in memory only and never enters the keychain.
+- **Every request must name the public host.** A `Host` other than the URL's authority gets 421, which defeats DNS rebinding.
+- **OAuth tokens only.** The serve token is refused on this listener, and OAuth tokens are refused on loopback. Tokens are opaque random values; only their SHA-256 hashes are stored (`~/.mirroir-mcp/oauth/`, mode 0700, files 0600), and access tokens and codes live in memory only.
+- **Each token is for one resource.** A token for `/mcp` is refused on the viewer's WebSocket and the other way round (RFC 8707). The viewer's resource is reserved to the viewer page's own client.
+- **Short-lived, rotating, revocable.** Access tokens last an hour. Refresh tokens rotate on every use; a reused one revokes its whole grant, as does a reused authorization code. `mirroir-mcp auth revoke` withdraws grants, and closes their viewer sessions, within a second. A viewer session also ends within a second of its access token expiring or its client being removed; the page refreshes its token and reconnects.
+- **Only the owner approves.** The authorize page asks for the owner key, a 128-bit random value stored as a hash. Wrong keys are braked per address (an IPv6 /64 counts as one): each failure doubles that address's wait, five in a row lock it out for 15 seconds (doubling, up to a minute), one attempt at a time. Another address keeps its own count, so a stranger's guesses never lock the owner out. The page has no JavaScript, refuses framing, sends a strict Content-Security-Policy, and accepts its form only from its own origin.
+- **No open redirect.** Nothing is sent to a `redirect_uri` until the client and that exact URI are known; until then errors are shown as a page. PKCE (S256) is required, and every redirect carries `iss` (RFC 9207).
+- **Self-registration is limited.** Clients registered at `/oauth/register` may use only the authorization-code and refresh grants, and get nothing until the owner approves; at most 16 from one address (an IPv6 /64 counts as one) wait unapproved, and a 17th forgets that address's oldest, never another address's; past 256 waiting in all, a registration from an address with none waiting is refused with 429 until one expires; a client stops waiting once the owner approves it; they expire after a day unapproved, and each address may register 10 a minute. Only clients made with `mirroir-mcp auth client add` may use client credentials.
+- **Every OAuth endpoint is rate-limited per address** (IPv6 by /64), and OAuth bodies are capped at 64 KiB. OAuth answers on its own queue, so a long tool call does not hold up a sign-in.
+- **The viewer's WebSocket** needs an `Origin` exactly equal to the public URL and an access token in `Sec-WebSocket-Protocol`, never in the URL; the page keeps its tokens in the tab's `sessionStorage`.
+
+What it does not protect against:
+
+- **The Mac is on the internet.** Anyone can reach port 443 and try. The rules above, not your network, are what stop them.
+- **The owner key opens everything.** Whoever has it can approve any application. If it leaks: `auth owner-key --rotate`, then `auth revoke --all` (rotating alone keeps the grants already made).
+- **A machine client's secret is a standing credential.** It works until `auth client remove`, and `revoke --all` does not touch it. Keep it in the job's secret store.
+- **Client metadata documents are fetched from a URL a client chose.** The fetch happens only after the owner approved; it must be https on the default port, every address the host resolves to must be public, redirects are refused, and it is cut at 5 seconds or 64 KiB. One gap remains: the system resolves the host again when it connects, so a DNS server that answers with a public address for the check and a private one for the connection (DNS rebinding) could aim the fetch at your network. Only the owner's approval can trigger it.
+- **A grant lives up to 180 days** if its client keeps refreshing. `auth list` shows them.
 
 ## No Root Required
 

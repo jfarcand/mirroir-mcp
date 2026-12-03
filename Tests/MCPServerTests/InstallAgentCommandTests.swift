@@ -183,6 +183,56 @@ final class InstallAgentCommandTests: XCTestCase {
         }
     }
 
+    func testPublicFlagsAreJudgedAsServeJudgesThemAndPassedThrough() throws {
+        let config = try InstallAgentCommand.parseArguments(
+            ["--public-url", "https://phone.example.com", "--public-port", "8443", "--tls-key", "/k/privkey.pem"])
+        let publicMode = try XCTUnwrap(config.publicMode)
+        XCTAssertEqual(publicMode.publicURL.origin, "https://phone.example.com")
+        XCTAssertEqual(publicMode.port, 8443)
+        XCTAssertEqual(publicMode.keyPath, "/k/privkey.pem")
+        XCTAssertThrowsError(try InstallAgentCommand.parseArguments(["--public-url", "http://phone.example.com"]))
+        XCTAssertThrowsError(try InstallAgentCommand.parseArguments(["--tls-cert", "/c.pem"]))
+
+        let job = InstallAgentCommand.plist(executable: "/x/mirroir-mcp", port: 9100, logPath: "/x/log",
+                                            publicMode: publicMode)
+        let arguments = try XCTUnwrap(job["ProgramArguments"] as? [String])
+        XCTAssertEqual(try ServeCommand.parseArguments(Array(arguments.dropFirst(2))).publicMode, publicMode,
+                       "the agent runs exactly the public mode install-agent was given")
+    }
+
+    func testPublicModeInstructionsNameEveryStep() throws {
+        let keyPath = directory + "/config/tls/privkey.pem"
+        let publicMode = try XCTUnwrap(try InstallAgentCommand.parseArguments(
+            ["--public-url", "https://phone.example.com", "--tls-key", keyPath]).publicMode)
+        let config = InstallAgentConfig(port: 8765, printOnly: false, viewer: true, publicMode: publicMode)
+        let outcome = InstallAgentCommand.install(config: config, paths: paths(), sign: signed,
+                                                  isAdHocSigned: { _ in false }, viewerSetting: false)
+        XCTAssertEqual(outcome.exitCode, 0, outcome.standardError)
+        let text = outcome.standardOutput
+        for expected in ["https://phone.example.com/mcp", "mirroir-mcp auth owner-key", "forward TCP 443",
+                         "--deploy-hook", "-m 0600", "auth client add", "https://phone.example.com/viewer/"] {
+            XCTAssertTrue(text.contains(expected), "missing \(expected) in \(text)")
+        }
+        let plist = try decode(try Data(contentsOf: URL(fileURLWithPath: paths().plist)))
+        XCTAssertTrue((plist["ProgramArguments"] as? [String])?.contains("--public-url") ?? false)
+        let keyDirectory = try FileManager.default.attributesOfItem(atPath: directory + "/config/tls")
+        XCTAssertEqual((keyDirectory[.posixPermissions] as? NSNumber)?.intValue, 0o700,
+                       "the key's directory exists, changeable by the user alone")
+    }
+
+    /// Public mode set in settings.json runs without a flag, so its steps are printed too.
+    func testPublicModeFromTheSettingsIsExplainedButNotWrittenIntoThePlist() throws {
+        let publicMode = try XCTUnwrap(try InstallAgentCommand.parseArguments(
+            ["--public-url", "https://phone.example.com", "--tls-key", directory + "/config/tls/privkey.pem"]).publicMode)
+        let outcome = InstallAgentCommand.install(
+            config: InstallAgentConfig(port: 8765, printOnly: false), paths: paths(), sign: signed,
+            isAdHocSigned: { _ in false }, viewerSetting: false, publicSetting: publicMode)
+        XCTAssertEqual(outcome.exitCode, 0, outcome.standardError)
+        XCTAssertTrue(outcome.standardOutput.contains("https://phone.example.com/mcp"), outcome.standardOutput)
+        let plist = try decode(try Data(contentsOf: URL(fileURLWithPath: paths().plist)))
+        XCTAssertFalse((plist["ProgramArguments"] as? [String])?.contains("--public-url") ?? true)
+    }
+
     func testTheInvokedPathIsAbsolute() {
         XCTAssertTrue(InstallAgentCommand.invokedExecutablePath().hasPrefix("/"))
     }

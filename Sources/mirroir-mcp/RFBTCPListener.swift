@@ -26,7 +26,7 @@ final class RFBTCPListener: @unchecked Sendable {
     private let port: UInt16
     private let password: String
     private let hub: ViewerHub
-    private let throttle: ViewerAuthThrottle
+    private let throttle: AuthThrottle
     private let onFailure: @Sendable (String) -> Void
     private let queue = DispatchQueue(label: "mirroir.viewer.vnc")
     private let lock = NSLock()
@@ -36,7 +36,7 @@ final class RFBTCPListener: @unchecked Sendable {
     ///   - port: The loopback port; 0 lets the system choose.
     ///   - password: The VNC password (`ViewerPassword`); never logged.
     ///   - onFailure: Called when a listener that had started stops serving.
-    init(port: UInt16, password: String, hub: ViewerHub, throttle: ViewerAuthThrottle = ViewerAuthThrottle(),
+    init(port: UInt16, password: String, hub: ViewerHub, throttle: AuthThrottle = AuthThrottle(),
          onFailure: @escaping @Sendable (String) -> Void) {
         self.port = port
         self.password = password
@@ -52,8 +52,8 @@ final class RFBTCPListener: @unchecked Sendable {
     ///
     /// - Throws: `HTTPServerError` when the port cannot be bound.
     func start() throws {
-        let started = try LoopbackListener.start(
-            port: port, queue: queue,
+        let started = try ListenerMode.loopback(port: port).start(
+            queue: queue,
             newConnection: { [weak self] connection in self?.accept(connection) },
             onFailure: onFailure)
         lock.withLock { listener = started }
@@ -61,7 +61,7 @@ final class RFBTCPListener: @unchecked Sendable {
 
     func stop() {
         lock.withLock {
-            LoopbackListener.stop(listener)
+            ListenerMode.stop(listener)
             listener = nil
         }
     }

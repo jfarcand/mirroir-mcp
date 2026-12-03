@@ -206,4 +206,5 @@ If you installed the [`serve` agent](cli.md#serve), stop and remove it as well; 
 ```bash
 launchctl bootout gui/$(id -u)/dev.mirroir.serve
 rm ~/Library/LaunchAgents/dev.mirroir.serve.plist ~/.mirroir-mcp/serve-token
+rm -r ~/.mirroir-mcp/oauth    # only after public mode
 ```

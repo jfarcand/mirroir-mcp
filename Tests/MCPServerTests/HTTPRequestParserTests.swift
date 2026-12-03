@@ -31,6 +31,7 @@ final class HTTPRequestParserTests: XCTestCase {
         }
         XCTAssertEqual(request.method, "POST")
         XCTAssertEqual(request.path, "/mcp", "the query string is not part of the path")
+        XCTAssertEqual(request.query, "x=1", "the query string is kept, still encoded")
         XCTAssertEqual(request.headers["content-type"], "application/json", "names are lower-cased")
         XCTAssertEqual(request.headers["host"], "127.0.0.1")
         XCTAssertEqual(request.body, bytes("{\"a\":1}"), "exactly Content-Length bytes")
@@ -43,6 +44,30 @@ final class HTTPRequestParserTests: XCTestCase {
         XCTAssertEqual(HTTPRequestParser.parse(bytes(head + "\r\n12345")), .incomplete, "half a body")
         guard case .complete = HTTPRequestParser.parse(bytes(head + "\r\n1234567890")) else {
             return XCTFail("expected a complete request")
+        }
+    }
+
+    func testTheQueryIsCarriedRawAndEmptyWhenAbsent() {
+        let raw = "GET /oauth/authorize?client_id=a%20b&state=x%3Fy?z HTTP/1.1\r\n\r\n"
+        guard case .complete(let request) = HTTPRequestParser.parse(bytes(raw)) else {
+            return XCTFail("expected a complete request")
+        }
+        XCTAssertEqual(request.path, "/oauth/authorize")
+        XCTAssertEqual(request.query, "client_id=a%20b&state=x%3Fy?z", "split at the first ? only")
+        guard case .complete(let bare) = HTTPRequestParser.parse(bytes("GET /mcp HTTP/1.1\r\n\r\n")),
+              case .complete(let emptyQuery) = HTTPRequestParser.parse(bytes("GET /mcp? HTTP/1.1\r\n\r\n")) else {
+            return XCTFail("expected complete requests")
+        }
+        XCTAssertEqual(bare.query, "")
+        XCTAssertEqual(emptyQuery.query, "")
+        XCTAssertEqual(emptyQuery.path, "/mcp")
+    }
+
+    func testTheRedirectAndRateLimitStatusesHaveTheirReasonPhrases() {
+        for (status, reason) in [(201, "Created"), (302, "Found"), (303, "See Other"), (429, "Too Many Requests")] {
+            let line = String(decoding: HTTPResponse(status: status).serialized(), as: UTF8.self)
+                .components(separatedBy: "\r\n")[0]
+            XCTAssertEqual(line, "HTTP/1.1 \(status) \(reason)")
         }
     }
 

@@ -37,12 +37,14 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
     }
 
     let clientID: UInt64
+    /// The OAuth access token the session was opened with; the session ends with it.
+    let authority: ViewerSessionAuthority?
     /// How the client is named in the log: "vnc" or "web".
     let kind: String
     let hub: ViewerHub
     let transport: any ViewerTransport
     let queue: DispatchQueue
-    private let throttle: ViewerAuthThrottle?
+    private let throttle: AuthThrottle?
     private let firstFrameTimeout: TimeInterval
     private let handshakeTimeout: TimeInterval
     private let maxBacklogBytes: Int
@@ -79,12 +81,13 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
     private var bytesInFlight = 0
 
     init(hub: ViewerHub, transport: any ViewerTransport, auth: RFBAuthMode, kind: String,
-         throttle: ViewerAuthThrottle?,
+         throttle: AuthThrottle?, authority: ViewerSessionAuthority? = nil,
          firstFrameTimeout: TimeInterval = TimeInterval(TimingConstants.viewerFirstFrameTimeoutSeconds),
          handshakeTimeout: TimeInterval = TimeInterval(TimingConstants.viewerHandshakeTimeoutSeconds),
          maxBacklogBytes: Int = TimingConstants.viewerMaxSendBacklogBytes,
          tileSize: Int = TimingConstants.viewerTileSize) throws {
         clientID = hub.makeClientID()
+        self.authority = authority
         self.hub = hub
         self.transport = transport
         self.kind = kind
@@ -106,7 +109,7 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
             if let throttle {
                 switch throttle.begin() {
                 case .admitted: attemptOpen = true
-                case .refused(let reason): phase = .refusing(reason: reason)
+                case .refused(let reason, _): phase = .refusing(reason: reason)
                 }
             } else if !hub.attach(self) {
                 phase = .refusing(reason: "the viewer already serves its most clients")
@@ -393,5 +396,9 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
             guard phase == .established else { return }
             send(RFBServerMessage.serverCutText(text))
         }
+    }
+
+    func authorityEnded() {
+        queue.async { [self] in close(reason: "its access token expired or was revoked") }
     }
 }

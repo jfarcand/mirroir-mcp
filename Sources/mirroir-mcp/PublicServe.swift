@@ -1,0 +1,201 @@
+/*
+ * Copyright 2026 Async-IO.org
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not
+ * use this file except in compliance with the License. You may obtain a copy of
+ * the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+ * WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+ * License for the specific language governing permissions and limitations under
+ * the License.
+ */
+// ABOUTME: Starts serve's public mode: checks the owner key and certificate, builds the authorization server and its gates,
+// ABOUTME: binds the one HTTPS listener on every interface, and swaps its certificate when the files are renewed.
+
+import Foundation
+import HelperLib
+
+/// The public half of `serve`: one HTTPS listener whose every protected
+/// route takes OAuth access tokens only. The loopback listeners run beside
+/// it, unchanged, with the static token.
+final class PublicServe: @unchecked Sendable {
+    // @unchecked Sendable: every stored property is a `let` of a thread-safe type.
+
+    /// The public part of a `serve` command line.
+    struct Options: Equatable {
+        let publicURL: PublicURL
+        /// The port bound on every interface. 443 unless a router maps 443 to another port.
+        let port: UInt16
+        let certificatePath: String
+        let keyPath: String
+    }
+
+    /// Why public mode refuses to start. Each description names the fix.
+    enum SetupError: LocalizedError, Equatable {
+        case ownerKeyMissing(String)
+        case gateUnavailable(String)
+
+        var errorDescription: String? {
+            switch self {
+            case .ownerKeyMissing(let directory):
+                return "Public mode needs an owner key, and there is none in \(directory). "
+                    + "Run `mirroir-mcp auth owner-key` and keep the key it prints."
+            case .gateUnavailable(let resource):
+                return "No access gate can be built for \(resource)."
+            }
+        }
+    }
+
+    /// Everything checked before any listener binds.
+    struct Prepared: @unchecked Sendable {
+        // @unchecked Sendable: `TLSIdentity` wraps immutable Security objects.
+        let options: Options
+        let identity: TLSIdentity
+        let authorization: LocalAuthorizationServer
+        /// Guards `/mcp`.
+        let mcpGate: AccessGate
+        /// Guards `/rfb`, when the viewer runs.
+        let viewerGate: AccessGate?
+    }
+
+    /// The scope a token for `/mcp` carries.
+    static let mcpScope = "mcp"
+    /// The scope a token for the viewer's socket carries.
+    static let viewerScope = "viewer"
+
+    let authorization: LocalAuthorizationServer
+    let listener: NetworkHTTPServer
+    let watcher: TLSIdentityWatcher
+    /// Closes viewer sessions whose access token stopped admitting them.
+    private let revocationWatch: DispatchSourceTimer?
+
+    private init(authorization: LocalAuthorizationServer, listener: NetworkHTTPServer, watcher: TLSIdentityWatcher,
+                 revocationWatch: DispatchSourceTimer?) {
+        self.authorization = authorization
+        self.listener = listener
+        self.watcher = watcher
+        self.revocationWatch = revocationWatch
+    }
+
+    /// The resources public mode protects: `/mcp` first (the root metadata
+    /// document describes the first), and the viewer's socket when it runs,
+    /// reserved to the viewer page's own client.
+    static func resources(for publicURL: PublicURL, viewer: Bool) -> [ProtectedResource] {
+        var resources: [ProtectedResource] = []
+        if let mcp = publicURL.resource(at: MCPHTTPEndpoint.path) {
+            resources.append(ProtectedResource(identifier: mcp, scope: mcpScope))
+        }
+        if viewer, let socket = publicURL.resource(at: ViewerUpgradeCheck.socketPath) {
+            resources.append(ProtectedResource(identifier: socket, scope: viewerScope,
+                                               reservedFor: OAuthClient.viewerClientID))
+        }
+        return resources
+    }
+
+    /// The viewer page's address, where its client is sent back after the owner approves.
+    static func viewerPageURL(for publicURL: PublicURL) -> String {
+        publicURL.origin + PublicListenerRouter.viewerPrefix + "/"
+    }
+
+    /// Check what public mode needs, before anything binds: an owner key in
+    /// `oauthDirectory`, and a certificate and key that load and name the host.
+    ///
+    /// - Throws: `SetupError`, the certificate's load or serve errors, or the
+    ///   authorization server's setup errors.
+    static func prepare(_ options: Options, oauthDirectory: String, viewer: Bool) throws -> Prepared {
+        guard OwnerKey.exists(in: oauthDirectory) else { throw SetupError.ownerKeyMissing(oauthDirectory) }
+        let identity = try TLSListener.loadServable(certificatePath: options.certificatePath,
+                                                    keyPath: options.keyPath, host: options.publicURL.host)
+        guard let issuer = options.publicURL.issuer else {
+            throw LocalAuthorizationServer.SetupError.invalidIssuer(options.publicURL.origin)
+        }
+        let resources = resources(for: options.publicURL, viewer: viewer)
+        let builtIn = viewer ? [OAuthClient.viewer(redirectURI: viewerPageURL(for: options.publicURL))] : []
+        let authorization = try LocalAuthorizationServer(issuer: issuer, resources: resources, directory: oauthDirectory,
+                                                         builtInClients: builtIn)
+        guard let mcp = resources.first, let mcpGate = authorization.gate(for: mcp) else {
+            throw SetupError.gateUnavailable(options.publicURL.origin + MCPHTTPEndpoint.path)
+        }
+        var viewerGate: AccessGate?
+        if let socket = resources.first(where: { $0.scope == viewerScope }) {
+            guard let gate = authorization.gate(for: socket) else {
+                throw SetupError.gateUnavailable(socket.identifier.canonical)
+            }
+            viewerGate = gate
+        }
+        return Prepared(options: options, identity: identity, authorization: authorization,
+                        mcpGate: mcpGate, viewerGate: viewerGate)
+    }
+
+    /// Bind the public listener and start watching its certificate.
+    ///
+    /// - Parameters:
+    ///   - allowedOrigins: Browser origins `/mcp` accepts, as on loopback.
+    ///   - mcpReply: Answers an MCP request that passed the checks of the endpoint it is given.
+    ///   - viewerHub: The viewer's hub, when the viewer runs.
+    ///   - onFailure: Called when the listener stops serving or cannot be bound again after a renewal.
+    /// - Throws: `HTTPServerError` when the port cannot be bound.
+    static func start(_ prepared: Prepared, allowedOrigins: Set<String>,
+                      mcpReply: (MCPHTTPEndpoint.Config) -> @Sendable (HTTPRequest, any HTTPExchangeChannel) -> HTTPReply,
+                      viewerHub: ViewerHub?,
+                      onFailure: @escaping @Sendable (String) -> Void) throws -> PublicServe {
+        let options = prepared.options
+        let mcp = MCPHTTPEndpoint.Config(gate: prepared.mcpGate, allowedOrigins: allowedOrigins)
+        var viewer: PublicViewerRoutes?
+        if let viewerHub, let gate = prepared.viewerGate {
+            viewer = PublicViewerRoutes(hub: viewerHub, gate: gate)
+        }
+        let routes = PublicRoutes(publicURL: options.publicURL, authorization: prepared.authorization, mcp: mcp,
+                                  mcpReply: mcpReply(mcp), viewer: viewer)
+        let listener = NetworkHTTPServer(mode: .publicTLS(port: options.port, identity: prepared.identity),
+                                         onFailure: onFailure)
+        try listener.start(responder: PublicListenerRouter.responder(routes))
+        let watcher = TLSIdentityWatcher(
+            certificatePath: options.certificatePath, keyPath: options.keyPath, host: options.publicURL.host,
+            onReload: { identity in
+                do {
+                    try listener.replaceIdentity(identity)
+                } catch {
+                    onFailure("the renewed certificate could not be served: \(error.localizedDescription)")
+                }
+            })
+        watcher.start(serving: prepared.identity)
+        var revocationWatch: DispatchSourceTimer?
+        if let viewer {
+            revocationWatch = watchSessions(prepared.authorization, gate: viewer.gate, closing: viewer.hub)
+        }
+        return PublicServe(authorization: prepared.authorization, listener: listener, watcher: watcher,
+                           revocationWatch: revocationWatch)
+    }
+
+    /// Close a viewer session once its access token stops admitting it: at
+    /// once for a revocation this process makes, and within a reload
+    /// interval for everything else (a revocation the `auth` command makes,
+    /// the token's expiry, its client's removal), even when no request comes in.
+    private static func watchSessions(_ authorization: LocalAuthorizationServer, gate: AccessGate,
+                                      closing hub: ViewerHub) -> DispatchSourceTimer {
+        authorization.onRevoke { [weak hub] grantID in hub?.revoke(grantID: grantID) }
+        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "mirroir.serve.revocations"))
+        let interval = DispatchTimeInterval.seconds(TimingConstants.oauthStateReloadIntervalSeconds)
+        timer.schedule(deadline: .now() + interval, repeating: interval)
+        timer.setEventHandler { [weak authorization, weak hub] in
+            authorization?.noticeExternalRevocations()
+            hub?.closeSessions(failing: gate)
+        }
+        timer.resume()
+        return timer
+    }
+
+    /// The port the public listener is bound to.
+    var boundPort: UInt16? { listener.boundPort }
+
+    func stop() {
+        revocationWatch?.cancel()
+        watcher.stop()
+        listener.stop()
+    }
+}

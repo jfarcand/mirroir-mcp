@@ -271,7 +271,7 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
   <section id="serve">
     <h2>Drive the phone from an agent on another machine</h2>
     <p>
-      By default mirroir-mcp talks to one MCP client over standard input and output and opens no network port. <code>mirroir-mcp serve</code> speaks MCP over HTTP instead, on 127.0.0.1 only, behind a bearer token, with browsers refused on the MCP endpoint and the same <code>permissions.json</code>. <code>install-agent</code> keeps it running as a LaunchAgent from its own app bundle, "mirroir serve", signed with a certificate kept in your login keychain, so its Accessibility and Screen Recording grants survive upgrades. It refuses a copy run through npx: install with Homebrew first.
+      By default mirroir-mcp talks to one MCP client over standard input and output and opens no network port. <code>mirroir-mcp serve</code> speaks MCP over HTTP instead, on 127.0.0.1, behind a bearer token, with browsers refused on the MCP endpoint and the same <code>permissions.json</code>. <code>--public-url</code> adds an HTTPS listener with OAuth 2.1 for clients that connect directly (<a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/public-mode.md" rel="noopener noreferrer">public mode</a>). <code>install-agent</code> keeps it running as a LaunchAgent from its own app bundle, "mirroir serve", signed with a certificate kept in your login keychain, so its Accessibility and Screen Recording grants survive upgrades. It refuses a copy run through npx: install with Homebrew first.
     </p>
     <pre class="snippet"><code>{installAgentSnippet}</code></pre>
     <p>From the other machine, forward the port and point the client at the forward:</p>

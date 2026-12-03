@@ -107,7 +107,7 @@ final class TextRecognitionWarmUpTests: XCTestCase {
         warmUp.begin()
         let token = String(repeating: "k", count: ServeToken.minimumLength)
         let responder = ServeCommand.responder(
-            for: server, endpoint: MCPHTTPEndpoint.Config(token: token, allowedOrigins: []), on: loop,
+            for: server, endpoint: MCPHTTPEndpoint.Config(gate: AccessGate(credential: .serveToken(token)), allowedOrigins: []), on: loop,
             warmUp: warmUp)
         let request = HTTPRequest(
             method: "POST", path: "/mcp",

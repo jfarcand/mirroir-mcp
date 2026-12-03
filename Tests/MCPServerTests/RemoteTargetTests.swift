@@ -57,6 +57,7 @@ final class RemoteTargetTests: XCTestCase {
         }
         XCTAssertTrue(noURL.message.contains("needs \"url\""), noURL.message)
         XCTAssertTrue(noToken.message.contains("needs \"token_env\""), noToken.message)
+        XCTAssertTrue(noToken.message.contains("\"client_id_env\" and \"client_secret_env\""), noToken.message)
     }
 
     func testTargetsJSONDecodesARemoteEntry() throws {
@@ -102,12 +103,13 @@ final class RemoteTargetTests: XCTestCase {
     // MARK: - The call
 
     private final class RecordingTransport: RemoteTransport, @unchecked Sendable {
-        var reply: Result<(status: Int, body: Data), RemoteTargetError>
-        var sent: [(body: Data, url: URL, token: String)] = []
-        init(_ reply: Result<(status: Int, body: Data), RemoteTargetError>) { self.reply = reply }
-        func post(_ body: Data, to url: URL, token: String, timeoutSeconds: Double)
-            -> Result<(status: Int, body: Data), RemoteTargetError> {
-            sent.append((body, url, token))
+        var reply: Result<RemoteReply, RemoteTargetError>
+        var sent: [RemoteRequest] = []
+        init(_ reply: Result<(status: Int, body: Data), RemoteTargetError>) {
+            self.reply = reply.map { RemoteReply(status: $0.status, body: $0.body) }
+        }
+        func send(_ request: RemoteRequest, timeoutSeconds: Double) -> Result<RemoteReply, RemoteTargetError> {
+            sent.append(request)
             return reply
         }
     }
@@ -120,7 +122,8 @@ final class RemoteTargetTests: XCTestCase {
                                    environment: ["XR_TOKEN": "secret"], transport: transport)
 
         XCTAssertEqual(try result.get()["isError"], .bool(false))
-        XCTAssertEqual(transport.sent.first?.token, "secret")
+        XCTAssertEqual(transport.sent.first?.headers["Authorization"], "Bearer secret")
+        XCTAssertEqual(transport.sent.first?.method, "POST")
         XCTAssertEqual(transport.sent.first?.url.absoluteString, "http://127.0.0.1:7457/mcp")
         let sent = try JSONDecoder().decode(JSONValue.self, from: XCTUnwrap(transport.sent.first?.body))
         guard case .object(let body) = sent, case .object(let params)? = body["params"],

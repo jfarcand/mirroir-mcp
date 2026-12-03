@@ -2,6 +2,12 @@
 
 What changed for you in each release. Full notes, with every commit, are on [GitHub Releases](https://github.com/jfarcand/mirroir-mcp/releases).
 
+## Unreleased
+
+- **Reach the phone without SSH: public mode.** `mirroir-mcp serve --public-url https://phone.example.com` adds one HTTPS listener on port 443 for clients that connect directly, such as a claude.ai custom connector at `https://phone.example.com/mcp`. mirroir is its own OAuth 2.1 server: you approve each application by typing an owner key (`mirroir-mcp auth owner-key`) on its authorize page, tokens are short-lived and bound to one resource, and `mirroir-mcp auth list` / `revoke` withdraw them. With `--viewer`, the live viewer is at `https://phone.example.com/viewer/`. The loopback listeners and the SSH route are unchanged, the serve token is never accepted on the public listener, and VNC stays on loopback. The certificate comes from files you supply (certbot or acme.sh) and is reloaded on renewal; `doctor` checks the setup. Tested end to end with claude.ai on an iPhone XR ([public mode](docs/public-mode.md)).
+
+- **Machine clients for CI.** `mirroir-mcp auth client add <name>` makes a client that gets tokens with OAuth client credentials. A `mirroir-remote` target takes `client_id_env` and `client_secret_env` to drive a public serve that way ([tools](docs/tools.md#a-phone-on-another-mac)).
+
 ## 0.54.0 (2026-12-01)
 
 - **Reach the phone without MCP, and watch it live.** `mirroir-mcp serve --viewer` opens the phone to clients that can't connect over MCP. mirroir speaks the standard VNC protocol (RFB 3.3 to 3.8) on port 5901, tested with macOS Screen Sharing, so a VNC client such as a GitHub Actions job through a tunnel can see and drive the phone. A page at `http://127.0.0.1:8766/` streams it (H.264 video, or JPEG where the browser has no decoder), so a browser agent such as Claude in Chrome can work from the picture. Click, hold, drag, scroll and type; ⌘1, ⌘2 and ⌘3 are Home, App Switcher and Spotlight. Both listen on loopback only, behind the serve token or the VNC password: forward them over SSH or Tailscale. An agent on the same serve wins: while its call runs, viewer input is dropped and the page says so ([live viewer](docs/cli.md#live-viewer)).

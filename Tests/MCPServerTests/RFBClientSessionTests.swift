@@ -34,7 +34,7 @@ final class RFBClientSessionTests: XCTestCase {
         hub = ViewerFixtures.hub(stream: stream, caller: caller)
     }
 
-    private func vncSession(throttle: ViewerAuthThrottle = ViewerAuthThrottle(baseDelay: 0.01, maxDelay: 0.02),
+    private func vncSession(throttle: AuthThrottle = AuthThrottle(baseDelay: 0.01, maxDelay: 0.02),
                             transport: InMemoryTransport = InMemoryTransport()) throws -> RFBClientSession {
         let session = try RFBClientSession(hub: hub, transport: transport, auth: .vncPassword(ViewerFixtures.password),
                                            kind: "vnc", throttle: throttle)
@@ -98,7 +98,7 @@ final class RFBClientSessionTests: XCTestCase {
     }
 
     func testRepeatedWrongPasswordsLockThePortOut() throws {
-        let throttle = ViewerAuthThrottle(baseDelay: 0.001, maxDelay: 0.002, lockoutThreshold: 2, lockoutSeconds: 60)
+        let throttle = AuthThrottle(baseDelay: 0.001, maxDelay: 0.002, lockoutThreshold: 2, lockoutSeconds: 60)
         for _ in 0..<2 {
             let transport = InMemoryTransport()
             _ = try vncSession(throttle: throttle, transport: transport)

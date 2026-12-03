@@ -83,6 +83,12 @@ extension EnvConfig {
                 ("viewerMaxFps", "\(viewerMaxFps)"),
                 ("viewerVideoBitrate", "\(viewerVideoBitrate)"),
             ]),
+            ("Serve Public Mode", [
+                ("servePublicURL", servePublicURL.isEmpty ? "(off)" : servePublicURL),
+                ("servePublicPort", "\(servePublicPort)"),
+                ("serveTLSCertificate", serveTLSCertificate),
+                ("serveTLSKey", serveTLSKey),
+            ]),
             ("Keyboard", [
                 ("deadKeyDelayUs", "\(deadKeyDelayUs)"),
                 ("keyboardLayout", keyboardLayouts.joined(separator: ", ")),

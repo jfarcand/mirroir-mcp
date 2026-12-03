@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: A loopback-only HTTP/1.1 listener on Network.framework: one request per connection, then close.
+// ABOUTME: An HTTP/1.1 listener on Network.framework, on loopback or public behind TLS: one request per connection.
 // ABOUTME: Bounds what a client can hold open: a connection cap, a read deadline, and the parser's size limits.
 
 import Foundation
@@ -34,14 +34,17 @@ enum HTTPServerError: LocalizedError, Equatable {
     }
 }
 
-/// Serves HTTP on `127.0.0.1` only, bound through `LoopbackListener`: the
-/// requests carry a bearer token and screen contents in clear text, which is
-/// safe on loopback and nowhere else.
+/// Serves HTTP in one `ListenerMode`: clear text on `127.0.0.1`, where the
+/// requests may carry the static token and screen contents, or TLS on every
+/// interface for public mode. A public listener's certificate can be replaced
+/// while it runs.
 ///
-/// Requests are answered one at a time, in the order their last byte arrived.
+/// Requests are answered one at a time, in the order their last byte arrived;
+/// requests on the `.authorization` lane have a queue of their own.
 /// A request whose client closes the connection while it waits or runs is
 /// marked abandoned, which cancels its call: work nobody waits for stops. A
-/// reply can stream server-sent events before it ends.
+/// reply can stream server-sent events before it ends. A request the
+/// responder upgrades leaves HTTP: its connection is handed over whole.
 final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
 
     /// Connections served at once; one past this is answered 503 and closed.
@@ -51,7 +54,7 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
     /// Most bytes taken from a connection in one read.
     private static let readChunkBytes = 64 * 1024
 
-    private let requestedPort: UInt16
+    private let requestedMode: ListenerMode
     private let readTimeout: TimeInterval
     private let onFailure: @Sendable (String) -> Void
     /// Accepts connections and guards `listener`, `openConnections` and every `Exchange`.
@@ -59,16 +62,34 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
     /// Runs the responder, one request at a time in the order they completed,
     /// so a long tool call never stalls accepting or refusing other connections.
     private let responderQueue = DispatchQueue(label: "mirroir.serve.responder")
+    /// Runs the responder for `.authorization` requests, so an OAuth client
+    /// is answered while a tool call holds `responderQueue`.
+    private let authQueue = DispatchQueue(label: "mirroir.serve.authorization")
     private var listener: NWListener?
+    /// The responder the running listener answers with, kept for a certificate swap.
+    private var responder: HTTPResponder?
     private var openConnections = 0
 
+    /// Why a running listener's certificate could not be replaced.
+    enum IdentitySwapError: LocalizedError, Equatable {
+        case notPublic
+        case notRunning
+
+        var errorDescription: String? {
+            switch self {
+            case .notPublic: return "Only a public TLS listener has a certificate to replace."
+            case .notRunning: return "The listener is not running."
+            }
+        }
+    }
+
     /// - Parameters:
-    ///   - port: The port to bind on loopback; 0 lets the system choose a free one.
+    ///   - mode: Where to bind; port 0 lets the system choose a free one.
     ///   - readTimeout: How long a connection may take to send its request.
     ///   - onFailure: Called with the reason when a listener that had started stops serving.
-    init(port: UInt16, readTimeout: TimeInterval = NetworkHTTPServer.readTimeout,
+    init(mode: ListenerMode, readTimeout: TimeInterval = NetworkHTTPServer.readTimeout,
          onFailure: @escaping @Sendable (String) -> Void) {
-        self.requestedPort = port
+        self.requestedMode = mode
         self.readTimeout = readTimeout
         self.onFailure = onFailure
     }
@@ -78,17 +99,71 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
     }
 
     func start(responder: HTTPResponder) throws {
-        let listener = try LoopbackListener.start(
-            port: requestedPort, queue: queue,
-            newConnection: { [weak self] connection in self?.accept(connection, responder: responder) },
-            onFailure: onFailure)
-        queue.sync { self.listener = listener }
+        let listener = try bind(requestedMode, responder: responder)
+        queue.sync {
+            self.listener = listener
+            self.responder = responder
+        }
     }
 
     func stop() {
         queue.sync {
-            LoopbackListener.stop(listener)
+            ListenerMode.stop(listener)
             listener = nil
+            responder = nil
+        }
+    }
+
+    /// Serve `identity` from now on: the listener is closed, its port
+    /// released, and a new one bound on the same port. Connections already
+    /// accepted keep the certificate they were served. Must not be called on
+    /// the listener's queue. When `stop` runs during the swap, the fresh
+    /// listener is closed instead of installed, so nothing serves after `stop`.
+    ///
+    /// - Throws: `IdentitySwapError` for a listener that is not a running
+    ///   public one; `HTTPServerError` when the port cannot be bound again.
+    func replaceIdentity(_ identity: TLSIdentity) throws {
+        guard case .publicTLS = requestedMode else { throw IdentitySwapError.notPublic }
+        let running = queue.sync { (listener, responder) }
+        guard let old = running.0, let responder = running.1 else { throw IdentitySwapError.notRunning }
+        let port = old.port?.rawValue ?? requestedMode.port
+        ListenerMode.stopAndWait(old)
+        let stillRunning = queue.sync { () -> Bool in
+            if self.listener === old { self.listener = nil }
+            return self.listener == nil && self.responder != nil
+        }
+        guard stillRunning else { return }
+        let fresh = try bind(.publicTLS(port: port, identity: identity), responder: responder)
+        let installed = queue.sync { () -> Bool in
+            guard self.listener == nil, self.responder != nil else { return false }
+            self.listener = fresh
+            return true
+        }
+        if !installed { ListenerMode.stop(fresh) }
+    }
+
+    private func bind(_ mode: ListenerMode, responder: HTTPResponder) throws -> NWListener {
+        try mode.start(
+            queue: queue,
+            newConnection: { [weak self] connection in self?.accept(connection, responder: responder) },
+            onFailure: onFailure)
+    }
+
+    /// The address a connection came from: an IPv4 peer of a dual-stack
+    /// listener is named in its IPv4 form, and an IPv6 scope is dropped.
+    static func peer(of endpoint: NWEndpoint) -> PeerAddress {
+        guard case .hostPort(let host, _) = endpoint else { return PeerAddress(host: "\(endpoint)") }
+        switch host {
+        case .ipv4(let address):
+            return PeerAddress(host: "\(address)")
+        case .ipv6(let address):
+            if let mapped = address.asIPv4 { return PeerAddress(host: "\(mapped)") }
+            let text = "\(address)"
+            return PeerAddress(host: String(text.prefix { $0 != "%" }))
+        case .name(let name, _):
+            return PeerAddress(host: name)
+        @unknown default:
+            return PeerAddress(host: "\(host)")
         }
     }
 
@@ -139,6 +214,8 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
         }
 
         var isAbandoned: Bool { exchange.departure.withLock { $0.departed } }
+
+        var peer: PeerAddress { NetworkHTTPServer.peer(of: exchange.connection.endpoint) }
 
         func onAbandon(_ hook: @escaping @Sendable () -> Void) {
             let runNow = exchange.departure.withLock { state -> Bool in
@@ -204,7 +281,17 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
                 case .parsed(let head):
                     // Path, method, origin and token are judged now, so a
                     // request that will be refused never has its body read.
-                    if let refusal = responder.refuse(head.request(body: Data())) {
+                    let request = head.request(body: Data())
+                    switch responder.upgrade(request) {
+                    case .refused(let response)?:
+                        return self.finish(exchange, with: response)
+                    case .accepted(let takeOver)?:
+                        let leftover = [UInt8](exchange.buffer.suffix(from: exchange.buffer.startIndex + head.bodyOffset))
+                        return self.handOver(exchange, leftover: leftover, to: takeOver)
+                    case nil:
+                        break
+                    }
+                    if let refusal = responder.refuse(request) {
                         return self.finish(exchange, with: refusal)
                     }
                     exchange.head = head
@@ -226,10 +313,16 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
         }
     }
 
-    /// Runs on `queue`. Hands the request to the responder, in arrival order.
+    /// Runs on `queue`. Hands the request to the responder on its lane's
+    /// queue, in arrival order within that lane.
     private func answer(_ request: HTTPRequest, on exchange: Exchange, responder: HTTPResponder) {
         let channel = Channel(exchange, server: self)
-        responderQueue.async {
+        let laneQueue: DispatchQueue
+        switch responder.lane(request) {
+        case .device: laneQueue = responderQueue
+        case .authorization: laneQueue = authQueue
+        }
+        laneQueue.async {
             let reply = responder.respond(request, channel)
             self.queue.async {
                 guard !exchange.closed else { return }
@@ -295,6 +388,17 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
         exchange.closed = true
         exchange.connection.cancel()
         exchange.markDeparted()
+    }
+
+    /// Runs on `queue`. The connection leaves HTTP: it no longer counts
+    /// against the cap or the read deadline, and its new owner sees its state.
+    private func handOver(_ exchange: Exchange, leftover: [UInt8], to takeOver: HTTPUpgrade.TakeOver) {
+        exchange.closed = true
+        exchange.requestComplete = true
+        exchange.buffer = Data()
+        exchange.connection.stateUpdateHandler = nil
+        openConnections -= 1
+        takeOver(exchange.connection, leftover, queue)
     }
 
     /// Runs on `queue`. Writes the response and closes the connection.

@@ -27,6 +27,8 @@ struct InstallAgentConfig: Equatable {
     let printOnly: Bool
     /// Run the live viewer too, and create its VNC password.
     var viewer = false
+    /// Serve public mode too, with these settings.
+    var publicMode: PublicServe.Options?
 }
 
 /// Where `install-agent` reads and writes. Tests point it at a temporary directory.
@@ -66,7 +68,7 @@ struct InstallAgentOutcome: Equatable {
 /// input need the Mac's login session: launchd starts the agent inside it,
 /// while a remote shell runs outside it.
 ///
-/// Usage: `mirroir-mcp install-agent [--port N] [--viewer] [--print]`
+/// Usage: `mirroir-mcp install-agent [--port N] [--viewer] [--public-url URL ...] [--print]`
 enum InstallAgentCommand {
 
     /// The word after `mirroir-mcp`.
@@ -93,6 +95,10 @@ enum InstallAgentCommand {
           --port <n>   Port the agent serves on (default: \(ServeCommand.defaultPort))
           --viewer     Serve the live viewer too, and create its VNC password in
                        \(ViewerPassword.defaultPath) if there is none
+          --public-url <url>   Serve https://<host>/mcp on every interface too, with OAuth
+          --public-port <n>    Port of that listener (default: \(TimingConstants.servePublicPort))
+          --tls-cert <path>    Its certificate chain (default: \(EnvConfig.serveTLSCertificate))
+          --tls-key <path>     Its EC private key (default: \(EnvConfig.serveTLSKey))
           --print      Print the plist and write nothing
           --help, -h   Show this help
         """
@@ -105,26 +111,46 @@ enum InstallAgentCommand {
         var port = ServeCommand.defaultPort
         var printOnly = false
         var viewer = false
+        var serveArguments: [String] = []
         var i = 0
+        func value(for flag: String) throws -> String {
+            i += 1
+            guard i < args.count, !args[i].hasPrefix("-") else {
+                throw CLIArgumentError.missingValue(flag: flag)
+            }
+            return args[i]
+        }
         while i < args.count {
             let arg = args[i]
             switch arg {
             case "--port":
-                i += 1
-                guard i < args.count, !args[i].hasPrefix("-") else {
-                    throw CLIArgumentError.missingValue(flag: arg)
-                }
-                port = try ServeCommand.parsePort(args[i], flag: arg)
+                port = try ServeCommand.parsePort(try value(for: arg), flag: arg)
             case "--print":
                 printOnly = true
             case "--viewer":
                 viewer = true
+            case _ where publicFlags.contains(arg):
+                serveArguments += [arg, try value(for: arg)]
             default:
                 throw CLIArguments.unrecognized(arg, command: commandName)
             }
             i += 1
         }
-        return InstallAgentConfig(port: port, printOnly: printOnly, viewer: viewer)
+        // serve's own parser judges the public flags, so the agent is never
+        // written with a public mode serve would refuse.
+        let publicMode = serveArguments.isEmpty ? nil : try ServeCommand.parseArguments(serveArguments).publicMode
+        return InstallAgentConfig(port: port, printOnly: printOnly, viewer: viewer, publicMode: publicMode)
+    }
+
+    /// The `serve` flags of public mode, passed through to the agent.
+    static let publicFlags: Set<String> = ["--public-url", "--public-port", "--tls-cert", "--tls-key"]
+
+    /// The agent's `serve` arguments for `publicMode`: every value spelled
+    /// out, so the agent does not depend on settings read at its start.
+    static func publicArguments(_ publicMode: PublicServe.Options?) -> [String] {
+        guard let publicMode else { return [] }
+        return ["--public-url", publicMode.publicURL.origin, "--public-port", String(publicMode.port),
+                "--tls-cert", publicMode.certificatePath, "--tls-key", publicMode.keyPath]
     }
 
     static func run(arguments: [String]) -> Int32 {
@@ -135,7 +161,16 @@ enum InstallAgentCommand {
             fputs("Error: \(error.localizedDescription)\n", stderr)
             return CLIDispatch.usageExitCode
         }
-        let outcome = install(config: config, paths: .live, sign: ServeSigningIdentity.signWithLocalIdentity)
+        let publicSetting: PublicServe.Options?
+        do {
+            // Settings can turn public mode on without the flag; serve then runs it.
+            publicSetting = try ServeCommand.parseArguments([]).publicMode
+        } catch {
+            fputs("Error: \(error.localizedDescription)\n", stderr)
+            return CLIDispatch.usageExitCode
+        }
+        let outcome = install(config: config, paths: .live, sign: ServeSigningIdentity.signWithLocalIdentity,
+                              publicSetting: publicSetting)
         if !outcome.standardOutput.isEmpty { print(outcome.standardOutput) }
         if !outcome.standardError.isEmpty { fputs(outcome.standardError + "\n", stderr) }
         return outcome.exitCode
@@ -144,11 +179,12 @@ enum InstallAgentCommand {
     /// The agent's launchd job. It runs in the graphical login session only
     /// (`Aqua`), starts at login, and is restarted when it dies; it never
     /// holds the token, which `serve` reads from its own file.
-    static func plist(executable: String, port: UInt16, logPath: String, viewer: Bool = false) -> [String: Any] {
+    static func plist(executable: String, port: UInt16, logPath: String, viewer: Bool = false,
+                      publicMode: PublicServe.Options? = nil) -> [String: Any] {
         [
             "Label": label,
             "ProgramArguments": [executable, ServeCommand.commandName, "--port", String(port)]
-                + (viewer ? ["--viewer"] : []),
+                + (viewer ? ["--viewer"] : []) + publicArguments(publicMode),
             "RunAtLoad": true,
             "KeepAlive": ["SuccessfulExit": false],
             "LimitLoadToSessionType": "Aqua",
@@ -163,10 +199,12 @@ enum InstallAgentCommand {
     ///   - sign: signs the app bundle; `ServeSigningIdentity.signWithLocalIdentity` outside tests.
     ///   - isAdHocSigned: whether the bundle already in place is signed ad hoc,
     ///     so its grants are tied to that one build.
+    ///   - publicSetting: the public mode settings.json turns on, used when no flag does.
     static func install(config: InstallAgentConfig, paths: InstallAgentPaths,
                         sign: (String) -> String?,
                         isAdHocSigned: (String) -> Bool = ServeSigningIdentity.isAdHocSigned,
-                        viewerSetting: Bool = EnvConfig.viewer) -> InstallAgentOutcome {
+                        viewerSetting: Bool = EnvConfig.viewer,
+                        publicSetting: PublicServe.Options? = nil) -> InstallAgentOutcome {
         let resolved = URL(fileURLWithPath: paths.executable).resolvingSymlinksInPath().path
         let channel = InstallChannel.of(executable: resolved) {
             FileManager.default.fileExists(atPath: $0 + "/.git")
@@ -181,7 +219,8 @@ enum InstallAgentCommand {
         do {
             data = try PropertyListSerialization.data(
                 fromPropertyList: plist(executable: ServeAppBundle.executablePath(in: paths.bundle),
-                                        port: config.port, logPath: paths.log, viewer: config.viewer),
+                                        port: config.port, logPath: paths.log, viewer: config.viewer,
+                                        publicMode: config.publicMode),
                 format: .xml, options: 0)
         } catch {
             return InstallAgentOutcome(exitCode: 1, standardError: "Error: the plist could not be built: \(error)")
@@ -194,6 +233,7 @@ enum InstallAgentCommand {
         let replacesAdHoc = isAdHocSigned(paths.bundle)
         // Settings can turn the viewer on without the flag; serve then needs the password too.
         let viewerOn = config.viewer || viewerSetting
+        let publicMode = config.publicMode ?? publicSetting
         do {
             // Read it back, new or not: a token file `serve` would refuse must
             // fail here, not every ten seconds under launchd.
@@ -202,6 +242,14 @@ enum InstallAgentCommand {
             if viewerOn {
                 _ = try ViewerPassword.create(path: paths.viewerPasswordFile)
                 _ = try ViewerPassword.load(path: paths.viewerPasswordFile)
+            }
+            if let publicMode {
+                // The key must sit in a directory only the user can change,
+                // and a deploy hook's `install` does not create one.
+                try FileManager.default.createDirectory(
+                    atPath: (publicMode.keyPath as NSString).deletingLastPathComponent,
+                    withIntermediateDirectories: true,
+                    attributes: [.posixPermissions: NSNumber(value: PrivateFile.directoryMode)])
             }
             try FileManager.default.createDirectory(
                 atPath: (paths.bundle as NSString).deletingLastPathComponent,
@@ -229,6 +277,9 @@ enum InstallAgentCommand {
                 + "http://\(LoopbackListener.host):\(TimingConstants.viewerPort)/ (it asks for the token) and "
                 + "VNC clients connect to vnc://\(LoopbackListener.host):\(TimingConstants.vncPort) through a tunnel."
         }
+        if let publicMode {
+            text += "\n" + publicModeText(publicMode, viewer: viewerOn)
+        }
         if replacesAdHoc { text += "\n" + adHocResetText }
         return InstallAgentOutcome(exitCode: 0, standardOutput: text)
     }
@@ -243,6 +294,38 @@ enum InstallAgentCommand {
         The grants follow the certificate, not the build: after upgrading mirroir-mcp, run \
         install-agent again, then: launchctl kickstart -k gui/$(id -u)/\(label)
         """
+    }
+
+    /// What the owner sets up once for public mode: the owner key, the port
+    /// forward, the certificate and its renewal hook, and the connector URL.
+    static func publicModeText(_ publicMode: PublicServe.Options, viewer: Bool) -> String {
+        let url = publicMode.publicURL
+        let certificate = publicMode.certificatePath
+        let key = publicMode.keyPath
+        // The deploy hook runs as root, so it names the owner explicitly.
+        let owner = NSUserName()
+        var text = """
+            Public mode: the agent also serves \(url.origin)\(MCPHTTPEndpoint.path) on port \(publicMode.port) \
+            of every interface, with OAuth access tokens only (the token above is refused there).
+            1. Run `mirroir-mcp auth owner-key` once and keep the key it prints in your password manager: \
+            the authorize page asks for it.
+            2. Give \(url.host) a public A record, and forward TCP 443 on your router to port \(publicMode.port) \
+            of this Mac.
+            3. Put an EC certificate for \(url.host) at \(certificate) and its key at \(key) (mode 0600), \
+            in a directory only you can change (install-agent creates \((key as NSString).deletingLastPathComponent) \
+            with mode 0700). \
+            With certbot, renewals copy themselves there: certbot certonly --key-type ecdsa -d \(url.host) \
+            --deploy-hook 'install -o \(owner) -m 0644 "$RENEWED_LINEAGE/fullchain.pem" \(certificate); \
+            install -o \(owner) -m 0600 "$RENEWED_LINEAGE/privkey.pem" \(key)'. serve picks up a renewed \
+            certificate within \(TimingConstants.tlsReloadPollSeconds) s.
+            4. In claude.ai, add a custom connector with the URL \(url.origin)\(MCPHTTPEndpoint.path).
+            A machine client such as a CI job gets its own credentials: mirroir-mcp auth client add <name>.
+            Check the setup with: mirroir-mcp doctor
+            """
+        if viewer {
+            text += "\nThe viewer is at \(url.origin)\(PublicListenerRouter.viewerPrefix)/ as well."
+        }
+        return text
     }
 
     /// The one-time step for a bundle an older install-agent signed ad hoc:

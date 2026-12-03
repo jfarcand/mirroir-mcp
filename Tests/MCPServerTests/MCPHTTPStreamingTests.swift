@@ -48,7 +48,7 @@ final class MCPHTTPStreamingTests: XCTestCase {
 
     private func reply(_ request: HTTPRequest, server: MCPServer, channel: RecordingExchangeChannel) -> HTTPReply {
         MCPHTTPEndpoint.respond(
-            to: request, config: MCPHTTPEndpoint.Config(token: Self.token, allowedOrigins: []), channel: channel
+            to: request, config: MCPHTTPEndpoint.Config(gate: AccessGate(credential: .serveToken(Self.token)), allowedOrigins: []), channel: channel
         ) { rpc, call in server.handleRequest(rpc, call: call) }
     }
 

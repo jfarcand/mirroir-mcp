@@ -33,10 +33,15 @@ enum DoctorViewerCheck {
 
     /// Whether the installed LaunchAgent starts serve with `--viewer`.
     static func agentRunsViewer(plistPath: String) -> Bool {
+        agentArguments(plistPath: plistPath)?.contains("--viewer") ?? false
+    }
+
+    /// The installed LaunchAgent's `ProgramArguments`, or nil when there is no readable agent.
+    static func agentArguments(plistPath: String) -> [String]? {
         guard let data = FileManager.default.contents(atPath: plistPath),
-              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
-              let arguments = plist["ProgramArguments"] as? [String] else { return false }
-        return arguments.contains("--viewer")
+              let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+        else { return nil }
+        return plist["ProgramArguments"] as? [String]
     }
 
     /// The check for a viewer that is `enabled` or not, with its password at `passwordFile`.

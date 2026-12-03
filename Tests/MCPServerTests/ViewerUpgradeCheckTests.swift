@@ -23,7 +23,7 @@ final class ViewerUpgradeCheckTests: XCTestCase {
 
     private let token = String(repeating: "ab", count: 32)
     private var config: ViewerEndpointConfig {
-        ViewerEndpointConfig(port: 8766, token: token, allowedOrigins: ["https://douche.tail.ts.net"])
+        ViewerEndpointConfig(port: 8766, gate: AccessGate(credential: .serveToken(token)), allowedOrigins: ["https://douche.tail.ts.net"])
     }
 
     private func upgrade(_ overrides: [String: String?] = [:], method: String = "GET",

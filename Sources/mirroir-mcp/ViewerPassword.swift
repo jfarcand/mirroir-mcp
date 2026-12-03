@@ -23,7 +23,7 @@ import HelperLib
 /// first eight characters only, so eight is both the length generated and the
 /// shortest accepted; anything past the eighth is ignored by every client.
 /// That is brute-forceable over a fast link, which is why the port listens on
-/// loopback only and `ViewerAuthThrottle` brakes wrong guesses.
+/// loopback only and `AuthThrottle` brakes wrong guesses.
 enum ViewerPassword {
 
     /// Characters VNC Authentication uses.

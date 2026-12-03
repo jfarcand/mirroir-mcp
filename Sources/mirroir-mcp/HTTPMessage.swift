@@ -17,6 +17,7 @@
 // ABOUTME: One request per connection with a Content-Length body: the least HTTP an MCP endpoint needs.
 
 import Foundation
+import Network
 
 /// One HTTP request, as far as the MCP endpoint reads it.
 struct HTTPRequest: Sendable, Equatable {
@@ -24,9 +25,20 @@ struct HTTPRequest: Sendable, Equatable {
     let method: String
     /// The request target without its query string.
     let path: String
+    /// The raw query string after `?`, still percent-encoded; empty when the
+    /// target has none. `URLFormCodec` decodes it.
+    let query: String
     /// Header values by lower-cased name.
     let headers: [String: String]
     let body: Data
+
+    init(method: String, path: String, query: String = "", headers: [String: String], body: Data) {
+        self.method = method
+        self.path = path
+        self.query = query
+        self.headers = headers
+        self.body = body
+    }
 }
 
 /// One HTTP response. `serialized()` adds `Content-Length` and `Connection: close`.
@@ -55,10 +67,12 @@ struct HTTPResponse: Sendable, Equatable {
 
     /// The reason phrases of the statuses the server sends.
     static let reasonPhrases: [Int: String] = [
-        200: "OK", 202: "Accepted", 400: "Bad Request", 401: "Unauthorized", 403: "Forbidden",
+        200: "OK", 201: "Created", 202: "Accepted", 302: "Found", 303: "See Other",
+        400: "Bad Request", 401: "Unauthorized", 403: "Forbidden",
         404: "Not Found", 405: "Method Not Allowed", 408: "Request Timeout", 411: "Length Required",
-        413: "Content Too Large", 415: "Unsupported Media Type", 431: "Request Header Fields Too Large",
-        500: "Internal Server Error", 503: "Service Unavailable",
+        413: "Content Too Large", 415: "Unsupported Media Type", 421: "Misdirected Request",
+        429: "Too Many Requests",
+        431: "Request Header Fields Too Large", 500: "Internal Server Error", 503: "Service Unavailable",
     ]
 
     /// The bytes to write: status line, headers, blank line, body. Every
@@ -77,6 +91,18 @@ struct HTTPResponse: Sendable, Equatable {
     }
 }
 
+/// Which queue answers a request. Device work runs one call at a time, in
+/// arrival order; authorization work must never wait behind it, because an
+/// OAuth client gives the token endpoint a few seconds while a tool call can
+/// run for minutes.
+enum HTTPLane: Sendable, Equatable {
+    /// The serial queue that drives the phone.
+    case device
+    /// A queue of its own for answers from local state: the authorization
+    /// endpoints, and the viewer's static files on the public listener.
+    case authorization
+}
+
 /// How a listener answers what it reads.
 struct HTTPResponder: Sendable {
     /// Called once, when the headers are in and before any body is read, with
@@ -85,6 +111,36 @@ struct HTTPResponder: Sendable {
     /// Called with the whole request and the connection it came on, which says
     /// when the client leaves and can stream events before the reply ends.
     let respond: @Sendable (HTTPRequest, any HTTPExchangeChannel) -> HTTPReply
+    /// The queue a whole request is answered on.
+    let lane: @Sendable (HTTPRequest) -> HTTPLane
+    /// Called first, on the request head: nil keeps the request in HTTP;
+    /// otherwise it is a protocol switch, refused or taken over.
+    let upgrade: @Sendable (HTTPRequest) -> HTTPUpgrade?
+
+    /// - Parameters:
+    ///   - lane: Every request goes to `.device` unless this says otherwise.
+    ///   - upgrade: No request leaves HTTP unless this says otherwise.
+    init(refuse: @escaping @Sendable (HTTPRequest) -> HTTPResponse?,
+         respond: @escaping @Sendable (HTTPRequest, any HTTPExchangeChannel) -> HTTPReply,
+         lane: @escaping @Sendable (HTTPRequest) -> HTTPLane = { _ in .device },
+         upgrade: @escaping @Sendable (HTTPRequest) -> HTTPUpgrade? = { _ in nil }) {
+        self.refuse = refuse
+        self.respond = respond
+        self.lane = lane
+        self.upgrade = upgrade
+    }
+}
+
+/// A request that asks to leave HTTP on its connection (a WebSocket upgrade).
+enum HTTPUpgrade: Sendable {
+    /// Takes over a connection: the bytes already read past the request head,
+    /// and the queue the connection was started on.
+    typealias TakeOver = @Sendable (NWConnection, _ leftover: [UInt8], _ queue: DispatchQueue) -> Void
+
+    /// Refuse the switch with this response and close.
+    case refused(HTTPResponse)
+    /// Hand the connection to its new owner, which answers the switch itself.
+    case accepted(TakeOver)
 }
 
 /// How a responder ends its reply.
@@ -99,6 +155,8 @@ enum HTTPReply: Sendable, Equatable {
 struct HTTPRequestHead: Sendable, Equatable {
     let method: String
     let path: String
+    /// The raw query string, without its `?`.
+    let query: String
     let headers: [String: String]
     /// Bytes from the start of the buffer to the first byte of the body.
     let bodyOffset: Int
@@ -106,7 +164,7 @@ struct HTTPRequestHead: Sendable, Equatable {
 
     /// The request with `body`.
     func request(body: Data) -> HTTPRequest {
-        HTTPRequest(method: method, path: path, headers: headers, body: body)
+        HTTPRequest(method: method, path: path, query: query, headers: headers, body: body)
     }
 }
 
@@ -215,7 +273,9 @@ enum HTTPRequestParser {
 
         let method = String(requestLine[0])
         let target = requestLine[1]
-        let path = String(target.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)[0])
+        let targetParts = target.split(separator: "?", maxSplits: 1, omittingEmptySubsequences: false)
+        let path = String(targetParts[0])
+        let query = targetParts.count > 1 ? String(targetParts[1]) : ""
         let bodyOffset = terminator.upperBound - buffer.startIndex
 
         if headers["transfer-encoding"] != nil {
@@ -226,7 +286,8 @@ enum HTTPRequestParser {
                 return .rejected(.text(411, "Content-Length is required."))
             }
             return .parsed(HTTPRequestHead(
-                method: method, path: path, headers: headers, bodyOffset: bodyOffset, contentLength: 0))
+                method: method, path: path, query: query, headers: headers, bodyOffset: bodyOffset,
+                contentLength: 0))
         }
         guard !lengthText.isEmpty, lengthText.utf8.allSatisfy({ $0 >= UInt8(ascii: "0") && $0 <= UInt8(ascii: "9") }),
               let length = Int(lengthText) else {
@@ -236,6 +297,7 @@ enum HTTPRequestParser {
             return .rejected(.text(413, "Request body exceeds \(maxBodyBytes) bytes."))
         }
         return .parsed(HTTPRequestHead(
-            method: method, path: path, headers: headers, bodyOffset: bodyOffset, contentLength: length))
+            method: method, path: path, query: query, headers: headers, bodyOffset: bodyOffset,
+            contentLength: length))
     }
 }

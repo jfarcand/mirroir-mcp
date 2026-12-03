@@ -87,7 +87,7 @@ final class ViewerAuthTests: XCTestCase {
     }
 
     func testEachWrongPasswordDoublesTheDelayUpToTheCap() {
-        let throttle = ViewerAuthThrottle(baseDelay: 0.5, maxDelay: 2, lockoutThreshold: 10, maxPending: 10)
+        let throttle = AuthThrottle(baseDelay: 0.5, maxDelay: 2, lockoutThreshold: 10, maxPending: 10)
         let delays = (0..<4).map { _ -> TimeInterval in
             XCTAssertEqual(throttle.begin(), .admitted)
             return throttle.end(.failed)
@@ -97,23 +97,43 @@ final class ViewerAuthTests: XCTestCase {
 
     func testTheLockoutRefusesEveryoneThenDoubles() {
         let clock = Clock()
-        let throttle = ViewerAuthThrottle(baseDelay: 0, maxDelay: 0, lockoutThreshold: 3, lockoutSeconds: 60,
+        let throttle = AuthThrottle(baseDelay: 0, maxDelay: 0, lockoutThreshold: 3, lockoutSeconds: 60,
                                           maxLockoutSeconds: 600, maxPending: 10, now: { clock.now })
         for _ in 0..<3 {
             XCTAssertEqual(throttle.begin(), .admitted)
             throttle.end(.failed)
         }
-        guard case .refused(let reason) = throttle.begin() else { return XCTFail("locked out") }
+        guard case .refused(let reason, _) = throttle.begin() else { return XCTFail("locked out") }
         XCTAssertTrue(reason.contains("60 s"), reason)
         clock.now += 61
         XCTAssertEqual(throttle.begin(), .admitted)
         throttle.end(.failed)
-        guard case .refused(let second) = throttle.begin() else { return XCTFail("one more failure locks again") }
+        guard case .refused(let second, _) = throttle.begin() else { return XCTFail("one more failure locks again") }
         XCTAssertTrue(second.contains("120 s"), second)
     }
 
+    func testARefusalNamesHowLongToWait() {
+        let clock = Clock()
+        let throttle = AuthThrottle(baseDelay: 4, maxDelay: 4, lockoutThreshold: 10, maxPending: 1,
+                                    now: { clock.now })
+        XCTAssertEqual(throttle.begin(), .admitted)
+        guard case .refused(_, let busy) = throttle.begin() else { return XCTFail("one at a time") }
+        XCTAssertEqual(busy, AuthThrottle.minimumRetryAfter, "an attempt in progress: try again shortly")
+        throttle.end(.failed)
+        guard case .refused(_, let held) = throttle.begin() else { return XCTFail("held for the delay") }
+        XCTAssertEqual(held, 4, "the failure delay is the wait")
+
+        let locking = AuthThrottle(baseDelay: 0, maxDelay: 0, lockoutThreshold: 1, lockoutSeconds: 90,
+                                   maxPending: 1, now: { clock.now })
+        XCTAssertEqual(locking.begin(), .admitted)
+        locking.end(.failed)
+        clock.now += 30
+        guard case .refused(_, let locked) = locking.begin() else { return XCTFail("locked out") }
+        XCTAssertEqual(locked, 60, "a lockout names what is left of it")
+    }
+
     func testTheRightPasswordClearsTheCount() {
-        let throttle = ViewerAuthThrottle(baseDelay: 1, maxDelay: 8, lockoutThreshold: 3, maxPending: 10)
+        let throttle = AuthThrottle(baseDelay: 1, maxDelay: 8, lockoutThreshold: 3, maxPending: 10)
         _ = throttle.begin()
         throttle.end(.failed)
         _ = throttle.begin()
@@ -123,7 +143,7 @@ final class ViewerAuthTests: XCTestCase {
     }
 
     func testParallelAttemptsWaitTheirTurnEvenThroughAFailureDelay() {
-        let throttle = ViewerAuthThrottle(baseDelay: 0.3, maxDelay: 0.3, lockoutThreshold: 10, maxPending: 1)
+        let throttle = AuthThrottle(baseDelay: 0.3, maxDelay: 0.3, lockoutThreshold: 10, maxPending: 1)
         XCTAssertEqual(throttle.begin(), .admitted)
         guard case .refused = throttle.begin() else { return XCTFail("one attempt at a time") }
         throttle.end(.failed)

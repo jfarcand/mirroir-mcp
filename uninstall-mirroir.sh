@@ -104,7 +104,25 @@ while security find-certificate -c "$SERVE_CERT" "$LOGIN_KEYCHAIN" >/dev/null 2>
     echo "Removed the certificate '$SERVE_CERT' from the login keychain"
 done
 
-# --- Step 5: Remove config directory ---
+# --- Step 5: Remove public mode's OAuth state (serve --public-url) ---
+
+echo ""
+echo "--- Public mode ---"
+
+# Public mode's OAuth state: the owner key's hash, the clients and their grants.
+SERVE_OAUTH="$HOME/.mirroir-mcp/oauth"
+if [ -d "$SERVE_OAUTH" ]; then
+    rm -rf "$SERVE_OAUTH"
+    echo "Removed $SERVE_OAUTH"
+fi
+# The certificate and key copies are the owner's own: named, not removed here.
+SERVE_TLS="$HOME/.mirroir-mcp/tls"
+if [ -d "$SERVE_TLS" ]; then
+    echo "Kept $SERVE_TLS (your certificate and key); the config prompt below removes it with the rest."
+    echo "Also remove the certbot or acme.sh deploy hook that copies into it."
+fi
+
+# --- Step 6: Remove config directory ---
 
 echo ""
 echo "--- Config ---"

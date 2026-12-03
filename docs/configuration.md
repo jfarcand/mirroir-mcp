@@ -96,6 +96,17 @@ Env-var names are derived from the camelCase key by inserting `_` before every u
 | `viewerMaxFps` | `30` | Most frames per second the live viewer's window stream captures (1 to 60) |
 | `viewerVideoBitrate` | `4000000` | Average H.264 bitrate of the live viewer's video, in bits per second |
 
+## Serve public mode
+
+[Public mode](public-mode.md) of `mirroir-mcp serve`. Each has a flag of the same meaning, which wins over the setting.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `servePublicURL` | `""` | The public URL, e.g. `https://phone.example.com`; set, it turns public mode on (`--public-url`) |
+| `servePublicPort` | `443` | Port of the public HTTPS listener, on every interface (`--public-port`) |
+| `serveTLSCertificate` | `~/.mirroir-mcp/tls/fullchain.pem` | Certificate chain the public listener serves (`--tls-cert`) |
+| `serveTLSKey` | `~/.mirroir-mcp/tls/privkey.pem` | Its EC private key, owned by you and mode 0600 (`--tls-key`) |
+
 ## Exploration
 
 | Setting | Default | Description |

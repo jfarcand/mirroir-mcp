@@ -51,7 +51,7 @@ final class MCPHTTPEndpointTests: XCTestCase {
         /// The reply as the endpoint gives it, events going to `channel`.
         func stream(_ request: HTTPRequest, origins: Set<String> = [],
                     channel: RecordingExchangeChannel) -> HTTPReply {
-            let config = MCPHTTPEndpoint.Config(token: MCPHTTPEndpointTests.token, allowedOrigins: origins)
+            let config = MCPHTTPEndpoint.Config(gate: AccessGate(credential: .serveToken(MCPHTTPEndpointTests.token)), allowedOrigins: origins)
             return MCPHTTPEndpoint.respond(to: request, config: config, channel: channel) { rpc, call in
                 self.dispatched += 1
                 return self.server.handleRequest(rpc, call: call)
@@ -222,7 +222,7 @@ final class MCPHTTPEndpointTests: XCTestCase {
     /// What the listener asks before reading a body agrees with the full answer.
     func testTheHeaderOnlyRefusalsMatchTheFullOnes() {
         let harness = harness()
-        let config = MCPHTTPEndpoint.Config(token: Self.token, allowedOrigins: [])
+        let config = MCPHTTPEndpoint.Config(gate: AccessGate(credential: .serveToken(Self.token)), allowedOrigins: [])
         let cases: [HTTPRequest] = [
             post("", path: "/elsewhere"), post("", method: "GET"),
             post("", headers: ["origin": "http://evil.example"]),

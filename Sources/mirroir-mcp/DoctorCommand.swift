@@ -91,6 +91,7 @@ enum DoctorCommand {
         checks.append(contentsOf: PromptOverrideCheck.run())
         checks.append(contentsOf: checkConfiguredTargets())
         checks.append(DoctorViewerCheck.run())
+        checks.append(contentsOf: DoctorServeCheck.run())
 
         let status = report(checks, config: config, useColor: useColor)
         guard config.fix else { return status }

@@ -23,7 +23,7 @@ import HelperLib
 
 final class ViewerAssetsTests: XCTestCase {
 
-    private var http: ViewerHTTPListener?
+    private var http: NetworkHTTPServer?
 
     override func tearDown() {
         http?.stop()
@@ -38,12 +38,11 @@ final class ViewerAssetsTests: XCTestCase {
 
     private func startHTTP() throws -> UInt16 {
         let hub = ViewerFixtures.hub(stream: FedFrameStream(), caller: RecordingToolCaller())
-        let listener = ViewerHTTPListener(
-            config: ViewerEndpointConfig(port: 0, token: String(repeating: "ab", count: 32), allowedOrigins: []),
+        let server = try ViewerService.startHTTP(
+            port: 0, gate: AccessGate(credential: .serveToken(String(repeating: "ab", count: 32))), allowedOrigins: [],
             hub: hub, assets: ViewerAssets.files) { _ in }
-        try listener.start()
-        http = listener
-        return try XCTUnwrap(listener.boundPort)
+        http = server
+        return try XCTUnwrap(server.boundPort)
     }
 
     /// The response head and body of one GET.
@@ -84,8 +83,8 @@ final class ViewerAssetsTests: XCTestCase {
         XCTAssertTrue(head.hasPrefix("HTTP/1.1 200 "), head)
         XCTAssertTrue(head.contains("Content-Type: text/html; charset=utf-8\r\n"), head)
         XCTAssertTrue(head.contains("X-Content-Type-Options: nosniff\r\n"), head)
-        XCTAssertTrue(head.contains("Content-Security-Policy: \(ViewerHTTPListener.contentSecurityPolicy)\r\n"), head)
-        XCTAssertTrue(ViewerHTTPListener.contentSecurityPolicy.contains("frame-ancestors 'none'"))
+        XCTAssertTrue(head.contains("Content-Security-Policy: \(ViewerHTTPRoutes.contentSecurityPolicy)\r\n"), head)
+        XCTAssertTrue(ViewerHTTPRoutes.contentSecurityPolicy.contains("frame-ancestors 'none'"))
         XCTAssertEqual(body, try Array(Data(contentsOf: viewerDirectory.appendingPathComponent("index.html"))))
     }
 
@@ -94,7 +93,7 @@ final class ViewerAssetsTests: XCTestCase {
         var referenced: Set<String> = []
         for (path, asset) in ViewerAssets.files {
             let text = String(decoding: asset.bytes, as: UTF8.self)
-            referenced.formUnion(Self.references(in: text, pattern: #"(?:href|src)="(/[^"]+)""#))
+            referenced.formUnion(Self.references(in: text, pattern: #"(?:href|src)="([^"/:]+)""#).map { "/\($0)" })
             referenced.formUnion(Self.references(in: text, pattern: #"from '\./([^']+)'"#).map { "/\($0)" })
             if path.hasSuffix(".js") {
                 XCTAssertEqual(asset.contentType, "text/javascript; charset=utf-8", path)
@@ -108,6 +107,16 @@ final class ViewerAssetsTests: XCTestCase {
             XCTAssertTrue(head.contains("Content-Type: \(asset.contentType)\r\n"), "\(path): \(head)")
             XCTAssertEqual(body, asset.bytes, path)
         }
+    }
+
+    /// Every file is named relatively, so the page also works under `/viewer/`.
+    func testThePageNamesItsFilesRelatively() throws {
+        let page = String(decoding: try XCTUnwrap(ViewerAssets.files["/"]).bytes, as: UTF8.self)
+        XCTAssertTrue(Self.references(in: page, pattern: #"(?:href|src)="(/[^"]*)""#).isEmpty)
+        let prefixed = ViewerAssets.files(under: "/viewer")
+        XCTAssertEqual(prefixed.count, ViewerAssets.files.count)
+        XCTAssertEqual(prefixed["/viewer/"]?.bytes, ViewerAssets.files["/"]?.bytes)
+        XCTAssertEqual(prefixed["/viewer/app.js"]?.contentType, ViewerAssets.javascript)
     }
 
     func testAnUnknownPathIsNotFound() throws {

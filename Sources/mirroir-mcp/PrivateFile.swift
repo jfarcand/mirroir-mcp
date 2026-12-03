@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Reads and creates the files that hold serve's secrets: the bearer token and the viewer's VNC password.
+// ABOUTME: Reads, creates and atomically replaces the files that hold serve's secrets and private state.
 // ABOUTME: A secret is read only from a regular file the user owns, readable by nobody else, in a directory only they can change.
 
 import Darwin
@@ -36,6 +36,9 @@ enum PrivateFile {
 
     /// The mode a secret file is created with.
     static let fileMode: mode_t = 0o600
+
+    /// The mode a directory `replace` creates is given.
+    static let directoryMode: mode_t = 0o700
 
     /// Why a secret file was refused. Each description names the fix.
     enum LoadError: LocalizedError, Equatable {
@@ -130,5 +133,50 @@ enum PrivateFile {
         let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         try handle.write(contentsOf: Data((secret + "\n").utf8))
         return true
+    }
+
+    /// Replace the file at `path` with `data`, readable by its owner alone. A
+    /// reader sees the old contents or the new, never a mix: the bytes go to
+    /// `<path>.<pid>.tmp`, created fresh with mode 0600, are flushed to disk,
+    /// then renamed over `path`. A missing directory is created with mode
+    /// 0700; an existing one must be the user's and writable by nobody else,
+    /// as `load` requires.
+    ///
+    /// - Throws: `LoadError.directoryTooOpen` for a directory others can
+    ///   change, `CocoaError` when the directory or the file cannot be written.
+    static func replace(path: String, data: Data) throws {
+        let directory = (path as NSString).deletingLastPathComponent
+        try FileManager.default.createDirectory(
+            atPath: directory, withIntermediateDirectories: true,
+            attributes: [.posixPermissions: NSNumber(value: directoryMode)])
+        var directoryInfo = stat()
+        guard stat(directory, &directoryInfo) == 0 else {
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: directory])
+        }
+        let directoryPermissions = directoryInfo.st_mode & permissionBits
+        guard directoryInfo.st_uid == getuid(), directoryPermissions & groupAndOtherWriteBits == 0 else {
+            throw LoadError.directoryTooOpen(directory, mode: UInt16(directoryPermissions))
+        }
+
+        let temporary = "\(path).\(getpid()).tmp"
+        // A temporary file left by an earlier process with this pid is stale.
+        unlink(temporary)
+        let descriptor = open(temporary, O_CREAT | O_EXCL | O_WRONLY | O_NOFOLLOW, fileMode)
+        guard descriptor >= 0 else {
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: temporary])
+        }
+        let handle = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        do {
+            try handle.write(contentsOf: data)
+            guard fsync(descriptor) == 0 else {
+                throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: temporary])
+            }
+            guard rename(temporary, path) == 0 else {
+                throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: path])
+            }
+        } catch {
+            unlink(temporary)
+            throw error
+        }
     }
 }

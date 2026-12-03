@@ -13,8 +13,8 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: CLI command that serves the MCP tools over HTTP on loopback, for an agent that reaches this Mac through a tunnel.
-// ABOUTME: Same server, same permission policy and same one-call-at-a-time order as stdio; a bearer token is mandatory.
+// ABOUTME: CLI command that serves the MCP tools over HTTP on loopback, and with --public-url over HTTPS with OAuth too.
+// ABOUTME: Same server, same permission policy and same one-call-at-a-time order as stdio; a bearer credential is mandatory.
 
 import Darwin
 import Foundation
@@ -27,24 +27,31 @@ struct ServeConfig: Equatable {
     let allowedOrigins: Set<String>
     /// The live viewer's ports and password file, when it runs.
     var viewer: ViewerOptions?
+    /// Public mode, when `--public-url` (or `servePublicURL`) turns it on.
+    var publicMode: PublicServe.Options?
 }
 
 /// A `serve` command line refused for a reason no other command has.
 enum ServeArgumentError: LocalizedError, Equatable {
     case skipPermissionsRefused(String)
+    case publicOptionWithoutURL(String)
 
     var errorDescription: String? {
         switch self {
         case .skipPermissionsRefused(let option):
             return "'\(option)' is not accepted by serve: over HTTP, tools are opened only by "
                 + "listing them in permissions.json"
+        case .publicOptionWithoutURL(let option):
+            return "'\(option)' configures public mode, which only --public-url turns on"
         }
     }
 }
 
-/// Runs the MCP server behind an HTTP endpoint on `127.0.0.1`.
+/// Runs the MCP server behind an HTTP endpoint on `127.0.0.1`, and in public
+/// mode behind an HTTPS endpoint on every interface as well.
 ///
-/// Usage: `mirroir-mcp serve [--port N] [--token-file PATH] [--allow-origin ORIGIN]... [--viewer ...]`
+/// Usage: `mirroir-mcp serve [--port N] [--token-file PATH] [--allow-origin ORIGIN]... [--viewer ...]
+/// [--public-url URL ...]`
 enum ServeCommand {
 
     /// The word after `mirroir-mcp`.
@@ -63,7 +70,8 @@ enum ServeCommand {
 
         Serves the MCP tools over HTTP at http://127.0.0.1:<port>\(MCPHTTPEndpoint.path), for an
         agent on another machine that reaches this Mac through an SSH port forward.
-        It listens on loopback only and requires a bearer token on every request.
+        This listener is on loopback only and requires the bearer token on every request;
+        --public-url adds an HTTPS listener for clients that connect directly.
         Run it inside your login session: `mirroir-mcp install-agent` sets that up.
 
         Options:
@@ -78,6 +86,14 @@ enum ServeCommand {
                                   in \(ViewerPassword.defaultPath)). Both on loopback only.
           --viewer-port <n>       Port of the viewer's page (default: \(TimingConstants.viewerPort))
           --vnc-port <n>          Port for VNC clients (default: \(TimingConstants.vncPort))
+          --public-url <url>      Also serve https://<host>/mcp on every interface, for a
+                                  client such as claude.ai that reaches this Mac directly.
+                                  It takes OAuth access tokens only (never the token above):
+                                  run `mirroir-mcp auth owner-key` first. With --viewer, the
+                                  page is at https://<host>\(PublicListenerRouter.viewerPrefix)/.
+          --public-port <n>       Port of the public listener (default: \(TimingConstants.servePublicPort))
+          --tls-cert <path>       Certificate chain it serves (default: \(EnvConfig.serveTLSCertificate))
+          --tls-key <path>        Its EC private key, mode 0600 (default: \(EnvConfig.serveTLSKey))
           --help, -h              Show this help
 
         Tools are limited by permissions.json, read as the stdio server reads it:
@@ -96,6 +112,11 @@ enum ServeCommand {
         var viewer = EnvConfig.viewer
         var viewerPort = try parsePort(String(EnvConfig.viewerPort), flag: "viewerPort")
         var vncPort = try parsePort(String(EnvConfig.vncPort), flag: "vncPort")
+        var publicURL = EnvConfig.servePublicURL
+        var publicPort = try parsePort(String(EnvConfig.servePublicPort), flag: "servePublicPort")
+        var certificatePath = EnvConfig.serveTLSCertificate
+        var keyPath = EnvConfig.serveTLSKey
+        var publicFlags: [String] = []
 
         var i = 0
         func value(for flag: String) throws -> String {
@@ -121,6 +142,17 @@ enum ServeCommand {
                 viewerPort = try parsePort(try value(for: arg), flag: arg)
             case "--vnc-port":
                 vncPort = try parsePort(try value(for: arg), flag: arg)
+            case "--public-url":
+                publicURL = try value(for: arg)
+            case "--public-port":
+                publicPort = try parsePort(try value(for: arg), flag: arg)
+                publicFlags.append(arg)
+            case "--tls-cert":
+                certificatePath = (try value(for: arg) as NSString).expandingTildeInPath
+                publicFlags.append(arg)
+            case "--tls-key":
+                keyPath = (try value(for: arg) as NSString).expandingTildeInPath
+                publicFlags.append(arg)
             case _ where PermissionPolicy.skipPermissionsOptions.contains(arg):
                 throw ServeArgumentError.skipPermissionsRefused(arg)
             default:
@@ -131,7 +163,15 @@ enum ServeCommand {
         let options = viewer
             ? ViewerOptions(viewerPort: viewerPort, vncPort: vncPort, passwordFile: ViewerPassword.defaultPath)
             : nil
-        return ServeConfig(port: port, tokenFile: tokenFile, allowedOrigins: allowedOrigins, viewer: options)
+        var publicMode: PublicServe.Options?
+        if !publicURL.isEmpty {
+            publicMode = PublicServe.Options(publicURL: try PublicURL(publicURL), port: publicPort,
+                                             certificatePath: certificatePath, keyPath: keyPath)
+        } else if let flag = publicFlags.first {
+            throw ServeArgumentError.publicOptionWithoutURL(flag)
+        }
+        return ServeConfig(port: port, tokenFile: tokenFile, allowedOrigins: allowedOrigins, viewer: options,
+                           publicMode: publicMode)
     }
 
     /// A port number from a command line: 1 to 65535.
@@ -158,26 +198,37 @@ enum ServeCommand {
             return CLIDispatch.usageExitCode
         }
         var password: String?
+        var publicMode: PublicServe.Prepared?
         do {
             token = try ServeToken.load(path: config.tokenFile)
             if let viewer = config.viewer { password = try ViewerPassword.load(path: viewer.passwordFile) }
+            if let options = config.publicMode {
+                publicMode = try PublicServe.prepare(options, oauthDirectory: OAuthStateFile.defaultDirectory,
+                                                     viewer: config.viewer != nil)
+            }
         } catch {
             fputs("Error: \(error.localizedDescription)\n", stderr)
             return 1
         }
 
-        let (server, registry) = MirroirMCP.startServer(skipPermissions: false, transport: .http)
+        // Public mode accepts owner-made machine clients, so it says so in server/discover.
+        let (server, registry) = MirroirMCP.startServer(
+            skipPermissions: false, transport: .http,
+            extensions: publicMode == nil ? [] : [OAuthMetadata.clientCredentialsExtension])
         let mainThread = SerialJobLoop()
         let exitOnFailure: @Sendable (String) -> Void = { reason in
             DebugLog.persist("serve", "a listener stopped serving (\(reason)); exiting")
             Darwin.exit(listenerFailureExitCode)
         }
+        // The static token admits loopback clients on both the MCP endpoint and the viewer;
+        // the public listener has gates of its own and never takes it.
+        let gate = AccessGate(credential: .serveToken(token))
         var viewer: ViewerService?
         if let options = config.viewer, let password {
             let viewerBridge = ActiveTargetWindowBridge(registry: registry)
             do {
                 viewer = try ViewerService.start(
-                    options: options, token: token, password: password, allowedOrigins: config.allowedOrigins,
+                    options: options, gate: gate, password: password, allowedOrigins: config.allowedOrigins,
                     caller: ViewerLoopToolCaller(server: server, loop: mainThread, bridge: viewerBridge),
                     bridge: viewerBridge,
                     dragMode: ViewerService.configuredDragMode, onFailure: exitOnFailure)
@@ -188,10 +239,10 @@ enum ServeCommand {
             DebugLog.persist("serve", "viewer: http://\(LoopbackListener.host):\(options.viewerPort)/ and "
                 + "vnc://\(LoopbackListener.host):\(options.vncPort) (password file \(options.passwordFile))")
         }
-        let endpoint = MCPHTTPEndpoint.Config(token: token, allowedOrigins: config.allowedOrigins)
+        let endpoint = MCPHTTPEndpoint.Config(gate: gate, allowedOrigins: config.allowedOrigins)
         // A listener that stops serving leaves a process nobody can reach.
         // Exiting lets launchd start a fresh one, and releases held input on the way out.
-        let listener = NetworkHTTPServer(port: config.port, onFailure: exitOnFailure)
+        let listener = NetworkHTTPServer(mode: .loopback(port: config.port), onFailure: exitOnFailure)
         do {
             try listener.start(responder: responder(for: server, endpoint: endpoint, on: mainThread,
                                                     viewer: viewer?.hub))
@@ -203,6 +254,23 @@ enum ServeCommand {
         DebugLog.persist("serve", "mirroir-mcp serve: listening on "
             + "http://\(LoopbackListener.host):\(listener.boundPort ?? config.port)"
             + "\(MCPHTTPEndpoint.path) (token file \(config.tokenFile))")
+        // Held for as long as the process serves: the listener lives with it.
+        var publicServe: PublicServe?
+        if let publicMode {
+            do {
+                publicServe = try PublicServe.start(
+                    publicMode, allowedOrigins: config.allowedOrigins,
+                    mcpReply: { mcpReply(for: server, endpoint: $0, on: mainThread, viewer: viewer?.hub) },
+                    viewerHub: viewer?.hub, onFailure: exitOnFailure)
+            } catch {
+                fputs("Error: public mode could not start: \(error.localizedDescription)\n", stderr)
+                return 1
+            }
+            let publicURL = publicMode.options.publicURL
+            DebugLog.persist("serve", "public: \(publicURL.origin)\(MCPHTTPEndpoint.path) on port "
+                + "\(publicServe?.boundPort ?? publicMode.options.port), OAuth access tokens only"
+                + (viewer == nil ? "" : "; viewer at \(publicURL.origin)\(PublicListenerRouter.viewerPrefix)/"))
+        }
         mainThread.run()
     }
 
@@ -221,17 +289,26 @@ enum ServeCommand {
     ) -> HTTPResponder {
         HTTPResponder(
             refuse: { MCPHTTPEndpoint.refusalBeforeBody($0, config: endpoint) },
-            respond: { request, channel in
-                MCPHTTPEndpoint.respond(to: request, config: endpoint, channel: channel) { rpc, call in
-                    if TextRecognitionWarmUp.callWaits(method: rpc.method, toolName: rpc.params?.getToolName()) {
-                        warmUp.waitUntilFinished(isCancelled: { call.isCancelled })
-                    }
-                    return loop.perform {
-                        guard !call.isCancelled else { return nil }
-                        guard let viewer, rpc.method == "tools/call" else { return server.handleRequest(rpc, call: call) }
-                        return viewer.duringAgentCall { server.handleRequest(rpc, call: call) }
-                    }
+            respond: mcpReply(for: server, endpoint: endpoint, on: loop, viewer: viewer, warmUp: warmUp))
+    }
+
+    /// How an MCP request that passed `endpoint`'s head checks is answered,
+    /// on whichever listener it arrived: the loopback one or the public one.
+    static func mcpReply(
+        for server: MCPServer, endpoint: MCPHTTPEndpoint.Config, on loop: SerialJobLoop, viewer: ViewerHub? = nil,
+        warmUp: TextRecognitionWarmUp = .shared
+    ) -> @Sendable (HTTPRequest, any HTTPExchangeChannel) -> HTTPReply {
+        { request, channel in
+            MCPHTTPEndpoint.respond(to: request, config: endpoint, channel: channel) { rpc, call in
+                if TextRecognitionWarmUp.callWaits(method: rpc.method, toolName: rpc.params?.getToolName()) {
+                    warmUp.waitUntilFinished(isCancelled: { call.isCancelled })
                 }
-            })
+                return loop.perform {
+                    guard !call.isCancelled else { return nil }
+                    guard let viewer, rpc.method == "tools/call" else { return server.handleRequest(rpc, call: call) }
+                    return viewer.duringAgentCall { server.handleRequest(rpc, call: call) }
+                }
+            }
+        }
     }
 }
