@@ -30,6 +30,18 @@
 </p>
 <p align="center"><em>"Be my DJ": the agent asks for a vibe, builds a Gui Boratto-style playlist in Spotify and starts it. A real iPhone, sped up.</em></p>
 
+More things to ask your agent, each a [skill](https://github.com/jfarcand/mirroir-skills#personal-assistant) walked on a real iPhone. Anything that sends, posts, saves or calls waits for your yes:
+
+- [Be my DJ](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/spotify/be-my-dj.md): build a Spotify playlist and play it
+- [Read today's schedule](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/calendar/check-today.md) or [create an event](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/calendar/create-event.md)
+- [Add a reminder](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/reminders/add-reminder.md) or [list today's](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/reminders/list-today.md)
+- [Summarize unread mail](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/mail/read-unread.md), [reply to an email](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/mail/reply.md), [find mail from a sender](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/mail/search-sender.md)
+- [Summarize unread texts](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/messages/read-unread.md) or [reply to one](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/messages/reply.md)
+- [List missed calls](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/phone/missed-calls.md), [write a note](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/notes/create-note.md), [travel time to a place](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/maps/save-directions.md), [the forecast](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/weather/check-forecast.md)
+- [Post a story from your latest video](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/instagram/story-from-latest-video.md) on Instagram
+- [Morning briefing](https://github.com/jfarcand/mirroir-skills/blob/main/skills/workflows/morning-briefing.md): weather, agenda and mail in one message
+- [Tell me when someone leaves a place](https://github.com/jfarcand/mirroir-skills/blob/main/skills/workflows/find-my-left-place.md), from Find My
+
 mirroir-mcp drives your iPhone through macOS iPhone Mirroring, with the apps already signed in on it and nothing installed on the phone. It works with Claude, Codex, Cursor and other AI apps that support MCP, through [45 tools](docs/tools.md).
 
 ## Quick start
