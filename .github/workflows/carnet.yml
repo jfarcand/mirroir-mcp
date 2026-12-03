@@ -16,9 +16,13 @@ on:
 permissions:
   contents: read
 
+# Only the newest commit of a ref is worth building: a push cancels the run
+# still going for the same branch, main included, and a queued run is replaced
+# instead of waiting. Keyed on `head_ref || ref` so a branch push and its pull
+# request share one group. Release tags are never cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || 'shared' }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   suite:

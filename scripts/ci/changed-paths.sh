@@ -17,8 +17,14 @@
 # those files, and each run queues for up to an hour of macOS runner time.
 # Any other file on main runs them, whether or not it matches a pattern.
 #
-# Reads GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_SHA and PUSH_BEFORE
-# (github.event.before); writes `run=true|false` to GITHUB_OUTPUT.
+# A push cancels the run still going for its ref, so the previous commit's
+# changes may never have been tested: a skip is allowed only when this
+# workflow's run for that commit finished, or there was none.
+#
+# Reads GITHUB_EVENT_NAME, GITHUB_REF, GITHUB_SHA, PUSH_BEFORE
+# (github.event.before), GITHUB_REPOSITORY and GITHUB_WORKFLOW_REF, and asks
+# the GitHub API through `gh` (GH_TOKEN with actions: read); writes
+# `run=true|false` to GITHUB_OUTPUT.
 
 set -euo pipefail
 
@@ -56,7 +62,28 @@ is_doc_only_path() {
     return 1
 }
 
+# How this workflow's run for the previous commit ended: "absent" when the
+# commit started none, "unknown" when the API cannot say.
+previous_run_outcome() {
+    local workflow_path
+    # owner/repo/.github/workflows/x.yml@refs/heads/main -> .github/workflows/x.yml
+    workflow_path="${GITHUB_WORKFLOW_REF#*/*/}"
+    workflow_path="${workflow_path%@*}"
+    gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$before&event=push" --jq \
+        "[.workflow_runs[] | select(.path == \"$workflow_path\")][0]
+         | if . == null then \"absent\" else (.conclusion // \"unfinished\") end" \
+        2>/dev/null || echo unknown
+}
+
 before="${PUSH_BEFORE:-$ZERO_OID}"
+
+if [ "$before" != "$ZERO_OID" ]; then
+    outcome="$(previous_run_outcome)"
+    case "$outcome" in
+        absent|success|failure) ;;
+        *) decide true "the run for ${before:0:12} ended $outcome, so its changes were never tested" ;;
+    esac
+fi
 
 if [ "$GITHUB_REF" = refs/heads/main ]; then
     before_is_known || decide true "main push with no known previous commit"

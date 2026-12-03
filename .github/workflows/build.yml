@@ -22,9 +22,8 @@ on:
       - 'Package.swift'
       - 'Package.resolved'
       - 'scripts/**'
-      # mirroir-run hands ios blocks to this binary: the both-toolchains step
-      # below runs the runner against it, so a runner change reruns it too.
-      - 'runner/**'
+      # Not runner/**: runner.yml owns the Rust side, so a runner-only push
+      # starts no Swift build. The lanes below meet the runner on every Swift push.
       - '.github/actions/setup-embacle/**'
       - '.github/actions/setup-fake-mirroring/**'
       - '.github/actions/setup-playwright/**'
@@ -42,22 +41,21 @@ on:
       - 'Package.swift'
       - 'Package.resolved'
       - 'scripts/**'
-      # mirroir-run hands ios blocks to this binary: the both-toolchains step
-      # below runs the runner against it, so a runner change reruns it too.
-      - 'runner/**'
+      # Not runner/**: runner.yml owns the Rust side, so a runner-only push
+      # starts no Swift build. The lanes below meet the runner on every Swift push.
       - '.github/actions/setup-embacle/**'
       - '.github/actions/setup-fake-mirroring/**'
       - '.github/actions/setup-playwright/**'
       - '.github/workflows/build.yml'
   workflow_dispatch:
 
-# Cancel superseded runs to save the scarce macOS runner slots. Keyed on
-# `head_ref || ref` so a branch push and the pull request for it share one group.
-# Never on main or a tag: each of those commits keeps its own complete run.
+# Only the newest commit of a ref is worth building: a push cancels the run
+# still going for the same branch, main included, and a queued run is replaced
+# instead of waiting. Keyed on `head_ref || ref` so a branch push and its pull
+# request share one group. Release tags are never cancelled.
 concurrency:
-  # On main every commit keeps its own run: a third push must not replace a queued second one.
-  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}${{ github.ref == 'refs/heads/main' && format('-{0}', github.sha) || '' }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/') }}
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
   unit-tests:
@@ -90,11 +88,17 @@ jobs:
   # protocol smoke checks, against the release binary. Every lane launches its
   # own pack, so none depends on what ran before it.
   lanes:
-    name: Runner lanes (FakeMirroring)
+    name: Runner lanes (${{ matrix.lanes }})
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 45
     permissions:
       contents: read
+    # Two runners, about 13 minutes of lanes each. The Clock emit and its
+    # replay stay together: the replay reads what the emit wrote.
+    strategy:
+      fail-fast: false
+      matrix:
+        lanes: [ios-and-games, board-emit-viewer]
     steps:
       - uses: actions/checkout@v7
 
@@ -142,9 +146,15 @@ jobs:
         with:
           toolchain: 1.99.1
 
-      # mirroir-run kills a hung block at the budget its steps earn; the step
-      # bound also covers the runner's own build, so CI can never hang here.
+      - name: Build mirroir-run (runner)
+        timeout-minutes: 15
+        working-directory: runner
+        run: cargo build --locked
+
+      # mirroir-run kills a hung block at the budget its steps earn, and the
+      # step bound backs it, so CI can never hang here.
       - name: mirroir-run → mirroir-mcp ios block (FakeMirroring)
+        if: matrix.lanes == 'ios-and-games'
         timeout-minutes: 15
         working-directory: runner
         env:
@@ -158,7 +168,6 @@ jobs:
           RUST_LOG: info,mirroir_run::target::ios=debug
         run: |
           set -euo pipefail
-          cargo build --locked
           ./target/debug/mirroir-run --sample samples/ios-fixture 2>&1 | tee ios-fixture.log
           # A skipped block must not pass as green: the run has to show the
           # hand-off, the live capture, and the comparison it fed.
@@ -185,6 +194,7 @@ jobs:
       # synthetic, text-only Brawl Stars packs in mirroir-skills' default
       # branch. Every step has to pass: a skipped or unevaluated one fails.
       - name: mirroir-run → game shell and result screen (FakeMirroring)
+        if: matrix.lanes == 'ios-and-games'
         timeout-minutes: 15
         working-directory: runner
         env:
@@ -222,6 +232,7 @@ jobs:
       # and a budget key typo is refused at parse. Play quality is never
       # judged here; only the real device does that.
       - name: mirroir-run → scene step loop mechanics (FakeMirroring)
+        if: matrix.lanes == 'ios-and-games'
         timeout-minutes: 20
         working-directory: runner
         env:
@@ -306,6 +317,7 @@ jobs:
       # budget (66), a failing picker stops with decider_failed (1), and a
       # step that names no picker is refused before any touch (1).
       - name: mirroir-run → board scene (FakeMirroring)
+        if: matrix.lanes == 'board-emit-viewer'
         timeout-minutes: 20
         working-directory: runner
         env:
@@ -412,6 +424,7 @@ jobs:
       # .mirroir/ scenario that mirroir-run's own validator accepts, and a
       # recording whose tap carries no label is refused with nothing written.
       - name: record renders a scenario mirroir-run validates
+        if: matrix.lanes == 'board-emit-viewer'
         timeout-minutes: 5
         env:
           # The global drift-defaults.yaml layer the emit seeds and the
@@ -450,6 +463,7 @@ jobs:
       # embedded embacle runner off (so the BFS advisor is the heuristic one,
       # not a vision model), local OCR as the describer, and a fixed seed.
       - name: generate_skill emits the Clock scenario (FakeMirroring)
+        if: matrix.lanes == 'board-emit-viewer'
         timeout-minutes: 10
         env:
           MIRROIR_BUNDLE_ID: com.jfarcand.FakeMirroring
@@ -509,6 +523,7 @@ jobs:
       # tap at the "Add Alarm" coordinates describe_screen reports, a capture
       # naming that label, then finish with emit=true into its own consumer.
       - name: generate_skill start/capture/finish emits a Clock scenario (FakeMirroring)
+        if: matrix.lanes == 'board-emit-viewer'
         timeout-minutes: 10
         env:
           MIRROIR_BUNDLE_ID: com.jfarcand.FakeMirroring
@@ -539,6 +554,7 @@ jobs:
           done
 
       - name: mirroir-run replays the emitted Clock scenario (FakeMirroring)
+        if: matrix.lanes == 'board-emit-viewer'
         timeout-minutes: 10
         working-directory: runner
         env:
@@ -614,9 +630,11 @@ jobs:
       # JPEG; then as the browser comes, logging the decoder it chose), a click
       # on "General", and describe_screen through the same serve to see it opened.
       - uses: ./.github/actions/setup-playwright
+        if: matrix.lanes == 'board-emit-viewer'
         env:
           MIRROIR_PLAYWRIGHT_HOME: /tmp/mirroir-pw
       - name: Live viewer in a browser (FakeMirroring)
+        if: matrix.lanes == 'board-emit-viewer'
         timeout-minutes: 10
         env:
           MIRROIR_PLAYWRIGHT_HOME: /tmp/mirroir-pw
@@ -624,7 +642,7 @@ jobs:
         run: scripts/viewer-e2e.sh
 
       - name: Upload emitted Clock contract
-        if: always()
+        if: always() && matrix.lanes == 'board-emit-viewer'
         uses: actions/upload-artifact@v7
         with:
           name: clock-emit-contract
@@ -637,11 +655,13 @@ jobs:
             runner/target/mirroir-ios/clock/
 
       - name: Binary info
+        if: matrix.lanes == 'ios-and-games'
         run: |
           ls -lh .build/release/mirroir-mcp
           file .build/release/mirroir-mcp
 
       - name: Test MCP initialize
+        if: matrix.lanes == 'ios-and-games'
         run: |
           echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' \
             | .build/release/mirroir-mcp 2>/dev/null \
@@ -654,6 +674,7 @@ jobs:
           "
 
       - name: Test tools/list
+        if: matrix.lanes == 'ios-and-games'
         run: |
           printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}\n' \
             | .build/release/mirroir-mcp --dangerously-skip-permissions 2>/dev/null \
@@ -668,6 +689,7 @@ jobs:
           "
 
       - name: Test tool schemas
+        if: matrix.lanes == 'ios-and-games'
         run: |
           printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}\n' \
             | .build/release/mirroir-mcp --dangerously-skip-permissions 2>/dev/null \
@@ -700,6 +722,7 @@ jobs:
           "
 
       - name: Test fail-closed default (readonly only)
+        if: matrix.lanes == 'ios-and-games'
         run: |
           # Run from a scratch directory granting nothing. The policy reads the
           # project-local config ahead of the global one, so the question stays
@@ -722,6 +745,7 @@ jobs:
           "
 
       - name: Test --yolo alias matches --dangerously-skip-permissions
+        if: matrix.lanes == 'ios-and-games'
         run: |
           # The step tests that the two flags are aliases, so it compares them
           # against each other rather than restating the roster — a count here
@@ -740,6 +764,7 @@ jobs:
           "
 
       - name: Test unknown method returns error
+        if: matrix.lanes == 'ios-and-games'
         run: |
           printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\n{"jsonrpc":"2.0","id":2,"method":"nonexistent/method","params":{}}\n' \
             | .build/release/mirroir-mcp 2>/dev/null \
@@ -753,6 +778,7 @@ jobs:
           "
 
       - name: Test invalid JSON is handled
+        if: matrix.lanes == 'ios-and-games'
         run: |
           printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}\nthis is not json\n' \
             | .build/release/mirroir-mcp 2>/dev/null \
