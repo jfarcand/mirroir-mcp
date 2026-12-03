@@ -1,6 +1,6 @@
 ---
-// ABOUTME: The mirroir.dev landing page: hero, skill browser, demo videos, install, the three modes, safety and a short FAQ.
-// ABOUTME: Reference material (install options, tools, skills, testing, comparison) lives on pages/docs.astro.
+// ABOUTME: The mirroir.dev landing page: hero, skill browser, demo videos, the three modes, install and safety.
+// ABOUTME: Reference material (install options, viewer, tools, skills, testing) lives on pages/docs.astro.
 import Layout from "../layouts/Layout.astro";
 import SkillBrowser from "../components/SkillBrowser.astro";
 import { Code } from "astro:components";
@@ -26,17 +26,6 @@ const pipeline = `your agent ──MCP──▶ mirroir ──iPhone Mirroring�
 const repoDocs = "https://github.com/jfarcand/mirroir-mcp/blob/main/docs/";
 // GitHub serves the newest release asset at this fixed path.
 const mcpbUrl = "https://github.com/jfarcand/mirroir-mcp/releases/latest/download/mirroir-mcp.mcpb";
-const skillTimer = `---
-name: Set Timer
-app: Clock
----
-
-## Steps
-
-1. Launch **Clock**
-2. Tap "Timer"
-3. Tap "Start"
-4. Verify "Pause" is visible`;
 ---
 
 <Layout
@@ -52,7 +41,7 @@ app: Clock
       Let your agent use your real iPhone.
     </p>
     <p class="subtitle">
-      Any MCP agent drives your iPhone through macOS iPhone Mirroring: errands across your apps, games, and flows that compile into replays with no LLM. <strong>Nothing to install on the phone.</strong>
+      Errands across your apps, games, and flows that replay with no LLM. <strong>Nothing to install on the phone.</strong>
     </p>
     <div class="hero-cta">
       <a class="btn-primary" href="#demo">Watch the demo</a>
@@ -239,39 +228,20 @@ app: Clock
     <div class="example-cards">
       <div class="example-card">
         <p class="example-prompt">Your personal agent</p>
-        <p class="example-steps">Errands across the apps already signed in on your phone. It reads the screen and, on macOS 26, listens: a saved recipe reel becomes a grocery list.</p>
+        <p class="example-steps">Errands across the apps already signed in on your phone.</p>
         <p class="example-steps"><a href="#skills">What to ask it</a></p>
       </div>
       <div class="example-card">
         <p class="example-prompt">Games</p>
-        <p class="example-steps">It plays turn-based and tap-driven games, frame by frame, under a budget. With Stockfish choosing the moves, it beat Chess.com's strongest bot.</p>
+        <p class="example-steps">Turn-based and tap games, frame by frame. It beat Chess.com's strongest bot.</p>
         <p class="example-steps"><a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/games.md" rel="noopener noreferrer">Details on GitHub</a></p>
       </div>
       <div class="example-card">
         <p class="example-prompt">Automation</p>
-        <p class="example-steps">A flow that worked becomes a skill that compiles into a replay with no LLM. On a Mac with your iPhone, <code>mirroir-run</code> runs it with web and API checks, and flags drift.</p>
+        <p class="example-steps">A flow that worked replays with no LLM, in CI, and flags drift.</p>
         <p class="example-steps"><a href="https://github.com/jfarcand/mirroir-mcp#the-framework" rel="noopener noreferrer">Details on GitHub</a></p>
       </div>
     </div>
-    <h3 class="compare-title">Reach the phone without MCP</h3>
-    <div class="viewer-block">
-      <div class="viewer-copy">
-        <p>Not every client can connect to a phone over MCP. The viewer opens the same phone, live, to the ones that can't, from another computer, and you can watch any run as it happens.</p>
-        <ul class="short-list">
-          <li><strong>Over VNC.</strong> mirroir speaks the standard VNC protocol (RFB 3.3 to 3.8), so a VNC client, such as a GitHub Actions job through a tunnel, can see and drive the phone. Tested with macOS Screen Sharing.</li>
-          <li><strong>In a browser.</strong> The viewer page streams the phone and takes clicks and keys, so a browser agent such as Claude in Chrome can work from the picture.</li>
-          <li><strong>Same rules.</strong> Input from either becomes the same tool calls as an agent's, under the same permissions.</li>
-        </ul>
-      </div>
-      <figure class="viewer-shot">
-        <img src={`${import.meta.env.BASE_URL}viewer-clients.png`} alt="The same iPhone screen, Clock's stopwatch, open at once in macOS Screen Sharing over VNC and in the mirroir viewer page in Chrome." width="825" height="900" loading="lazy" />
-        <figcaption>Screen Sharing over VNC, left; the viewer page in Chrome, right.</figcaption>
-      </figure>
-    </div>
-    <p class="alt-install"><code>mirroir-mcp install-agent --viewer</code> &middot; <a href={`${docs}#viewer`}>How it works</a></p>
-    <h3 class="compare-title">A skill is a short Markdown file</h3>
-    <Code code={skillTimer} lang="markdown" theme="github-dark" />
-    <p class="alt-install">Steps match text on screen, not coordinates. Once compiled, <code>mirroir test</code> replays it without an LLM. <a href="https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/clock/set-timer.md" rel="noopener noreferrer">The full skill</a> &middot; <a href="#skills">More skills</a></p>
   </section>
 
   <!-- How it works -->
@@ -325,33 +295,7 @@ app: Clock
       <li><strong>Block apps.</strong> List Wallet or your bank, and mirroir won't open them or tap their icons.</li>
       <li><strong>Stop anytime.</strong> Quit iPhone Mirroring or lock the Mac.</li>
     </ul>
-    <p><a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/security.md" rel="noopener noreferrer">Security model</a></p>
-  </section>
-
-  <!-- FAQ -->
-  <section>
-    <h2>FAQ</h2>
-    <div class="faq-list">
-      <details>
-        <summary>Does it work with any iPhone app?</summary>
-        <p>Any app iPhone Mirroring shows, through taps, swipes, typing and two-finger gestures. Real-time multi-touch games stay out of reach.</p>
-      </details>
-      <details>
-        <summary>Will it take over my Mac?</summary>
-        <p>Through macOS 27.2, taps, typing and scrolls reach the phone while you keep working. Opening an app, Home, the App Switcher and Spotlight bring iPhone Mirroring to the front, and so does a drag or pinch for a moment. On later macOS, each action brings it forward.</p>
-      </details>
-      <details>
-        <summary>Does my phone's audio leave my Mac?</summary>
-        <p>No. On macOS 26, macOS transcribes it on the Mac. Screenshots go to the model that runs your agent.</p>
-      </details>
-      <details>
-        <summary>Which agents work with it?</summary>
-        <p>Any MCP client: Claude Code, Codex, Cursor, Claude Desktop, Hermes and more.</p>
-      </details>
-    </div>
-    <p>
-      <a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/faq.md" rel="noopener noreferrer">Full FAQ</a>
-    </p>
+    <p><a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/security.md" rel="noopener noreferrer">Security model</a> &middot; <a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/faq.md" rel="noopener noreferrer">FAQ</a></p>
   </section>
 
   <!-- Carousel initialization -->
