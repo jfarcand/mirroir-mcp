@@ -91,7 +91,7 @@ struct CoreMLElementDetectorTests {
         )!
 
         // Reduced content bounds (simulates Larger display mode)
-        let reducedBounds = CGRect(x: 0, y: 0, width: 600, height: 1400)
+        let reducedBounds = CGRect(x: 0, y: 0, width: 600, height: 1314)
         let scaledElement = CoreMLElementDetector.convertBoundingBox(
             bbox: bbox, label: "A", confidence: 0.9,
             mapping: WindowPointMapping(

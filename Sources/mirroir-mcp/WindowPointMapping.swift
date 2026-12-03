@@ -35,6 +35,17 @@ struct WindowPointMapping {
     /// Frame pixels per window point.
     let backingScale: Double
 
+    /// Largest relative difference between the X and Y content-to-window scales
+    /// that still counts as display-mode borders. Larger mode shrinks the iOS
+    /// content uniformly, so both axes scale alike; a dark screen whose content
+    /// simply ends early narrows the bounds unevenly (×1.27 by ×1.77 on a
+    /// WhatsApp search screen) and must not be scaled.
+    static let borderScaleTolerance = 0.05
+
+    /// Smallest dark band, as a fraction of the frame on each axis, that counts
+    /// as display-mode borders rather than rounded corners or the home indicator.
+    static let borderMarginFraction = 0.05
+
     init(imageWidth: Int, imageHeight: Int, windowSize: CGSize, contentBounds: CGRect) {
         windowWidth = Double(windowSize.width)
         windowHeight = Double(windowSize.height)
@@ -51,17 +62,20 @@ struct WindowPointMapping {
         // differences (< 5% per axis) are ignored — they come from the
         // phone's rounded corners and home indicator, not from display mode
         // borders. In Larger mode the content is typically 10-20% smaller.
-        // A dark app narrows the bounds on one axis only, and must not be scaled.
-        let widthMargin = Double(imageWidth) * 0.05
-        let heightMargin = Double(imageHeight) * 0.05
-        bordersDetected = Double(contentBounds.width) < Double(imageWidth) - widthMargin
+        // A dark app can narrow the bounds on one axis or on both; Larger mode
+        // borders keep the content's aspect, so the two scales must agree.
+        let widthMargin = Double(imageWidth) * Self.borderMarginFraction
+        let heightMargin = Double(imageHeight) * Self.borderMarginFraction
+        let narrowedBothAxes = Double(contentBounds.width) < Double(imageWidth) - widthMargin
             && Double(contentBounds.height) < Double(imageHeight) - heightMargin
+        let contentXScale = windowWidth / max(Double(contentBounds.width) / backingScale, 1.0)
+        let contentYScale = windowHeight / max(Double(contentBounds.height) / backingScale, 1.0)
+        let scaleSpread = abs(contentXScale - contentYScale) / max(contentXScale, contentYScale)
+        bordersDetected = narrowedBothAxes && scaleSpread <= Self.borderScaleTolerance
 
         if bordersDetected {
-            let contentWidth = Double(contentBounds.width) / backingScale
-            let contentHeight = Double(contentBounds.height) / backingScale
-            xScale = windowWidth / max(contentWidth, 1.0)
-            yScale = windowHeight / max(contentHeight, 1.0)
+            xScale = contentXScale
+            yScale = contentYScale
         } else {
             xScale = 1.0
             yScale = 1.0

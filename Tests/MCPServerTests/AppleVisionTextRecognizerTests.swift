@@ -188,7 +188,7 @@ struct AppleVisionTextRecognizerTests {
         )
 
         // Reduced content bounds (simulates Larger display mode border)
-        let reducedBounds = CGRect(x: 0, y: 0, width: 600, height: 1400)
+        let reducedBounds = CGRect(x: 0, y: 0, width: 600, height: 1314)
         let scaledElements = try recognizer.recognizeText(
             in: image, windowSize: windowSize, contentBounds: reducedBounds
         )
@@ -275,7 +275,7 @@ struct AppleVisionTextRecognizerTests {
         )
 
         // Reduced content bounds (borders detected → scale to fill window)
-        let reducedBounds = CGRect(x: 0, y: 0, width: 600, height: 1400)
+        let reducedBounds = CGRect(x: 0, y: 0, width: 600, height: 1314)
         let scaledElements = try recognizer.recognizeText(
             in: image, windowSize: windowSize, contentBounds: reducedBounds
         )
