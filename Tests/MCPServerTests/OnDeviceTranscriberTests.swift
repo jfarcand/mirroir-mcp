@@ -16,8 +16,19 @@
 // ABOUTME: Tests the real on-device transcriber, with speech from macOS's own `say`, and the capture's refusal of a gone app.
 // ABOUTME: Before macOS 26 the transcriber must refuse plainly instead; ListenIntegrationTests records a real app.
 
+import ScreenCaptureKit
 import XCTest
 @testable import mirroir_mcp
+
+/// Carries the shareable-content query's error out of its completion handler.
+private final class RefusalBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Error?
+
+    var value: Error? { lock.withLock { stored } }
+
+    func set(_ error: Error?) { lock.withLock { stored = error } }
+}
 
 final class OnDeviceTranscriberTests: XCTestCase {
 
@@ -91,11 +102,33 @@ final class OnDeviceTranscriberTests: XCTestCase {
         try checkWords(engine: .speech, expectedEngine: "speech")
     }
 
+    /// The error macOS answers the shareable-content query with, nil when it
+    /// answers with content: the query the capture makes before it looks for the app.
+    private func shareableContentRefusal() -> Error? {
+        let done = DispatchSemaphore(value: 0)
+        let box = RefusalBox()
+        SCShareableContent.getExcludingDesktopWindows(false, onScreenWindowsOnly: false) { _, error in
+            box.set(error)
+            done.signal()
+        }
+        done.wait()
+        return box.value
+    }
+
+    /// A process that is not running is not shareable. Without the Screen
+    /// Recording grant macOS refuses the query before any app is looked up, so
+    /// there the capture must report exactly that permission refusal.
     func testAProcessThatIsNotRunningIsNotShareable() {
+        let refusal = shareableContentRefusal()
         let reply = ScreenCaptureKitAudio().captureAudio(
             pid: pid_t(Int32.max), seconds: 1, stopRule: .fromSettings,
             to: directory.appendingPathComponent("none.caf"))
-        XCTAssertEqual(reply, .appNotShareable)
+        guard let refusal else {
+            return XCTAssertEqual(reply, .appNotShareable)
+        }
+        XCTAssertEqual((refusal as? SCStreamError)?.code, .userDeclined,
+                       "the query failed for another reason than the Screen Recording grant: \(refusal)")
+        XCTAssertEqual(reply, .failed("no shareable content: \(refusal.localizedDescription)"))
     }
 
     func testALanguageWithNoModelIsNamed() throws {
