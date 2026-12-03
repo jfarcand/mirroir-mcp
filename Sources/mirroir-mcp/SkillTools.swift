@@ -442,12 +442,17 @@ extension MirroirMCP {
         let hasExtension = name.hasSuffix(".yaml") || name.hasSuffix(".md")
         let targetStem = hasExtension ? (fileName as NSString).deletingPathExtension : fileName
         let wantedExtension = (name as NSString).pathExtension
+        // A name with folders ("mail/read-unread") matches only skills whose path ends with them.
+        let wantedPathStem: String? = name.contains("/") ? skillStem(name) : nil
 
         var fullStems: [String] = []
         var groups: [String: (relPath: String, paths: [String])] = [:]
         for dir in dirs {
             for relPath in findSkillFiles(in: dir) {
                 guard skillStem((relPath as NSString).lastPathComponent) == targetStem else { continue }
+                if let wanted = wantedPathStem, !("/" + skillStem(relPath)).hasSuffix("/" + wanted) {
+                    continue
+                }
                 if sameExtensionOnly, hasExtension,
                    (relPath as NSString).pathExtension != wantedExtension { continue }
                 let fullStem = skillStem(relPath)

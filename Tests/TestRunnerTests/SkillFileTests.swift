@@ -54,7 +54,7 @@ final class SkillFileTests: XCTestCase {
 
     func testSkillCount() {
         let stems = skillStems()
-        XCTAssertEqual(stems.count, 31, "Expected 31 skills, got \(stems.count): \(stems)")
+        XCTAssertEqual(stems.count, 43, "Expected 43 skills, got \(stems.count): \(stems)")
     }
 
     func testNoUnexpectedUnknownSteps() throws {

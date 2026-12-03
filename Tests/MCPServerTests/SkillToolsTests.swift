@@ -319,6 +319,24 @@ final class SkillToolsTests: XCTestCase {
         XCTAssertEqual(ambiguous.count, 2)
     }
 
+    func testResolveFolderSuffixPicksTheMatchingSkill() {
+        // A cloned skills repo nests skills under skills/, so no exact path matches.
+        createFile("skills/apps/mail/read-unread.md", content: "name: Mail")
+        createFile("skills/apps/messages/read-unread.md", content: "name: Messages")
+        for name in ["mail/read-unread", "apps/mail/read-unread", "apps/mail/read-unread.md"] {
+            let (path, ambiguous) = MirroirMCP.resolveSkill(name: name, dirs: [tmpDir])
+            XCTAssertEqual(path.map { ($0 as NSString).pathComponents.suffix(2).joined(separator: "/") },
+                           "mail/read-unread.md", name)
+            XCTAssertTrue(ambiguous.isEmpty, name)
+        }
+        let (bare, both) = MirroirMCP.resolveSkill(name: "read-unread", dirs: [tmpDir])
+        XCTAssertNil(bare)
+        XCTAssertEqual(both.count, 2)
+        let (partial, none) = MirroirMCP.resolveSkill(name: "ail/read-unread", dirs: [tmpDir])
+        XCTAssertNil(partial, "a folder name must match whole")
+        XCTAssertTrue(none.isEmpty)
+    }
+
     func testResolveNotFound() {
         let (path, ambiguous) = MirroirMCP.resolveSkill(
             name: "nonexistent", dirs: [tmpDir])

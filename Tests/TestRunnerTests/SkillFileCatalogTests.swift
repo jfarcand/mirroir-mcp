@@ -118,9 +118,9 @@ extension SkillFileTests {
 
     func testSaveDirections() throws {
         let s = try parseSkill("apps/maps/save-directions")
-        XCTAssertEqual(s.name, "Get Directions and Travel Time")
+        XCTAssertEqual(s.name, "Travel Time to a Place")
         if !s.steps.isEmpty {
-            XCTAssertEqual(s.steps.count, 11)
+            XCTAssertEqual(s.steps.count, 8)
         }
     }
 
