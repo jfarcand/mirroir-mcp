@@ -1,7 +1,8 @@
 ---
-// ABOUTME: The mirroir.dev landing page: hero, demo videos, install, the three modes, safety and a short FAQ.
+// ABOUTME: The mirroir.dev landing page: hero, skill browser, demo videos, install, the three modes, safety and a short FAQ.
 // ABOUTME: Reference material (install options, tools, skills, testing, comparison) lives on pages/docs.astro.
 import Layout from "../layouts/Layout.astro";
+import SkillBrowser from "../components/SkillBrowser.astro";
 import { Code } from "astro:components";
 import "../styles/global.css";
 import { readFileSync } from "node:fs";
@@ -64,6 +65,8 @@ app: Clock
   </header>
 
   <main>
+  <SkillBrowser />
+
   <!-- Demo Videos -->
   <section class="demo-section" id="demo">
     <h2>Real runs on a real iPhone</h2>
@@ -237,7 +240,7 @@ app: Clock
       <div class="example-card">
         <p class="example-prompt">Your personal agent</p>
         <p class="example-steps">Errands across the apps already signed in on your phone. It reads the screen and, on macOS 26, listens: a saved recipe reel becomes a grocery list.</p>
-        <p class="example-steps"><a href="https://github.com/jfarcand/mirroir-mcp#more-demos" rel="noopener noreferrer">Details on GitHub</a></p>
+        <p class="example-steps"><a href="#skills">What to ask it</a></p>
       </div>
       <div class="example-card">
         <p class="example-prompt">Games</p>
@@ -268,7 +271,7 @@ app: Clock
     <p class="alt-install"><code>mirroir-mcp install-agent --viewer</code> &middot; <a href={`${docs}#viewer`}>How it works</a></p>
     <h3 class="compare-title">A skill is a short Markdown file</h3>
     <Code code={skillTimer} lang="markdown" theme="github-dark" />
-    <p class="alt-install">Steps match text on screen, not coordinates. Once compiled, <code>mirroir test</code> replays it without an LLM. <a href="https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/clock/set-timer.md" rel="noopener noreferrer">The full skill</a> &middot; <a href={`${docs}#skills`}>More skills</a></p>
+    <p class="alt-install">Steps match text on screen, not coordinates. Once compiled, <code>mirroir test</code> replays it without an LLM. <a href="https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/clock/set-timer.md" rel="noopener noreferrer">The full skill</a> &middot; <a href="#skills">More skills</a></p>
   </section>
 
   <!-- How it works -->

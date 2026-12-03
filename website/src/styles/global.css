@@ -607,6 +607,64 @@ section > p {
   margin-bottom: 0;
 }
 
+/* Skill browser (home page) */
+.skill-lead {
+  text-align: center;
+  max-width: 620px;
+  margin: 0 auto 1rem;
+  color: var(--color-muted);
+}
+
+.skill-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.skill-chip {
+  font-size: 0.8rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.skill-chip[aria-pressed="true"] {
+  border-color: var(--color-accent);
+  color: var(--color-accent);
+}
+
+.skill-copy {
+  font-size: 0.72rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 4px;
+  border: 1px solid var(--color-border);
+  background: transparent;
+  color: var(--color-muted);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.skill-copy:hover {
+  color: var(--color-accent);
+  border-color: var(--color-accent);
+}
+
+#skills #skill-results {
+  max-width: 720px;
+  margin: 0.75rem auto 0;
+}
+
+#skills .skill-desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
 /* Skill search */
 .skill-search-wrap {
   margin-top: 1rem;

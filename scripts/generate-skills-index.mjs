@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // ABOUTME: Generates a static skills-index.json for the website build.
-// ABOUTME: Fetches skill metadata from the GitHub API and writes a JSON file that Astro reads at build time.
+// ABOUTME: Lists skills through the GitHub API, reads each from the raw host, and writes the JSON Astro reads at build time.
 
 const REPO = "jfarcand/mirroir-skills";
 const SKILLS_BASE = `https://github.com/${REPO}`;
@@ -19,6 +19,17 @@ function frontmatterField(content, key) {
   const block = fm ? fm[1] : content;
   const m = block.match(new RegExp(`^${key}:\\s*(.+)$`, "m"));
   return m ? m[1].trim() : "";
+}
+
+// A SKILL.md's `tags: ["a", "b"]` frontmatter list; empty when absent or unreadable.
+function tagsField(content) {
+  const raw = frontmatterField(content, "tags");
+  try {
+    const tags = JSON.parse(raw);
+    return Array.isArray(tags) ? tags.map(String) : [];
+  } catch {
+    return [];
+  }
 }
 
 // A SKILL.md's description is the first prose paragraph after the frontmatter,
@@ -62,17 +73,14 @@ async function main() {
 
   const skills = [];
   for (const f of skillFiles) {
-    const res = await fetch(
-      `https://api.github.com/repos/${REPO}/contents/${f.path}`,
-      { headers }
-    );
+    // The raw host serves the file as UTF-8 text and does not count against the
+    // GitHub API's hourly limit (60 calls without a token), so only the tree is an API call.
+    const res = await fetch(`${RAW_BASE}/${f.path}`);
     if (!res.ok) {
       console.warn(`  Skipping ${f.path}: ${res.status}`);
       continue;
     }
-    const data = await res.json();
-    // Decode the base64 blob as UTF-8 (atob yields latin1 → mojibake on accents).
-    const content = Buffer.from(data.content, "base64").toString("utf-8");
+    const content = await res.text();
     const parts = f.path.split("/");
     // Drop the leading `skills/` segment from the displayed category.
     const category = parts.slice(1, -1).join("/");
@@ -80,6 +88,9 @@ async function main() {
       name: frontmatterField(content, "name") || f.path,
       description: descriptionField(content),
       app: frontmatterField(content, "app"),
+      tags: tagsField(content),
+      // The name an agent passes to get_skill: the path under skills/, without .md.
+      id: f.path.replace(/^skills\//, "").replace(/\.md$/, ""),
       path: f.path,
       category,
       url: `${SKILLS_BASE}/blob/main/${f.path}`,

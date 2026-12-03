@@ -1,0 +1,125 @@
+---
+// ABOUTME: The home page's skill browser: filter chips, a search box and every mirroir-skills skill.
+// ABOUTME: Rows are rendered at build time from src/data/skills-index.json; the script only shows and hides them.
+import { readFileSync, existsSync } from "node:fs";
+import { resolve } from "node:path";
+
+interface Skill {
+  name: string;
+  description: string;
+  app: string;
+  tags: string[];
+  id: string;
+  path: string;
+  category: string;
+  url: string;
+  rawUrl: string;
+}
+
+// Produced by scripts/generate-skills-index.mjs before every build.
+const indexPath = resolve(process.cwd(), "src/data/skills-index.json");
+let skills: Skill[] = [];
+if (existsSync(indexPath)) {
+  try {
+    skills = JSON.parse(readFileSync(indexPath, "utf-8"));
+  } catch {
+    skills = [];
+  }
+}
+
+// Each chip names a group; a skill belongs to every group whose test it passes.
+const groups = [
+  { key: "assistant", label: "Personal assistant", test: (s: Skill) => s.tags.includes("assistant") },
+  { key: "workflows", label: "Workflows", test: (s: Skill) => s.category.startsWith("workflows") },
+  { key: "games", label: "Games", test: (s: Skill) => s.tags.includes("game") },
+  { key: "testing", label: "Testing and CI", test: (s: Skill) => s.category.startsWith("testing") || s.category.startsWith("ci") },
+  { key: "all", label: "All", test: () => true },
+];
+const defaultGroup = "assistant";
+
+const rows = skills.map((s) => ({
+  ...s,
+  groupKeys: groups.filter((g) => g.test(s)).map((g) => g.key).join(" "),
+  searchText: [s.name, s.description, s.app, s.category, ...s.tags].join(" ").toLowerCase(),
+  prompt: `Run the mirroir skill ${s.id}`,
+}));
+const pluginCmd = "claude plugin marketplace add jfarcand/mirroir-mcp && claude plugin install skills@mirroir";
+---
+
+<section id="skills">
+  <h2>Ask your agent</h2>
+  <p class="skill-lead">
+    Ready-made <a href="https://github.com/jfarcand/mirroir-skills" rel="noopener noreferrer">skills</a>: copy a prompt into your agent.
+    The personal-assistant ones were walked on a real iPhone and wait for your yes before anything is sent, posted, saved or called.
+  </p>
+  <div class="skill-chips" role="group" aria-label="Skill groups">
+    {groups.map((g) => (
+      <button type="button" class="skill-chip" data-group={g.key} aria-pressed={g.key === defaultGroup ? "true" : "false"}>{g.label}</button>
+    ))}
+  </div>
+  <div class="skill-search-wrap">
+    <input type="text" id="skill-q" placeholder="Search skills... (e.g. mail, spotify, calendar)" autocomplete="off" />
+  </div>
+  {rows.length === 0 && <p class="skill-status">Skill index unavailable — see the <a href="https://github.com/jfarcand/mirroir-skills" rel="noopener noreferrer">skills repository</a>.</p>}
+  <ul id="skill-results">
+    {rows.map((s) => (
+      <li data-groups={s.groupKeys} data-text={s.searchText} hidden={!s.groupKeys.split(" ").includes(defaultGroup)}>
+        <div class="skill-row">
+          <a href={s.url} target="_blank" rel="noopener noreferrer">{s.name}</a>
+          {s.app && <span class="skill-app">{s.app}</span>}
+          <button type="button" class="skill-copy" data-prompt={s.prompt} title={s.prompt}>Copy prompt</button>
+          <a class="skill-dl" href={s.rawUrl} download title="Download skill" rel="noopener noreferrer">&#8595;</a>
+        </div>
+        {s.description && <span class="skill-desc">{s.description}</span>}
+      </li>
+    ))}
+  </ul>
+  <p class="skill-status" id="skill-none" hidden>No matching skills.</p>
+  <p class="alt-install">
+    Install them all in Claude Code: <code>{pluginCmd}</code>
+    <button class="copy-btn" data-copy={pluginCmd}>Copy</button>
+  </p>
+</section>
+
+<script>
+  const input = document.getElementById("skill-q") as HTMLInputElement | null;
+  const list = document.getElementById("skill-results");
+  const none = document.getElementById("skill-none");
+  const chips = Array.from(document.querySelectorAll<HTMLButtonElement>(".skill-chip"));
+  let group = chips.find((c) => c.getAttribute("aria-pressed") === "true")?.dataset.group ?? "all";
+
+  function apply() {
+    if (!list) return;
+    const q = (input?.value ?? "").toLowerCase().trim();
+    let shown = 0;
+    for (const li of Array.from(list.children) as HTMLElement[]) {
+      // A search looks through every skill; with no search, the chip picks the group.
+      const visible = q
+        ? (li.dataset.text ?? "").includes(q)
+        : (li.dataset.groups ?? "").split(" ").includes(group);
+      li.hidden = !visible;
+      if (visible) shown++;
+    }
+    if (none) none.hidden = shown > 0;
+  }
+
+  for (const chip of chips) {
+    chip.addEventListener("click", () => {
+      group = chip.dataset.group ?? "all";
+      for (const c of chips) c.setAttribute("aria-pressed", c === chip ? "true" : "false");
+      if (input) input.value = "";
+      apply();
+    });
+  }
+  input?.addEventListener("input", apply);
+
+  list?.addEventListener("click", (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLButtonElement>(".skill-copy");
+    if (!button) return;
+    navigator.clipboard.writeText(button.dataset.prompt ?? "").then(() => {
+      const label = button.textContent;
+      button.textContent = "Copied";
+      setTimeout(() => (button.textContent = label), 1500);
+    });
+  });
+</script>

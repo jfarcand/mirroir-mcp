@@ -5,6 +5,10 @@ on:
     branches: [main]
     # The pages read the version from server.json, which a release bumps.
     paths: ["website/**", "server.json", ".github/workflows/website.yml"]
+  # The home page lists the mirroir-skills skills, read at build time: rebuild
+  # daily so a skill pushed there reaches mirroir.dev within a day.
+  schedule:
+    - cron: "17 9 * * *"
   workflow_dispatch:
 
 permissions:
