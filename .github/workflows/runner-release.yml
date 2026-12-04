@@ -3,10 +3,8 @@ name: Runner Release
 # Releases the Rust `mirroir-run` binary (lives in runner/) independently of the
 # Swift MCP server. Its own tag namespace `runner-v*` avoids colliding with the
 # Swift `v*` tags. Manual dispatch bumps runner/Cargo.toml, tags, cross-builds
-# native binaries for macOS/Linux, publishes a GitHub Release + crates.io,
-# and updates the shared Homebrew tap. No Windows binary ships: the runner
-# stops a subprocess tree through its unix process group, and no workflow
-# tests the runner on Windows.
+# native binaries for macOS/Linux/Windows, publishes a GitHub Release + crates.io,
+# and updates the shared Homebrew tap.
 
 on:
   workflow_dispatch:
@@ -120,6 +118,9 @@ jobs:
           - target: aarch64-apple-darwin
             os: macos-latest
             archive: tar.gz
+          - target: x86_64-pc-windows-msvc
+            os: windows-latest
+            archive: zip
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -155,6 +156,20 @@ jobs:
           cp README.md LICENSE "$DIR/"
           tar czf "${DIR}.tar.gz" "$DIR"
           shasum -a 256 "${DIR}.tar.gz" > "${DIR}.tar.gz.sha256"
+
+      - name: Package (Windows)
+        if: matrix.archive == 'zip'
+        working-directory: runner
+        shell: pwsh
+        run: |
+          $VERSION = "${{ needs.version.outputs.version }}"
+          $TARGET  = "${{ matrix.target }}"
+          $DIR     = "mirroir-run-v${VERSION}-${TARGET}"
+          New-Item -ItemType Directory -Path $DIR | Out-Null
+          Copy-Item "target/${TARGET}/release/mirroir-run.exe" "$DIR/"
+          Copy-Item README.md, LICENSE "$DIR/"
+          Compress-Archive -Path "$DIR/*" -DestinationPath "${DIR}.zip"
+          (Get-FileHash "${DIR}.zip" -Algorithm SHA256).Hash.ToLower() | Out-File -Encoding ascii "${DIR}.zip.sha256"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7
