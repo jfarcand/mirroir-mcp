@@ -417,6 +417,9 @@ final class OAuthGrantStore: @unchecked Sendable {
             DebugLog.persist("oauth", "grants.json could not be re-read; every grant is withdrawn until it can be: \(error)")
             let gone = Array(grants.keys)
             grants = [:]
+            // Forgotten, so the file is read again once it is readable, even if
+            // it comes back with the same inode, time and size.
+            stamp = nil
             dropAccess(for: gone)
             return gone
         }

@@ -27,20 +27,34 @@ final class MirroringShortcutKeysTests: XCTestCase {
     }
 
     func testEachShortcutIsCheckedAsTheToolItReplaces() {
-        XCTAssertEqual(MirroringShortcutKeys.checkedTool("press_key", arguments: pressKey("1", ["command"])), "press_home")
-        XCTAssertEqual(MirroringShortcutKeys.checkedTool("press_key", arguments: pressKey("2", ["Command"])),
-                       "press_app_switcher")
-        XCTAssertEqual(MirroringShortcutKeys.checkedTool("press_key", arguments: pressKey("3", ["shift", "command"])),
-                       "spotlight")
+        XCTAssertEqual(MirroringShortcutKeys.checkedTools("press_key", arguments: pressKey("1", ["command"])), ["press_home"])
+        XCTAssertEqual(MirroringShortcutKeys.checkedTools("press_key", arguments: pressKey("2", ["Command"])),
+                       ["press_app_switcher"])
+        XCTAssertEqual(MirroringShortcutKeys.checkedTools("press_key", arguments: pressKey("3", ["shift", "command"])),
+                       ["spotlight"])
     }
 
     func testOtherKeysStayPressKey() {
-        XCTAssertEqual(MirroringShortcutKeys.checkedTool("press_key", arguments: pressKey("3", [])), "press_key")
-        XCTAssertEqual(MirroringShortcutKeys.checkedTool("press_key", arguments: pressKey("4", ["command"])), "press_key")
-        XCTAssertEqual(MirroringShortcutKeys.checkedTool("press_key", arguments: pressKey("return", ["command"])),
-                       "press_key")
-        XCTAssertEqual(MirroringShortcutKeys.checkedTool("type_text", arguments: pressKey("3", ["command"])),
-                       "type_text")
+        XCTAssertEqual(MirroringShortcutKeys.checkedTools("press_key", arguments: pressKey("3", [])), ["press_key"])
+        XCTAssertEqual(MirroringShortcutKeys.checkedTools("press_key", arguments: pressKey("4", ["command"])), ["press_key"])
+        XCTAssertEqual(MirroringShortcutKeys.checkedTools("press_key", arguments: pressKey("return", ["command"])),
+                       ["press_key"])
+        XCTAssertEqual(MirroringShortcutKeys.checkedTools("type_text", arguments: pressKey("3", ["command"])),
+                       ["type_text"])
+    }
+
+    func testHoldingCommandWithDigitsIsCheckedAsEachShortcut() {
+        let hold: [String: JSONValue] = ["keys": .array([.string("command"), .string("1"), .string("3")])]
+        XCTAssertEqual(MirroringShortcutKeys.checkedTools("hold_keys", arguments: hold), ["press_home", "spotlight"])
+        XCTAssertEqual(MirroringShortcutKeys.checkedTools("hold_keys", arguments: ["keys": .array([.string("3")])]),
+                       ["hold_keys"])
+        XCTAssertEqual(MirroringShortcutKeys.checkedTools("hold_keys", arguments: ["keys": .array([.string("w")])]),
+                       ["hold_keys"])
+    }
+
+    func testARunStepsPressKeyStepIsCheckedAsTheShortcut() {
+        XCTAssertEqual(InlineStepRunner.toolName(of: .pressKey(keyName: "3", modifiers: ["command"])), "spotlight")
+        XCTAssertEqual(InlineStepRunner.toolName(of: .pressKey(keyName: "return", modifiers: [])), "press_key")
     }
 
     func testACallerAllowedOnlyPressKeyCannotOpenSpotlightByKey() {

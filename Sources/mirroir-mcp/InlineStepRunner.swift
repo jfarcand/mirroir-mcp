@@ -270,7 +270,9 @@ enum InlineStepRunner {
         case .launch: return "launch_app"
         case .tap: return "tap"
         case .type, .clearField: return "type_text"
-        case .pressKey: return "press_key"
+        case .pressKey(let key, let modifiers):
+            // Cmd+1/2/3 is Home, App Switcher or Spotlight, and needs that tool.
+            return MirroringShortcutKeys.equivalentTool(key: key, modifiers: modifiers) ?? "press_key"
         case .swipe: return "swipe"
         case .waitFor, .assertVisible, .assertNotVisible: return "describe_screen"
         case .screenshot: return "screenshot"

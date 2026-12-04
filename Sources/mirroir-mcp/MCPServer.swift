@@ -390,12 +390,17 @@ final class MCPServer: Sendable {
 
         let arguments = request.params?.getArguments() ?? [:]
         // A read that scrolls sends swipes: it passes the checks a swipe passes.
-        // A call that does another tool's work is checked as that tool.
-        let checkedTool = MirroringShortcutKeys.checkedTool(
+        // A call that does another tool's work is checked as that tool, as each
+        // of them when it does several.
+        let checkedTools = MirroringShortcutKeys.checkedTools(
             ScrollingRead.checkedTool(toolName, arguments: arguments), arguments: arguments)
-        let decision = policy.checkTool(checkedTool)
-        DebugLog.log("permission", "checkTool(\(checkedTool))=\(decision)")
-        if case .denied(let reason) = decision {
+        let checkedTool = checkedTools[0]
+        let decisions = checkedTools.map { policy.checkTool($0) }
+        DebugLog.log("permission", "checkTool(\(checkedTools))=\(decisions)")
+        if let reason = decisions.lazy.compactMap({ decision -> String? in
+            if case .denied(let reason) = decision { return reason }
+            return nil
+        }).first {
             let content: JSONValue = .array([
                 MCPContent.text(reason).toJSON()
             ])

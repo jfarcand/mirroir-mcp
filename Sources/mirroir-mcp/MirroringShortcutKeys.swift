@@ -16,6 +16,7 @@
 // ABOUTME: iPhone Mirroring's Cmd+1/2/3 shortcuts, and the tool a press_key sending one is checked as.
 // ABOUTME: Home, App Switcher and Spotlight by key obey those tools' permissions, not press_key's.
 
+import CoreGraphics
 import HelperLib
 
 /// iPhone Mirroring's View menu shortcuts. A `press_key` that sends one does
@@ -38,14 +39,33 @@ enum MirroringShortcutKeys {
         home: "press_home", appSwitcher: "press_app_switcher", spotlight: "spotlight",
     ]
 
-    /// The tool a call to `tool` with `arguments` is checked as: the tool a
-    /// shortcut press does the work of, `tool` itself otherwise.
-    static func checkedTool(_ tool: String, arguments: [String: JSONValue]) -> String {
-        guard tool == "press_key",
-              let key = arguments["key"]?.asString()?.lowercased(),
-              let equivalent = tools[key],
-              let modifiers = arguments["modifiers"]?.asStringArray(),
-              modifiers.contains(where: { $0.lowercased() == modifier }) else { return tool }
-        return equivalent
+    /// The same three, by the keycode `hold_keys` holds (kVK_ANSI_1, 2, 3).
+    static let toolsByKeycode: [UInt16: String] = [0x12: "press_home", 0x13: "press_app_switcher", 0x14: "spotlight"]
+
+    /// The tool a key press with `modifiers` does the work of, or nil when it
+    /// is no shortcut.
+    static func equivalentTool(key: String, modifiers: [String]) -> String? {
+        guard modifiers.contains(where: { $0.lowercased() == modifier }) else { return nil }
+        return tools[key.lowercased()]
+    }
+
+    /// The tools a call to `tool` with `arguments` is checked as: each tool a
+    /// shortcut it sends does the work of, or `tool` itself when it sends none.
+    /// A `hold_keys` holding Command with several digits is checked as each.
+    static func checkedTools(_ tool: String, arguments: [String: JSONValue]) -> [String] {
+        let equivalents: [String]
+        switch tool {
+        case "press_key":
+            equivalents = arguments["key"]?.asString().flatMap {
+                equivalentTool(key: $0, modifiers: arguments["modifiers"]?.asStringArray() ?? [])
+            }.map { [$0] } ?? []
+        case "hold_keys":
+            guard case .success(let request) = MirroirMCP.parseHoldKeys(arguments),
+                  request.keys.contains(where: { $0.modifier == .maskCommand }) else { return [tool] }
+            equivalents = request.keys.compactMap { toolsByKeycode[$0.keycode] }
+        default:
+            equivalents = []
+        }
+        return equivalents.isEmpty ? [tool] : equivalents
     }
 }
