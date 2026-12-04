@@ -175,7 +175,9 @@ enum ControlFlowSteps {
             return .refused("action \(type) needs an AI client and cannot be checked")
         case .condition, .repeatUntil, .expectChange, .measure, .scene, .switchTarget:
             return .refused("action \(action.typeKey) cannot be nested: the action is one plain step")
-        default:
+        case .launch, .tap, .type, .clearField, .pressKey, .swipe, .waitFor, .assertVisible,
+             .assertNotVisible, .screenshot, .home, .openURL, .shake, .scrollTo, .resetApp,
+             .setNetwork, .longPress, .drag:
             return .action(action)
         }
     }
