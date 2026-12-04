@@ -413,15 +413,8 @@ enum CompileCommand {
             let arg = args[i]
             switch arg {
             case "--timeout":
-                i += 1
-                guard i < args.count, !args[i].hasPrefix("-") else {
-                    throw CLIArgumentError.missingValue(flag: arg)
-                }
-                guard let seconds = Int(args[i]), seconds > 0 else {
-                    throw CLIArgumentError.invalidValue(
-                        flag: arg, value: args[i], expected: "a positive whole number of seconds")
-                }
-                timeoutSeconds = seconds
+                timeoutSeconds = try CLIArguments.positiveSeconds(
+                    try CLIArguments.value(after: arg, in: args, at: &i), flag: arg)
             default:
                 if arg.hasPrefix("-") {
                     throw CLIArgumentError.unknownOption(arg, command: "compile")

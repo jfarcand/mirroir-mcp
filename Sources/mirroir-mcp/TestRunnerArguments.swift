@@ -49,12 +49,7 @@ extension TestRunner {
 
         /// The value after flag `args[i]`, advancing past it.
         func value(at i: inout Int) throws -> String {
-            let flag = args[i]
-            i += 1
-            guard i < args.count, !args[i].hasPrefix("-") else {
-                throw CLIArgumentError.missingValue(flag: flag)
-            }
-            return args[i]
+            try CLIArguments.value(after: args[i], in: args, at: &i)
         }
 
         var i = 0
@@ -74,12 +69,7 @@ extension TestRunner {
             case "--screenshot-dir":
                 screenshotDir = try value(at: &i)
             case "--timeout":
-                let raw = try value(at: &i)
-                guard let seconds = Int(raw), seconds > 0 else {
-                    throw CLIArgumentError.invalidValue(
-                        flag: arg, value: raw, expected: "a positive whole number of seconds")
-                }
-                timeoutSeconds = seconds
+                timeoutSeconds = try CLIArguments.positiveSeconds(try value(at: &i), flag: arg)
             case "--verbose", "-v":
                 verbose = true
             case "--dry-run":

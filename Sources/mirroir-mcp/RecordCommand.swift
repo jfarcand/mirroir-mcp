@@ -238,11 +238,7 @@ enum RecordCommand {
 
         var i = 0
         func value(for flag: String) throws -> String {
-            i += 1
-            guard i < args.count, !args[i].isEmpty else {
-                throw CLIArgumentError.missingValue(flag: flag)
-            }
-            return args[i]
+            try CLIArguments.value(after: flag, in: args, at: &i)
         }
 
         while i < args.count {
