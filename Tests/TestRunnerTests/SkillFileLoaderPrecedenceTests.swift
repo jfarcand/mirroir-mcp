@@ -268,13 +268,13 @@ extension SkillFileLoaderTests {
             3. Leave ${MIRROIR_LOADER_TEST_NOT_SET} alone
             """
 
-        XCTAssertEqual(MirroirMCP.envPlaceholder(resolvingTo: "hunter2", in: source),
+        XCTAssertEqual(EnvPlaceholders.placeholder(resolvingTo: "hunter2", in: source),
                        "${MIRROIR_LOADER_TEST_PASS}")
         // A default is written in the skill itself: labels equal to it stay as they are.
-        XCTAssertNil(MirroirMCP.envPlaceholder(resolvingTo: "on", in: source))
+        XCTAssertNil(EnvPlaceholders.placeholder(resolvingTo: "on", in: source))
         // A value inside a longer label is left alone: "Done" must not become D${...}e.
-        XCTAssertNil(MirroirMCP.envPlaceholder(resolvingTo: "Done", in: source))
-        XCTAssertNil(MirroirMCP.envPlaceholder(resolvingTo: "${MIRROIR_LOADER_TEST_NOT_SET}",
+        XCTAssertNil(EnvPlaceholders.placeholder(resolvingTo: "Done", in: source))
+        XCTAssertNil(EnvPlaceholders.placeholder(resolvingTo: "${MIRROIR_LOADER_TEST_NOT_SET}",
                                                in: source))
     }
 
@@ -288,7 +288,7 @@ extension SkillFileLoaderTests {
         let source = "Type ${MIRROIR_LOADER_TEST_PASS}, wait for ${MIRROIR_LOADER_TEST_USER}"
         func stored(_ type: String, _ label: String) -> String? {
             SkillParser.parseStep(key: type, rawValue: label)
-                .mappingValues { MirroirMCP.envPlaceholder(resolvingTo: $0, in: source) ?? $0 }
+                .mappingValues { EnvPlaceholders.placeholder(resolvingTo: $0, in: source) ?? $0 }
                 .replayValue
         }
 

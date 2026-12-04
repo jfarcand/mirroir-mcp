@@ -55,7 +55,7 @@ enum SkillFileLoader {
     ///   form a compiled label is written in so a secret never lands in a compiled file.
     static func load(filePath: String, substitutingEnv: Bool = true) throws -> SkillDefinition {
         let raw = try String(contentsOfFile: filePath, encoding: .utf8)
-        let content = substitutingEnv ? MirroirMCP.substituteEnvVars(in: raw) : raw
+        let content = substitutingEnv ? EnvPlaceholders.substitute(in: raw) : raw
         guard filePath.hasSuffix(".md") else {
             return SkillParser.parse(content: content, filePath: filePath)
         }
@@ -99,10 +99,10 @@ enum SkillFileLoader {
                 parsed = SkillParser.parseStep(key: compiledStep.type, rawValue: label)
             } else if case .switchTarget = SkillParser.parseStep(key: compiledStep.type, rawValue: label) {
                 parsed = SkillParser.parseStep(
-                    key: compiledStep.type, rawValue: MirroirMCP.substituteEnvVars(in: label))
+                    key: compiledStep.type, rawValue: EnvPlaceholders.substitute(in: label))
             } else {
                 parsed = SkillParser.parseStep(key: compiledStep.type, rawValue: label)
-                    .mappingValues { MirroirMCP.substituteEnvVars(in: $0) }
+                    .mappingValues { EnvPlaceholders.substitute(in: $0) }
             }
             let step = parsed
             // A scene is never compiled: one found in a compiled file did not come

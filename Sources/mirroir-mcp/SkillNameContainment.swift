@@ -39,4 +39,13 @@ enum SkillNameContainment {
         guard name.first != separator else { return false }
         return !name.split(separator: separator).contains { $0 == parentComponent }
     }
+
+    /// Whether the file at `path` is still inside `directory` once symbolic
+    /// links are followed on both sides: a link inside a skill folder that
+    /// points elsewhere on the disk does not make that file a skill.
+    static func isInside(_ path: String, _ directory: String) -> Bool {
+        let file = URL(fileURLWithPath: path).standardized.resolvingSymlinksInPath().path
+        let root = URL(fileURLWithPath: directory).standardized.resolvingSymlinksInPath().path
+        return file.hasPrefix(root + "/")
+    }
 }

@@ -230,27 +230,27 @@ final class SkillToolsTests: XCTestCase {
         XCTAssertEqual(info.description, "")
     }
 
-    // MARK: - substituteEnvVars
+    // MARK: - EnvPlaceholders.substitute
 
     func testSubstituteWithEnvVar() {
         setenv("SKILL_TEST_VAR", "hello", 1)
         defer { unsetenv("SKILL_TEST_VAR") }
 
-        let result = MirroirMCP.substituteEnvVars(in: "say ${SKILL_TEST_VAR}")
+        let result = EnvPlaceholders.substitute(in: "say ${SKILL_TEST_VAR}")
         XCTAssertEqual(result, "say hello")
     }
 
     func testSubstituteWithDefault() {
         unsetenv("SKILL_UNSET_VAR")
 
-        let result = MirroirMCP.substituteEnvVars(in: "city: ${SKILL_UNSET_VAR:-Montreal}")
+        let result = EnvPlaceholders.substitute(in: "city: ${SKILL_UNSET_VAR:-Montreal}")
         XCTAssertEqual(result, "city: Montreal")
     }
 
     func testSubstituteUnsetNoDefault() {
         unsetenv("SKILL_MISSING_VAR")
 
-        let result = MirroirMCP.substituteEnvVars(in: "value: ${SKILL_MISSING_VAR}")
+        let result = EnvPlaceholders.substitute(in: "value: ${SKILL_MISSING_VAR}")
         XCTAssertEqual(result, "value: ${SKILL_MISSING_VAR}")
     }
 
@@ -258,7 +258,7 @@ final class SkillToolsTests: XCTestCase {
         setenv("SKILL_SET_VAR", "actual", 1)
         defer { unsetenv("SKILL_SET_VAR") }
 
-        let result = MirroirMCP.substituteEnvVars(in: "${SKILL_SET_VAR:-fallback}")
+        let result = EnvPlaceholders.substitute(in: "${SKILL_SET_VAR:-fallback}")
         XCTAssertEqual(result, "actual")
     }
 
@@ -267,26 +267,26 @@ final class SkillToolsTests: XCTestCase {
         setenv("SKILL_B", "beta", 1)
         defer { unsetenv("SKILL_A"); unsetenv("SKILL_B") }
 
-        let result = MirroirMCP.substituteEnvVars(in: "${SKILL_A} and ${SKILL_B}")
+        let result = EnvPlaceholders.substitute(in: "${SKILL_A} and ${SKILL_B}")
         XCTAssertEqual(result, "alpha and beta")
     }
 
     func testSubstituteNoPlaceholders() {
         let input = "plain text with no variables"
-        let result = MirroirMCP.substituteEnvVars(in: input)
+        let result = EnvPlaceholders.substitute(in: input)
         XCTAssertEqual(result, input)
     }
 
     func testSubstituteSingleBracesUntouched() {
         let input = "AI var: {commute_time}"
-        let result = MirroirMCP.substituteEnvVars(in: input)
+        let result = EnvPlaceholders.substitute(in: input)
         XCTAssertEqual(result, input)
     }
 
     func testSubstituteEmptyDefault() {
         unsetenv("SKILL_EMPTY_DEFAULT")
 
-        let result = MirroirMCP.substituteEnvVars(in: "val=${SKILL_EMPTY_DEFAULT:-}")
+        let result = EnvPlaceholders.substitute(in: "val=${SKILL_EMPTY_DEFAULT:-}")
         XCTAssertEqual(result, "val=")
     }
 

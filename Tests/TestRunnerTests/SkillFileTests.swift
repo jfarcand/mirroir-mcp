@@ -181,7 +181,7 @@ final class SkillFileTests: XCTestCase {
             unsetenv("MESSAGE")
         }
 
-        let substituted = MirroirMCP.substituteEnvVars(in: content)
+        let substituted = EnvPlaceholders.substitute(in: content)
         XCTAssertTrue(substituted.contains("Alice"),
             "RECIPIENT not substituted")
         XCTAssertTrue(substituted.contains("Hi there!"),
@@ -197,7 +197,7 @@ final class SkillFileTests: XCTestCase {
         // Do NOT set ALARM_LABEL — should fall back to default
         unsetenv("ALARM_LABEL")
 
-        let substituted = MirroirMCP.substituteEnvVars(in: content)
+        let substituted = EnvPlaceholders.substitute(in: content)
         XCTAssertTrue(substituted.contains("Wake Up"),
             "Default 'Wake Up' not applied when ALARM_LABEL is unset")
     }

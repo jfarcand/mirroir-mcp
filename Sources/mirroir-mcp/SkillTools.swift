@@ -65,7 +65,8 @@ extension MirroirMCP {
             name: "get_skill",
             description: """
                 Read a skill YAML file by name and return its contents with \
-                ${VAR} placeholders resolved from environment variables. Looks in \
+                ${VAR} placeholders resolved from environment variables (over \
+                `mirroir-mcp serve`, only from the defaults the skill writes). Looks in \
                 project-local directory first, then global. The AI interprets the \
                 YAML steps and executes them using existing MCP tools. \
                 Supports both YAML (.yaml) and SKILL.md (.md) formats.
@@ -92,7 +93,9 @@ extension MirroirMCP {
                 if let path = resolvedPath {
                     do {
                         var content = try String(contentsOfFile: path, encoding: .utf8)
-                        content = substituteEnvVars(in: content)
+                        // A remote caller never reads this Mac's environment through a skill.
+                        content = EnvPlaceholders.substitute(
+                            in: content, env: server.transport == .stdio ? ProcessInfo.processInfo.environment : [:])
 
                         // Read before the AI runs step 1: the screen this skill starts from.
                         markSkillStart(skillPath: path, content: content,
@@ -329,72 +332,6 @@ extension MirroirMCP {
         return value
     }
 
-    /// Matches `${VAR_NAME}` and `${VAR_NAME:-default_value}`.
-    static let envPlaceholderPattern =
-        "\\$\\{([A-Za-z_][A-Za-z0-9_]*)(?::-((?:[^}]|\\}(?!\\}))*?))?\\}"
-
-    /// The `${VAR}` placeholder of `source` whose environment value is exactly `value`,
-    /// or nil: the inverse of `substituteEnvVars` for one skill's value. An AI sees a
-    /// skill with its variables resolved, so a value it records (a user name, a password)
-    /// is stored as its placeholder and stays out of the compiled file. Only a whole
-    /// value is matched (a short value such as `on` must not rewrite the inside of
-    /// `Done`), and only a variable set in the environment: a default is written in the
-    /// skill itself, and mapping every label equal to it would tie unrelated steps to it.
-    static func envPlaceholder(resolvingTo value: String, in source: String) -> String? {
-        guard !value.isEmpty,
-              let regex = try? NSRegularExpression(pattern: envPlaceholderPattern) else {
-            return nil
-        }
-        let env = ProcessInfo.processInfo.environment
-        let range = NSRange(source.startIndex..., in: source)
-        for match in regex.matches(in: source, range: range) {
-            guard let fullRange = Range(match.range, in: source),
-                  let nameRange = Range(match.range(at: 1), in: source),
-                  env[String(source[nameRange])] == value else { continue }
-            return String(source[fullRange])
-        }
-        return nil
-    }
-
-    /// Replace ${VAR} and ${VAR:-default} placeholders with environment variable values.
-    /// When a default is specified via `:-`, it is used if the env var is unset.
-    /// Unresolved variables without defaults are left as-is so the AI can flag them.
-    static func substituteEnvVars(in text: String) -> String {
-        var result = text
-        let env = ProcessInfo.processInfo.environment
-
-        let regex: NSRegularExpression
-        do {
-            regex = try NSRegularExpression(pattern: envPlaceholderPattern)
-        } catch {
-            DebugLog.log("SkillTools", "Regex compilation failed: \(error)")
-            return result
-        }
-
-        let nsRange = NSRange(result.startIndex..., in: result)
-        let matches = regex.matches(in: result, range: nsRange)
-
-        // Process matches in reverse order to preserve string indices
-        for match in matches.reversed() {
-            guard let varRange = Range(match.range(at: 1), in: result),
-                  let fullRange = Range(match.range, in: result) else {
-                continue
-            }
-            let varName = String(result[varRange])
-
-            if let value = env[varName] {
-                result.replaceSubrange(fullRange, with: value)
-            } else if match.range(at: 2).location != NSNotFound,
-                      let defaultRange = Range(match.range(at: 2), in: result) {
-                let defaultValue = String(result[defaultRange])
-                result.replaceSubrange(fullRange, with: defaultValue)
-            }
-            // No env var and no default — leave as-is for the AI to flag
-        }
-
-        return result
-    }
-
     /// Resolve a skill name to a file path, supporting both exact relative paths and basename lookup.
     /// Supports both .yaml and .md extensions. When both exist, .md takes precedence.
     /// Returns (resolvedPath, ambiguousMatches). If resolvedPath is non-nil, it's the unique match.
@@ -428,8 +365,13 @@ extension MirroirMCP {
         } else {
             candidates = [name + ".md", name + ".yaml"]
         }
-        return candidates.flatMap { candidate in dirs.map { $0 + "/" + candidate } }
-            .filter { FileManager.default.fileExists(atPath: $0) }
+        return candidates.flatMap { candidate in
+            dirs.map { ($0, $0 + "/" + candidate) }
+                .filter { dir, path in
+                    FileManager.default.fileExists(atPath: path) && SkillNameContainment.isInside(path, dir)
+                }
+                .map(\.1)
+        }
     }
 
     /// Every skill whose file name matches the basename of `name`, one entry per path

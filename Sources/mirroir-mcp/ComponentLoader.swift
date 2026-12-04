@@ -49,6 +49,16 @@ enum ComponentLoader {
         return paths.map { URL(fileURLWithPath: $0) }
     }
 
+    /// Whether `file` (standardized, symlinks resolved) lies inside one of the
+    /// component search paths.
+    static func isInSearchPaths(_ file: URL) -> Bool {
+        let path = file.standardized.resolvingSymlinksInPath().path
+        return searchPaths().contains { folder in
+            let root = folder.standardized.resolvingSymlinksInPath().path
+            return path.hasPrefix(root + "/")
+        }
+    }
+
     // MARK: - Private
 
     /// Load COMPONENT.md files from all search paths.

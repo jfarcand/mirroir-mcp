@@ -201,7 +201,7 @@ enum SkillParser {
     /// Returns the parsed definition or throws on file read / parse errors.
     static func parse(filePath: String) throws -> SkillDefinition {
         let content = try String(contentsOfFile: filePath, encoding: .utf8)
-        let substituted = MirroirMCP.substituteEnvVars(in: content)
+        let substituted = EnvPlaceholders.substitute(in: content)
         return parse(content: substituted, filePath: filePath)
     }
 

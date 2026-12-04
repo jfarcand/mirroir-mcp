@@ -269,9 +269,9 @@ extension MirroirMCP {
         guard recordProblem(parsed) == nil,
               InvalidStepGate.unreadable(parsed) == nil,
               let rewritten = parsed
-                .mappingValues({ envPlaceholder(resolvingTo: $0, in: source) ?? $0 })
+                .mappingValues({ EnvPlaceholders.placeholder(resolvingTo: $0, in: source) ?? $0 })
                 .replayValue else {
-            return envPlaceholder(resolvingTo: label, in: source) ?? label
+            return EnvPlaceholders.placeholder(resolvingTo: label, in: source) ?? label
         }
         return rewritten
     }

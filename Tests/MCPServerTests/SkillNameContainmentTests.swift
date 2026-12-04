@@ -97,4 +97,17 @@ final class SkillNameContainmentTests: XCTestCase {
     func testTheRunnerResolverFindsNoSkillForANameThatClimbsOut() {
         XCTAssertEqual(RunnerSkillResolver.resolve(name: "../outside.yaml", dirs: [skillDir]), .notFound)
     }
+
+    func testALinkInsideTheFolderThatPointsOutsideResolvesToNoFile() throws {
+        let outside = NSTemporaryDirectory() + "outside-\(UUID().uuidString).md"
+        try "secret".write(toFile: outside, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(atPath: outside) }
+        let folder = NSTemporaryDirectory() + "skills-\(UUID().uuidString)"
+        try FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: folder) }
+        try FileManager.default.createSymbolicLink(atPath: folder + "/link.md", withDestinationPath: outside)
+        try "steps".write(toFile: folder + "/real.md", atomically: true, encoding: .utf8)
+        XCTAssertEqual(MirroirMCP.exactSkillCopies(name: "link", dirs: [folder]), [])
+        XCTAssertEqual(MirroirMCP.exactSkillCopies(name: "real", dirs: [folder]), [folder + "/real.md"])
+    }
 }

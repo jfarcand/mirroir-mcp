@@ -76,6 +76,12 @@ extension MirroirMCP {
                 guard fileURL.pathExtension == "md" else {
                     return .error("component_path must be a .md file")
                 }
+                // A remote caller reads only component definitions, never another file of this Mac.
+                guard server.transport == .stdio || ComponentLoader.isInSearchPaths(fileURL) else {
+                    return .error("Over mirroir-mcp serve, component_path must be a component file "
+                        + "inside the component folders: "
+                        + ComponentLoader.searchPaths().map(\.path).joined(separator: ", "))
+                }
                 guard let content = try? String(contentsOf: fileURL, encoding: .utf8) else {
                     return .error("Cannot read file: \(componentPath)")
                 }
