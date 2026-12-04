@@ -36,13 +36,11 @@ enum ScrollAnchorArgument {
     static func parse(_ value: JSONValue?, bridge: any WindowBridging) -> Parsed {
         guard let value else { return .absent }
         let window = bridge.getWindowInfo()?.size
-        guard case .array(let pair) = value, pair.count == 2,
-              let x = pair[0].asNumber(), let y = pair[1].asNumber(),
-              let window,
-              (0 ... window.width).contains(x), (0 ... window.height).contains(y) else {
+        guard let pair = value.numbers(count: 2), let window,
+              (0 ... window.width).contains(pair[0]), (0 ... window.height).contains(pair[1]) else {
             let size = window.map { "\(Int($0.width))x\(Int($0.height)) " } ?? ""
             return .invalid("at must be [x, y] inside the \(size)window")
         }
-        return .point(CGPoint(x: x, y: y))
+        return .point(CGPoint(x: pair[0], y: pair[1]))
     }
 }

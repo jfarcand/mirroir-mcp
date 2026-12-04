@@ -87,6 +87,31 @@ final class InputToolHandlerTests: XCTestCase {
         XCTAssertEqual(extractText(response), "Helper click failed")
     }
 
+    // MARK: - shared arguments
+
+    /// Every coordinate tool refuses an unknown cursor_mode the same way, before any input.
+    func testEveryCoordinateToolRefusesAnUnknownCursorMode() {
+        let point: [String: JSONValue] = ["x": .number(10), "y": .number(20), "cursor_mode": .string("warp")]
+        let line: [String: JSONValue] = ["from_x": .number(1), "from_y": .number(2), "to_x": .number(3),
+                                         "to_y": .number(4), "cursor_mode": .string("warp")]
+        for (tool, args) in [("tap", point), ("long_press", point), ("double_tap", point),
+                             ("swipe", line), ("drag", line)] {
+            let response = callTool(tool, args: args)
+            XCTAssertTrue(isError(response), tool)
+            XCTAssertEqual(extractText(response),
+                           "Invalid cursor_mode 'warp'. Must be 'direct' or 'preserving'.", tool)
+        }
+        XCTAssertTrue(input.tapCalls.isEmpty)
+    }
+
+    func testDragAndSwipeMissingACoordinateNameAllFour() {
+        for tool in ["swipe", "drag"] {
+            let response = callTool(tool, args: ["from_x": .number(0), "from_y": .number(0), "to_x": .number(1)])
+            XCTAssertEqual(extractText(response),
+                           "Missing required parameters: from_x, from_y, to_x, to_y (numbers)", tool)
+        }
+    }
+
     // MARK: - swipe
 
     func testSwipeMissingParams() {

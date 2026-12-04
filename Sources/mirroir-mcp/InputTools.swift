@@ -34,6 +34,60 @@ extension MirroirMCP {
     enum CursorModeResult {
         case ok(CursorMode?)
         case invalid(String)
+
+        /// The error reply for an unrecognized value; nil for a valid or absent one.
+        var refusal: MCPToolResult? {
+            if case .invalid(let message) = self { return .error(message) }
+            return nil
+        }
+
+        /// The mode asked for; nil for the target's default (or an invalid value).
+        var mode: CursorMode? {
+            if case .ok(let mode) = self { return mode }
+            return nil
+        }
+    }
+
+    /// Schema of the start and end points `swipe` and `drag` take.
+    static let fromToProperties: [String: JSONValue] = [
+        "from_x": .object([
+            "type": .string("number"),
+            "description": .string("Start X coordinate"),
+        ]),
+        "from_y": .object([
+            "type": .string("number"),
+            "description": .string("Start Y coordinate"),
+        ]),
+        "to_x": .object([
+            "type": .string("number"),
+            "description": .string("End X coordinate"),
+        ]),
+        "to_y": .object([
+            "type": .string("number"),
+            "description": .string("End Y coordinate"),
+        ]),
+    ]
+
+    /// The required names among `fromToProperties`.
+    static let fromToRequired: JSONValue = .array([
+        .string("from_x"), .string("from_y"), .string("to_x"), .string("to_y"),
+    ])
+
+    /// The start and end points of a `swipe` or `drag`, or the error reply
+    /// naming the four numbers when one is missing.
+    static func parseFromTo(
+        _ args: [String: JSONValue]
+    ) -> Result<(fromX: Double, fromY: Double, toX: Double, toY: Double), FromToRefusal> {
+        guard let fromX = args["from_x"]?.asNumber(), let fromY = args["from_y"]?.asNumber(),
+              let toX = args["to_x"]?.asNumber(), let toY = args["to_y"]?.asNumber() else {
+            return .failure(FromToRefusal())
+        }
+        return .success((fromX, fromY, toX, toY))
+    }
+
+    /// A `swipe` or `drag` call missing one of its four coordinates.
+    struct FromToRefusal: Error, Equatable {
+        let message = "Missing required parameters: from_x, from_y, to_x, to_y (numbers)"
     }
 
     /// Parse an optional cursor_mode string from tool args into a CursorMode.
@@ -77,23 +131,7 @@ extension MirroirMCP {
                 """,
             inputSchema: [
                 "type": .string("object"),
-                "properties": .object(ActionExpectation.properties.merging([
-                    "from_x": .object([
-                        "type": .string("number"),
-                        "description": .string("Start X coordinate"),
-                    ]),
-                    "from_y": .object([
-                        "type": .string("number"),
-                        "description": .string("Start Y coordinate"),
-                    ]),
-                    "to_x": .object([
-                        "type": .string("number"),
-                        "description": .string("End X coordinate"),
-                    ]),
-                    "to_y": .object([
-                        "type": .string("number"),
-                        "description": .string("End Y coordinate"),
-                    ]),
+                "properties": .object(ActionExpectation.properties.merging(fromToProperties) { $1 }.merging([
                     "duration_ms": .object([
                         "type": .string("number"),
                         "description": .string(
@@ -101,10 +139,7 @@ extension MirroirMCP {
                     ]),
                     "cursor_mode": cursorModeSchema,
                 ]) { $1 }),
-                "required": .array([
-                    .string("from_x"), .string("from_y"),
-                    .string("to_x"), .string("to_y"),
-                ]),
+                "required": fromToRequired,
             ],
             handler: { args in
                 let ctx: TargetContext
@@ -114,13 +149,10 @@ extension MirroirMCP {
                 }
                 let input = ctx.input
 
-                guard let fromX = args["from_x"]?.asNumber(),
-                    let fromY = args["from_y"]?.asNumber(),
-                    let toX = args["to_x"]?.asNumber(),
-                    let toY = args["to_y"]?.asNumber()
-                else {
-                    return .error(
-                        "Missing required parameters: from_x, from_y, to_x, to_y (numbers)")
+                let fromX, fromY, toX, toY: Double
+                switch parseFromTo(args) {
+                case .success(let points): (fromX, fromY, toX, toY) = points
+                case .failure(let refusal): return .error(refusal.message)
                 }
 
                 let duration = args["duration_ms"]?.asInt() ?? EnvConfig.defaultSwipeDurationMs
@@ -130,11 +162,9 @@ extension MirroirMCP {
                 case .failure(let refusal): return .error(refusal.message)
                 }
 
-                let cursorMode: CursorMode?
-                switch parseCursorMode(args) {
-                case .ok(let mode): cursorMode = mode
-                case .invalid(let msg): return .error(msg)
-                }
+                let parsedMode = parseCursorMode(args)
+                if let refusal = parsedMode.refusal { return refusal }
+                let cursorMode = parsedMode.mode
 
                 let send = {
                     input.swipe(fromX: fromX, fromY: fromY, toX: toX, toY: toY,
@@ -170,34 +200,15 @@ extension MirroirMCP {
                 """,
             inputSchema: [
                 "type": .string("object"),
-                "properties": .object([
-                    "from_x": .object([
-                        "type": .string("number"),
-                        "description": .string("Start X coordinate"),
-                    ]),
-                    "from_y": .object([
-                        "type": .string("number"),
-                        "description": .string("Start Y coordinate"),
-                    ]),
-                    "to_x": .object([
-                        "type": .string("number"),
-                        "description": .string("End X coordinate"),
-                    ]),
-                    "to_y": .object([
-                        "type": .string("number"),
-                        "description": .string("End Y coordinate"),
-                    ]),
+                "properties": .object(fromToProperties.merging([
                     "duration_ms": .object([
                         "type": .string("number"),
                         "description": .string(
                             "Duration of drag in milliseconds (default: 1000, minimum: 200)"),
                     ]),
                     "cursor_mode": cursorModeSchema,
-                ]),
-                "required": .array([
-                    .string("from_x"), .string("from_y"),
-                    .string("to_x"), .string("to_y"),
-                ]),
+                ]) { $1 }),
+                "required": fromToRequired,
             ],
             handler: { args in
                 let ctx: TargetContext
@@ -207,22 +218,17 @@ extension MirroirMCP {
                 }
                 let input = ctx.input
 
-                guard let fromX = args["from_x"]?.asNumber(),
-                    let fromY = args["from_y"]?.asNumber(),
-                    let toX = args["to_x"]?.asNumber(),
-                    let toY = args["to_y"]?.asNumber()
-                else {
-                    return .error(
-                        "Missing required parameters: from_x, from_y, to_x, to_y (numbers)")
+                let fromX, fromY, toX, toY: Double
+                switch parseFromTo(args) {
+                case .success(let points): (fromX, fromY, toX, toY) = points
+                case .failure(let refusal): return .error(refusal.message)
                 }
 
                 let duration = args["duration_ms"]?.asInt() ?? EnvConfig.defaultDragDurationMs
 
-                let cursorMode: CursorMode?
-                switch parseCursorMode(args) {
-                case .ok(let mode): cursorMode = mode
-                case .invalid(let msg): return .error(msg)
-                }
+                let parsedMode = parseCursorMode(args)
+                if let refusal = parsedMode.refusal { return refusal }
+                let cursorMode = parsedMode.mode
 
                 if let error = input.drag(
                     fromX: fromX, fromY: fromY,
@@ -374,11 +380,9 @@ extension MirroirMCP {
 
                 let duration = args["duration_ms"]?.asInt() ?? EnvConfig.defaultLongPressDurationMs
 
-                let cursorMode: CursorMode?
-                switch parseCursorMode(args) {
-                case .ok(let mode): cursorMode = mode
-                case .invalid(let msg): return .error(msg)
-                }
+                let parsedMode = parseCursorMode(args)
+                if let refusal = parsedMode.refusal { return refusal }
+                let cursorMode = parsedMode.mode
 
                 if let refusal = BlockedAppTapGuard.refusal(
                     at: CGPoint(x: x, y: y), ctx: ctx, policy: policy) {
@@ -430,11 +434,9 @@ extension MirroirMCP {
                     return .error("Missing required parameters: x, y (numbers)")
                 }
 
-                let cursorMode: CursorMode?
-                switch parseCursorMode(args) {
-                case .ok(let mode): cursorMode = mode
-                case .invalid(let msg): return .error(msg)
-                }
+                let parsedMode = parseCursorMode(args)
+                if let refusal = parsedMode.refusal { return refusal }
+                let cursorMode = parsedMode.mode
 
                 if let refusal = BlockedAppTapGuard.refusal(
                     at: CGPoint(x: x, y: y), ctx: ctx, policy: policy) {

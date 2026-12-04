@@ -90,6 +90,16 @@ extension MirroirMCP {
                 let bridge = ctx.bridge
                 let capture = ctx.capture
 
+                // A malformed crop is refused, never dropped for the full frame.
+                var region: CGRect?
+                if let regionArgument = args["region"] {
+                    guard let r = regionArgument.numbers(count: 4), r[2] > 0, r[3] > 0 else {
+                        return .error("region must be [x, y, width, height] in window points, "
+                            + "width and height greater than 0")
+                    }
+                    region = CGRect(x: r[0], y: r[1], width: r[2], height: r[3])
+                }
+
                 guard bridge.findProcess() != nil else {
                     return .error("Target '\(ctx.name)' is not running")
                 }
@@ -110,12 +120,6 @@ extension MirroirMCP {
                 // returning, so a caller (e.g. a kind:game scene loop) can trade
                 // frame detail for fewer vision tokens per frame.
                 let scale = args["scale"]?.asNumber()
-                var region: CGRect?
-                if case .array(let r)? = args["region"], r.count == 4,
-                   let x = r[0].asNumber(), let y = r[1].asNumber(),
-                   let w = r[2].asNumber(), let h = r[3].asNumber() {
-                    region = CGRect(x: x, y: y, width: w, height: h)
-                }
 
                 let pngData: Data
                 if scale != nil || region != nil {
