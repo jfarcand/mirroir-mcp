@@ -21,10 +21,6 @@ import Darwin
 import Foundation
 import HelperLib
 
-/// Global reference to the recording run loop, used by the SIGINT handler
-/// (C function pointers cannot capture local variables).
-nonisolated(unsafe) var recordingRunLoop: CFRunLoop?
-
 /// Configuration parsed from `record` subcommand arguments.
 struct RecordConfig: Equatable {
     /// Where the walk comes from.
@@ -182,18 +178,8 @@ enum RecordCommand {
             return nil
         }
 
-        // Install SIGINT handler to stop the run loop gracefully.
-        // Store the run loop reference in a global so the C callback can access it
-        // (C function pointers cannot capture context).
-        recordingRunLoop = CFRunLoopGetCurrent()
-        signal(SIGINT) { _ in
-            if let rl = recordingRunLoop {
-                CFRunLoopStop(rl)
-            }
-        }
-
         // Run the event loop until Ctrl+C
-        CFRunLoopRun()
+        SignalStoppedRunLoop.run(stoppedBy: SIGINT)
 
         fputs("\n", stderr)
         let (steps, finalScreen) = recorder.stop()
