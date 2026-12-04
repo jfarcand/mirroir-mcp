@@ -45,8 +45,11 @@ extension MirroirMCP {
                 "required": .array([.string("name")]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args, requiring: .resetApp)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args, requiring: .resetApp) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 guard let menuBridge = ctx.bridge as? (any MenuActionCapable) else {
                     return .error("Target '\(ctx.name)' does not support reset_app")
                 }

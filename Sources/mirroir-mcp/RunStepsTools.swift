@@ -70,8 +70,11 @@ extension MirroirMCP {
                 "required": .array([.string("steps")]),
             ],
             contextualHandler: { args, context in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 guard case .array(let values) = args["steps"] else {
                     return .error("Missing required parameter: steps (array of strings)")
                 }

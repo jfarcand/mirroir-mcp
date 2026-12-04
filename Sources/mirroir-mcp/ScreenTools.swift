@@ -82,8 +82,11 @@ extension MirroirMCP {
                 ]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let bridge = ctx.bridge
                 let capture = ctx.capture
 
@@ -210,8 +213,11 @@ extension MirroirMCP {
                 ]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let bridge = ctx.bridge
                 let describer = ctx.describer
 
@@ -391,8 +397,11 @@ extension MirroirMCP {
                 ]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let recorder = ctx.recorder
 
                 let maxSeconds: Int
@@ -423,8 +432,11 @@ extension MirroirMCP {
                 "properties": .object([:]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let recorder = ctx.recorder
 
                 let result = recorder.stopRecording()

@@ -144,7 +144,7 @@ final class SocialFeedExplorationE2ETests: XCTestCase {
         maxScreens: Int = 12,
         maxTimeSeconds: Int = 240
     ) -> BFSExplorer {
-        let skip = MirroirMCP.mergeSkipPatterns(
+        let skip = SkipPatterns.merge(
             builtIn: ExplorationBudget.builtInSkipPatterns, global: [],
             perApp: session.currentAppDescription?.skipElements ?? [])
         let budget = ExplorationBudget(

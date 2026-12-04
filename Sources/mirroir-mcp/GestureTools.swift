@@ -108,8 +108,11 @@ extension MirroirMCP {
         amountKey: String,
         makeRequest: (Double, Double, Double, Int) -> Result<GestureRequest, GestureArgumentError>
     ) -> MCPToolResult {
-        let (ctx, err) = registry.resolveForTool(args)
-        guard let ctx else { return err ?? .error("Target could not be resolved") }
+        let ctx: TargetContext
+        switch registry.resolveForTool(args) {
+        case .resolved(let resolved): ctx = resolved
+        case .refused(let refusal): return refusal
+        }
 
         guard let x = args["x"]?.asNumber(), let y = args["y"]?.asNumber(),
               let amount = args[amountKey]?.asNumber() else {

@@ -48,8 +48,11 @@ extension MirroirMCP {
                 "properties": .object([:]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let bridge = ctx.bridge
 
                 // One live read: orientation and size come from the same
@@ -81,8 +84,11 @@ extension MirroirMCP {
                 "properties": .object([:]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let bridge = ctx.bridge
                 let capture = ctx.capture
 
@@ -192,8 +198,11 @@ extension MirroirMCP {
                 "properties": .object([:]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let bridge = ctx.bridge
 
                 let state = bridge.getState()

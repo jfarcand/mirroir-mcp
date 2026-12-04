@@ -29,7 +29,7 @@ extension MirroirMCP {
             registry.remoteTarget(tool: tool, arguments: arguments)
         }
         server.setScreenReader { arguments in
-            registry.resolveForTool(arguments).0?.ocrDescriber.describe()
+            registry.resolveForTool(arguments).context?.ocrDescriber.describe()
         }
         registerScreenTools(server: server, registry: registry)
         registerInputTools(server: server, registry: registry, policy: policy)

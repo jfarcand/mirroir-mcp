@@ -56,8 +56,11 @@ extension MirroirMCP {
                 "required": .array([.string("component_path")]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let bridge = ctx.bridge
                 let input = ctx.input
                 let describer = ctx.describer
@@ -203,8 +206,11 @@ extension MirroirMCP {
                 }
 
                 // A first attempt: capture the screen, then ask.
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 guard let described = ctx.describer.describe() else {
                     return .error("Could not read the screen")
                 }

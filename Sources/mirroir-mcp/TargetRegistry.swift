@@ -187,13 +187,13 @@ final class TargetRegistry: @unchecked Sendable {
         targets.count
     }
 
-    /// Resolve a target from MCP tool args, returning an error result on failure.
-    /// Eliminates the resolve+guard boilerplate repeated across tool handlers.
-    func resolveForTool(_ args: [String: JSONValue]) -> (TargetContext?, MCPToolResult?) {
+    /// Resolve a target from MCP tool args: the target, or the error result
+    /// the tool returns when there is none by that name.
+    func resolveForTool(_ args: [String: JSONValue]) -> TargetResolution {
         if let ctx = resolve(args["target"]?.asString()) {
-            return (ctx, nil)
+            return .resolved(ctx)
         }
-        return (nil, .error("Unknown target '\(args["target"]?.asString() ?? "")'"))
+        return .refused(.error("Unknown target '\(args["target"]?.asString() ?? "")'"))
     }
 
     /// Resolve a target for a tool that exists only on some targets. A target
@@ -201,13 +201,13 @@ final class TargetRegistry: @unchecked Sendable {
     /// handler sends anything.
     func resolveForTool(
         _ args: [String: JSONValue], requiring operation: TargetOperation
-    ) -> (TargetContext?, MCPToolResult?) {
-        let (ctx, error) = resolveForTool(args)
-        guard let ctx else { return (nil, error) }
+    ) -> TargetResolution {
+        let resolution = resolveForTool(args)
+        guard let ctx = resolution.context else { return resolution }
         if let refusal = refusal(of: operation, on: ctx.profile, named: ctx.name) {
-            return (nil, .error(refusal))
+            return .refused(.error(refusal))
         }
-        return (ctx, nil)
+        return resolution
     }
 
     /// Why `operation` is refused on a target with `profile`, naming the
@@ -216,5 +216,17 @@ final class TargetRegistry: @unchecked Sendable {
         profile.refusal(
             of: operation, targetName: name,
             supportedOn: allTargets.filter { $0.profile.supports(operation) }.map(\.name))
+    }
+}
+
+/// A tool's target, or the error result it returns instead.
+enum TargetResolution {
+    case resolved(TargetContext)
+    case refused(MCPToolResult)
+
+    /// The target, when there is one.
+    var context: TargetContext? {
+        if case .resolved(let ctx) = self { return ctx }
+        return nil
     }
 }

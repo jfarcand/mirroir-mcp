@@ -81,8 +81,11 @@ extension MirroirMCP {
                 ]) { $1 }),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let input = ctx.input
                 let expectation: ActionExpectation?
                 switch ActionExpectation.parse(args, ctx: ctx) {

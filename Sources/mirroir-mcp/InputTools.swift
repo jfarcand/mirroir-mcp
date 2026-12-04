@@ -107,8 +107,11 @@ extension MirroirMCP {
                 ]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let input = ctx.input
 
                 guard let fromX = args["from_x"]?.asNumber(),
@@ -197,8 +200,11 @@ extension MirroirMCP {
                 ]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let input = ctx.input
 
                 guard let fromX = args["from_x"]?.asNumber(),
@@ -287,8 +293,11 @@ extension MirroirMCP {
                 "required": .array([.string("text")]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let input = ctx.input
 
                 guard let text = args["text"]?.asString() else {
@@ -347,8 +356,11 @@ extension MirroirMCP {
                 "required": .array([.string("x"), .string("y")]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let input = ctx.input
 
                 guard let x = args["x"]?.asNumber(), let y = args["y"]?.asNumber() else {
@@ -402,8 +414,11 @@ extension MirroirMCP {
                 "required": .array([.string("x"), .string("y")]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let input = ctx.input
 
                 guard let x = args["x"]?.asNumber(), let y = args["y"]?.asNumber() else {
@@ -441,8 +456,11 @@ extension MirroirMCP {
                 "properties": .object([:]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args, requiring: .shake)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args, requiring: .shake) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let input = ctx.input
 
                 let result = input.shake()

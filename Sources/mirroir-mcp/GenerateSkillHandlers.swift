@@ -40,8 +40,11 @@ extension MirroirMCP {
                 "Call finish first or start a new session.")
         }
 
-        let (ctx, err) = registry.resolveForTool(args)
-        guard let ctx else { return err! }
+        let ctx: TargetContext
+        switch registry.resolveForTool(args) {
+        case .resolved(let resolved): ctx = resolved
+        case .refused(let refusal): return refusal
+        }
 
         // Skip Spotlight launch if iPhone is already showing the target app
         // (matched via persisted graph root fingerprint). Saves ~3s per call
@@ -131,8 +134,11 @@ extension MirroirMCP {
             return .error("No active exploration session. Call generate_skill with action=\"start\" first.")
         }
 
-        let (ctx, err) = registry.resolveForTool(args)
-        guard let ctx else { return err! }
+        let ctx: TargetContext
+        switch registry.resolveForTool(args) {
+        case .resolved(let resolved): ctx = resolved
+        case .refused(let refusal): return refusal
+        }
 
         // OCR current screen
         guard let result = ctx.describer.describe() else {
@@ -276,8 +282,11 @@ extension MirroirMCP {
                 "Call finish first.")
         }
 
-        let (ctx, err) = registry.resolveForTool(args)
-        guard let ctx else { return err! }
+        let ctx: TargetContext
+        switch registry.resolveForTool(args) {
+        case .resolved(let resolved): ctx = resolved
+        case .refused(let refusal): return refusal
+        }
 
         // Permission checks must run BEFORE any destructive action. A blocked
         // app should never have its current session force-quit/reset, even
@@ -356,7 +365,7 @@ extension MirroirMCP {
         let maxTime = args["max_time"]?.asInt() ?? ExplorationBudget.default.maxTimeSeconds
         let extraPatterns = policy.config?.skipElements ?? []
         let appSkipPatterns = appDesc?.skipElements ?? []
-        let mergedSkip = mergeSkipPatterns(
+        let mergedSkip = SkipPatterns.merge(
             builtIn: ExplorationBudget.builtInSkipPatterns,
             global: extraPatterns,
             perApp: appSkipPatterns
@@ -473,24 +482,4 @@ extension MirroirMCP {
         )
         return ExplorationLoopRunner.appendingNote(appMd.refusalNote, to: result)
     }
-
-    /// Merge three layers of skip patterns with duplicate collapsing.
-    /// Order of precedence is preserved so logs can attribute a match to its
-    /// authoritative source (per-app wins over global wins over built-in).
-    static func mergeSkipPatterns(
-        builtIn: [String], global: [String], perApp: [String]
-    ) -> [String] {
-        var seen = Set<String>()
-        var merged: [String] = []
-        // Per-app first so it claims the canonical casing when permissions.json
-        // uses different capitalization for the same pattern.
-        for pattern in perApp + global + builtIn {
-            let key = pattern.lowercased()
-            guard !seen.contains(key) else { continue }
-            seen.insert(key)
-            merged.append(pattern)
-        }
-        return merged
-    }
-
 }

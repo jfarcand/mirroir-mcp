@@ -178,7 +178,7 @@ final class OwnerPauseTests: XCTestCase {
         describer.describeResult = ScreenDescriber.DescribeResult(
             elements: [TapPoint(text: "Search", tapX: 200, tapY: 840, confidence: 0.99)], screenshotBase64: "")
         let registry = makeTestRegistry(bridge: StubBridge(), input: input, describer: describer)
-        guard let ctx = registry.resolveForTool([:]).0 else { return XCTFail("no target") }
+        guard let ctx = registry.resolveForTool([:]).context else { return XCTFail("no target") }
         _ = try OwnerPause.pause(reason: nil)
         let report = InlineStepRunner.run(
             [.tap(label: "Search"), .type(text: "never")],
