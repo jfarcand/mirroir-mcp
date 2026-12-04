@@ -111,78 +111,7 @@ extension MirroirMCP {
                 "required": .array([.string("step_index"), .string("type")]),
             ],
             handler: { args in
-                guard let stepIndex = args["step_index"]?.asInt() else {
-                    return .error("Missing required parameter: step_index (integer)")
-                }
-                guard stepIndex >= 0 else {
-                    return .error("step_index must be 0 or more, got \(stepIndex)")
-                }
-                guard let recordedType = args["type"]?.asString() else {
-                    return .error("Missing required parameter: type (string)")
-                }
-
-                let label = args["label"]?.asString()
-                // Replay rebuilds the step from type and label. A step done with a tool
-                // that has no skill step type (press_back, double_tap, ...) is still
-                // recorded, so an MCP compile completes, but `mirroir test` cannot replay
-                // it and refuses the skill with this reason.
-                let parsed = SkillParser.parseStep(key: recordedType, rawValue: label ?? "")
-                let replayNote = InvalidStepGate.unreadable(parsed).map {
-                    " Note: `mirroir test` cannot replay this step (\($0.reason))."
-                } ?? ""
-                // Store the canonical type (an alias such as press_home becomes home),
-                // so hints and replay agree on what the step is.
-                let stepType = parsed.typeKey
-                let tapX = args["tap_x"]?.asNumber()
-                let tapY = args["tap_y"]?.asNumber()
-                let matchStrategy = args["match_strategy"]?.asString()
-                let elapsedMs = args["elapsed_ms"]?.asInt()
-                let scrollCount = args["scroll_count"]?.asInt()
-                // Stored as replay reads it: lower-case, and one of the four.
-                let scrollDirection = args["scroll_direction"]?.asString()?.lowercased()
-                if let scrollDirection, ScrollDirection(rawValue: scrollDirection) == nil {
-                    return .error("scroll_direction must be one of \(ScrollDirection.names); "
-                        + "got '\(scrollDirection)'")
-                }
-                if let elapsedMs, !(0...CompiledStepExecutor.maxRecordedDelayMs).contains(elapsedMs) {
-                    return .error("elapsed_ms must be between 0 and \(CompiledStepExecutor.maxRecordedDelayMs), "
-                        + "got \(elapsedMs)")
-                }
-                if let scrollCount, !(1...ScrollingRead.maxScrolls).contains(scrollCount) {
-                    return .error("scroll_count must be between 1 and \(ScrollingRead.maxScrolls), got \(scrollCount)")
-                }
-
-                // The screen this step left on display is kept for the next step to
-                // start from. A tap by coordinates alone has no label for replay to
-                // check, so that screen is also the destination replay must reach.
-                let coordinateOnlyTap = stepType == "tap" && (label ?? "").isEmpty
-                    && tapX != nil && tapY != nil
-                let arrival: ScreenFingerprint?
-                switch ArrivalCheck.observe(stepIndex: stepIndex,
-                                            coordinateOnlyTap: coordinateOnlyTap,
-                                            session: session, target: registry.activeTarget) {
-                case .success(let fingerprint): arrival = fingerprint
-                case .failure(let refusal): return .error(refusal.reason)
-                }
-                let hints = deriveHints(
-                    type: stepType, tapX: tapX, tapY: tapY,
-                    matchStrategy: matchStrategy,
-                    elapsedMs: elapsedMs, scrollCount: scrollCount,
-                    scrollDirection: scrollDirection, arrival: arrival)
-
-                let step = CompiledStep(
-                    index: stepIndex, type: stepType,
-                    label: label, hints: hints)
-                session.record(step)
-
-                let actionDesc: String
-                if let hints {
-                    actionDesc = hints.compiledAction.rawValue
-                } else {
-                    actionDesc = "AI-only (no hints)"
-                }
-                return .text("Recorded step \(stepIndex): \(stepType) '\(label ?? "")' (\(actionDesc))"
-                    + replayNote)
+                RecordStepHandler.handle(args: args, session: session, target: registry.activeTarget)
             }
         ))
     }
