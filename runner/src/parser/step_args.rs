@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Oracle / verdict step argument types — judge, drift, http, report, cross_surface.
-// ABOUTME: Split from step.rs to keep the grammar file under the 500-line ceiling; behavior unchanged.
+// ABOUTME: The steps that judge, compare, call HTTP, report or capture across surfaces parse into these.
 
 use std::collections::HashMap;
 use std::fmt;

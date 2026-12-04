@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: AI-facing EnvConfig properties (provider timeouts, component detection, agent transport, vision describer).
-// ABOUTME: Split from EnvConfigFeatures.swift to stay under the 500-line limit.
+// ABOUTME: Each reads settings.json, then its MIRROIR_* variable, then the TimingConstants default.
 
 import Foundation
 

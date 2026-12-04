@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: The keyboardLayout setting: the iPhone hardware-keyboard layouts, one name or a list per phone.
-// ABOUTME: Split from EnvConfigFeatures.swift to stay under the 500-line limit.
+// ABOUTME: Read from settings.json or IPHONE_KEYBOARD_LAYOUT; an empty name or no setting means US QWERTY.
 
 import Foundation
 

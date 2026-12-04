@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Timing and frame-readiness defaults for waits where the Mac acts and the device catches up.
-// ABOUTME: Split from TimingConstants.swift to stay under the 500-line limit.
+// ABOUTME: Click, keystroke, pasteboard and frame-settle waits; their settings read these through EnvConfig.
 
 /// Waits on asynchronous propagation between the Mac and the mirrored device.
 ///

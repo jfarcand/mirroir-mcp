@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Defaults for when the listen tool stops recording: the silence level, a silent start, and trailing silence.
-// ABOUTME: Split from TimingConstants.swift to stay under the 500-line limit.
+// ABOUTME: The listen* settings read these through EnvConfig.
 
 /// When `listen` stops before its requested length. Each has a settings key
 /// of the same name, read through `EnvConfig`.

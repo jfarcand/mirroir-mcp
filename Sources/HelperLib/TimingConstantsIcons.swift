@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Icon detection, tab-anchor synthesis and icon-cluster defaults for finding unlabeled controls.
-// ABOUTME: Split from TimingConstants.swift to stay under the 500-line limit.
+// ABOUTME: The icon* settings read these through EnvConfig.
 
 /// Thresholds for locating icons that OCR cannot read: zone sizes, saliency
 /// and column-projection clustering, and evenly spaced tab-bar anchors.

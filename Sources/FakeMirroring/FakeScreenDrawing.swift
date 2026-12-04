@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Drawing primitives for FakeScreenView (status bar, rows, cards, slider, overlays).
-// ABOUTME: Extracted from main.swift to keep file sizes under the 500-line limit.
+// ABOUTME: Each draws one element kind at the points the current scenario gives.
 
 import AppKit
 import HelperLib

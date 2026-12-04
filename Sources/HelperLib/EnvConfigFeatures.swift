@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Feature-specific EnvConfig properties (execution, icons, OCR, AI, exploration, app identity).
-// ABOUTME: Split from EnvConfig.swift to stay under the 500-line limit.
+// ABOUTME: Each reads settings.json, then its MIRROIR_* variable, then the TimingConstants default.
 
 import Foundation
 
