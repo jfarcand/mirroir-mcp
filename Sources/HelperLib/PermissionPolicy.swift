@@ -258,18 +258,15 @@ public struct PermissionPolicy: Sendable {
     /// Check whether a tool is allowed to execute.
     ///
     /// Logic:
-    /// 1. Readonly tools are always allowed.
-    /// 2. If skipPermissions is true, all tools are allowed.
-    /// 3. If the tool is in the deny list, it is denied (deny overrides allow).
+    /// 1. If skipPermissions is true, all tools are allowed.
+    /// 2. If the tool is in the deny list, it is denied (deny overrides allow),
+    ///    read-only tools included: an owner can switch off a tool that only reads.
+    /// 3. Readonly tools are otherwise always allowed.
     /// 4. If the tool is in the allow list, it is allowed.
     /// 5. If an allow list exists but the tool is not in it, it is denied.
     /// 6. If no config or no allow list, mutating tools are denied (fail-closed).
     public func checkTool(_ toolName: String) -> PermissionDecision {
         let name = toolName.lowercased()
-
-        if Self.readonlyTools.contains(where: { $0.lowercased() == name }) {
-            return .allowed
-        }
 
         if skipPermissions {
             return .allowed
@@ -281,6 +278,10 @@ public struct PermissionPolicy: Sendable {
                 "Tool '\(toolName)' is blocked by deny list in permissions config. " +
                 "Remove it from the deny list in \(Self.configPath) to allow it. "
                 + AgentInstruction.userDecides)
+        }
+
+        if Self.readonlyTools.contains(where: { $0.lowercased() == name }) {
+            return .allowed
         }
 
         if let allowList = config?.allow {
@@ -367,18 +368,12 @@ public struct PermissionPolicy: Sendable {
     }
 
     /// Whether a tool should appear in tools/list output.
-    /// Readonly tools are always visible. Mutating tools are only visible if they would be allowed.
+    /// A tool is visible when it would be allowed: readonly tools unless the
+    /// deny list names them, mutating tools only when permitted.
     public func isToolVisible(_ toolName: String) -> Bool {
-        let name = toolName.lowercased()
-
-        if Self.readonlyTools.contains(where: { $0.lowercased() == name }) {
-            return true
-        }
-
         if case .allowed = checkTool(toolName) {
             return true
         }
-
         return false
     }
 

@@ -278,6 +278,28 @@ struct PermissionAllowTests {
         #expect(policy.checkTool("status") == .allowed)
     }
 
+    @Test("the deny list switches off a readonly tool and hides it")
+    func denyListSwitchesOffReadonlyTool() {
+        let config = PermissionConfig(allow: ["*"], deny: ["start_recording"])
+        let policy = PermissionPolicy(skipPermissions: false, config: config)
+
+        guard case .denied(let reason) = policy.checkTool("start_recording") else {
+            Issue.record("start_recording should be denied when the deny list names it")
+            return
+        }
+        #expect(reason.contains("deny list"))
+        #expect(!policy.isToolVisible("start_recording"))
+        #expect(policy.checkTool("screenshot") == .allowed, "other readonly tools stay allowed")
+        #expect(policy.isToolVisible("screenshot"))
+    }
+
+    @Test("skip mode still allows a readonly tool the deny list names")
+    func skipModeIgnoresDenyForReadonly() {
+        let config = PermissionConfig(deny: ["start_recording"])
+        let policy = PermissionPolicy(skipPermissions: true, config: config)
+        #expect(policy.checkTool("start_recording") == .allowed)
+    }
+
     @Test("wildcard allow permits all mutating tools")
     func wildcardAllowAll() {
         let config = PermissionConfig(allow: ["*"])
@@ -353,13 +375,14 @@ struct PermissionDenyTests {
         #expect(policy.checkTool("swipe") == .allowed)
     }
 
-    @Test("readonly tools cannot be denied")
-    func readonlyCannotBeDenied() {
+    @Test("readonly tools can be denied")
+    func readonlyCanBeDenied() {
         let config = PermissionConfig(deny: ["screenshot", "status"])
         let policy = PermissionPolicy(skipPermissions: false, config: config)
 
-        #expect(policy.checkTool("screenshot") == .allowed)
-        #expect(policy.checkTool("status") == .allowed)
+        #expect(policy.checkTool("screenshot") != .allowed)
+        #expect(policy.checkTool("status") != .allowed)
+        #expect(policy.checkTool("describe_screen") == .allowed)
     }
 }
 

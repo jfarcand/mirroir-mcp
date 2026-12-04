@@ -366,19 +366,27 @@ extension MirroirMCP {
             name: "start_recording",
             description: """
                 Start recording a video of the mirrored iPhone screen. \
-                Records the iPhone Mirroring window as a .mov file, keeping the \
-                Mac's display awake until it stops. \
+                Records the iPhone Mirroring window as a .mov file in mirroir's \
+                recordings folder, keeping the Mac's display awake until it stops. \
+                The recording stops by itself after max_seconds. \
                 Use stop_recording to end the recording and get the file path. \
                 Requires Screen Recording permission in System Preferences.
                 """,
             inputSchema: [
                 "type": .string("object"),
                 "properties": .object([
-                    "output_path": .object([
+                    "file_name": .object([
                         "type": .string("string"),
                         "description": .string(
-                            "Optional file path for the recording (default: temp directory)"),
-                    ])
+                            "Optional bare file name ending in .mov, written to mirroir's recordings "
+                            + "folder; an existing file is never replaced (default: a timestamped name)"),
+                    ]),
+                    "max_seconds": .object([
+                        "type": .string("integer"),
+                        "description": .string(
+                            "Optional limit in seconds, 1 to \(RecordingFile.maxSeconds) "
+                            + "(default: \(RecordingFile.maxSeconds))"),
+                    ]),
                 ]),
             ],
             handler: { args in
@@ -386,9 +394,13 @@ extension MirroirMCP {
                 guard let ctx else { return err! }
                 let recorder = ctx.recorder
 
-                let outputPath = args["output_path"]?.asString()
-
-                if let error = recorder.startRecording(outputPath: outputPath) {
+                let maxSeconds: Int
+                switch RecordingFile.duration(args["max_seconds"]?.asInt()) {
+                case .success(let seconds): maxSeconds = seconds
+                case .failure(let refusal): return .error(refusal.message)
+                }
+                let fileName = args["file_name"]?.asString()
+                if let error = recorder.startRecording(fileName: fileName, maxSeconds: maxSeconds) {
                     return .error(error)
                 }
                 return .text("Recording started")

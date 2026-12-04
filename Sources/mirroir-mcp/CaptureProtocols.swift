@@ -228,7 +228,7 @@ struct RecordingStop: Equatable, Sendable {
 
 /// Abstracts video recording of the mirroring window.
 protocol ScreenRecording: Sendable {
-    func startRecording(outputPath: String?) -> String?
+    func startRecording(fileName: String?, maxSeconds: Int) -> String?
     func stopRecording() -> RecordingStop
 }
 
