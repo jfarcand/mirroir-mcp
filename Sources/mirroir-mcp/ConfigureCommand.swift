@@ -91,13 +91,13 @@ enum ConfigureCommand {
             return 1
         }
 
-        // Save to ~/.mirroir-mcp/settings.json
+        // Save to the global settings.json
         let saved = saveKeyboardLayout(layoutName)
         if saved {
             if layoutName == "US" {
                 fputs("\nSaved: US QWERTY\n", stderr)
             } else {
-                fputs("\nSaved: \(layoutName) → ~/.mirroir-mcp/settings.json\n", stderr)
+                fputs("\nSaved: \(layoutName) → \(EnvConfig.globalSettingsPath)\n", stderr)
             }
             return 0
         } else {
@@ -124,11 +124,12 @@ enum ConfigureCommand {
 
     // MARK: - Settings File
 
-    /// Save the keyboard layout to ~/.mirroir-mcp/settings.json.
-    /// Merges with existing settings without overwriting other keys.
-    private static func saveKeyboardLayout(_ layout: String) -> Bool {
-        let configDir = ("~/.mirroir-mcp" as NSString).expandingTildeInPath
-        let settingsPath = configDir + "/settings.json"
+    /// Save the keyboard layout to the global settings.json, keeping every
+    /// other key. A file that exists but cannot be read or parsed is left as it
+    /// is and the save fails: rewriting it would lose the settings it holds.
+    static func saveKeyboardLayout(_ layout: String,
+                                   settingsPath: String = EnvConfig.globalSettingsPath) -> Bool {
+        let configDir = (settingsPath as NSString).deletingLastPathComponent
 
         // Ensure directory exists
         do {
@@ -139,22 +140,24 @@ enum ConfigureCommand {
             return false
         }
 
-        // Load existing settings or start fresh
-        var settings = [String: Any]()
-        if let data = try? Data(contentsOf: URL(fileURLWithPath: settingsPath)),
-           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
-            settings = json
+        var settings: [String: Any]
+        do {
+            settings = try EnvConfig.loadSettingsFile(atPath: settingsPath)
+        } catch {
+            fputs("Error: \(settingsPath) cannot be read, so it was left unchanged: \(error)\n", stderr)
+            fputs("Fix or remove it, then run configure again.\n", stderr)
+            return false
         }
 
         // Update keyboard layout (empty string = US QWERTY, the default)
         settings["keyboardLayout"] = layout == "US" ? "" : layout
 
-        // Write back
+        // Write back, replacing the file in one step
         do {
             let data = try JSONSerialization.data(
                 withJSONObject: settings,
                 options: [.prettyPrinted, .sortedKeys])
-            try data.write(to: URL(fileURLWithPath: settingsPath))
+            try data.write(to: URL(fileURLWithPath: settingsPath), options: .atomic)
             return true
         } catch {
             fputs("Error writing settings: \(error.localizedDescription)\n", stderr)
