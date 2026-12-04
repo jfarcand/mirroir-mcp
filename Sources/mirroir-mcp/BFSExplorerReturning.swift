@@ -80,9 +80,14 @@ extension BFSExplorer {
                 // Toggle doesn't need backtrack action, just proceed
                 handled = true
             case .external, .dead:
-                _ = input.pressKey(keyName: "h", modifiers: ["command", "shift"])
-                usleep(EnvConfig.stepSettlingDelayMs * 1000)
-                handled = true
+                // Leave for the Home Screen; the next step's context check
+                // relaunches the app. A Home press that failed falls to tap-back.
+                let home = ExplorerUtilities.pressHome(bridge: bridge, input: input, describer: describer)
+                if case .failed = home {
+                    handled = false
+                } else {
+                    handled = true
+                }
             case .push, .same:
                 break
             }

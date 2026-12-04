@@ -27,11 +27,7 @@ extension BFSExplorer {
     func scrollToReveal(
         input: InputProviding, describer: ScreenDescribing
     ) -> [TapPoint]? {
-        let centerX = windowSize.width / 2
-        let fromY = windowSize.height * EnvConfig.scrollSwipeFromYFraction
-        let toY = windowSize.height * EnvConfig.scrollSwipeToYFraction
-        _ = input.swipe(fromX: centerX, fromY: fromY, toX: centerX, toY: toY, durationMs: 300)
-        usleep(EnvConfig.stepSettlingDelayMs * 1000)
+        ExplorerUtilities.scrollDown(input: input, windowSize: windowSize)
         return describer.describe()?.elements
     }
 
@@ -50,13 +46,8 @@ extension BFSExplorer {
               (skipCalibration || !graph.isScrollExhausted(fingerprint: currentFP)),
               !graph.isInfiniteScroll(fingerprint: currentFP) else { return nil }
 
-        let centerX = windowSize.width / 2
-        let fromY = windowSize.height * EnvConfig.scrollSwipeFromYFraction
-        let toY = windowSize.height * EnvConfig.scrollSwipeToYFraction
-        DebugLog.log("bfs", "scroll: fromY=\(Int(fromY))pt toY=\(Int(toY))pt")
-        _ = input.swipe(fromX: centerX, fromY: fromY, toX: centerX, toY: toY, durationMs: 300)
-
-        usleep(EnvConfig.stepSettlingDelayMs * 1000)
+        let swipe = ExplorerUtilities.scrollDown(input: input, windowSize: windowSize)
+        DebugLog.log("bfs", "scroll: fromY=\(Int(swipe.fromY))pt toY=\(Int(swipe.toY))pt")
 
         guard let afterResult = describer.describe() else { return nil }
 
@@ -98,8 +89,6 @@ extension BFSExplorer {
     func scrollAndCollect(
         fingerprint: String, describer: ScreenDescribing, input: InputProviding
     ) -> ScrollCollectionData {
-        let fromFraction = EnvConfig.scrollSwipeFromYFraction
-        let toFraction = EnvConfig.scrollSwipeToYFraction
         DebugLog.log("bfs", "calibration: starting full-page scan for \(fingerprint.prefix(8))")
 
         // Prefer CalibrationScroller when bridge is available
@@ -131,20 +120,10 @@ extension BFSExplorer {
                 graph.markScrollExhausted(fingerprint: fingerprint)
             }
 
-            // Scroll back to top with aggressive full-height swipes.
-            // iOS scroll physics don't perfectly reverse N symmetric swipes,
-            // so we use full-height gestures (bottom→top) plus an extra swipe.
-            // iOS clamps at the top, so overshooting is safe.
-            let centerX = windowSize.width / 2
-            let bottomY = windowSize.height * 0.85
-            let topY = windowSize.height * 0.10
-            for _ in 0...scrollResult.scrollCount {
-                _ = input.swipe(
-                    fromX: centerX, fromY: topY,
-                    toX: centerX, toY: bottomY, durationMs: 300
-                )
-                usleep(EnvConfig.stepSettlingDelayMs * 1000)
-            }
+            // Scroll back to top with aggressive full-height swipes, one more
+            // than went down. iOS clamps at the top, so overshooting is safe.
+            ExplorerUtilities.scrollBackUp(
+                input: input, windowSize: windowSize, swipes: scrollResult.scrollCount + 1)
 
             let totalElements = graph.node(for: fingerprint)?.elements.count ?? 0
             DebugLog.log("bfs", "calibration scroll done: " +
@@ -159,18 +138,11 @@ extension BFSExplorer {
 
         // Fallback: simple scroll loop
         DebugLog.log("bfs", "calibration: using simple scroll loop")
-        let centerX = windowSize.width / 2
-        let scrollFromY = windowSize.height * fromFraction
-        let scrollToY = windowSize.height * toFraction
         var scrollsDone = 0
         var totalNovel = 0
 
         for i in 0..<effectiveCalibrationScrollLimit {
-            _ = input.swipe(
-                fromX: centerX, fromY: scrollFromY,
-                toX: centerX, toY: scrollToY, durationMs: 300
-            )
-            usleep(EnvConfig.stepSettlingDelayMs * 1000)
+            ExplorerUtilities.scrollDown(input: input, windowSize: windowSize)
             scrollsDone += 1
 
             guard let result = describer.describe() else { break }
@@ -182,14 +154,8 @@ extension BFSExplorer {
             if novelCount == 0 { break }
         }
 
-        // Scroll back to top
-        for _ in 0..<scrollsDone {
-            _ = input.swipe(
-                fromX: centerX, fromY: scrollToY,
-                toX: centerX, toY: scrollFromY, durationMs: 300
-            )
-            usleep(EnvConfig.stepSettlingDelayMs * 1000)
-        }
+        // Scroll back to top, the same way as the CalibrationScroller path
+        ExplorerUtilities.scrollBackUp(input: input, windowSize: windowSize, swipes: scrollsDone + 1)
 
         let totalElements = graph.node(for: fingerprint)?.elements.count ?? 0
         DebugLog.log("bfs", "calibration scroll done: " +
