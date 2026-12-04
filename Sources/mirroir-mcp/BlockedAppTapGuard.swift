@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Refuses a tap that lands on the icon of an app blockedApps names, on the Home Screen or a Spotlight tile.
-// ABOUTME: launch_app checks blockedApps by name; this closes the route of tapping the app's icon instead.
+// ABOUTME: launch_app checks blockedApps by name; this closes tapping the app's icon, or Return on its Spotlight top hit.
 
 import CoreGraphics
 import Foundation
@@ -104,6 +104,29 @@ enum BlockedAppTapGuard {
             }
         }
         return refusal(at: point, elements: screen.elements, windowHeight: Double(height), policy: policy)
+    }
+
+    /// The app Return would open from the Spotlight `elements` show, and why
+    /// `policy` refuses it; nil when Spotlight holds no query, has no top hit,
+    /// or the top hit may open. Return opens the top hit whatever was typed,
+    /// so the app is the one shown, not the one named.
+    static func refusedTopHit(in elements: [TapPoint], policy: PermissionPolicy) -> (app: String, reason: String)? {
+        guard policy.restrictsApps, SpotlightDetector.holdsQuery(elements: elements),
+              let topHit = SpotlightAppTile.topHit(in: elements),
+              case .denied(let reason) = policy.checkAppLaunch(topHit.text) else { return nil }
+        return (topHit.text, reason)
+    }
+
+    /// The refusal for a bare Return on the screen `describer` reads now, when
+    /// Spotlight shows a top hit `policy` refuses. Reads the screen only for
+    /// Return and only when `policy` can refuse an app.
+    static func returnRefusal(
+        key: String, modifiers: [String], describer: any ScreenDescribing, policy: PermissionPolicy
+    ) -> String? {
+        guard key == KeyName.return.rawValue, modifiers.isEmpty, policy.restrictsApps,
+              let screen = describer.describe(), screen.ocrFailure == nil,
+              let refused = refusedTopHit(in: screen.elements, policy: policy) else { return nil }
+        return "Return would open Spotlight's top result, '\(refused.app)'. \(refused.reason) No input was sent."
     }
 
     /// Whether `point` is inside the icon above `label`, or on the label.

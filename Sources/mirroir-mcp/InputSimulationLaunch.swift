@@ -160,11 +160,11 @@ extension InputSimulation {
         // Return opens the top hit, which was not matched to the name: the app it
         // is must pass the same check the name did, or a blocked app opens under
         // a partial name.
-        if let policy = launchPolicy, let topHit = SpotlightAppTile.topHit(in: results),
-           case .denied(let reason) = policy.checkAppLaunch(topHit.text) {
-            DebugLog.log("launchApp", "top hit '\(topHit.text)' refused for '\(name)'")
+        if let policy = launchPolicy, let refused = BlockedAppTapGuard.refusedTopHit(in: results, policy: policy) {
+            DebugLog.log("launchApp", "top hit '\(refused.app)' refused for '\(name)'")
             _ = menuBridge.triggerMenuAction(menu: "View", item: "Spotlight")
-            return "Spotlight's top result for '\(name)' is '\(topHit.text)', so Return was not pressed. " + reason
+            return "Spotlight's top result for '\(name)' is '\(refused.app)', so Return was not pressed. "
+                + refused.reason
         }
         let keyResult = pressKey(keyName: "return")
         guard keyResult.success else {

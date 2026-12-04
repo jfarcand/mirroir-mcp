@@ -27,8 +27,7 @@ extension PermissionPolicy {
     /// URL may. With either, only a web page: any other scheme is a deep link
     /// that hands the phone to an app, which cannot be named here to check.
     public func checkURLOpen(_ url: String) -> PermissionDecision {
-        let restricted = !(config?.blockedApps ?? []).isEmpty || driving != nil
-        guard restricted,
+        guard restrictsApps,
               let scheme = URLComponents(string: url.trimmingCharacters(in: .whitespaces))?.scheme?.lowercased(),
               !Self.webSchemes.contains(scheme) else { return .allowed }
         return .denied(reason:

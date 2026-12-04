@@ -104,4 +104,45 @@ final class BlockedAppTapGuardTests: XCTestCase {
             at: CGPoint(x: 263, y: 345), elements: home, windowHeight: height,
             policy: PermissionPolicy(skipPermissions: false, config: nil)))
     }
+
+    // MARK: - Return on a Spotlight top hit
+
+    /// "Wal" typed in Spotlight (XR layout): the top hit is Wallet.
+    private var spotlightHoldingWal: [TapPoint] {
+        [el("Meilleur résultat", 86, 107), el(CoreMLElementDetector.iconLabel, 81, 177),
+         el("Wallet", 79, 219), el("Q Wal", 107, 872)]
+    }
+
+    private func describer(_ elements: [TapPoint]) -> StubDescriber {
+        let stub = StubDescriber()
+        stub.describeResult = ScreenDescriber.DescribeResult(elements: elements, screenshotBase64: "img")
+        return stub
+    }
+
+    func testReturnOnABlockedTopHitIsRefused() {
+        let refusal = BlockedAppTapGuard.returnRefusal(
+            key: "return", modifiers: [], describer: describer(spotlightHoldingWal), policy: blocking(["Wallet"]))
+        XCTAssertTrue(refusal?.contains("'Wallet'") == true, refusal ?? "nil")
+    }
+
+    func testReturnOnAnAllowedTopHitIsNotRefused() {
+        XCTAssertNil(BlockedAppTapGuard.returnRefusal(
+            key: "return", modifiers: [], describer: describer(spotlightHoldingWal), policy: blocking(["Banking"])))
+    }
+
+    func testOtherKeysAndReturnOutsideSpotlightAreNotChecked() {
+        let policy = blocking(["Wallet"])
+        XCTAssertNil(BlockedAppTapGuard.returnRefusal(
+            key: "tab", modifiers: [], describer: describer(spotlightHoldingWal), policy: policy))
+        XCTAssertNil(BlockedAppTapGuard.returnRefusal(
+            key: "return", modifiers: [], describer: describer(home), policy: policy))
+    }
+
+    func testReturnReadsNoScreenWithoutBlockedApps() {
+        let stub = describer(spotlightHoldingWal)
+        XCTAssertNil(BlockedAppTapGuard.returnRefusal(
+            key: "return", modifiers: [], describer: stub,
+            policy: PermissionPolicy(skipPermissions: false, config: nil)))
+        XCTAssertEqual(stub.describeCallCount, 0)
+    }
 }
