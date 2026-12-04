@@ -167,6 +167,12 @@ final class OAuthGrantStore: @unchecked Sendable {
 
     // MARK: - Refresh
 
+    /// The used refresh tokens a grant remembers, newest last. Presenting one of
+    /// them revokes the grant; an older one is refused as unknown. Bounded, so a
+    /// client that refreshes for months does not grow the state file and slow
+    /// every token check.
+    static let retiredRefreshWindow = 32
+
     /// Rotate `token` (`refresh_token`). `scope` may narrow the grant's;
     /// `resource`, when sent, must be the grant's.
     func refresh(token: String, clientID: String, scope: Set<String>?,
@@ -198,6 +204,7 @@ final class OAuthGrantStore: @unchecked Sendable {
                     }
                     let next = OAuthSecret.generate(.refreshToken)
                     grant.retiredRefreshHashes.append(hash)
+                    grant.retiredRefreshHashes = Array(grant.retiredRefreshHashes.suffix(Self.retiredRefreshWindow))
                     grant.refreshHash = OAuthSecret.hash(next)
                     grant.refreshExpiresAt = min(current + lifetimes.refreshToken, grant.familyExpiresAt)
                     grant.lastUsedAt = current
@@ -400,8 +407,13 @@ final class OAuthGrantStore: @unchecked Sendable {
         do {
             try readGrants()
         } catch {
-            DebugLog.persist("oauth", "grants.json could not be re-read; keeping the grants in memory: \(error)")
-            return []
+            // Fail closed: a revocation written by the other process must not be
+            // outlived by the copy in memory. The next readable file restores them.
+            DebugLog.persist("oauth", "grants.json could not be re-read; every grant is withdrawn until it can be: \(error)")
+            let gone = Array(grants.keys)
+            grants = [:]
+            dropAccess(for: gone)
+            return gone
         }
         let gone = Array(before.subtracting(grants.keys))
         dropAccess(for: gone)

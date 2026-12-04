@@ -156,6 +156,17 @@ final class OAuthStoreTests: XCTestCase {
         XCTAssertEqual(revoked.values.count, 1, "the server tells its hooks about the vanished grant")
     }
 
+    func testAnUnreadableGrantsFileWithdrawsTheGrantsInMemory() throws {
+        let server = try grants()
+        let issued = try newGrant(server)
+        let revoked = Recorded()
+        server.onRevoke { revoked.add($0) }
+        try PrivateFile.replace(path: directory + "/" + OAuthStateFile.grantsFileName, data: Data("not json".utf8))
+        XCTAssertEqual(server.verify(bearer: issued.accessToken, for: try XCTUnwrap(mcp)), .invalid,
+                       "a damaged file must not leave a revoked grant working")
+        XCTAssertEqual(revoked.values.count, 1)
+    }
+
     func testTheRefreshWindowSlidesButNeverPassesTheFamilyCap() throws {
         let lifetimes = OAuthGrantStore.Lifetimes(code: 60, accessToken: 10, refreshToken: 100, family: 250)
         let store = try grants(lifetimes: lifetimes)
@@ -170,6 +181,27 @@ final class OAuthStoreTests: XCTestCase {
         XCTAssertEqual(store.refresh(token: refresh, clientID: "app", scope: nil, resource: nil),
                        .failure(OAuthError(.invalidGrant, "Unknown or expired refresh token.")),
                        "250 s after the grant was made, the family is over")
+    }
+
+    func testUsedRefreshTokensAreRememberedInABoundedWindow() throws {
+        let store = try grants()
+        var refresh = try XCTUnwrap(try newGrant(store).refreshToken)
+        var used: [String] = []
+        for _ in 0..<(OAuthGrantStore.retiredRefreshWindow + 8) {
+            used.append(refresh)
+            refresh = try XCTUnwrap(try store.refresh(token: refresh, clientID: "app", scope: nil, resource: nil)
+                .get().refreshToken)
+        }
+        let saved = try String(contentsOfFile: directory + "/grants.json", encoding: .utf8)
+        let remembered = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data(saved.utf8)) as? [String: Any])
+        let grant = try XCTUnwrap((remembered["grants"] as? [[String: Any]])?.first)
+        XCTAssertEqual((grant["retiredRefreshHashes"] as? [String])?.count, OAuthGrantStore.retiredRefreshWindow)
+        XCTAssertEqual(store.refresh(token: used[0], clientID: "app", scope: nil, resource: nil),
+                       .failure(OAuthError(.invalidGrant, "Unknown or expired refresh token.")),
+                       "a token older than the window is refused, without revoking")
+        XCTAssertEqual(store.refresh(token: try XCTUnwrap(used.last), clientID: "app", scope: nil, resource: nil),
+                       .failure(OAuthError(.invalidGrant, "The refresh token was already used.")),
+                       "a recent one still revokes the grant")
     }
 
     func testAnUnusedRefreshTokenExpires() throws {
