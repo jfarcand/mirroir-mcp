@@ -201,7 +201,7 @@ enum SkillMdParser {
 
     /// Extract the first paragraph from a markdown body as a description.
     /// A paragraph ends at the first blank line or heading.
-    private static func extractFirstParagraph(from body: String) -> String {
+    static func extractFirstParagraph(from body: String) -> String {
         let lines = body.components(separatedBy: .newlines)
         var paragraphLines: [String] = []
 

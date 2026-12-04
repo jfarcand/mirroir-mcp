@@ -98,11 +98,11 @@ enum RecipeParser {
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !description.isEmpty else { return nil }
 
-        let required = parseComponentList(sections["Required Components"] ?? "")
-        let supporting = parseComponentList(sections["Supporting Components"] ?? "")
-        let forbidden = parseComponentList(sections["Forbidden Components"] ?? "")
+        let required = MarkdownList.bullets(in: sections["Required Components"] ?? "")
+        let supporting = MarkdownList.bullets(in: sections["Supporting Components"] ?? "")
+        let forbidden = MarkdownList.bullets(in: sections["Forbidden Components"] ?? "")
         let navModel = parseNavigationModel(sections["Navigation Model"] ?? "")
-        let hints = parseHints(sections["Exploration Hints"] ?? "")
+        let hints = MarkdownList.bullets(in: sections["Exploration Hints"] ?? "")
 
         return ScreenRecipe(
             name: name,
@@ -118,28 +118,9 @@ enum RecipeParser {
 
     // MARK: - Private Parsing Helpers
 
-    /// Parse a bulleted list of component names.
-    private static func parseComponentList(_ text: String) -> [String] {
-        text.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { $0.hasPrefix("- ") }
-            .map { String($0.dropFirst(2)).trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-    }
-
     /// Parse the Navigation Model section's key-value pairs.
     private static func parseNavigationModel(_ text: String) -> RecipeNavigationModel {
-        var kv: [String: String] = [:]
-        for line in text.components(separatedBy: .newlines) {
-            var stripped = line.trimmingCharacters(in: .whitespaces)
-            if stripped.hasPrefix("- ") { stripped = String(stripped.dropFirst(2)) }
-            guard let colonIdx = stripped.firstIndex(of: ":") else { continue }
-            let key = String(stripped[..<colonIdx]).trimmingCharacters(in: .whitespaces)
-            let value = String(stripped[stripped.index(after: colonIdx)...])
-                .trimmingCharacters(in: .whitespaces)
-            kv[key] = value
-        }
-
+        let kv = MarkdownList.keyValues(in: text)
         return RecipeNavigationModel(
             type: kv["type"] ?? "drill-down",
             backtrack: kv["backtrack"] ?? "tap-back-chevron",
@@ -148,14 +129,5 @@ enum RecipeParser {
             // A limit below one would make the calibration loop's range invalid.
             calibrationScrollLimit: kv["calibration_scroll_limit"].flatMap { Int($0) }.flatMap { $0 >= 1 ? $0 : nil }
         )
-    }
-
-    /// Parse exploration hints as a list of strings.
-    private static func parseHints(_ text: String) -> [String] {
-        text.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { $0.hasPrefix("- ") }
-            .map { String($0.dropFirst(2)).trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
     }
 }
