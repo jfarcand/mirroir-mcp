@@ -1,13 +1,13 @@
 # Skills & Marketplace
 
-Skills are files that describe multi-step iPhone automation flows as intents, not scripts. They can be written in **SKILL.md** format (recommended) or **YAML** format (legacy). The MCP server provides the tools; skills teach the AI what to do with them.
+Skills are files that describe multi-step iPhone automation flows as intents, not scripts. A skill is a **SKILL.md** file: prose steps an AI follows, and a `## Replay` block of the same steps that `mirroir test` runs without one. The MCP server provides the tools; skills teach the AI what to do with them.
 
 ## Overview
 
 The system has two layers:
 
 1. **This repository** (`mirroir-mcp`) — provides 45 MCP tools for iPhone interaction
-2. **Skill repositories** (e.g., [jfarcand/mirroir-skills](https://github.com/jfarcand/mirroir-skills)) — provide reusable skill files (SKILL.md or YAML) + plugin discovery
+2. **Skill repositories** (e.g., [jfarcand/mirroir-skills](https://github.com/jfarcand/mirroir-skills)) — provide reusable SKILL.md skill files + plugin discovery
 
 Skills are intentionally simple. Steps like `tap: "Email"` don't specify pixel coordinates — the AI uses `describe_screen` for fuzzy OCR matching and adapts to unexpected dialogs, layout changes, and timing differences.
 
@@ -35,7 +35,7 @@ Plugin metadata lives in `.github/plugin/marketplace.json` in the skill reposito
 
 ### Manual Installation
 
-Clone or copy skill files (`.md` or `.yaml`) into one of the scan directories:
+Clone or copy SKILL.md files into one of the scan directories:
 
 ```bash
 # Global — available in all projects
@@ -47,17 +47,15 @@ mkdir -p .mirroir-mcp/skills/
 cp my-skill.md .mirroir-mcp/skills/
 ```
 
-Project-local skills with the same filename override global ones. When both a `.md` and `.yaml` file exist with the same stem name, the `.md` file takes precedence.
+Project-local skills with the same filename override global ones.
 
-`list_skills` lists only skills: a SKILL.md whose front matter names `name` and `app`, or a YAML file naming `name` and `app` with at least one step. Other Markdown in the tree (README, `APP.md`, `patterns/`) is not listed, and a YAML skill with the same name and app as a SKILL.md (the copies under `legacy/`) is listed once, as the SKILL.md.
+`list_skills` lists only skills: a SKILL.md whose front matter names `name` and `app`. Other Markdown in the tree (README, `APP.md`, `patterns/`) is not listed, and a skill directory holds no YAML skills: a `.yaml` file there is neither listed nor resolved by name. A `.yaml` step file still runs when `mirroir test` is given its path.
 
 ## Skill Format
 
-Skills can be written in SKILL.md (recommended) or YAML (legacy). Both formats support the same fields and step types.
+A skill is a SKILL.md: YAML front matter for metadata, a markdown body with natural-language steps for an AI, and a `## Replay` section holding one fenced `yaml` block whose content is `steps:` followed by the step list in the [step grammar](#step-types) below.
 
-### SKILL.md Format (Recommended)
-
-SKILL.md uses YAML front matter for metadata and a markdown body with natural-language steps:
+### SKILL.md Format
 
 ```markdown
 ---
@@ -81,9 +79,27 @@ Send a direct message to a contact in Slack.
 8. Type "${MESSAGE:-Hey, just checking in!}"
 9. Press **Return**
 10. Screenshot: "message_sent"
+
+## Replay
+
+```yaml
+steps:
+  - launch: "Slack"
+  - wait_for: "Home"
+  - tap: "Direct Messages"
+  - wait_for: "${RECIPIENT}"
+  - tap: "${RECIPIENT}"
+  - wait_for: "Message"
+  - tap: "Message"
+  - type: "${MESSAGE:-Hey, just checking in!}"
+  - press_key: "return"
+  - screenshot: "message_sent"
+```
 ```
 
-Convert existing YAML skills with `mirroir migrate`:
+`mirroir test` replays a SKILL.md from its fresh `.compiled.json` when it has one (the speed cache [compiling](compiled-skills.md) writes), else from its `## Replay` block. A SKILL.md with neither is not replayable, and `mirroir test` names the missing block. An AI given the skill by `get_skill` follows the `## Steps` prose.
+
+Convert YAML skills with `mirroir migrate`: it writes the prose steps and a `## Replay` block holding the YAML steps verbatim.
 
 ```bash
 mirroir migrate skill.yaml                            # convert a single file
@@ -92,7 +108,9 @@ mirroir migrate --output-dir ./converted/ skill.yaml  # write .md files to alter
 mirroir migrate --dry-run skill.yaml                  # preview without writing
 ```
 
-### YAML Format (Legacy)
+### Step File Format
+
+The `## Replay` block, and a `.yaml` step file given to `mirroir test` by path (a CI fixture, or the `ios` block `mirroir-run` hands over), use the YAML step grammar. A step file carries these fields:
 
 ### Required Fields
 
@@ -302,7 +320,7 @@ Loop modes: `while_visible: "Label"` (continue while present), `until_visible: "
 
 ### Environment Variables: `${VAR}`
 
-Variables wrapped in `${...}` are resolved from environment variables at `get_skill` time (before the AI sees the skill content). This works for both SKILL.md and YAML formats.
+Variables wrapped in `${...}` are resolved from environment variables at `get_skill` time (before the AI sees the skill content). This works for the prose steps and the `## Replay` block alike.
 
 ```yaml
 - type: "${TEST_EMAIL}"           # Required — left as ${TEST_EMAIL} if unset
@@ -366,7 +384,7 @@ The mirroir-skills repository is automatically tagged and released with each mir
 
 Checklist for adding a new skill:
 
-1. **Create the skill file** (`.md` for SKILL.md format, or `.yaml` for legacy) in the appropriate directory under `skills/`
+1. **Create the SKILL.md** with its `## Steps` prose and its `## Replay` block in the appropriate directory under `skills/`
    - `apps/<app-name>/` for app-specific skills
    - `testing/<framework>/` for test automation skills
    - `workflows/` for multi-app or cross-cutting flows

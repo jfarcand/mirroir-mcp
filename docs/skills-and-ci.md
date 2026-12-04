@@ -158,7 +158,7 @@ This calls `generate_skill(action: "explore", app_name: "Clock", goal: "start a 
 
 ### Test
 
-Run skills deterministically from the CLI — no AI in the loop. A YAML skill runs its own steps. A SKILL.md's body is prose for an AI, so it runs the steps recorded in its `.compiled.json` when an MCP client first ran it (`get_skill`, then `record_step` after each step and `save_compiled` at the end). An uncompiled SKILL.md is refused with that instruction, one edited since it was compiled is refused as stale, and a run with no skill arguments skips any SKILL.md that has no compiled file:
+Run skills deterministically from the CLI — no AI in the loop. A SKILL.md's body is prose for an AI, so it runs the steps recorded in its `.compiled.json` while that file is fresh (written when an MCP client ran it: `get_skill`, then `record_step` after each step and `save_compiled` at the end), else the steps of its `## Replay` block. A SKILL.md with neither is refused, naming the missing block, and a run with no skill arguments skips it. A `.yaml` step file given by path runs its own steps:
 
 ```bash
 mirroir test apps/settings/check-about
