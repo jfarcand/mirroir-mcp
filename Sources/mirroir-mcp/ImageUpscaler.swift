@@ -34,23 +34,7 @@ enum ImageUpscaler {
         let targetWidth = minWidth
         let targetHeight = Int(Double(targetWidth) * aspectRatio)
 
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        guard let context = CGContext(
-            data: nil,
-            width: targetWidth,
-            height: targetHeight,
-            bitsPerComponent: 8,
-            bytesPerRow: 0,
-            space: colorSpace,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else {
-            return image
-        }
-
-        context.interpolationQuality = .high
-        context.draw(image, in: CGRect(x: 0, y: 0, width: targetWidth, height: targetHeight))
-
-        guard let upscaled = context.makeImage() else {
+        guard let upscaled = ImageCodec.redraw(image, width: targetWidth, height: targetHeight) else {
             return image
         }
 

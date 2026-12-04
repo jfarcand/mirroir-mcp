@@ -110,14 +110,8 @@ final class VisionScreenDescriber: @unchecked Sendable {
                    width: Int(contentBounds.width), height: Int(contentBounds.height)
                )) {
                 DebugLog.log("vision", "Larger mode detected — cropping borders before resize")
-                let mutableData = NSMutableData()
-                if let dest = CGImageDestinationCreateWithData(
-                    mutableData as CFMutableData, "public.png" as CFString, 1, nil
-                ) {
-                    CGImageDestinationAddImage(dest, cropped, nil)
-                    if CGImageDestinationFinalize(dest) {
-                        data = mutableData as Data
-                    }
+                if let encoded = ImageCodec.encodePNG(cropped) {
+                    data = encoded
                 }
             }
         }

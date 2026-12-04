@@ -18,6 +18,7 @@
 
 import CoreGraphics
 import Foundation
+import HelperLib
 import ImageIO
 
 /// Resizes PNG screenshot data for vision API calls and provides coordinate scaling.
@@ -58,31 +59,8 @@ enum ImageResizer {
         let aspectRatio = Double(originalHeight) / Double(originalWidth)
         let targetHeight = Int(Double(targetWidth) * aspectRatio)
 
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        guard let context = CGContext(
-            data: nil,
-            width: targetWidth,
-            height: targetHeight,
-            bitsPerComponent: 8,
-            bytesPerRow: 0,
-            space: colorSpace,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { return nil }
-
-        context.interpolationQuality = .high
-        context.draw(cgImage, in: CGRect(x: 0, y: 0, width: targetWidth, height: targetHeight))
-
-        guard let resizedImage = context.makeImage() else { return nil }
-
-        // Export as PNG
-        let mutableData = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(
-            mutableData as CFMutableData, "public.png" as CFString, 1, nil
-        ) else { return nil }
-        CGImageDestinationAddImage(destination, resizedImage, nil)
-        guard CGImageDestinationFinalize(destination) else { return nil }
-
-        let pngResult = mutableData as Data
+        guard let resizedImage = ImageCodec.redraw(cgImage, width: targetWidth, height: targetHeight),
+              let pngResult = ImageCodec.encodePNG(resizedImage) else { return nil }
         let scaleX = Double(windowSize.width) / Double(targetWidth)
         let scaleY = Double(windowSize.height) / Double(targetHeight)
 
