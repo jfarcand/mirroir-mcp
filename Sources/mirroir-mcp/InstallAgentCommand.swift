@@ -29,6 +29,8 @@ struct InstallAgentConfig: Equatable {
     var viewer = false
     /// Serve public mode too, with these settings.
     var publicMode: PublicServe.Options?
+    /// Hold the relay tunnel too, with these settings.
+    var relay: RelayServe.Options?
 }
 
 /// Where `install-agent` reads and writes. Tests point it at a temporary directory.
@@ -99,6 +101,9 @@ enum InstallAgentCommand {
           --public-port <n>    Port of that listener (default: \(TimingConstants.servePublicPort))
           --tls-cert <path>    Its certificate chain (default: \(EnvConfig.serveTLSCertificate))
           --tls-key <path>     Its EC private key (default: \(EnvConfig.serveTLSKey))
+          --relay              Hold a tunnel to the relay this Mac is enrolled with too
+                               (`mirroir-mcp relay enroll`); needs --public-url
+          --relay-ca-file <path>  PEM certificates trusted for a self-hosted relay
           --print      Print the plist and write nothing
           --help, -h   Show this help
         """
@@ -131,15 +136,30 @@ enum InstallAgentCommand {
                 viewer = true
             case _ where publicFlags.contains(arg):
                 serveArguments += [arg, try value(for: arg)]
+            case relayFlag:
+                serveArguments.append(arg)
+            case relayCAFileFlag:
+                serveArguments += [arg, try value(for: arg)]
             default:
                 throw CLIArguments.unrecognized(arg, command: commandName)
             }
             i += 1
         }
-        // serve's own parser judges the public flags, so the agent is never
-        // written with a public mode serve would refuse.
-        let publicMode = serveArguments.isEmpty ? nil : try ServeCommand.parseArguments(serveArguments).publicMode
-        return InstallAgentConfig(port: port, printOnly: printOnly, viewer: viewer, publicMode: publicMode)
+        // serve's own parser judges the public and relay flags, so the agent is
+        // never written with a public mode or a relay serve would refuse.
+        let serve = serveArguments.isEmpty ? nil : try ServeCommand.parseArguments(serveArguments)
+        return InstallAgentConfig(port: port, printOnly: printOnly, viewer: viewer, publicMode: serve?.publicMode,
+                                  relay: serve?.relay)
+    }
+
+    /// The `serve` flags of the relay tunnel, passed through to the agent.
+    static let relayFlag = "--relay"
+    static let relayCAFileFlag = "--relay-ca-file"
+
+    /// The agent's `serve` arguments for `relay`.
+    static func relayArguments(_ relay: RelayServe.Options?) -> [String] {
+        guard let relay else { return [] }
+        return [relayFlag] + (relay.caFile.map { [relayCAFileFlag, $0] } ?? [])
     }
 
     /// The `serve` flags of public mode, passed through to the agent.
@@ -162,15 +182,18 @@ enum InstallAgentCommand {
             return CLIDispatch.usageExitCode
         }
         let publicSetting: PublicServe.Options?
+        let relaySetting: Bool
         do {
-            // Settings can turn public mode on without the flag; serve then runs it.
-            publicSetting = try ServeCommand.parseArguments([]).publicMode
+            // Settings can turn public mode and the relay on without a flag; serve then runs them.
+            let settings = try ServeCommand.parseArguments([])
+            publicSetting = settings.publicMode
+            relaySetting = settings.relay != nil
         } catch {
             fputs("Error: \(error.localizedDescription)\n", stderr)
             return CLIDispatch.usageExitCode
         }
         let outcome = install(config: config, paths: .live, sign: ServeSigningIdentity.signWithLocalIdentity,
-                              publicSetting: publicSetting)
+                              publicSetting: publicSetting, relaySetting: relaySetting)
         if !outcome.standardOutput.isEmpty { print(outcome.standardOutput) }
         if !outcome.standardError.isEmpty { fputs(outcome.standardError + "\n", stderr) }
         return outcome.exitCode
@@ -180,11 +203,11 @@ enum InstallAgentCommand {
     /// (`Aqua`), starts at login, and is restarted when it dies; it never
     /// holds the token, which `serve` reads from its own file.
     static func plist(executable: String, port: UInt16, logPath: String, viewer: Bool = false,
-                      publicMode: PublicServe.Options? = nil) -> [String: Any] {
+                      publicMode: PublicServe.Options? = nil, relay: RelayServe.Options? = nil) -> [String: Any] {
         [
             "Label": label,
             "ProgramArguments": [executable, ServeCommand.commandName, "--port", String(port)]
-                + (viewer ? ["--viewer"] : []) + publicArguments(publicMode),
+                + (viewer ? ["--viewer"] : []) + publicArguments(publicMode) + relayArguments(relay),
             "RunAtLoad": true,
             "KeepAlive": ["SuccessfulExit": false],
             "LimitLoadToSessionType": "Aqua",
@@ -200,11 +223,13 @@ enum InstallAgentCommand {
     ///   - isAdHocSigned: whether the bundle already in place is signed ad hoc,
     ///     so its grants are tied to that one build.
     ///   - publicSetting: the public mode settings.json turns on, used when no flag does.
+    ///   - relaySetting: whether settings.json turns the relay tunnel on.
     static func install(config: InstallAgentConfig, paths: InstallAgentPaths,
                         sign: (String) -> String?,
                         isAdHocSigned: (String) -> Bool = ServeSigningIdentity.isAdHocSigned,
                         viewerSetting: Bool = EnvConfig.viewer,
-                        publicSetting: PublicServe.Options? = nil) -> InstallAgentOutcome {
+                        publicSetting: PublicServe.Options? = nil,
+                        relaySetting: Bool = false) -> InstallAgentOutcome {
         let resolved = URL(fileURLWithPath: paths.executable).resolvingSymlinksInPath().path
         let channel = InstallChannel.of(executable: resolved) {
             FileManager.default.fileExists(atPath: $0 + "/.git")
@@ -220,7 +245,7 @@ enum InstallAgentCommand {
             data = try PropertyListSerialization.data(
                 fromPropertyList: plist(executable: ServeAppBundle.executablePath(in: paths.bundle),
                                         port: config.port, logPath: paths.log, viewer: config.viewer,
-                                        publicMode: config.publicMode),
+                                        publicMode: config.publicMode, relay: config.relay),
                 format: .xml, options: 0)
         } catch {
             return InstallAgentOutcome(exitCode: 1, standardError: "Error: the plist could not be built: \(error)")
@@ -280,6 +305,9 @@ enum InstallAgentCommand {
         if let publicMode {
             text += "\n" + publicModeText(publicMode, viewer: viewerOn)
         }
+        if config.relay != nil || relaySetting {
+            text += "\n" + relayText
+        }
         if replacesAdHoc { text += "\n" + adHocResetText }
         return InstallAgentOutcome(exitCode: 0, standardOutput: text)
     }
@@ -293,6 +321,16 @@ enum InstallAgentCommand {
         and Screen Recording. macOS asks the first time the agent needs them, or lists it switched off. \
         The grants follow the certificate, not the build: after upgrading mirroir-mcp, run \
         install-agent again, then: launchctl kickstart -k gui/$(id -u)/\(label)
+        """
+    }
+
+    /// What the relay tunnel changes in the public mode steps.
+    static var relayText: String {
+        """
+        Relay: the agent also holds a tunnel to the relay this Mac is enrolled with, so step 2 needs no \
+        port forward: clients reach the hostname the relay assigned, which the public URL must name. \
+        Enrol before starting the agent (mirroir-mcp relay enroll --relay <url> --token-stdin); \
+        `mirroir-mcp relay status` and `mirroir-mcp doctor` show the enrolment and the tunnel.
         """
     }
 

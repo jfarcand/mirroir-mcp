@@ -1,0 +1,7 @@
+{
+  "description": "PING with a 7-byte payload",
+  "valid": false,
+  "error": "PROTOCOL_ERROR",
+  "error_code": 1,
+  "decode_rule": 7
+}

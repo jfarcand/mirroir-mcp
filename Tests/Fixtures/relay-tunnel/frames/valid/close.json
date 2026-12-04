@@ -1,0 +1,13 @@
+{
+  "description": "CLOSE: the sender will send no more DATA on the stream",
+  "valid": true,
+  "sender": "either",
+  "frame": {
+    "version": 1,
+    "type": "CLOSE",
+    "type_code": 8,
+    "stream_id": 1,
+    "payload_length": 0,
+    "fields": {}
+  }
+}

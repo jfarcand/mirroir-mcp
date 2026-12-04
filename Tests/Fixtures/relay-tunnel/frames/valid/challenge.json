@@ -1,0 +1,16 @@
+{
+  "description": "CHALLENGE with the nonce and the relay hostname of the signature vector",
+  "valid": true,
+  "sender": "relay",
+  "frame": {
+    "version": 1,
+    "type": "CHALLENGE",
+    "type_code": 2,
+    "stream_id": 0,
+    "payload_length": 53,
+    "fields": {
+      "nonce_hex": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+      "relay_hostname": "tunnel.relay.example"
+    }
+  }
+}

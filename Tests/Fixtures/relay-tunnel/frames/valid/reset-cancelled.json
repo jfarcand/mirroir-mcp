@@ -1,0 +1,16 @@
+{
+  "description": "RESET with CANCELLED",
+  "valid": true,
+  "sender": "either",
+  "frame": {
+    "version": 1,
+    "type": "RESET",
+    "type_code": 9,
+    "stream_id": 1,
+    "payload_length": 2,
+    "fields": {
+      "error": "CANCELLED",
+      "error_code": 12
+    }
+  }
+}

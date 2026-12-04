@@ -1,0 +1,7 @@
+{
+  "description": "HELLO whose agent string holds a UTF-8 e-acute",
+  "valid": false,
+  "error": "PROTOCOL_ERROR",
+  "error_code": 1,
+  "decode_rule": 7
+}

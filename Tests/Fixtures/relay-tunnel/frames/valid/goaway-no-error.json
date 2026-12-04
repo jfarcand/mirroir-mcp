@@ -1,0 +1,17 @@
+{
+  "description": "GOAWAY for a planned shutdown; streams up to 7 were opened",
+  "valid": true,
+  "sender": "either",
+  "frame": {
+    "version": 1,
+    "type": "GOAWAY",
+    "type_code": 12,
+    "stream_id": 0,
+    "payload_length": 6,
+    "fields": {
+      "error": "NO_ERROR",
+      "error_code": 0,
+      "last_stream_id": 7
+    }
+  }
+}

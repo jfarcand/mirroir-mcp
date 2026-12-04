@@ -1,0 +1,17 @@
+{
+  "description": "GOAWAY that refuses a handshake; no stream was opened",
+  "valid": true,
+  "sender": "relay",
+  "frame": {
+    "version": 1,
+    "type": "GOAWAY",
+    "type_code": 12,
+    "stream_id": 0,
+    "payload_length": 6,
+    "fields": {
+      "error": "AUTH_FAILED",
+      "error_code": 7,
+      "last_stream_id": 0
+    }
+  }
+}

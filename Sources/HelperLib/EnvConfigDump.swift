@@ -88,6 +88,14 @@ extension EnvConfig {
                 ("servePublicPort", "\(servePublicPort)"),
                 ("serveTLSCertificate", serveTLSCertificate),
                 ("serveTLSKey", serveTLSKey),
+                ("servePublicHandshakeTimeoutSeconds", "\(servePublicHandshakeTimeoutSeconds)"),
+                ("servePublicIdleTimeoutSeconds", "\(servePublicIdleTimeoutSeconds)"),
+                ("servePublicMaxConnections", "\(servePublicMaxConnections)"),
+                ("servePublicMaxConnectionsPerAddress", "\(servePublicMaxConnectionsPerAddress)"),
+            ]),
+            ("Relay", [
+                ("serveRelay", "\(serveRelay)"),
+                ("relayCAFile", relayCAFile.isEmpty ? "(system roots)" : relayCAFile),
             ]),
             ("Keyboard", [
                 ("deadKeyDelayUs", "\(deadKeyDelayUs)"),

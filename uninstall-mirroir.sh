@@ -122,7 +122,27 @@ if [ -d "$SERVE_TLS" ]; then
     echo "Also remove the certbot or acme.sh deploy hook that copies into it."
 fi
 
-# --- Step 6: Remove config directory ---
+# --- Step 6: Remove the relay enrolment (relay enroll, serve --relay) ---
+
+echo ""
+echo "--- Relay ---"
+
+# The enrolment record, the device key files and the tunnel's last state.
+SERVE_RELAY="$HOME/.mirroir-mcp/relay"
+if [ -d "$SERVE_RELAY" ]; then
+    rm -rf "$SERVE_RELAY"
+    echo "Removed $SERVE_RELAY"
+    echo "Ask the relay's operator to revoke this Mac: its hostname stays assigned until then."
+fi
+# A device key an earlier build kept in the login keychain. One delete removes
+# one item, so repeat until none is left.
+RELAY_KEYCHAIN_SERVICE="dev.mirroir.relay"
+while security find-generic-password -s "$RELAY_KEYCHAIN_SERVICE" >/dev/null 2>&1; do
+    security delete-generic-password -s "$RELAY_KEYCHAIN_SERVICE" >/dev/null 2>&1 || break
+    echo "Removed the relay device key '$RELAY_KEYCHAIN_SERVICE' from the login keychain"
+done
+
+# --- Step 7: Remove config directory ---
 
 echo ""
 echo "--- Config ---"

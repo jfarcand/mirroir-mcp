@@ -1,0 +1,7 @@
+{
+  "description": "HELLO whose public key starts with 0x02 instead of 0x04",
+  "valid": false,
+  "error": "PROTOCOL_ERROR",
+  "error_code": 1,
+  "decode_rule": 7
+}

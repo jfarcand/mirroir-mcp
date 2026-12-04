@@ -1,0 +1,15 @@
+{
+  "description": "PONG that answers the ping fixture",
+  "valid": true,
+  "sender": "either",
+  "frame": {
+    "version": 1,
+    "type": "PONG",
+    "type_code": 11,
+    "stream_id": 0,
+    "payload_length": 8,
+    "fields": {
+      "opaque_hex": "0001020304050607"
+    }
+  }
+}

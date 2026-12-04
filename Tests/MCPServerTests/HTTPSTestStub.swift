@@ -36,20 +36,32 @@ final class HTTPSTestStub: @unchecked Sendable {
     /// `https://localhost:<port>`.
     var origin: String { "https://localhost:\(port)" }
 
-    init(handler: @escaping @Sendable (HTTPRequest) -> HTTPResponse) throws {
+    convenience init(handler: @escaping @Sendable (HTTPRequest) -> HTTPResponse) throws {
+        try self.init(relayed: nil, limits: .none) { request, _ in handler(request) }
+    }
+
+    /// - Parameters:
+    ///   - relayed: Where a relay tunnel announces its connections; nil for a listener that reads no PROXY header.
+    ///   - limits: The handshake and idle limits of the listener.
+    ///   - respond: Answers a request, given the client address the listener names.
+    init(relayed: RelayedPeers?, limits: NetworkHTTPServer.ConnectionLimits,
+         upgrade: @escaping @Sendable (HTTPRequest) -> HTTPUpgrade? = { _ in nil },
+         respond: @escaping @Sendable (HTTPRequest, PeerAddress) -> HTTPResponse) throws {
         certificates = try TLSTestCertificates()
         try certificates.makeChain()
         anchor = try XCTUnwrap(TLSIdentityLoader.parseCertificates(certificates.text("root.pem")).first)
         let identity = try TLSIdentityLoader.load(certificatePath: certificates.path("fullchain.pem"),
                                                   keyPath: certificates.path("leaf.key"))
-        let listener = NetworkHTTPServer(mode: .publicTLS(port: 0, identity: identity)) { _ in }
+        let listener = NetworkHTTPServer(mode: .publicTLS(port: 0, identity: identity, relayed: relayed),
+                                         limits: limits) { _ in }
         let box = RequestLog()
         try listener.start(responder: HTTPResponder(
             refuse: { _ in nil },
-            respond: { request, _ in
+            respond: { request, channel in
                 box.append(request)
-                return .whole(handler(request))
-            }))
+                return .whole(respond(request, channel.peer))
+            },
+            upgrade: upgrade))
         port = try XCTUnwrap(listener.boundPort)
         server = listener
         log = box

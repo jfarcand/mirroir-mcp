@@ -1,0 +1,15 @@
+{
+  "description": "DATA with the first bytes of a TLS record",
+  "valid": true,
+  "sender": "either",
+  "frame": {
+    "version": 1,
+    "type": "DATA",
+    "type_code": 6,
+    "stream_id": 1,
+    "payload_length": 11,
+    "fields": {
+      "data_hex": "1603010200010001fc0303"
+    }
+  }
+}

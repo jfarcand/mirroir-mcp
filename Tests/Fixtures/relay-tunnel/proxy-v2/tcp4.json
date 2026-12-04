@@ -1,0 +1,15 @@
+{
+  "description": "PROXY protocol v2 header the connector writes for frames/valid/open-ipv4 when started with the PROXY flag",
+  "open_fixture": "frames/valid/open-ipv4",
+  "signature_hex": "0d0a0d0a000d0a515549540a",
+  "version_command_hex": "21",
+  "command": "PROXY",
+  "family_protocol_hex": "11",
+  "transport": "TCP4",
+  "address_length": 12,
+  "source_address": "203.0.113.7",
+  "destination_address": "198.51.100.10",
+  "source_port": 51234,
+  "destination_port": 443,
+  "total_length": 28
+}

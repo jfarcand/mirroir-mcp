@@ -1,0 +1,7 @@
+{
+  "description": "A valid CLOSE followed by one extra byte",
+  "valid": false,
+  "error": "PROTOCOL_ERROR",
+  "error_code": 1,
+  "decode_rule": 4
+}

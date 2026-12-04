@@ -1,0 +1,7 @@
+{
+  "description": "OPEN with address family 5",
+  "valid": false,
+  "error": "PROTOCOL_ERROR",
+  "error_code": 1,
+  "decode_rule": 7
+}

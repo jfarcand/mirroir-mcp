@@ -1,0 +1,18 @@
+{
+  "description": "HELLO with the longest agent string (64 bytes)",
+  "valid": true,
+  "sender": "connector",
+  "frame": {
+    "version": 1,
+    "type": "HELLO",
+    "type_code": 1,
+    "stream_id": 0,
+    "payload_length": 131,
+    "fields": {
+      "mode": "ATTACH",
+      "mode_code": 1,
+      "public_key_hex": "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
+      "agent": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }
+  }
+}

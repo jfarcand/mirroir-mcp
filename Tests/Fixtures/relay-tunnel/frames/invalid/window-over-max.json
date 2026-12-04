@@ -1,0 +1,7 @@
+{
+  "description": "WINDOW with increment 2^31",
+  "valid": false,
+  "error": "PROTOCOL_ERROR",
+  "error_code": 1,
+  "decode_rule": 7
+}

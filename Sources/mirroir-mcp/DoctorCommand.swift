@@ -92,6 +92,7 @@ enum DoctorCommand {
         checks.append(contentsOf: checkConfiguredTargets())
         checks.append(DoctorViewerCheck.run())
         checks.append(contentsOf: DoctorServeCheck.run())
+        checks.append(DoctorRelayCheck.run())
 
         let status = report(checks, config: config, useColor: useColor)
         guard config.fix else { return status }

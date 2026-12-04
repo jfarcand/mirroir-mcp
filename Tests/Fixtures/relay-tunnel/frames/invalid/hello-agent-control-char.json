@@ -1,0 +1,7 @@
+{
+  "description": "HELLO whose agent string holds a line feed",
+  "valid": false,
+  "error": "PROTOCOL_ERROR",
+  "error_code": 1,
+  "decode_rule": 7
+}

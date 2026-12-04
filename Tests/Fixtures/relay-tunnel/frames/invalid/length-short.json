@@ -1,0 +1,7 @@
+{
+  "description": "Length field 8 but only 7 payload bytes follow",
+  "valid": false,
+  "error": "PROTOCOL_ERROR",
+  "error_code": 1,
+  "decode_rule": 4
+}

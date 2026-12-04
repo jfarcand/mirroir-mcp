@@ -1,0 +1,17 @@
+{
+  "description": "GOAWAY sent to a tunnel that a newer tunnel of the same device replaced",
+  "valid": true,
+  "sender": "relay",
+  "frame": {
+    "version": 1,
+    "type": "GOAWAY",
+    "type_code": 12,
+    "stream_id": 0,
+    "payload_length": 6,
+    "fields": {
+      "error": "REPLACED",
+      "error_code": 10,
+      "last_stream_id": 41
+    }
+  }
+}

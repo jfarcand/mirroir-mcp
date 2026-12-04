@@ -1,0 +1,7 @@
+{
+  "description": "READY with initial_window 16383",
+  "valid": false,
+  "error": "PROTOCOL_ERROR",
+  "error_code": 1,
+  "decode_rule": 7
+}

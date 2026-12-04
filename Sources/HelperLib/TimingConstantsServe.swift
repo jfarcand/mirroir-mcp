@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Defaults of serve's public mode: the public port, the TLS file locations, and the certificate reload cadence.
+// ABOUTME: Defaults of serve's public mode: the public port, the TLS file locations, connection limits and the reload cadence.
 // ABOUTME: Split from TimingConstants.swift to stay under the 500-line limit.
 
 /// Public-mode defaults. Settings keys of the same name are read through `EnvConfig`.
@@ -34,6 +34,22 @@ extension TimingConstants {
     /// Seconds between two looks at the certificate and key files. Polling,
     /// because certbot swaps symlinks, which a file watch does not follow.
     public static let tlsReloadPollSeconds: Int = 60
+
+    /// Seconds a connection to the public listener has to finish its TLS
+    /// handshake (`servePublicHandshakeTimeoutSeconds`).
+    public static let servePublicHandshakeTimeoutSeconds: Int = 10
+
+    /// Seconds a connection to the public listener may stay silent while its
+    /// request is awaited (`servePublicIdleTimeoutSeconds`).
+    public static let servePublicIdleTimeoutSeconds: Int = 15
+
+    /// Connections the public listener serves at once
+    /// (`servePublicMaxConnections`); the relay tunnel carries as many.
+    public static let servePublicMaxConnections: Int = 64
+
+    /// Connections one client address may hold on the public listener at once
+    /// (`servePublicMaxConnectionsPerAddress`).
+    public static let servePublicMaxConnectionsPerAddress: Int = 8
 
     /// Days before a certificate expires from which serve and doctor warn.
     public static let tlsExpiryWarningDays: Int = 14

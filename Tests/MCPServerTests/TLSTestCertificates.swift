@@ -30,6 +30,17 @@ final class TLSTestCertificates {
     static let openssl = "/usr/bin/openssl"
     static let validityDays = "2"
 
+    /// When the leaf of a chain is valid.
+    enum LeafValidity {
+        /// From now, for `validityDays`.
+        case current
+        /// Over `expiredLeafDates`, long past.
+        case expired
+    }
+
+    /// The validity of an expired leaf, in the form `openssl ca` reads.
+    static let expiredLeafDates = (start: "20200101000000Z", end: "20200103000000Z")
+
     /// An openssl run that exited non-zero.
     struct OpenSSLFailure: Error, CustomStringConvertible {
         let arguments: [String]
@@ -84,8 +95,8 @@ final class TLSTestCertificates {
     /// Root and intermediate CAs, and a leaf for `subjectAltName` (by default
     /// `localhost` and 127.0.0.1) signed by the intermediate. Writes `root.pem`, `int.pem`, `leaf.pem`,
     /// `leaf.key` (PKCS#8), `leaf.sec1` (SEC1) and `fullchain.pem` (leaf then
-    /// intermediate, as an ACME client writes it).
-    func makeChain(subjectAltName: String = "DNS:localhost,IP:127.0.0.1") throws {
+    /// intermediate, as an ACME client writes it). The root and the intermediate are always valid.
+    func makeChain(subjectAltName: String = "DNS:localhost,IP:127.0.0.1", leaf: LeafValidity = .current) throws {
         try ecKey("root.key")
         try run(["req", "-x509", "-new", "-sha256", "-key", "root.key", "-out", "root.pem", "-days", Self.validityDays,
                  "-subj", "/CN=mirroir test root",
@@ -100,10 +111,27 @@ final class TLSTestCertificates {
         try run(["req", "-new", "-key", "leaf.key", "-out", "leaf.csr", "-subj", "/CN=localhost"])
         try write("leaf.ext", "subjectAltName=\(subjectAltName)\nextendedKeyUsage=serverAuth\n"
                   + "keyUsage=critical,digitalSignature\n")
-        try run(["x509", "-req", "-sha256", "-in", "leaf.csr", "-CA", "int.pem", "-CAkey", "int.key", "-set_serial", "3",
-                 "-out", "leaf.pem", "-days", Self.validityDays, "-extfile", "leaf.ext"])
+        switch leaf {
+        case .current:
+            try run(["x509", "-req", "-sha256", "-in", "leaf.csr", "-CA", "int.pem", "-CAkey", "int.key",
+                     "-set_serial", "3", "-out", "leaf.pem", "-days", Self.validityDays, "-extfile", "leaf.ext"])
+        case .expired:
+            try signExpiredLeaf()
+        }
         try write("fullchain.pem", try text("leaf.pem") + text("int.pem"))
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: path("leaf.key"))
+    }
+
+    /// Sign `leaf.csr` into `leaf.pem` over `expiredLeafDates`. `x509 -req` refuses a validity
+    /// that is over, so this is `openssl ca`, which takes both dates.
+    private func signExpiredLeaf() throws {
+        try write("ca.cnf", "[ca]\ndefault_ca=test\n[test]\nnew_certs_dir=.\ndatabase=index.txt\nserial=serial\n"
+                  + "default_md=sha256\npolicy=any\nunique_subject=no\n[any]\ncommonName=supplied\n")
+        try write("index.txt", "")
+        try write("serial", "03\n")
+        try run(["ca", "-batch", "-config", "ca.cnf", "-cert", "int.pem", "-keyfile", "int.key", "-in", "leaf.csr",
+                 "-out", "leaf.pem", "-notext", "-startdate", Self.expiredLeafDates.start,
+                 "-enddate", Self.expiredLeafDates.end, "-extfile", "leaf.ext"])
     }
 
     /// A self-signed `localhost` certificate for `keyName`, written to `name`.

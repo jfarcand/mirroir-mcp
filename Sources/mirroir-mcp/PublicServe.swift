@@ -137,11 +137,13 @@ final class PublicServe: @unchecked Sendable {
     ///   - allowedOrigins: Browser origins `/mcp` accepts, as on loopback.
     ///   - mcpReply: Answers an MCP request that passed the checks of the endpoint it is given.
     ///   - viewerHub: The viewer's hub, when the viewer runs.
+    ///   - relayed: Where a relay tunnel announces its loopback connections, when serve holds one:
+    ///     the listener then reads the PROXY header of those, and names their client by it.
     ///   - onFailure: Called when the listener stops serving or cannot be bound again after a renewal.
     /// - Throws: `HTTPServerError` when the port cannot be bound.
     static func start(_ prepared: Prepared, allowedOrigins: Set<String>,
                       mcpReply: (MCPHTTPEndpoint.Config) -> @Sendable (HTTPRequest, any HTTPExchangeChannel) -> HTTPReply,
-                      viewerHub: ViewerHub?,
+                      viewerHub: ViewerHub?, relayed: RelayedPeers? = nil,
                       onFailure: @escaping @Sendable (String) -> Void) throws -> PublicServe {
         let options = prepared.options
         let mcp = MCPHTTPEndpoint.Config(gate: prepared.mcpGate, allowedOrigins: allowedOrigins)
@@ -151,8 +153,14 @@ final class PublicServe: @unchecked Sendable {
         }
         let routes = PublicRoutes(publicURL: options.publicURL, authorization: prepared.authorization, mcp: mcp,
                                   mcpReply: mcpReply(mcp), viewer: viewer)
-        let listener = NetworkHTTPServer(mode: .publicTLS(port: options.port, identity: prepared.identity),
-                                         onFailure: onFailure)
+        let limits = NetworkHTTPServer.ConnectionLimits(
+            establish: TimeInterval(EnvConfig.servePublicHandshakeTimeoutSeconds),
+            idle: TimeInterval(EnvConfig.servePublicIdleTimeoutSeconds),
+            maxConnections: EnvConfig.servePublicMaxConnections,
+            maxPerAddress: EnvConfig.servePublicMaxConnectionsPerAddress)
+        let listener = NetworkHTTPServer(
+            mode: .publicTLS(port: options.port, identity: prepared.identity, relayed: relayed),
+            limits: limits, onFailure: onFailure)
         try listener.start(responder: PublicListenerRouter.responder(routes))
         let watcher = TLSIdentityWatcher(
             certificatePath: options.certificatePath, keyPath: options.keyPath, host: options.publicURL.host,

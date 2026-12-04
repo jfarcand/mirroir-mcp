@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Settings of serve's public mode: the public URL that turns it on, the public port, and the TLS certificate and key.
+// ABOUTME: Settings of serve's public mode: the public URL that turns it on, the public port, the TLS files and the connection limits.
 // ABOUTME: Each has a serve flag of the same meaning; the flag wins over the setting.
 
 import Foundation
@@ -41,6 +41,27 @@ extension EnvConfig {
     /// The private key of that certificate (`--tls-key`).
     public static var serveTLSKey: String {
         expandingTilde(readString("serveTLSKey", default: defaultTLSPath(TimingConstants.serveTLSKeyFileName)))
+    }
+
+    /// Seconds a connection to the public listener has to finish its TLS handshake.
+    public static var servePublicHandshakeTimeoutSeconds: Int {
+        readInt("servePublicHandshakeTimeoutSeconds", default: TimingConstants.servePublicHandshakeTimeoutSeconds)
+    }
+
+    /// Seconds a connection to the public listener may stay silent while its request is awaited.
+    public static var servePublicIdleTimeoutSeconds: Int {
+        readInt("servePublicIdleTimeoutSeconds", default: TimingConstants.servePublicIdleTimeoutSeconds)
+    }
+
+    /// Connections the public listener serves at once.
+    public static var servePublicMaxConnections: Int {
+        readInt("servePublicMaxConnections", default: TimingConstants.servePublicMaxConnections)
+    }
+
+    /// Connections one client address may hold on the public listener at once.
+    public static var servePublicMaxConnectionsPerAddress: Int {
+        readInt("servePublicMaxConnectionsPerAddress",
+                default: TimingConstants.servePublicMaxConnectionsPerAddress)
     }
 
     /// `~/.mirroir-mcp/tls/<name>`.

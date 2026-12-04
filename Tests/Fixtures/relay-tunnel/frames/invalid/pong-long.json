@@ -1,0 +1,7 @@
+{
+  "description": "PONG with a 9-byte payload",
+  "valid": false,
+  "error": "PROTOCOL_ERROR",
+  "error_code": 1,
+  "decode_rule": 7
+}

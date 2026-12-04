@@ -1,0 +1,15 @@
+{
+  "description": "DATA with one byte",
+  "valid": true,
+  "sender": "either",
+  "frame": {
+    "version": 1,
+    "type": "DATA",
+    "type_code": 6,
+    "stream_id": 1,
+    "payload_length": 1,
+    "fields": {
+      "data_hex": "16"
+    }
+  }
+}

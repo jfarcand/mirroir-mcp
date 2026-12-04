@@ -1,0 +1,15 @@
+{
+  "description": "PING",
+  "valid": true,
+  "sender": "either",
+  "frame": {
+    "version": 1,
+    "type": "PING",
+    "type_code": 10,
+    "stream_id": 0,
+    "payload_length": 8,
+    "fields": {
+      "opaque_hex": "0001020304050607"
+    }
+  }
+}

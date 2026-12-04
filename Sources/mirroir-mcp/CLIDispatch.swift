@@ -130,6 +130,12 @@ enum CLIDispatch {
             validate: { _ = try AuthCommand.parseArguments($0) },
             run: { AuthCommand.run(arguments: $0) }),
         CLISubcommand(
+            name: RelayCommand.commandName,
+            summary: "Enrol this Mac with a relay, so serve's public mode needs no inbound port",
+            usage: { RelayCommand.usage },
+            validate: { _ = try RelayCommand.parseArguments($0) },
+            run: { RelayCommand.run(arguments: $0) }),
+        CLISubcommand(
             name: InstallAgentCommand.commandName,
             summary: "Write the LaunchAgent that keeps serve running in your login session",
             usage: { InstallAgentCommand.usage },

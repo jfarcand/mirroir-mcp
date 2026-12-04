@@ -1,0 +1,16 @@
+{
+  "description": "DATA with the largest payload (16384 bytes); byte i is i mod 251",
+  "valid": true,
+  "sender": "either",
+  "frame": {
+    "version": 1,
+    "type": "DATA",
+    "type_code": 6,
+    "stream_id": 3,
+    "payload_length": 16384,
+    "fields": {
+      "data_length": 16384,
+      "data_sha256": "4348e3b98e8a327b34ced39c1da9e67cdb4cd5e48e4d7960607a3ae403d35f0c"
+    }
+  }
+}
