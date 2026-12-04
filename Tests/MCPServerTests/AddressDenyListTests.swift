@@ -13,7 +13,8 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Tests the address deny list: every non-global IPv4 and IPv6 block, IPv4-mapped IPv6, and text that is no address.
+// ABOUTME: Tests the address deny list: every non-global IPv4 and IPv6 block, IPv4-mapped IPv6,
+// ABOUTME: and text that is no address.
 
 import XCTest
 @testable import mirroir_mcp

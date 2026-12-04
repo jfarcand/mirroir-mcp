@@ -1,3 +1,45 @@
+# mirroir-mcp
+
+**An MCP server that drives a real iPhone through macOS iPhone Mirroring**: tap, swipe, type,
+read the screen by OCR, and record and replay skills. A Swift package (the MCP server and its
+CLI, `Sources/`), a Rust scenario runner (`runner/`, mirroir-run), the npm installer (`npm/`)
+and the website (`website/`). See [README.md](README.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Project map
+
+- `Sources/` — Swift targets: the `mirroir-mcp` server and CLI, `HelperLib` (types shared with
+  the tests), `FakeMirroring` (the stand-in for the iPhone that CI drives).
+- `Tests/` — XCTest and swift-testing suites, run by `scripts/unit-tests.sh`.
+- `runner/` — Cargo workspace of mirroir-run, which replays scenarios on Linux CI.
+- `.asyncio/` — git submodule of the public `Async-IO/build-config`: the shared hooks, the
+  validation and the limitation-register gates (`.asyncio/vendor/llm-registre`).
+
+This is the public floor. The maintainer's rules, skills and subagents live in the private
+`Async-IO/savoir`, cloned (git-ignored) at `.savoir/`, imported at the end of this file;
+`.claude/skills` and `.claude/agents` point into it. An outside contributor works under this
+floor and CONTRIBUTING.md alone.
+
+## Before anything else
+
+No `PRIVATE-RULES-LOADED:` line in your context means the private rules did not load (no
+clone, or one made after this session started: imports load before hooks). If you have access
+to `Async-IO/savoir`, get them, then read and follow them as if they were this file:
+
+```bash
+git submodule update --init --recursive    # .asyncio carries savoir.sh
+bash .asyncio/ci/savoir.sh sync            # clones or refreshes .savoir/
+```
+
+Then read `.savoir/mirroir-mcp/AGENTS.md`. On the web, attach `Async-IO/savoir` too: `savoir.sh`
+clones the attached `../savoir`. If that fails, tell the user and work under this floor.
+
+## Rules that always hold
+
+- Never `--no-verify`: the hooks enforce the commit format, the headers and the register gates.
+- No AI attribution in commit messages, pull request bodies or code comments.
+- Never rewrite commit authorship; keep the configured git identity.
+- Never commit a secret, token or credential: they live in the git-ignored `.envrc`.
+
 ## CRITICAL: Which Keyboard Shortcuts Reach iOS
 
 Key events DO reach iOS through mirroring. What decides the outcome is whether
@@ -66,23 +108,16 @@ A compiled skill is a `.compiled.json` written next to its source (`check-about.
 ## Setup After Clone
 
 ```bash
-git config core.hooksPath .githooks
-git submodule update --init   # .registre — the limitation-register gates
-brew install ripgrep          # required by .registre/limitation-gates.sh
+git submodule update --init --recursive   # .asyncio: hooks, validation, the llm-registre gates
+bash .asyncio/ci/bootstrap-repo.sh        # core.hooksPath=.asyncio/hooks, submodule.recurse, .savoir/ sync
+brew install ripgrep                      # required by the register gates
 ```
 
-This activates the `commit-msg` hook in `.githooks/` which enforces conventional commit format, max 2-line messages, and rejects `Co-Authored-By: Claude` lines. The `.registre` submodule carries the [llm-registre](https://github.com/dravr-ai/llm-registre) gates run at pre-push and in CI; `registre.toml` at the repo root configures them (private tracker, scanned extensions, `scan_dirs`, 500-line cap, inline clippy allow-list).
-
-### Register and completion skills
-
-Two shell skills (`gh` + `jq`) work the private register and measure a session's completion; the hooks that drive them are wired in the tracked `.claude/settings.json`:
-
-| Skill | Script | Hooks |
-|---|---|---|
-| `carnet` | `.claude/skills/carnet/carnet.sh` — claim / release / close / create / label issues in the tracker `registre.toml` names; the one path into the register (`register-limitation` files through it) | UserPromptSubmit status line for a named `carnet#N`, PreToolUse auto-claim, SessionEnd release |
-| `bilan` | `.claude/skills/bilan/bilan.sh` — the 0-10 completion number from git, the carnet ledger, LIMITATION markers and CI; report its number, never a narrated one | SessionStart baseline + sweep for what a dead session left |
-
-Each has a stub-`gh` suite (`bash .claude/skills/<skill>/test.sh`) run by `carnet.yml` / `bilan.yml` in CI.
+The shared hooks in `.asyncio/hooks/` check every commit (conventional format, license and
+ABOUTME headers, secrets) and run this repo's own checks after them. The limitation-register
+gates ([llm-registre](https://github.com/dravr-ai/llm-registre)) run at pre-push and in CI;
+`registre.toml` at the repo root configures them (private tracker, scanned extensions,
+`scan_dirs`, 500-line cap, inline clippy allow-list).
 
 ## Package Manager: Swift Package Manager
 
@@ -102,10 +137,7 @@ This project uses **Swift Package Manager** (SPM) exclusively. The `Package.swif
 The `runner/` subdirectory holds **mirroir-run**, a Rust binary that replays
 mirroir YAML scenarios against web (Playwright), generic process, and HTTP
 targets. It exists so mirroir scenarios can run on Linux CI without macOS-only
-AppKit dependencies. See the design gists for the complete specification:
-
-- [Complete planned solution](https://gist.github.com/jfarcand/e4cc69eeddde2ec4988aa20104566c17)
-- [Brainstorm history](https://gist.github.com/jfarcand/7c30b04801ecfb6ba59c6ca1f62506f7)
+AppKit dependencies; the private rules link its design spec.
 
 ### Toolchain
 
@@ -117,57 +149,9 @@ AppKit dependencies. See the design gists for the complete specification:
 | Security / license / source audit | `cargo deny check` |
 | Build release (static-musl Linux) | `cargo build --release --target=x86_64-unknown-linux-musl` |
 
-`rust-version = "1.99"` (edition 2024) declared in `runner/Cargo.toml` — a
-policy floor tracking current stable (the code's technical minimum is 1.88,
-where let-chains stabilized).
-
-### Rust Discipline
-
-The runner enforces a zero-tolerance Rust posture. The configuration files
-under `runner/` express it mechanically; this section documents the intent.
-
-| File | Purpose |
-|------|---------|
-| `runner/Cargo.toml` `[lints]` table | clippy `all`/`pedantic`/`nursery` at deny + `unwrap_used` / `expect_used` / `panic` / `todo` / `unimplemented` / `absolute_paths` / `disallowed_methods` / `str_to_string` / `cognitive_complexity` at deny; explicit allows limited to `cast_*`, `missing_const_for_fn`, `struct_excessive_bools`, `too_many_lines`, `significant_drop_tightening`, `module_name_repetitions` |
-| `runner/clippy.toml` | `disallowed-methods` — `anyhow::Context::context` and `anyhow::Context::with_context` are forbidden in favor of structured `RunnerError` variants |
-| `runner/deny.toml` | cargo-deny: advisories, license allowlist (MIT / Apache-2.0 / ISC / BSD-3-Clause / Unicode-3.0 / etc.), bans (`wildcards = "deny"`), sources (crates.io only) |
-| `runner/scripts/ci/pre-push-validate.sh` | Tier 0 fmt → Tier 1 limitation-register gates → Tier 2 clippy → Tier 3 tests; stamps `.git/validation-passed` marker (15-min TTL) |
-| `.registre/limitation-gates.sh` + `registre.toml` | The [llm-registre](https://github.com/dravr-ai/llm-registre) gates (submodule): deferral/confession prose ban, `LIMITATION(registre#n)` marker format, dark-launch ledger, 500-line file cap, inline clippy allow-list. Pre-push and CI (`limitation-register.yml`) call it with no directories so both scan the `scan_dirs` declared in `registre.toml` |
-
-### Forbidden Patterns (CI Enforced)
-
-These are **release-blocking** regardless of context. The clippy lints + the
-limitation-register gates catch each one independently:
-
-- **`anyhow!()` / `anyhow::anyhow!()` macros** — ABSOLUTELY FORBIDDEN in
-  production code (`runner/src/`). Use structured `RunnerError` variants.
-- **`anyhow::Result` type alias** — FORBIDDEN. Use `crate::error::Result` or
-  the explicit `std::result::Result<T, RunnerError>` form.
-- **`anyhow::Context::context` / `with_context`** — FORBIDDEN. Add a new
-  `RunnerError` variant with structured fields instead.
-- **`.unwrap()` in production code** — FORBIDDEN. Acceptable in tests *only* if
-  they're tests (and even then, prefer `Result<()>` + `?`).
-- **`.expect()` in production code** — Forbidden. Static / compile-time
-  invariants that genuinely cannot fail still surface the error honestly via
-  `Result`; do not silence with `.expect()`.
-- **`panic!()` / `unimplemented!()` / `todo!()`** — Forbidden. Every code path
-  reachable from `main()` must return a typed `Result`.
-- **`#[allow(clippy::*)]` outside the declared list** — the lints that may be
-  silenced inline are declared ONCE, in `allowed_inline_allows` in
-  `registre.toml` (the limitation-register gate fails anything else, `#[expect]`
-  included). Do not copy the list here or anywhere — read `registre.toml`.
-  `cognitive_complexity` is `deny` with no inline exception; anything outside
-  the declared list means fixing the underlying issue.
-- **`unsafe`** — DENY level. No FFI in mirroir-run; any `unsafe` usage is a
-  hard fail with no exemption.
-- **Deferral / confession prose in production code** — phrases like "not yet
-  wired", "is the follow-up", "for now, return", "in a real implementation"
-  are banned by the limitation-register gates (Swift AND Rust). The ONLY
-  exemption is a `LIMITATION(registre#n):` marker on the same line, naming the
-  limited item and pointing at an issue in the private register
-  (`tracker` in `registre.toml`). Implement the real thing, or register it —
-  never a quiet comment. Run the `register-limitation` skill; it walks the
-  whole procedure.
+The toolchain is pinned in `runner/rust-toolchain.toml`; `.asyncio/validation/validate.sh`
+(run with `SATELLITE_CARGO_DIR=runner`) fails on a copy of the version that drifts from the pin,
+and on the patterns below.
 
 ### Error Handling
 
@@ -226,169 +210,6 @@ no `panic!()`. Test functions returning Result have worked in Rust since the
   that needs them, from the `allowed_inline_allows` list in `registre.toml` only.
 - `use` imports at the top of file (`clippy::absolute_paths = "deny"`).
 - Public APIs documented (`missing_docs = "warn"`).
-
-### Workflow
-
-Same as the Swift side: feature branches → squash merge to `main`. Bug fixes
-go directly to `main`. The maintainer opens no PR for it. The `commit-msg` hook applies to both Swift
-and Rust commits — conventional commit format, max 2 lines, no `Co-Authored-By:
-Claude`.
-
-Before pushing, run `runner/scripts/ci/pre-push-validate.sh` from the runner
-directory. The script stamps `.git/validation-passed` (timestamp + commit SHA);
-the pre-push hook allows the push only when the marker is fresh (< 15 minutes)
-**and** stamped for the exact commit being pushed. Amending or adding a commit
-after validation invalidates the marker — re-run the script.
-
-### Idiomatic Rust
-
-Default to idiomatic Rust; the clippy configuration (`all`/`pedantic`/`nursery` at deny) enforces
-most of it. What this project adds:
-
-- Clone the `Arc`, never its contents (`arc.clone()`, not `(*arc).clone()`). `Arc`/`Rc` clones need
-  no comment; justify a non-obvious value clone, and document every `Arc<T>` with why it is shared.
-- Always handle a `JoinHandle`'s result; a dropped handle swallows the task's panic.
-- `enum` over boolean flags for state; design APIs to be hard to misuse (parse, don't validate).
-- `use` imports at the top of the file, no inline qualified paths mid-body
-  (`clippy::absolute_paths = "deny"`); qualified paths only for a name collision. Prefer flat
-  module hierarchies.
-
-### Architectural Discipline
-
-These principles govern `runner/` (and generalize to the Swift side). Default
-behavior is to complete the requested task — these override that when they fire.
-
-**No backward compatibility, no legacy.** Pre-1.0, zero external API consumers,
-no deprecation window. Every rename, move, or replacement is a single-commit
-cutover. If you want to keep "the old path around for now," STOP and ask — the
-answer is almost always "finish the migration in this branch."
-
-**Single source of truth.** Before adding a new abstraction: grep for existing
-abstractions with a similar purpose; if one exists, USE IT or DELETE it in the
-same commit that replaces it. Never leave two systems doing the same job "for
-compat."
-
-**When adding, remove.** Every commit that adds a new abstraction must identify
-what it replaces and delete that in the same commit.
-
-**Use the dependency you add (no phantom integrations).** Adding a crate, then
-hand-rolling a parallel version of what it does, is forbidden. If a crate is in
-`runner/Cargo.toml`, its actual API must be used — not its types
-imported/re-exported while a bespoke equivalent does the real work. Before
-adding or extending a dependency, confirm: it's actually called (an unused
-`pub use dep::{...}` is dead weight — `rg` for consumers first); you implement
-its traits, not parallel ones with the same shape; you use its domain types, not
-raw primitives that mirror them; it arrives as a direct dep only if used
-directly. Test: if I deleted this dependency line, what breaks? If "only a
-re-export no one reads," the integration is phantom — finish it or remove it.
-
-**Forbidden patterns (junk disguised as discipline).** These freeze
-architectural debt by making it *testable* instead of *fixed*. Delete them when
-found; do not add them:
-
-- `KNOWN_OFFENDERS` / `PENDING_*` / `EXEMPT_*` const arrays in tests enumerating
-  files that violate an invariant — fix offenders in the same branch, or change
-  the invariant.
-- Adapter/wrapper types bridging an old trait to a new trait
-  (`impl NewTrait for X { fn m() { call_old(...) } }`) — port the body directly,
-  delete the old function and its types.
-- Invariant tests policing drift between two systems ("legacy map X must stay in
-  sync with registry Y") — delete X. Tests policing a *single* canonical
-  system's internal consistency are fine.
-- Fallback dispatch paths ("if not found in new, try legacy").
-- Feature flags creating "old mode vs new mode."
-
-Test: am I making a pre-existing parallel system *acceptable*, or replacing it?
-If "acceptable," stop — that's junk.
-
-**Complete deletion, not deprecation.** Don't mark code `// DEPRECATED` or
-`// TODO remove later`. Delete it. If deletion is blocked, file an issue and link
-it from the code.
-
-### Pushback Triggers — When to Stop and Ask
-
-STOP and surface to ChefFamille before proceeding when you find:
-
-1. **Duplication** — two systems/modules doing similar things.
-2. **Stale state** — `TODO`, `FIXME`, `for compat`, `temporary`, `v2` comments
-   in code you're touching.
-3. **Red CI** — workflows failing on `main`.
-4. **Version drift** — two versions of the same dep in `runner/Cargo.lock`.
-5. **Request conflicts with architecture** — asked to add X but X exists
-   differently → surface the existing thing.
-6. **Half-finished migrations** — both old and new paths still live.
-7. **Adapter/wrapper added without matching deletion** — why does the old path
-   still exist?
-8. **Invariant test with an exception list** — you're pinning debt.
-9. **Phantom dependency integration** — a crate whose API isn't actually called.
-
-## Git Workflow: Maintainer Branches Merge Locally
-
-This section is the maintainer's workflow. The maintainer's own branches merge locally via squash
-merge, so in a maintainer session don't open a pull request (`gh pr create` or any other way) and
-don't suggest one. Outside contributors open pull requests from a fork: see CONTRIBUTING.md.
-
-### Rules
-- Feature branches are merged via **local squash merge**
-
-### Workflow for Features
-1. Create feature branch: `git checkout -b feature/my-feature`
-2. Make commits, push to remote: `git push -u origin feature/my-feature`
-3. When ready, squash merge locally (from main worktree):
-   ```bash
-   git checkout main
-   git fetch origin
-   git merge --squash origin/feature/my-feature
-   git commit
-   git push
-   ```
-4. Delete the spent branch, local and remote — this is part of the merge, not a
-   separate decision to raise:
-   ```bash
-   git diff --stat main origin/feature/my-feature   # must be empty
-   git branch -D feature/my-feature
-   git push origin --delete feature/my-feature
-   ```
-   A squash merge leaves no merge parent, so `git branch -d` will not recognize
-   the branch as merged — verify with the empty diff above, then use `-D`.
-
-   If the branch had a worktree, remove it in the same step, once `git status
-   --porcelain` in it is empty: `git worktree remove --force <path>`. Git requires
-   the flag because of the `.registre` submodule. This one command is pre-approved,
-   so don't ask; every other `--force` still needs permission.
-
-The merge itself is a documented procedure, not an approval gate. Whoever is
-holding a validated branch performs steps 3 and 4; do not park a green branch
-waiting for someone to authorize the merge.
-
-### Bug Fixes
-- Bug fixes go directly to `main` branch (no feature branch needed)
-- Commit and push directly: `git push origin main`
-
-### CI Runs: One Per Branch, Newest Commit Only
-
-macOS runners are the scarce resource, so every push-triggered workflow follows these rules:
-
-1. **One run per workflow per branch, main included.** A push cancels that workflow's run still
-   queued or in progress for the same branch; only the newest commit is built. The concurrency
-   block in every workflow is the same:
-   ```yaml
-   concurrency:
-     group: <workflow>-${{ github.head_ref || github.ref }}
-     cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
-   ```
-2. **Release tags are never cancelled**, and neither are `release.yml`, `runner-release.yml`,
-   `registry-status.yml` (manual) or the website deploy: stopping a publish halfway does damage.
-3. **A workflow triggers only on the files it builds.** `build.yml` owns the Swift side,
-   `runner.yml` owns `runner/**`: a runner-only push starts no Swift build, a Swift-only push no
-   runner build.
-4. **Documentation-only pushes start no macOS job.** `scripts/ci/changed-paths.sh` gates the
-   macOS jobs of Install, Installers and Setup Action. It allows the skip only when the previous
-   commit's run finished: a run that a newer push cancelled never tested its changes, so the next
-   run does.
-
-A new workflow copies the concurrency block above and, when it runs macOS jobs, either a `paths:`
-filter or the `changed-paths.sh` gate.
 
 ## Architecture
 
@@ -454,8 +275,8 @@ When creating a new type or file, walk this checklist in order:
   - Types: `feat`, `fix`, `chore`, `docs`, `test`, `refactor`, `ci`, `style`, `perf`, `build`, `revert`
   - Scope is optional. Multi-scope with `|` is permitted: `fix(module|context): description`
   - Examples: `feat: add check_health tool`, `fix(skills): handle YAML block scalars`, `docs: update architecture guide`
-  - The `commit-msg` hook in `.githooks/` enforces this — non-conventional commits are rejected.
-- Always create a branch when adding new features. Bug fixes go directly to main branch.
+  - The shared `commit-msg` hook (`.asyncio/hooks/commit-msg`) enforces this: subject at most 100 characters,
+    a blank line 2, at most 2 non-blank lines, and no AI attribution of any kind.
 - Always run validation after making changes: `swift build`, then `scripts/unit-tests.sh` (both test passes, Tier 2 below). A bare `swift test --skip IntegrationTests` deadlocks.
 
 ## Security Engineering Rules
@@ -463,17 +284,6 @@ When creating a new type or file, walk this checklist in order:
 ### Logging Hygiene
 - NEVER log: access tokens, refresh tokens, API keys, passwords, client secrets
 - Redact or hash sensitive fields before logging
-
-## Command Permissions
-
-I can run any command WITHOUT permission EXCEPT:
-- Commands that delete or overwrite files (rm, mv with overwrite, etc.)
-- Commands that modify system state (chmod, chown, sudo)
-- Commands with --force flags
-- Commands that write to files using > or >>
-- In-place file modifications (sed -i, etc.)
-
-Everything else, including all read-only operations and analysis tools, can be run freely.
 
 ## Required Pre-Commit Validation
 
@@ -520,27 +330,6 @@ Run the full suite when preparing to merge:
 swift build -c release
 scripts/unit-tests.sh
 ```
-
-#### Tier 4: Real-Device Validation (REQUIRED before squash-merge to main)
-
-**CRITICAL: NEVER squash-merge a feature branch to main without real iPhone testing first.**
-
-This is an iPhone Mirroring tool. Unit tests with mocks prove logic correctness but cannot validate real-world behavior. OCR results, scroll physics, alert timing, and tap reliability all behave differently on a real device.
-
-**For any feature touching DFS exploration, input, OCR, or screen interaction:**
-1. Build and run: `swift build`
-2. Test with a real app on the connected iPhone using the MCP tools (e.g. `generate_skill(action: "explore", app_name: "Settings")`)
-3. Verify the feature works end-to-end: correct taps, correct OCR, correct output
-4. Only after real-device confirmation: squash-merge to main
-
-**What real-device testing catches that mocks miss:**
-- OCR element positions and text that differ from synthetic test data
-- Scroll settling times and scroll-exhaustion thresholds
-- Alert dialog appearance timing and dismiss button coordinates
-- Tab bar detection on real app layouts
-- Backtrack navigation (OCR back-chevron tap) behavior across iOS versions
-
-**Commit to feature branch first, test on device, then merge.** The feature branch is the staging area. Main is the release branch.
 
 ### Test Output Verification - MANDATORY
 
@@ -611,49 +400,6 @@ Mocks are permitted ONLY in test code for:
 - Document all environment variables and configuration options
 - Provide troubleshooting section for common issues
 
-## Task Completion Protocol
-
-### Before Claiming a Task Complete:
-
-1. **Run Validation:**
-   ```bash
-   swift build
-   scripts/unit-tests.sh
-   ```
-
-2. **Manual Pattern Audit:**
-   - Search for each banned pattern listed above
-   - Justify or eliminate every occurrence
-   - Document any exceptions with detailed reasoning
-
-3. **Documentation Review:**
-   - All public APIs documented
-   - README updated if functionality changed
-   - File headers (Async-IO license block, then ABOUTME) present and accurate
-
-4. **Architecture Review:**
-   - Error handling follows proper patterns throughout
-   - No code paths that bypass real implementations
-   - No force unwraps in production code (unless justified)
-   - Every new file follows a pattern from the Architecture Pattern Catalog
-   - No file exceeds 500 lines
-   - Tool registration files contain zero business logic
-   - New system boundaries have a protocol in their boundary family's `*Protocols.swift`
-
-### Failure Criteria
-If ANY of the above checks fail, the task is NOT complete regardless of test passing status.
-
-# Getting help
-
-- Ask for clarification when a requirement is ambiguous and neither the request nor the code settles it.
-- If you're having trouble with something, it's ok to stop and ask for help. Especially if it's something your human might be better at.
-
-# Testing
-
-- Tests MUST cover the functionality being implemented.
-- If the logs are supposed to contain errors, capture and test it.
-- NO EXCEPTIONS POLICY: Under no circumstances should you mark any test type as "not applicable". Every project, regardless of size or complexity, MUST have unit tests, integration tests, AND end-to-end tests. If you believe a test type doesn't apply, you need the human to say exactly "I AUTHORIZE YOU TO SKIP WRITING TESTS THIS TIME"
-
 ## Test Integrity: No Skipping, No Ignoring
 
 **All tests must run and pass.**
@@ -670,3 +416,5 @@ If ANY of the above checks fail, the task is NOT complete regardless of test pas
 
 ### Rationale
 Skipped/ignored tests become forgotten tech debt. A red CI that gets ignored is worse than no CI at all.
+
+@.savoir/mirroir-mcp/AGENTS.md

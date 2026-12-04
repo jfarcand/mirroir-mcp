@@ -13,7 +13,8 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Tests the public-mode settings: their defaults under an empty settings file, and their place in the config dump.
+// ABOUTME: Tests the public-mode settings: their defaults under an empty settings file,
+// ABOUTME: and their place in the config dump.
 
 import XCTest
 @testable import HelperLib

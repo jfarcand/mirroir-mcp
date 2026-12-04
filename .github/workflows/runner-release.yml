@@ -23,9 +23,8 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
-  # Pinned to match runner/rust-toolchain.toml (channel = "1.99.1"); bump the
-  # two together. Release binaries must not float on whatever `stable` is.
-  RUST_TOOLCHAIN: 1.99.1
+  # Release binaries build with the Async-IO Rust pin (.asyncio/cargo/rust-toolchain.toml),
+  # written as each dtolnay/rust-toolchain@<version> ref; validate.sh fails any drift.
 
 jobs:
   version:
@@ -128,9 +127,8 @@ jobs:
         with:
           ref: runner-v${{ needs.version.outputs.version }}
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.100.0
         with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
           targets: ${{ matrix.target }}
 
       - uses: Swatinem/rust-cache@v2
@@ -189,9 +187,7 @@ jobs:
         with:
           ref: runner-v${{ needs.version.outputs.version }}
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: dtolnay/rust-toolchain@1.100.0
 
       - name: Download artifacts
         uses: actions/download-artifact@v8

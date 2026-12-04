@@ -1,0 +1,10 @@
+# Paths scripts/ci/pre-push-validate.sh validates, read by .asyncio/hooks/pre-push: a push
+# changing none of them needs no validation marker (Swift is gated by pre-commit and CI).
+# One extended regex per line.
+^runner/
+# validate.sh reads the Rust toolchain pin's copies in the workflows and the register config.
+^\.github/
+^registre\.toml$
+^\.asyncio$
+^scripts/ci/pre-push-validate\.sh$
+^scripts/ci/pre-push-validated-paths$

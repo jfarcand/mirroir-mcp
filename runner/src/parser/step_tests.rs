@@ -75,6 +75,21 @@ fn home_unit_variant_with_null() -> TestResult {
 }
 
 #[test]
+fn argumentless_verb_accepts_an_empty_mapping() -> TestResult {
+    assert!(matches!(parse("home: {}")?, SkillStep::Home(_)));
+    assert!(matches!(parse("shake: {}")?, SkillStep::Shake(_)));
+    Ok(())
+}
+
+#[test]
+fn argumentless_verb_rejects_arguments() {
+    assert!(parse("home: {app: Settings}").is_err());
+    assert!(parse("shake: 3").is_err());
+    assert!(parse("home: [a]").is_err());
+    assert!(parse("home: Settings").is_err());
+}
+
+#[test]
 fn condition_with_then_and_else() -> TestResult {
     let yaml = r#"
 condition:

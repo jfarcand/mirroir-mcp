@@ -412,9 +412,10 @@ This workspace enforces a strict Rust posture documented in the parent
 - Every `.rs` file starts with two `// ABOUTME:` header lines. Max 500 lines
   per file.
 
-`scripts/ci/pre-push-validate.sh` enforces these mechanically: fmt, the
-limitation-register gates (`.registre/limitation-gates.sh` at the repo root —
-deferral prose ban, 500-line cap, inline clippy allow-list), clippy, tests.
+`scripts/ci/pre-push-validate.sh` (at the repo root) enforces these mechanically through
+the shared Async-IO gate in `.asyncio/`: architectural validation with the
+limitation-register gates (`.asyncio/vendor/llm-registre` — deferral prose ban, 500-line
+cap, inline clippy allow-list), fmt, clippy, tests.
 
 ## License
 

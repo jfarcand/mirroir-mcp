@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Entry point for the mirroir-run binary — parses CLI args and dispatches to replay::.
-// ABOUTME: Returns std::process::ExitCode; never panics, never uses anyhow!() or anyhow::Result.
+// ABOUTME: Returns std::process::ExitCode; never panics, never returns an untyped error.
 
 //! `mirroir-run` is the cross-platform replayer for mirroir `SkillStep` YAML scenarios.
 //!

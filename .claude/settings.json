@@ -6,6 +6,11 @@
         "hooks": [
           {
             "type": "command",
+            "timeout": 60,
+            "command": "[ -f .asyncio/ci/bootstrap-repo.sh ] || { [ -e .asyncio/.git ] && git -C .asyncio symbolic-ref -q HEAD >/dev/null 2>&1; } || git submodule update --init --recursive -q 2>&1 | tail -2; if [ -f .asyncio/ci/bootstrap-repo.sh ]; then bash .asyncio/ci/bootstrap-repo.sh; else echo '⚠️  .asyncio (Async-IO/build-config) is NOT checked out: NO git hook runs in this checkout, and the shared skills and validation are missing. Run: git submodule update --init --recursive .asyncio'; fi; true"
+          },
+          {
+            "type": "command",
             "timeout": 20,
             "command": "[ -f .claude/skills/bilan/hooks/session-start-sweep.sh ] && bash .claude/skills/bilan/hooks/session-start-sweep.sh || true"
           }

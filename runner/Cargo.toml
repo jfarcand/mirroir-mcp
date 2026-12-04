@@ -9,10 +9,10 @@ license = "Apache-2.0"
 description = "Cross-platform replayer for mirroir SkillStep YAML scenarios — drives web (through Playwright), iOS (through mirroir-mcp), generic process, and HTTP targets, with a DRIFT verdict."
 repository = "https://github.com/jfarcand/mirroir-mcp"
 readme = "README.md"
-# Policy floor: track current stable. The code's *technical* minimum is 1.88
-# (where `if let … && let …` let-chains stabilized), but we standardize on the
-# latest stable release rather than supporting older toolchains.
-rust-version = "1.99"
+# The Async-IO Rust pin (.asyncio/cargo/rust-toolchain.toml), the only Rust CI builds.
+# The code's *technical* minimum is 1.88 (where `if let … && let …` let-chains
+# stabilized); validate.sh requires this field to name the pin's major.minor.
+rust-version = "1.100"
 keywords = ["testing", "e2e", "playwright", "scenario", "automation"]
 categories = ["development-tools::testing", "command-line-utilities"]
 # Ship a lean binary crate: source + README + license only. Dev/CI fixtures
@@ -87,6 +87,8 @@ unsafe_code = "deny"
 # Warn on missing documentation for public APIs.
 missing_docs = "warn"
 
+# Every lint of the Async-IO canonical set (.asyncio/cargo/lints.toml) at its canonical
+# level or stricter, plus todo and unimplemented at deny. Never weaker than that file.
 [lints.clippy]
 # Base configuration: enable all clippy lint groups at DENY level (zero tolerance).
 # Priority -1 ensures these are applied first, then specific overrides below.

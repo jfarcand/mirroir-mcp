@@ -9,7 +9,7 @@ name: "CI: Limitation Register"
 # banned unless the line carries a LIMITATION(registre#n) marker naming the
 # limited item and pointing at an issue in jfarcand/mirroir-carnet; the
 # 500-line file cap; inline clippy allows outside the declared list; and
-# feature-phases.yaml stays parseable. See .registre/README.md.
+# feature-phases.yaml stays parseable. See .asyncio/vendor/llm-registre/README.md.
 on:
   workflow_dispatch:
   push:
@@ -22,7 +22,7 @@ on:
       - '**.mjs'
       - 'registre.toml'
       - 'feature-phases.yaml'
-      - '.registre'
+      - '.asyncio'
       - '.github/workflows/limitation-register.yml'
   pull_request:
     paths:
@@ -34,7 +34,7 @@ on:
       - '**.mjs'
       - 'registre.toml'
       - 'feature-phases.yaml'
-      - '.registre'
+      - '.asyncio'
       - '.github/workflows/limitation-register.yml'
 
 # Only the newest commit of a ref is worth building: a push cancels the run
@@ -55,11 +55,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # The gates live in the .registre submodule.
-          submodules: true
+          # The gates live in .asyncio/vendor/llm-registre, a submodule of the
+          # .asyncio submodule (Async-IO/build-config).
+          submodules: recursive
 
       - name: Install ripgrep
         run: sudo apt-get update && sudo apt-get install -y ripgrep
 
       - name: Run the limitation register gates
-        run: ./.registre/limitation-gates.sh
+        run: ./.asyncio/vendor/llm-registre/limitation-gates.sh

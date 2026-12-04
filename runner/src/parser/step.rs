@@ -16,10 +16,12 @@
 // ABOUTME: SkillStep enum + step argument types — port of mirroir's SwiftParser grammar.
 // ABOUTME: Externally tagged so YAML `- launch: "App"` deserializes via the key name as the discriminator.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::result::Result as StdResult;
 
 use serde::Deserialize;
+use serde::de::{Error as DeError, IgnoredAny};
 
 use crate::parser::shorthand::ShorthandOr;
 
@@ -125,14 +127,15 @@ impl<'de> Deserialize<'de> for NullValue {
     where
         D: serde::Deserializer<'de>,
     {
-        #[derive(Deserialize)]
-        #[serde(untagged, deny_unknown_fields)]
-        enum Repr {
-            Null,
-            Empty {},
+        // `null` arrives as None and a mapping as Some; any other shape fails to
+        // deserialize as a map. A mapping must also be empty.
+        let fields = Option::<BTreeMap<String, IgnoredAny>>::deserialize(deserializer)?;
+        match fields {
+            Some(map) if !map.is_empty() => Err(DeError::custom(
+                "expected null or an empty mapping for a verb that takes no arguments",
+            )),
+            _ => Ok(Self {}),
         }
-        let _ = Repr::deserialize(deserializer)?;
-        Ok(Self {})
     }
 }
 

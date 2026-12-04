@@ -1,6 +1,12 @@
 # ABOUTME: Security and dependency validation configuration for cargo-deny.
 # ABOUTME: Advisories, license allowlist, dependency bans, registry sources.
 
+# Merged with the Async-IO canonical .asyncio/cargo/deny.toml and stricter on every key it
+# shares: version 2 advisories deny every vulnerability and unmaintained crate, a
+# wildcard path is refused, and no git source is allowed (the canonical allows
+# Async-IO/*, which the runner does not use). The license list is the runner's own:
+# adding a canonical license the runner does not need would only weaken it.
+
 # ============================================================================
 # Advisory Database — Security Vulnerability Scanning
 # ============================================================================
@@ -41,7 +47,13 @@ workspace-default-features = "allow"
 external-default-features = "allow"
 allow-wildcard-paths = false
 allow = []
-deny = []
+# TLS is rustls on the ring provider. These would bring a second crypto stack, with C and
+# CMake in the build, so a dependency that pulls one in fails here before it lands.
+deny = [
+    { crate = "aws-lc-rs" },
+    { crate = "aws-lc-sys" },
+    { crate = "openssl-sys" },
+]
 skip = []
 skip-tree = []
 

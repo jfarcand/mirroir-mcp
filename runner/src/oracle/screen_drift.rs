@@ -348,10 +348,7 @@ mod tests {
                 "screen_unreferenced"
             ]
         );
-        let unobserved = findings
-            .get(1)
-            .map(DriftFinding::detail)
-            .unwrap_or_default();
+        let unobserved = findings.get(1).map_or_default(DriftFinding::detail);
         assert!(
             unobserved.contains("scenario step 7, wait_for: \"Cupertino\""),
             "{unobserved}"
@@ -456,10 +453,7 @@ mod tests {
         let findings = compare_screens(&policy(0.85), check)?;
         let labels: Vec<&str> = findings.iter().map(DriftFinding::metric_label).collect();
         assert_eq!(labels, vec!["compiled_device_changed"]);
-        let detail = findings
-            .first()
-            .map(DriftFinding::detail)
-            .unwrap_or_default();
+        let detail = findings.first().map_or_default(DriftFinding::detail);
         assert!(detail.contains("landscape window"), "{detail}");
         Ok(())
     }

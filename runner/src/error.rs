@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Structured error type for the mirroir-run binary — no anyhow!(), no untyped errors.
+// ABOUTME: Structured error type for the mirroir-run binary — typed variants only, no untyped errors.
 // ABOUTME: Every fallible operation returns Result<T, RunnerError> built from thiserror variants.
 
 use std::fmt;
@@ -38,8 +38,8 @@ use crate::scene_error::SceneError;
 
 /// `Result` alias used throughout the `mirroir-run` binary.
 ///
-/// All fallible operations propagate [`RunnerError`] via `?`. No `anyhow!()`
-/// macros, no `anyhow::Result`, no ad-hoc string errors.
+/// All fallible operations propagate [`RunnerError`] via `?`. No untyped error macros,
+/// no catch-all result alias, no ad-hoc string errors.
 pub type Result<T> = StdResult<T, RunnerError>;
 
 /// All errors the runner produces.

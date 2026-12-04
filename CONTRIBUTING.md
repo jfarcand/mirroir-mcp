@@ -194,8 +194,8 @@ mirroir-mcp/
 │   └── Fixtures/              # Test fixtures (YAML skills, recordings, AX window captures)
 │
 ├── docs/                      # User-facing documentation
-├── scripts/                   # Build/install/CI scripts
-└── .githooks/                 # Active git hooks (core.hooksPath): commit-msg + pre-commit
+├── scripts/                   # Build/install/CI scripts (scripts/ci/pre-commit-local.sh: this repo's pre-commit checks)
+└── .asyncio/                  # Async-IO/build-config submodule: shared hooks (core.hooksPath), validation, register gates
 ```
 
 ## Build & Test
@@ -235,40 +235,65 @@ scripts/unit-tests.sh
 
 ### Git Hooks
 
-The active hooks live in **`.githooks/`** (that's where `core.hooksPath` points):
+`.asyncio/` is the git submodule of the public
+[Async-IO/build-config](https://github.com/Async-IO/build-config), which carries the shared
+hooks. Set them up once after cloning:
 
-**`.githooks/commit-msg`** — enforces commit message format:
-1. **Conventional commit format** — messages must match `type(scope): description` (e.g., `feat: add check_health tool`, `fix(bfs): handle scroll edge case`)
-2. **Max 2 lines** — subject + optional blank line + body
-3. **No AI assistant references** — rejects `Co-Authored-By: Claude` lines
-
-**`.githooks/pre-commit`** — enforces code quality:
-1. **Apache 2.0 license headers** on all Swift files (except `Package.swift`)
-2. **ABOUTME headers** — every non-test Swift file must have a 2-line ABOUTME comment
-3. **No suspicious files** — blocks `.bak`, `.orig`, `.tmp`, `.swp` files
-4. **Swift build** — compilation must succeed
-5. **MCP compliance** — validates protocol version, server name, and tool schema (when MCP files change)
-
-Set up the hooks:
 ```bash
-git config core.hooksPath .githooks
+git submodule update --init --recursive
+bash .asyncio/ci/bootstrap-repo.sh   # sets core.hooksPath=.asyncio/hooks and submodule.recurse
 ```
+
+A Claude Code session runs the same bootstrap at start (`.claude/settings.json`), so a
+checkout used that way needs neither command.
+
+#### A checkout made before `.asyncio`
+
+Earlier the hooks were in `.githooks/` and the register gates in a `.registre` submodule.
+After pulling the commit that replaced them, run the two commands above once (or start a
+Claude Code session). They check out `.asyncio`, point `core.hooksPath` at `.asyncio/hooks`
+in place of `.githooks`, and print what changed. `.build/` stays SwiftPM's own and is not
+touched.
+
+git leaves the old `.registre/` checkout behind, untracked. The bootstrap names it in a
+`LEFTOVER: .registre/` warning until it is deleted:
+
+```bash
+rm -rf .registre "$(git rev-parse --git-dir)/modules/.registre"
+```
+
+**`.asyncio/hooks/commit-msg`** — enforces commit message format:
+1. **Conventional commit format** — `type(scope): description` (e.g., `feat: add check_health tool`, `fix(bfs): handle scroll edge case`); `|` between scopes and `!` for a breaking change are allowed
+2. **Max 2 lines** — subject (at most 100 characters) + optional blank line + body
+3. **No AI attribution** — rejects a `Co-Authored-By` trailer naming an AI tool, `Generated with` and `Claude-Session:` lines
+
+**`.asyncio/hooks/pre-commit`** — enforces code quality:
+1. **Apache 2.0 license headers** on all Swift and Rust files (except `Package.swift`)
+2. **ABOUTME headers** — every Swift and Rust file, tests included, has a 2-line ABOUTME comment right after the license block
+3. **No suspicious files** — blocks `.bak`, `.orig`, `.tmp`, `.swp` files, and Terraform state or plan files
+4. Then this repo's own checks, `scripts/ci/pre-commit-local.sh`:
+   - **Swift build** — compilation must succeed
+   - **MCP compliance** — validates protocol version, server name, and tool schema (when MCP files change)
+
+**`.asyncio/hooks/pre-push`** — a push that changes a path listed in
+`scripts/ci/pre-push-validated-paths` (`runner/`, workflows, `registre.toml`) needs a fresh
+marker from `scripts/ci/pre-push-validate.sh` for the exact commit being pushed.
 
 ### Limitation Register
 
 Deferral/confession prose ("not yet wired", "is the follow-up", "for now, return")
 is banned in production sources — Swift and Rust alike. The only exemption is a
 `LIMITATION(registre#n):` marker naming the limited item and pointing at an issue
-in the private register configured by `registre.toml`. The gates (the
-[llm-registre](https://github.com/dravr-ai/llm-registre) `.registre` submodule)
-also enforce the 500-line file cap and the inline clippy allow-list, at pre-push
-(Tier 1 of `runner/scripts/ci/pre-push-validate.sh`) and in CI
-(`limitation-register.yml`):
+in the private register configured by `registre.toml`. The gates
+([llm-registre](https://github.com/dravr-ai/llm-registre), at
+`.asyncio/vendor/llm-registre`) also enforce the 500-line file cap and the inline clippy
+allow-list, at pre-push (inside `.asyncio/validation/validate.sh`, Tier 0 of
+`scripts/ci/pre-push-validate.sh`) and in CI (`limitation-register.yml`):
 
 ```bash
-git submodule update --init   # once, after clone
-brew install ripgrep          # the gates are ripgrep-based
-./.registre/limitation-gates.sh Sources runner/src npm scripts website/src
+git submodule update --init --recursive   # once, after clone
+brew install ripgrep                      # the gates are ripgrep-based
+./.asyncio/vendor/llm-registre/limitation-gates.sh   # scans registre.toml's scan_dirs
 ```
 
 ## How to Add a New MCP Tool
@@ -614,5 +639,5 @@ Every Swift and Rust file must have:
   - Types: `feat`, `fix`, `chore`, `docs`, `test`, `refactor`, `ci`, `style`, `perf`, `build`, `revert`
   - Scope is optional. Multi-scope with `|` is permitted: `fix(module|context): description`
   - Examples: `feat: add check_health tool`, `fix(skills): handle YAML block scalars`
-  - The `commit-msg` hook in `.githooks/` enforces this — non-conventional commits are rejected
+  - The `commit-msg` hook in `.asyncio/hooks/` enforces this — non-conventional commits are rejected
 - No AI assistant references in commit messages

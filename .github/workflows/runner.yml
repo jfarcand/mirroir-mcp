@@ -37,13 +37,10 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 env:
-  # Pinned to match runner/rust-toolchain.toml (channel = "1.99.1") so the
-  # rustup-installed toolchain name lines up with what the toml selects —
-  # clippy/rustfmt components land on the exact toolchain cargo uses, and CI
-  # stops floating on `stable` (a float once broke clippy via collapsible_if).
-  # Bump this and runner/rust-toolchain.toml together; keep Cargo.toml's
-  # rust-version (MSRV floor) in step.
-  RUST_TOOLCHAIN: 1.99.1
+  # The Rust toolchain is the Async-IO pin (.asyncio/cargo/rust-toolchain.toml), written
+  # as the dtolnay/rust-toolchain@<version> ref of each install step so clippy and
+  # rustfmt land on the exact toolchain runner/rust-toolchain.toml selects and CI never
+  # floats on `stable`. .asyncio/validation/validate.sh fails any copy that drifts.
   # Suppress Cargo's interactive progress; CI logs are nicer without it.
   CARGO_TERM_COLOR: always
 
@@ -69,10 +66,9 @@ jobs:
       - name: Clone skills repo (global drift-defaults.yaml)
         run: git clone https://github.com/jfarcand/mirroir-skills.git ../mirroir-skills
 
-      - name: Install Rust toolchain (${{ env.RUST_TOOLCHAIN }})
-        uses: dtolnay/rust-toolchain@stable
+      - name: Install Rust toolchain (1.100.0)
+        uses: dtolnay/rust-toolchain@1.100.0
         with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
           components: rustfmt, clippy
 
       - name: Cache cargo registry + git + runner target
@@ -154,9 +150,7 @@ jobs:
         run: git clone https://github.com/jfarcand/mirroir-skills.git ../mirroir-skills
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
+        uses: dtolnay/rust-toolchain@1.100.0
 
       - name: Cache cargo registry + git + runner target
         uses: Swatinem/rust-cache@v2
@@ -323,9 +317,7 @@ jobs:
         run: git clone https://github.com/jfarcand/mirroir-skills.git ../mirroir-skills
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
+        uses: dtolnay/rust-toolchain@1.100.0
 
       - name: Cache cargo registry + git + runner target
         uses: Swatinem/rust-cache@v2
@@ -392,9 +384,7 @@ jobs:
         run: git clone https://github.com/jfarcand/mirroir-skills.git ../mirroir-skills
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
+        uses: dtolnay/rust-toolchain@1.100.0
 
       - name: Cache cargo registry + git + runner target
         uses: Swatinem/rust-cache@v2
@@ -506,9 +496,7 @@ jobs:
         run: git clone https://github.com/jfarcand/mirroir-skills.git ../mirroir-skills
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
+        uses: dtolnay/rust-toolchain@1.100.0
 
       - name: Cache cargo + target
         uses: Swatinem/rust-cache@v2
@@ -616,9 +604,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: dtolnay/rust-toolchain@1.100.0
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: runner -> target

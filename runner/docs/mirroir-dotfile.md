@@ -379,7 +379,8 @@ assert they stay equivalent:
 
 - **Web leg** — the runnable scenario (`scenarios/<flow>.yaml`) with real DOM
   selectors, authored against the running web app by the `mirroir-onboard` skill
-  (`.claude/skills/mirroir-onboard/`, the agent + `chrome-devtools-mcp` recorder). `mirroir-run` replays it on Linux CI.
+  (a maintainer agent skill kept in the private Async-IO/savoir: the agent +
+  `chrome-devtools-mcp` recorder). `mirroir-run` replays it on Linux CI.
 - **iOS leg** — a `target: { kind: ios, app: "…" }` block. `mirroir-run`
   hands it, as one block, to `mirroir-mcp test` on a macOS host with iPhone
   Mirroring connected, and reads back the report it writes; on any other host

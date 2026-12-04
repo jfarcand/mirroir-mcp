@@ -21,7 +21,7 @@ import HelperLib
 
 /// Emits the iOS leg of the shared `.mirroir/apps/<slug>/` contract from a finished
 /// `generate_skill` capture. The web leg (real DOM selectors, runnable) is authored
-/// separately by the `mirroir-onboard` skill in `.claude/skills/mirroir-onboard/`,
+/// separately by the maintainers' `mirroir-onboard` agent skill (kept in Async-IO/savoir),
 /// which drives the running web app through chrome-devtools-mcp. This emitter is
 /// purely additive — it writes one `.ios.yaml` scenario per flow, declares each
 /// in `SAMPLE.md` and a `must_pass` plan entry, and never overwrites a file the

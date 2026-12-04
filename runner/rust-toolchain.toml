@@ -1,7 +1,7 @@
-# ABOUTME: Pins the runner Rust workspace to the 1.99 toolchain so rustup selects
-# ABOUTME: it automatically (matches rust-version in Cargo.toml) — no PATH overrides.
+# ABOUTME: Pins the runner Rust workspace to the Async-IO toolchain (.asyncio/cargo/rust-toolchain.toml)
+# ABOUTME: so rustup selects it automatically; validate.sh fails this copy when it drifts from the pin.
 
 [toolchain]
-channel = "1.99.1"
+channel = "1.100.0"
 components = ["rustfmt", "clippy"]
 profile = "minimal"
