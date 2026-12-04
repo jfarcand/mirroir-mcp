@@ -103,7 +103,6 @@ enum IPhoneMirroringTarget {
         )
         return TargetContext(
             name: name,
-            targetType: configTypeName,
             bundleID: config?.bundleID,
             profile: profile,
             bridge: bridge,

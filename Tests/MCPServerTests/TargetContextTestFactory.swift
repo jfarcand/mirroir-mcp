@@ -44,7 +44,7 @@ extension TargetContext {
             ? MirroringAppLifecycle()
             : MacOSAppLifecycle()
         self.init(
-            name: name, targetType: targetType, bundleID: bundleID,
+            name: name, bundleID: bundleID,
             profile: profile, bridge: bridge, input: input,
             capture: capture, describer: describer,
             ocrDescriber: ocrDescriber ?? describer, recorder: recorder,

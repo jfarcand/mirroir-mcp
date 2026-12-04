@@ -25,10 +25,6 @@ import os
 /// `ctx.backtracker.tapBack(...)`) without threading through a separate type.
 struct TargetContext: Target, Sendable {
     let name: String
-    /// Config-type string from `targets.json` ("iphone-mirroring" / "macos-app"),
-    /// kept for telemetry and display. All runtime behavior should query
-    /// `profile.*` instead of comparing this string.
-    let targetType: String
     let bundleID: String?
     let profile: TargetProfile
     let bridge: any WindowBridging
@@ -43,7 +39,6 @@ struct TargetContext: Target, Sendable {
     /// Canonical initializer: callers provide every capability explicitly.
     init(
         name: String,
-        targetType: String,
         bundleID: String?,
         profile: TargetProfile,
         bridge: any WindowBridging,
@@ -56,7 +51,6 @@ struct TargetContext: Target, Sendable {
         lifecycle: any AppLifecycleHandling
     ) {
         self.name = name
-        self.targetType = targetType
         self.bundleID = bundleID
         self.profile = profile
         self.bridge = bridge

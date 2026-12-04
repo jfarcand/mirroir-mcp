@@ -69,7 +69,6 @@ enum MacOSAppTarget {
             ? describer : AccessibilityTreeDescriber(wrapping: describers.ocr, bridge: bridge)
         return TargetContext(
             name: name,
-            targetType: config?.type ?? configTypeName,
             bundleID: config?.bundleID,
             profile: profile,
             bridge: bridge,

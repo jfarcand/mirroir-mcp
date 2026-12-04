@@ -47,7 +47,7 @@ final class ViewerIntegrationTests: XCTestCase {
         let capture = ScreenCapture(bridge: bridge)
         describer = ScreenDescriber(bridge: bridge, capture: capture)
         recorder = TapRecordingInput(wrapping: InputSimulation(bridge: bridge))
-        let context = TargetContext(name: "iphone", targetType: IPhoneMirroringTarget.configTypeName,
+        let context = TargetContext(name: "iphone",
                                     bundleID: IntegrationTestHelper.fakeBundleID,
                                     profile: IPhoneMirroringTarget.profile, bridge: bridge, input: recorder,
                                     capture: capture, describer: describer, ocrDescriber: describer,

@@ -167,8 +167,7 @@ protocol MirroringRestartable: WindowBridging {
 /// - an `AppLifecycleHandling` (how to launch and force-quit the app)
 /// - a `TargetProfile` (pure metadata driving behavioral decisions)
 ///
-/// Call sites that previously branched on `ctx.targetType == "iphone-mirroring"`
-/// should query `target.profile.X` (a specific capability bit) instead.
+/// Behavior branches query `target.profile.X` (a specific capability bit).
 protocol Target: Sendable {
     /// Metadata describing this target's capabilities. Drives all behavioral branches.
     var profile: TargetProfile { get }
