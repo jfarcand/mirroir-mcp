@@ -390,7 +390,9 @@ final class MCPServer: Sendable {
 
         let arguments = request.params?.getArguments() ?? [:]
         // A read that scrolls sends swipes: it passes the checks a swipe passes.
-        let checkedTool = ScrollingRead.checkedTool(toolName, arguments: arguments)
+        // A call that does another tool's work is checked as that tool.
+        let checkedTool = MirroringShortcutKeys.checkedTool(
+            ScrollingRead.checkedTool(toolName, arguments: arguments), arguments: arguments)
         let decision = policy.checkTool(checkedTool)
         DebugLog.log("permission", "checkTool(\(checkedTool))=\(decision)")
         if case .denied(let reason) = decision {

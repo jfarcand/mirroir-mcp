@@ -8,6 +8,8 @@ The server is **fail-closed by default**. Without a config file, only read-only 
 
 Mutating tools are hidden from `tools/list` entirely — the MCP client never sees them unless you allow them.
 
+A call that does another tool's work is checked as that tool: `describe_screen` or `calibrate_component` with `scroll` needs `swipe`, and `press_key` with Cmd+1, Cmd+2 or Cmd+3 needs `press_home`, `press_app_switcher` or `spotlight`.
+
 ## Config File
 
 Create `~/.mirroir-mcp/permissions.json` (or `<cwd>/.mirroir-mcp/permissions.json` for project-local overrides):

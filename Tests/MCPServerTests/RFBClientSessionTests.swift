@@ -208,7 +208,7 @@ final class RFBClientSessionTests: XCTestCase {
         transport.deliver(RFBClientMessage.keyEvent(down: true, keysym: 0x31).serialized())
         let home = RecordingToolCaller.Call(
             tool: "press_key",
-            arguments: ["key": .string(ViewerInputBridge.homeShortcut), "modifiers": .array([.string("command")])],
+            arguments: ["key": .string(MirroringShortcutKeys.home), "modifiers": .array([.string("command")])],
             frameWindowSize: nil)
         XCTAssertTrue(waitUntil { self.caller.calls.contains(home) }, "Super+1 is Home, sent as iPhone Mirroring's Cmd+1")
         let typed = caller.calls.filter { $0.tool == "type_text" }.compactMap { $0.arguments["text"]?.asString() }

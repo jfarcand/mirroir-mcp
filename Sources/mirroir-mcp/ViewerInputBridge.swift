@@ -172,11 +172,11 @@ final class ViewerInputBridge: @unchecked Sendable {
         // reaches the window without taking the Mac's front, where the
         // press_home family goes through the app's menu, which needs it.
         case .home:
-            report(pressShortcut(Self.homeShortcut))
+            report(pressShortcut(MirroringShortcutKeys.home))
         case .appSwitcher:
-            report(pressShortcut(Self.appSwitcherShortcut))
+            report(pressShortcut(MirroringShortcutKeys.appSwitcher))
         case .spotlight:
-            report(pressShortcut(Self.spotlightShortcut))
+            report(pressShortcut(MirroringShortcutKeys.spotlight))
         case .resume:
             report(caller.resume(admit: admission()))
         case .pasteboard(let text):
@@ -186,13 +186,8 @@ final class ViewerInputBridge: @unchecked Sendable {
         }
     }
 
-    /// iPhone Mirroring's View menu shortcuts (Cmd+1, Cmd+2, Cmd+3).
-    static let homeShortcut = "1"
-    static let appSwitcherShortcut = "2"
-    static let spotlightShortcut = "3"
-
     private func pressShortcut(_ key: String) -> ViewerToolResult {
-        call("press_key", ["key": .string(key), "modifiers": .array([.string("command")])], nil)
+        call("press_key", ["key": .string(key), "modifiers": .array([.string(MirroringShortcutKeys.modifier)])], nil)
     }
 
     private func release(action: String) {
