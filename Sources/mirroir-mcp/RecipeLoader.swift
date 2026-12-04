@@ -198,7 +198,8 @@ enum RecipeParser {
             backtrack: kv["backtrack"] ?? "tap-back-chevron",
             scrollBehavior: kv["scroll_behavior"] ?? "finite",
             depthPattern: kv["depth_pattern"] ?? "linear",
-            calibrationScrollLimit: kv["calibration_scroll_limit"].flatMap { Int($0) }
+            // A limit below one would make the calibration loop's range invalid.
+            calibrationScrollLimit: kv["calibration_scroll_limit"].flatMap { Int($0) }.flatMap { $0 >= 1 ? $0 : nil }
         )
     }
 

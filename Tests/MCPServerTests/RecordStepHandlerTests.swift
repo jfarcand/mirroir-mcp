@@ -88,6 +88,27 @@ final class RecordStepHandlerTests: XCTestCase {
         XCTAssertEqual(session.recordedSteps.first?.hints?.scrollDirection, "up")
     }
 
+    /// Replay sleeps and loops on these numbers, so values replay cannot hold
+    /// are refused when recorded.
+    func testElapsedAndScrollCountAreBounded() {
+        let negative = recordStep([
+            "step_index": .number(0), "type": .string("scroll_to"), "label": .string("Privacy"),
+            "scroll_count": .number(-1),
+        ])
+        XCTAssertEqual(negative.text, "scroll_count must be between 1 and \(ScrollingRead.maxScrolls), got -1")
+        let tooLong = recordStep([
+            "step_index": .number(0), "type": .string("assert_visible"), "label": .string("Privacy"),
+            "elapsed_ms": .number(5_000_000),
+        ])
+        XCTAssertEqual(tooLong.text,
+                       "elapsed_ms must be between 0 and \(CompiledStepExecutor.maxRecordedDelayMs), got 5000000")
+        let accepted = recordStep([
+            "step_index": .number(0), "type": .string("assert_visible"), "label": .string("Privacy"),
+            "elapsed_ms": .number(800),
+        ])
+        XCTAssertFalse(accepted.isError, accepted.text)
+    }
+
     func testTargetLabelMustBeTheSelectorMap() {
         let unreadable = recordStep([
             "step_index": .number(0), "type": .string("target"), "label": .string("Notes"),

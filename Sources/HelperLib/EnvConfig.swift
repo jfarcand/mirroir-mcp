@@ -367,6 +367,14 @@ public enum EnvConfig {
         return fallback
     }
 
+    /// `readInt`, raised to `minimum`: for a count a loop runs over, where a
+    /// value below it would make the loop's range invalid.
+    static func readInt(_ key: String, default fallback: Int, minimum: Int,
+                        settings: [String: Any] = EnvConfig.settings,
+                        env: [String: String] = EnvConfig.env) -> Int {
+        max(minimum, readInt(key, default: fallback, settings: settings, env: env))
+    }
+
     static func readBool(_ key: String, envVar: String? = nil,
                           default fallback: Bool) -> Bool {
         if let value = settings[key] as? Bool { return value }

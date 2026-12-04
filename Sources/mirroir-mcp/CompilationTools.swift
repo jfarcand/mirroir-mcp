@@ -144,6 +144,13 @@ extension MirroirMCP {
                     return .error("scroll_direction must be one of \(ScrollDirection.names); "
                         + "got '\(scrollDirection)'")
                 }
+                if let elapsedMs, !(0...CompiledStepExecutor.maxRecordedDelayMs).contains(elapsedMs) {
+                    return .error("elapsed_ms must be between 0 and \(CompiledStepExecutor.maxRecordedDelayMs), "
+                        + "got \(elapsedMs)")
+                }
+                if let scrollCount, !(1...ScrollingRead.maxScrolls).contains(scrollCount) {
+                    return .error("scroll_count must be between 1 and \(ScrollingRead.maxScrolls), got \(scrollCount)")
+                }
 
                 // The screen this step left on display is kept for the next step to
                 // start from. A tap by coordinates alone has no label for replay to

@@ -70,8 +70,9 @@ extension EnvConfig {
         readInt("appForegroundReadyMinElements", default: TimingConstants.appForegroundReadyMinElements)
     }
 
+    /// At least one: the foreground check always looks once.
     public static var appForegroundReadyRetries: Int {
-        readInt("appForegroundReadyRetries", default: TimingConstants.appForegroundReadyRetries)
+        readInt("appForegroundReadyRetries", default: TimingConstants.appForegroundReadyRetries, minimum: 1)
     }
 
     public static var appLaunchRenderTimeoutMs: Int {
