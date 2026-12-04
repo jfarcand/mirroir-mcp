@@ -15,7 +15,7 @@
 
 <p align="center">
   <a href="https://mirroir.dev/?utm_source=github&utm_medium=readme&utm_campaign=header">Website</a> ·
-  <a href="https://mirroir.dev/?utm_source=github&utm_medium=readme&utm_campaign=header#skills">Skills</a> ·
+  <a href="#skills">Skills</a> ·
   <a href="docs/onboarding.md">Set up with your agent</a> ·
   <a href="docs/tools.md">Tools</a> ·
   <a href="CHANGELOG.md">Changelog</a>
@@ -29,7 +29,21 @@ Claude, Codex, Cursor or any MCP agent taps, types, swipes and reads your iPhone
   <img src="website/public/spotify-dj-playlist.gif" alt="The Claude app and a real iPhone side by side: the agent asks what to play, builds a five-track Gui Boratto-style playlist in Spotify, then starts it" width="100%" />
 </p>
 
-**More to ask:** read your schedule, reply to an email, catch up on WhatsApp, find food deals, see what your Strava friends did yesterday. [Browse the 52 skills](https://mirroir.dev/?utm_source=github&utm_medium=readme&utm_campaign=skills#skills). Anything that sends, posts, saves or calls waits for your yes.
+## Skills
+
+More things to ask your agent, each a [skill](https://github.com/jfarcand/mirroir-skills#personal-assistant) walked on a real iPhone. Anything that sends, posts, saves or calls waits for your yes:
+
+- [Be my DJ](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/spotify/be-my-dj.md): build a Spotify playlist and play it
+- [Read today's schedule](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/calendar/check-today.md) or [create an event](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/calendar/create-event.md)
+- [Add a reminder](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/reminders/add-reminder.md) or [list today's](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/reminders/list-today.md)
+- [Summarize unread mail](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/mail/read-unread.md), [reply to an email](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/mail/reply.md), [find mail from a sender](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/mail/search-sender.md)
+- [Summarize unread texts](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/messages/read-unread.md) or [reply to one](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/messages/reply.md)
+- [List missed calls](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/phone/missed-calls.md), [write a note](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/notes/create-note.md), [travel time to a place](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/maps/save-directions.md), [the forecast](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/weather/check-forecast.md)
+- [Post a story from your latest video](https://github.com/jfarcand/mirroir-skills/blob/main/skills/apps/instagram/story-from-latest-video.md) on Instagram
+- [Morning briefing](https://github.com/jfarcand/mirroir-skills/blob/main/skills/workflows/morning-briefing.md): weather, agenda and mail in one message
+- [Tell me when someone leaves a place](https://github.com/jfarcand/mirroir-skills/blob/main/skills/workflows/find-my-left-place.md), from Find My
+
+All of them, with games, workflows and testing: [mirroir-skills](https://github.com/jfarcand/mirroir-skills).
 
 ## Quick start
 
@@ -64,7 +78,12 @@ What your agent does once stays: an exploration becomes a skill, and a skill com
 - **[Skills](docs/skills-and-ci.md#skills).** Markdown your agent follows; `generate_skill` writes them by exploring an app.
 - **[Compiled replay](docs/compiled-skills.md).** `mirroir test` replays a skill with no AI in the loop.
 - **[mirroir-run](docs/mirroir-run.md).** One scenario across iPhone, browser and HTTP, with a `DRIFT` verdict.
-- **[Sharing and viewer](docs/cli.md#serve).** Drive the phone from another computer over MCP, VNC or a browser page.
+- **Notes and sharing.** `save_note` keeps one lesson per app for the next session; [`mirroir-mcp serve`](docs/cli.md#serve) shares the phone with agents on other computers over MCP Streamable HTTP.
+- **[Live viewer](docs/cli.md#live-viewer).** The phone for clients that can't connect over MCP, from another computer. mirroir speaks the standard VNC protocol (RFB 3.3 to 3.8), so a VNC client, such as a GitHub Actions job through a tunnel, can see and drive the phone (tested with macOS Screen Sharing). A browser page streams it too, so a browser agent such as Claude in Chrome can work from the picture. Input from either becomes the same tool calls as an agent's, under the same permissions, and you can watch any run live.
+
+<p align="center">
+  <img src="website/public/viewer-clients.png" alt="The same iPhone screen, Clock's stopwatch, open at once in macOS Screen Sharing over VNC (left) and in the mirroir viewer page in Chrome (right)" width="320" />
+</p>
 
 ## More demos
 

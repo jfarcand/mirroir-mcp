@@ -242,6 +242,22 @@ const mcpbUrl = "https://github.com/jfarcand/mirroir-mcp/releases/latest/downloa
         <p class="example-steps"><a href="https://github.com/jfarcand/mirroir-mcp#the-framework" rel="noopener noreferrer">Details on GitHub</a></p>
       </div>
     </div>
+    <h3 class="compare-title">Reach the phone without MCP</h3>
+    <div class="viewer-block">
+      <div class="viewer-copy">
+        <p>Not every client can connect to a phone over MCP. The viewer opens the same phone, live, to the ones that can't, from another computer, and you can watch any run as it happens.</p>
+        <ul class="short-list">
+          <li><strong>Over VNC.</strong> mirroir speaks the standard VNC protocol (RFB 3.3 to 3.8), so a VNC client, such as a GitHub Actions job through a tunnel, can see and drive the phone. Tested with macOS Screen Sharing.</li>
+          <li><strong>In a browser.</strong> The viewer page streams the phone and takes clicks and keys, so a browser agent such as Claude in Chrome can work from the picture.</li>
+          <li><strong>Same rules.</strong> Input from either becomes the same tool calls as an agent's, under the same permissions.</li>
+        </ul>
+      </div>
+      <figure class="viewer-shot">
+        <img src={`${import.meta.env.BASE_URL}viewer-clients.png`} alt="The same iPhone screen, Clock's stopwatch, open at once in macOS Screen Sharing over VNC and in the mirroir viewer page in Chrome." width="825" height="900" loading="lazy" />
+        <figcaption>Screen Sharing over VNC, left; the viewer page in Chrome, right.</figcaption>
+      </figure>
+    </div>
+    <p class="alt-install"><code>mirroir-mcp install-agent --viewer</code> &middot; <a href={`${docs}#viewer`}>How it works</a></p>
   </section>
 
   <!-- How it works -->
