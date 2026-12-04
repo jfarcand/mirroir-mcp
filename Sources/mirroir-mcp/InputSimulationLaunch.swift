@@ -189,14 +189,24 @@ extension InputSimulation {
     /// shows when its known headings appear or the screen no longer matches
     /// `previous` (the headings are localized, and only some locales are known).
     private func spotlightScreen(replacing previous: [TapPoint]) -> ScreenDescriber.DescribeResult? {
+        pollScreen { screen in
+            SpotlightDetector.isSpotlightVisible(elements: screen.elements)
+                || !StructuralFingerprint.areEquivalent(previous, screen.elements)
+        }
+    }
+
+    /// The first read of the screen `isDone` accepts, polling every
+    /// `pasteVerifyPollUs` for up to `pasteVerifyTimeoutUs`; nil when none
+    /// does or the screen cannot be read.
+    func pollScreen(
+        until isDone: (ScreenDescriber.DescribeResult) -> Bool
+    ) -> ScreenDescriber.DescribeResult? {
         let poll = max(1, EnvConfig.pasteVerifyPollUs)
         let attempts = max(1, Int(EnvConfig.pasteVerifyTimeoutUs / poll))
         for attempt in 0 ..< attempts {
             if attempt > 0 { usleep(poll) }
             if let screen = pasteVerifier?.describe(settleTimeoutUs: 0),
-               screen.ocrFailure == nil,
-               SpotlightDetector.isSpotlightVisible(elements: screen.elements)
-                || !StructuralFingerprint.areEquivalent(previous, screen.elements) {
+               screen.ocrFailure == nil, isDone(screen) {
                 return screen
             }
         }
@@ -212,17 +222,11 @@ extension InputSimulation {
         if let tapError = tap(x: point.x, y: point.y) {
             return "Failed to tap the '\(name)' tile in Spotlight: \(tapError)"
         }
-        let poll = max(1, EnvConfig.pasteVerifyPollUs)
-        let attempts = max(1, Int(EnvConfig.pasteVerifyTimeoutUs / poll))
-        for attempt in 0 ..< attempts {
-            if attempt > 0 { usleep(poll) }
-            if let screen = pasteVerifier?.describe(settleTimeoutUs: 0),
-               screen.ocrFailure == nil,
-               !SpotlightDetector.isSpotlightVisible(elements: screen.elements),
-               !StructuralFingerprint.areEquivalent(spotlight, screen.elements) {
-                return nil
-            }
+        let closed = pollScreen { screen in
+            !SpotlightDetector.isSpotlightVisible(elements: screen.elements)
+                && !StructuralFingerprint.areEquivalent(spotlight, screen.elements)
         }
+        if closed != nil { return nil }
         return "Tapped the '\(name)' tile in Spotlight but Spotlight is still open, so " +
             "'\(name)' did not launch."
     }
@@ -289,15 +293,8 @@ extension InputSimulation {
     /// Whether `name` shows up on screen more often than in `before`, polling
     /// for up to `pasteVerifyTimeoutUs`.
     private func spotlightShows(_ name: String, comparedTo before: [String]) -> Bool {
-        let poll = max(1, EnvConfig.pasteVerifyPollUs)
-        let attempts = max(1, Int(EnvConfig.pasteVerifyTimeoutUs / poll))
-        for attempt in 0 ..< attempts {
-            if attempt > 0 { usleep(poll) }
-            if let lines = screenLines(),
-               PasteNeedle.appearedAgain(name, before: before, after: lines) {
-                return true
-            }
-        }
-        return false
+        pollScreen { screen in
+            PasteNeedle.appearedAgain(name, before: before, after: screen.elements.map(\.text))
+        } != nil
     }
 }
