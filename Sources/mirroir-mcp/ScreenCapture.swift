@@ -205,9 +205,4 @@ extension ScreenCapturing {
         DebugLog.log("ScreenCapture", "frame did not settle within \(timeoutUs)us")
         return previous
     }
-
-    /// Capture a settled frame and return base64-encoded PNG.
-    func captureSettledBase64(timeoutUs: UInt32 = EnvConfig.frameSettleTimeoutUs) -> String? {
-        captureSettledWithInfo(timeoutUs: timeoutUs)?.data.base64EncodedString()
-    }
 }

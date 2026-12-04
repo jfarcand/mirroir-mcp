@@ -206,11 +206,6 @@ extension MirroirMCP {
         findFiles(in: baseDir) { $0.hasSuffix(".yaml") }
     }
 
-    /// Recursively find all .md files under a directory, returning relative paths sorted.
-    static func findMDFiles(in baseDir: String) -> [String] {
-        findFiles(in: baseDir) { $0.hasSuffix(".md") }
-    }
-
     /// Shared file enumeration: recursively scan a directory and return relative paths
     /// matching the given predicate, sorted alphabetically.
     private static func findFiles(

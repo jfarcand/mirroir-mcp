@@ -29,16 +29,6 @@ enum TouchCommand: Sendable, Equatable {
     case end
     /// Release the left button unconditionally, held contact or not.
     case cancel
-
-    /// The `action` argument of the touch tool that names this command.
-    var actionName: String {
-        switch self {
-        case .begin: return "begin"
-        case .move: return "move"
-        case .end: return "end"
-        case .cancel: return "cancel"
-        }
-    }
 }
 
 /// What a touch command did. Points are window-relative.

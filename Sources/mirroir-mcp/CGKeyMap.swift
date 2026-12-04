@@ -129,8 +129,6 @@ enum CGKeyMap {
     private static let kReturn: UInt16 = 0x24
     private static let kTab: UInt16 = 0x30
     private static let kSpace: UInt16 = 0x31
-    private static let kDelete: UInt16 = 0x33
-    private static let kEscape: UInt16 = 0x35
 
     // MARK: - Character Map
 

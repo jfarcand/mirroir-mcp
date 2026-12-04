@@ -298,13 +298,6 @@ public struct SamplingContentPart: Codable, Sendable {
     }
 }
 
-/// Response from a sampling/createMessage request.
-public struct SamplingResponse: Codable, Sendable {
-    public let model: String?
-    public let role: String
-    public let content: SamplingContentPart
-}
-
 // MARK: - MCP Tool Definition
 
 /// What a tool learns about its call beyond the arguments — the multi

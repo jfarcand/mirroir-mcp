@@ -202,10 +202,4 @@ enum ScrollAnchorDetector {
         }
         return sorted[mid]
     }
-
-    private static func isInAnchorZone(
-        y: Double, topZone: Double, bottomZone: Double
-    ) -> Bool {
-        y <= topZone || y >= bottomZone
-    }
 }
