@@ -28,8 +28,9 @@ extension TimingConstants {
     /// Delay after CGWarpMouseCursorPosition for cursor to settle (microseconds).
     public static let cursorSettleUs: UInt32 = 10_000
 
-    /// Hold duration for a standard click (microseconds).
-    public static let clickHoldUs: UInt32 = 80_000
+    /// Hold duration for a standard click (microseconds). 50 ms is what taps
+    /// on iPhone Mirroring are measured with.
+    public static let clickHoldUs: UInt32 = 50_000
 
     /// Hold duration per tap in a double-tap gesture (microseconds).
     public static let doubleTapHoldUs: UInt32 = 40_000

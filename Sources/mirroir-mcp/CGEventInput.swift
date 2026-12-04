@@ -18,6 +18,7 @@
 
 import CoreGraphics
 import Foundation
+import HelperLib
 
 /// CGEvent-based input operations for pointing and keyboard.
 /// iPhone Mirroring accepts physical mouse and keyboard input;
@@ -35,8 +36,9 @@ import Foundation
 /// The cursor is hidden during operations to avoid visible teleportation.
 enum CGEventInput {
 
-    /// Milliseconds to pause between mouse-down and mouse-up for a click.
-    static let clickHoldUs: UInt32 = 50_000
+    /// Microseconds to pause between mouse-down and mouse-up for a click: the
+    /// `clickHoldUs` setting.
+    static var clickHoldUs: UInt32 { EnvConfig.clickHoldUs }
 
     /// Microseconds to settle after warping cursor before posting scroll events.
     /// Only used by swipe, which needs the cursor pre-positioned for scroll routing.
@@ -326,11 +328,9 @@ enum CGEventInput {
 
     // MARK: - Keyboard
 
-    /// Microseconds to pause between consecutive keystrokes.
-    private static let keystrokeDelayUs: UInt32 = 8_000
-
-    /// Microseconds to pause between dead-key trigger and base character.
-    private static let deadKeyDelayUs: UInt32 = 30_000
+    /// Microseconds to pause between the key events of one character (the
+    /// `keystrokeDelayUs` setting is the pause between characters).
+    private static let keyEventGapUs: UInt32 = 8_000
 
     /// Modifier virtual keycodes (Carbon kVK_*). Order: press in this order,
     /// release in reverse.
@@ -371,7 +371,7 @@ enum CGEventInput {
         for (index, event) in events.enumerated() {
             post(event, targetPID: targetPID)
             if pauseAfterLast || index < events.count - 1 {
-                usleep(keystrokeDelayUs)
+                usleep(keyEventGapUs)
             }
         }
         return true
@@ -387,7 +387,7 @@ enum CGEventInput {
             // Use longer delay after the dead-key trigger (first step),
             // shorter delay after subsequent steps.
             if index < sequence.steps.count - 1 {
-                usleep(deadKeyDelayUs)
+                usleep(EnvConfig.deadKeyDelayUs)
             }
         }
         return true
