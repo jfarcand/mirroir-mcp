@@ -69,4 +69,11 @@ final class URLFormCodecTests: XCTestCase {
             XCTAssertEqual($0 as? URLFormCodec.DecodeError, .malformedEncoding)
         }
     }
+
+    func testEncodingLeavesOnlyUnreservedCharactersAndDecodesBack() throws {
+        let value = "a b+c&d=e/é~._-"
+        let encoded = URLFormCodec.encode(value)
+        XCTAssertEqual(encoded, "a%20b%2Bc%26d%3De%2F%C3%A9~._-")
+        XCTAssertEqual(try URLFormCodec.decode("v=\(encoded)"), ["v": value])
+    }
 }

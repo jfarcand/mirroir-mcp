@@ -109,7 +109,7 @@ enum OverlapDeduplicator {
                     isDuplicate = accumulated.contains { existing in
                         abs(existing.pageY - absoluteY) < pageYTolerance
                         && abs(existing.tapX - el.tapX) < EnvConfig.scrollContentMatchXTolerance
-                        && levenshteinDistance(existing.text, el.text) <= EnvConfig.scrollDedupLevenshteinMax
+                        && ScrollDeduplicator.levenshteinDistance(existing.text, el.text) <= EnvConfig.scrollDedupLevenshteinMax
                     }
                 case .proximity:
                     isDuplicate = accumulated.contains { existing in
@@ -145,27 +145,5 @@ enum OverlapDeduplicator {
             pageY: el.tapY + offset,
             source: el.source
         )
-    }
-
-    private static func levenshteinDistance(_ s1: String, _ s2: String) -> Int {
-        let a = Array(s1)
-        let b = Array(s2)
-        let m = a.count
-        let n = b.count
-        guard m > 0 else { return n }
-        guard n > 0 else { return m }
-
-        var prev = Array(0...n)
-        var curr = Array(repeating: 0, count: n + 1)
-
-        for i in 1...m {
-            curr[0] = i
-            for j in 1...n {
-                let cost = a[i - 1] == b[j - 1] ? 0 : 1
-                curr[j] = min(prev[j] + 1, curr[j - 1] + 1, prev[j - 1] + cost)
-            }
-            prev = curr
-        }
-        return prev[n]
     }
 }
