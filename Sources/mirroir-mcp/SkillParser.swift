@@ -239,9 +239,12 @@ enum SkillParser {
 
     /// Extract the `kind:` header field (e.g. "game"), scanning the header
     /// prefix the same way name/description are read so it works for both
-    /// SKILL.md front matter and legacy YAML skills. Empty when absent.
+    /// SKILL.md front matter and YAML skills: a SKILL.md's front matter only, so a
+    /// `kind:` inside its `## Replay` steps is no header. Empty when absent.
     static func headerKind(from content: String) -> String {
-        for line in content.components(separatedBy: .newlines).prefix(20) {
+        let header = content.hasPrefix(SkillFileClassifier.frontMatterDelimiter)
+            ? SkillMdParser.extractFrontMatter(content: content) : content
+        for line in header.components(separatedBy: .newlines).prefix(20) {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("kind:") {
                 return MirroirMCP.extractYAMLValue(from: trimmed, key: "kind")
