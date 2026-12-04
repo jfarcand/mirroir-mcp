@@ -73,8 +73,8 @@ final class SkillNameContainmentTests: XCTestCase {
             XCTAssertTrue(FileManager.default.fileExists(
                 atPath: skillDir + "/" + name + (name.hasSuffix(".md") || name.hasSuffix(".yaml") ? "" : ".md")),
                           "\(name) must point at a real file for this test to prove anything")
-            XCTAssertEqual(MirroirMCP.exactSkillCopies(name: name, dirs: [skillDir]), [], name)
-            let resolved = MirroirMCP.resolveSkill(name: name, dirs: [skillDir])
+            XCTAssertEqual(SkillLibrary.exactSkillCopies(name: name, dirs: [skillDir]), [], name)
+            let resolved = SkillLibrary.resolveSkill(name: name, dirs: [skillDir])
             XCTAssertNil(resolved.path, name)
             XCTAssertEqual(resolved.ambiguous, [], name)
         }
@@ -82,15 +82,15 @@ final class SkillNameContainmentTests: XCTestCase {
 
     func testAnAbsoluteNameResolvesToNoFile() {
         let outside = root.appendingPathComponent("outside.md").path
-        XCTAssertEqual(MirroirMCP.exactSkillCopies(name: outside, dirs: [skillDir]), [])
-        XCTAssertNil(MirroirMCP.resolveSkill(name: outside, dirs: [skillDir]).path)
+        XCTAssertEqual(SkillLibrary.exactSkillCopies(name: outside, dirs: [skillDir]), [])
+        XCTAssertNil(SkillLibrary.resolveSkill(name: outside, dirs: [skillDir]).path)
     }
 
     func testANameUnderTheDirectoryStillResolves() {
         let expected = skillDir + "/apps/clock/set-timer.md"
-        XCTAssertEqual(MirroirMCP.exactSkillCopies(name: "apps/clock/set-timer", dirs: [skillDir]), [expected])
-        XCTAssertEqual(MirroirMCP.resolveSkill(name: "apps/clock/set-timer.md", dirs: [skillDir]).path, expected)
-        XCTAssertEqual(MirroirMCP.resolveSkill(name: "set-timer", dirs: [skillDir]).path, expected)
+        XCTAssertEqual(SkillLibrary.exactSkillCopies(name: "apps/clock/set-timer", dirs: [skillDir]), [expected])
+        XCTAssertEqual(SkillLibrary.resolveSkill(name: "apps/clock/set-timer.md", dirs: [skillDir]).path, expected)
+        XCTAssertEqual(SkillLibrary.resolveSkill(name: "set-timer", dirs: [skillDir]).path, expected)
     }
 
     /// The CLI runners resolve over the same copies, so they refuse the same names.
@@ -107,7 +107,7 @@ final class SkillNameContainmentTests: XCTestCase {
         defer { try? FileManager.default.removeItem(atPath: folder) }
         try FileManager.default.createSymbolicLink(atPath: folder + "/link.md", withDestinationPath: outside)
         try "steps".write(toFile: folder + "/real.md", atomically: true, encoding: .utf8)
-        XCTAssertEqual(MirroirMCP.exactSkillCopies(name: "link", dirs: [folder]), [])
-        XCTAssertEqual(MirroirMCP.exactSkillCopies(name: "real", dirs: [folder]), [folder + "/real.md"])
+        XCTAssertEqual(SkillLibrary.exactSkillCopies(name: "link", dirs: [folder]), [])
+        XCTAssertEqual(SkillLibrary.exactSkillCopies(name: "real", dirs: [folder]), [folder + "/real.md"])
     }
 }

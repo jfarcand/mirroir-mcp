@@ -192,8 +192,8 @@ extension TestRunner {
         var stems: [String] = []
         var nearest: [String: String] = [:]
         for dir in dirs {
-            for relPath in MirroirMCP.findSkillFiles(in: dir) {
-                let stem = MirroirMCP.skillStem(relPath)
+            for relPath in SkillLibrary.findSkillFiles(in: dir) {
+                let stem = SkillLibrary.skillStem(relPath)
                 guard nearest[stem] == nil else { continue }
                 stems.append(stem)
                 nearest[stem] = dir + "/" + relPath

@@ -48,7 +48,7 @@ final class SkillParserHeaderTests: XCTestCase {
     }
 
     func testDiscoveryFallsBackToTheFileNameForAnEmptyName() {
-        let info = MirroirMCP.extractSkillHeader(
+        let info = SkillFrontMatter.extractSkillHeader(
             from: "name:\nsteps:\n  - home\n", fallbackName: "from-file", source: "local")
         XCTAssertEqual(info.name, "from-file")
     }

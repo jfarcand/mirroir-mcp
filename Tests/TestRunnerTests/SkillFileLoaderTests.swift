@@ -233,7 +233,7 @@ final class SkillFileLoaderTests: XCTestCase {
     func testBareNameResolvesASkillMd() throws {
         let path = try write("login.md", loginMd)
 
-        let (resolved, ambiguous) = MirroirMCP.resolveSkill(name: "login", dirs: [tmpDir])
+        let (resolved, ambiguous) = SkillLibrary.resolveSkill(name: "login", dirs: [tmpDir])
 
         XCTAssertEqual(resolved, path)
         XCTAssertTrue(ambiguous.isEmpty)

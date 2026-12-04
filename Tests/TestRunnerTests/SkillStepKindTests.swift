@@ -60,7 +60,7 @@ final class SkillStepKindTests: XCTestCase {
     /// replay, as `mirroir compile` does; free text stays AI-only.
     func testRecordStepHintsControlFlowAsCompileDoes() {
         func hint(_ type: String, _ label: String?) -> CompiledAction? {
-            MirroirMCP.deriveHints(type: type, label: label, tapX: nil, tapY: nil, matchStrategy: nil,
+            RecordedStepRules.deriveHints(type: type, label: label, tapX: nil, tapY: nil, matchStrategy: nil,
                                    elapsedMs: nil, scrollCount: nil, scrollDirection: nil)?.compiledAction
         }
         XCTAssertEqual(hint("condition", "visible \"Allow\" -> tap: Allow"), .passthrough)

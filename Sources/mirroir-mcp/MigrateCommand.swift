@@ -39,7 +39,7 @@ enum MigrateCommand {
         var yamlFiles: [String] = []
 
         if let dir = config.directory {
-            let found = MirroirMCP.findYAMLFiles(in: dir)
+            let found = SkillLibrary.findYAMLFiles(in: dir)
             yamlFiles = found.map { dir + "/" + $0 }
         }
 

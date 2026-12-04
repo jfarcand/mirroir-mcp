@@ -121,7 +121,7 @@ final class SkillFileTests: XCTestCase {
 
         for stem in stems {
             let path = try resolveSkillPath(stem)
-            let info = MirroirMCP.extractSkillHeader(
+            let info = SkillFrontMatter.extractSkillHeader(
                 from: path, source: "local")
             XCTAssertFalse(info.name.isEmpty, "\(stem): empty header name")
         }
@@ -132,7 +132,7 @@ final class SkillFileTests: XCTestCase {
 
         for stem in stems {
             let path = try resolveSkillPath(stem)
-            let info = MirroirMCP.extractSkillHeader(
+            let info = SkillFrontMatter.extractSkillHeader(
                 from: path, source: "local")
             XCTAssertFalse(info.description.isEmpty,
                 "\(stem): description parsed as empty")
@@ -256,7 +256,7 @@ final class SkillFileTests: XCTestCase {
     /// docs (README.md, CLA.md) and config (drift-defaults.yaml), never skills.
     /// When both .yaml and .md exist for the same stem, only one entry is returned.
     private func skillStems() -> [String] {
-        let allFiles = MirroirMCP.findSkillFiles(in: Self.skillsDir)
+        let allFiles = SkillLibrary.findSkillFiles(in: Self.skillsDir)
         var seenStems = Set<String>()
         var stems: [String] = []
 
@@ -279,7 +279,7 @@ final class SkillFileTests: XCTestCase {
             // Skip root-level files (README.md, CLA.md, drift-defaults.yaml, etc.)
             if pathComponents.count == 1 { continue }
 
-            let stem = MirroirMCP.skillStem(relPath)
+            let stem = SkillLibrary.skillStem(relPath)
             if seenStems.contains(stem) { continue }
             seenStems.insert(stem)
             stems.append(stem)
@@ -293,7 +293,7 @@ final class SkillFileTests: XCTestCase {
     /// runner's .mirroir/ pipeline, not standalone iPhone skills) and root-level
     /// repo config such as drift-defaults.yaml.
     private func yamlFilesSkippingLegacy() -> [String] {
-        MirroirMCP.findYAMLFiles(in: Self.skillsDir).filter {
+        SkillLibrary.findYAMLFiles(in: Self.skillsDir).filter {
             !$0.hasPrefix("legacy/") && !$0.hasPrefix("archetypes/") && $0.contains("/")
         }
     }

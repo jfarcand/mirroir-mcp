@@ -20,7 +20,7 @@ import Foundation
 
 /// A skill name is a path under a skill directory: `set-timer`,
 /// `slack/send-message`, `apps/clock/set-timer.md`. Resolution joins the name a
-/// caller gives to each directory (`MirroirMCP.exactSkillCopies`), and
+/// caller gives to each directory (`SkillLibrary.exactSkillCopies`), and
 /// `get_skill` returns the file it finds, so a name with a parent-directory
 /// component would read a file the skill directories do not hold. An absolute
 /// path is no skill name either: it names a place on the disk, not one under a

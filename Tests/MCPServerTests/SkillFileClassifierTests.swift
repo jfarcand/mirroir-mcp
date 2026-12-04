@@ -94,7 +94,7 @@ final class SkillFileClassifierTests: XCTestCase {
                   "---\nversion: 1\nname: toggle-row\nplatform: ios\n---\n\n# Toggle Row\n")
         try write("skills/apps/clock/set-alarm.md", Self.skillMd)
 
-        let names = MirroirMCP.discoverSkills(in: [skillsDir]).map(\.name)
+        let names = SkillLibrary.discoverSkills(in: [skillsDir]).map(\.name)
         XCTAssertEqual(names, ["Set Alarm"])
     }
 
@@ -105,10 +105,10 @@ final class SkillFileClassifierTests: XCTestCase {
         try write("apps/clock/stopwatch.yaml", Self.skillYaml.replacingOccurrences(of: "Set Alarm", with: "Stopwatch"))
         try write("skills/apps/clock/set-alarm.md", Self.skillMd)
 
-        let skills = MirroirMCP.discoverSkills(in: [skillsDir])
+        let skills = SkillLibrary.discoverSkills(in: [skillsDir])
         XCTAssertEqual(skills.map(\.name), ["Set Alarm"])
         XCTAssertEqual(skills.first?.description, "Create a new alarm in the Clock app")
-        XCTAssertEqual(MirroirMCP.exactSkillCopies(name: "apps/clock/stopwatch", dirs: [skillsDir]), [])
-        XCTAssertEqual(MirroirMCP.exactSkillCopies(name: "apps/clock/stopwatch.yaml", dirs: [skillsDir]), [])
+        XCTAssertEqual(SkillLibrary.exactSkillCopies(name: "apps/clock/stopwatch", dirs: [skillsDir]), [])
+        XCTAssertEqual(SkillLibrary.exactSkillCopies(name: "apps/clock/stopwatch.yaml", dirs: [skillsDir]), [])
     }
 }

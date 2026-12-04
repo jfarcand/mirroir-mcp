@@ -58,11 +58,11 @@ extension SkillParser {
             }
 
             if trimmed.hasPrefix("name:") {
-                header.name = MirroirMCP.extractYAMLValue(from: trimmed, key: "name")
+                header.name = SkillFrontMatter.extractYAMLValue(from: trimmed, key: "name")
             } else if trimmed.hasPrefix("app:") {
-                header.app = MirroirMCP.extractYAMLValue(from: trimmed, key: "app")
+                header.app = SkillFrontMatter.extractYAMLValue(from: trimmed, key: "app")
             } else if trimmed.hasPrefix("description:") {
-                let value = MirroirMCP.extractYAMLValue(from: trimmed, key: "description")
+                let value = SkillFrontMatter.extractYAMLValue(from: trimmed, key: "description")
                 if blockScalarIndicators.contains(value) {
                     collectingDescription = true
                     header.description = ""
@@ -70,11 +70,11 @@ extension SkillParser {
                     header.description = value
                 }
             } else if trimmed.hasPrefix("ios_min:") {
-                header.iosMin = MirroirMCP.extractYAMLValue(from: trimmed, key: "ios_min")
+                header.iosMin = SkillFrontMatter.extractYAMLValue(from: trimmed, key: "ios_min")
             } else if trimmed.hasPrefix("locale:") {
-                header.locale = MirroirMCP.extractYAMLValue(from: trimmed, key: "locale")
+                header.locale = SkillFrontMatter.extractYAMLValue(from: trimmed, key: "locale")
             } else if trimmed.hasPrefix("tags:") {
-                header.tags = parseInlineArray(MirroirMCP.extractYAMLValue(from: trimmed, key: "tags"))
+                header.tags = parseInlineArray(SkillFrontMatter.extractYAMLValue(from: trimmed, key: "tags"))
             }
         }
         return header

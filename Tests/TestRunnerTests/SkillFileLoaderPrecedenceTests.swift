@@ -57,7 +57,7 @@ extension SkillFileLoaderTests {
         let md = try compiledMd(in: global, "login.md")
 
         // get_skill and save_compiled pick the SKILL.md; the runner runs the same file.
-        XCTAssertEqual(MirroirMCP.resolveSkill(name: "login", dirs: [local, global]).path, md)
+        XCTAssertEqual(SkillLibrary.resolveSkill(name: "login", dirs: [local, global]).path, md)
         XCTAssertEqual(RunnerSkillResolver.resolve(name: "login", dirs: [local, global]), .run(md))
         XCTAssertEqual(TestRunner.discoverAllSkillFiles(in: [local, global]), [md])
     }
@@ -87,11 +87,11 @@ extension SkillFileLoaderTests {
 
         // A path weighs .md across dirs first; a basename lets the nearer dir win, as
         // list_skills shows it. The runner resolves each the way get_skill does.
-        XCTAssertEqual(MirroirMCP.resolveSkill(name: "apps/x/foo", dirs: dirs).path, md)
+        XCTAssertEqual(SkillLibrary.resolveSkill(name: "apps/x/foo", dirs: dirs).path, md)
         XCTAssertEqual(RunnerSkillResolver.resolve(name: "apps/x/foo", dirs: dirs), .run(md))
         XCTAssertEqual(TestRunner.discoverAllSkillFiles(in: dirs), [md])
         // The nearer YAML file is no skill: the basename means the SKILL.md too.
-        XCTAssertEqual(MirroirMCP.resolveSkill(name: "foo", dirs: dirs).path, md)
+        XCTAssertEqual(SkillLibrary.resolveSkill(name: "foo", dirs: dirs).path, md)
         XCTAssertEqual(RunnerSkillResolver.resolve(name: "foo", dirs: dirs), .run(md))
     }
 
@@ -100,7 +100,7 @@ extension SkillFileLoaderTests {
         let md = nested + "/only.md"
         try loginMd.write(toFile: md, atomically: true, encoding: .utf8)
 
-        XCTAssertEqual(MirroirMCP.resolveSkill(name: "only.yaml", dirs: [tmpDir]).path, md)
+        XCTAssertEqual(SkillLibrary.resolveSkill(name: "only.yaml", dirs: [tmpDir]).path, md)
     }
 
     func testCompileRefusesASkillMdWithACoordinateOnlyTap() throws {

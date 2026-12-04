@@ -30,7 +30,7 @@ extension SkillToolsTests {
         createFile("c.txt", content: "not a skill")
         createFile("apps/clock/drift-defaults.yaml", content: "version: 1")
 
-        XCTAssertEqual(MirroirMCP.findSkillFiles(in: tmpDir), ["b.md"])
+        XCTAssertEqual(SkillLibrary.findSkillFiles(in: tmpDir), ["b.md"])
     }
 
     // MARK: - discoverSkills with .md
@@ -43,11 +43,11 @@ extension SkillToolsTests {
                     baseDir: tmpDir)
 
         // Directly test findSkillFiles and extractSkillHeader on the dir
-        let files = MirroirMCP.findSkillFiles(in: skillDir)
+        let files = SkillLibrary.findSkillFiles(in: skillDir)
         XCTAssertEqual(files, ["test.md"])
 
         let filePath = skillDir + "/" + files[0]
-        let info = MirroirMCP.extractSkillHeader(from: filePath, source: "local")
+        let info = SkillFrontMatter.extractSkillHeader(from: filePath, source: "local")
         XCTAssertEqual(info.name, "MD Skill")
         XCTAssertEqual(info.description, "Description here.")
     }
@@ -56,7 +56,7 @@ extension SkillToolsTests {
 
     func testResolveMdFile() {
         createFile("test.md", content: "---\nname: MD Test\n---\n\nBody")
-        let (path, ambiguous) = MirroirMCP.resolveSkill(
+        let (path, ambiguous) = SkillLibrary.resolveSkill(
             name: "test", dirs: [tmpDir])
         XCTAssertNotNil(path)
         XCTAssertTrue(path!.hasSuffix("test.md"))
@@ -65,7 +65,7 @@ extension SkillToolsTests {
 
     func testResolveMdWithExplicitExtension() {
         createFile("test.md", content: "---\nname: MD\n---\n\nBody")
-        let (path, _) = MirroirMCP.resolveSkill(
+        let (path, _) = SkillLibrary.resolveSkill(
             name: "test.md", dirs: [tmpDir])
         XCTAssertNotNil(path)
         XCTAssertTrue(path!.hasSuffix("test.md"))
@@ -74,7 +74,7 @@ extension SkillToolsTests {
     func testResolveMdInSubdirectory() {
         createFile("apps/slack/send.md",
                     content: "---\nname: Send\n---\n\nBody")
-        let (path, ambiguous) = MirroirMCP.resolveSkill(
+        let (path, ambiguous) = SkillLibrary.resolveSkill(
             name: "apps/slack/send", dirs: [tmpDir])
         XCTAssertNotNil(path)
         XCTAssertTrue(path!.hasSuffix("send.md"))

@@ -255,7 +255,7 @@ final class SceneRunTests: XCTestCase {
     }
 
     func testASceneStepIsNeverRecorded() {
-        XCTAssertNotNil(MirroirMCP.recordProblem(.scene(skill: "reach", budget: budget)))
+        XCTAssertNotNil(RecordedStepRules.recordProblem(.scene(skill: "reach", budget: budget)))
     }
 
     // MARK: - Vision request

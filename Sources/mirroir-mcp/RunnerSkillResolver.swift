@@ -31,7 +31,7 @@ enum RunnerSkillResolution: Equatable {
 }
 
 /// Resolves skill names for the CLI runners over the copies MCP resolution weighs
-/// (`MirroirMCP.exactSkillCopies`, `MirroirMCP.basenameSkillGroups`).
+/// (`SkillLibrary.exactSkillCopies`, `SkillLibrary.basenameSkillGroups`).
 ///
 /// For each skill the runner takes the copy MCP resolution picks, the file `get_skill`
 /// and `save_compiled` use for that name, when `accept` takes it. A skill whose copies
@@ -46,7 +46,7 @@ enum RunnerSkillResolver {
         dirs: [String],
         accept: (String) -> Bool = SkillFileLoader.isReplayable
     ) -> RunnerSkillResolution {
-        let exact = MirroirMCP.exactSkillCopies(name: name, dirs: dirs)
+        let exact = SkillLibrary.exactSkillCopies(name: name, dirs: dirs)
         if let first = exact.first, accept(first) {
             return .run(first)
         }
@@ -59,7 +59,7 @@ enum RunnerSkillResolver {
         var blocked: [String] = []
         var counted: [String] = []
         var neverCompiled: [String] = []
-        for group in MirroirMCP.basenameSkillGroups(name: name, dirs: dirs, sameExtensionOnly: true) {
+        for group in SkillLibrary.basenameSkillGroups(name: name, dirs: dirs, sameExtensionOnly: true) {
             if let first = group.paths.first, accept(first) {
                 runnable.append(first)
             } else if let first = group.paths.first,

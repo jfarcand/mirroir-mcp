@@ -149,7 +149,7 @@ enum SkillMdParser {
         for line in lines {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("\(key):") {
-                let value = MirroirMCP.extractYAMLValue(from: trimmed, key: key)
+                let value = SkillFrontMatter.extractYAMLValue(from: trimmed, key: key)
                 return value.isEmpty ? nil : value
             }
         }
@@ -170,7 +170,7 @@ enum SkillMdParser {
         for line in lines {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("\(key):") {
-                let value = MirroirMCP.extractYAMLValue(from: trimmed, key: key)
+                let value = SkillFrontMatter.extractYAMLValue(from: trimmed, key: key)
                 return SkillParser.parseInlineArray(value)
             }
         }

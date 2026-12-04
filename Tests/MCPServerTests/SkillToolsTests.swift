@@ -39,7 +39,7 @@ final class SkillToolsTests: XCTestCase {
     // MARK: - findYAMLFiles
 
     func testFindYAMLFilesEmpty() {
-        let results = MirroirMCP.findYAMLFiles(in: tmpDir)
+        let results = SkillLibrary.findYAMLFiles(in: tmpDir)
         XCTAssertTrue(results.isEmpty)
     }
 
@@ -48,7 +48,7 @@ final class SkillToolsTests: XCTestCase {
         createFile("b.yaml", content: "name: B")
         createFile("c.txt", content: "not yaml")
 
-        let results = MirroirMCP.findYAMLFiles(in: tmpDir)
+        let results = SkillLibrary.findYAMLFiles(in: tmpDir)
         XCTAssertEqual(results, ["a.yaml", "b.yaml"])
     }
 
@@ -57,7 +57,7 @@ final class SkillToolsTests: XCTestCase {
         createFile("apps/calendar/event.yaml", content: "name: Event")
         createFile("testing/login.yaml", content: "name: Login")
 
-        let results = MirroirMCP.findYAMLFiles(in: tmpDir)
+        let results = SkillLibrary.findYAMLFiles(in: tmpDir)
         XCTAssertEqual(results, [
             "apps/calendar/event.yaml",
             "apps/slack/send.yaml",
@@ -66,34 +66,34 @@ final class SkillToolsTests: XCTestCase {
     }
 
     func testFindYAMLFilesNonexistentDir() {
-        let results = MirroirMCP.findYAMLFiles(in: "/nonexistent-path-xyz")
+        let results = SkillLibrary.findYAMLFiles(in: "/nonexistent-path-xyz")
         XCTAssertTrue(results.isEmpty)
     }
 
     // MARK: - extractYAMLValue
 
     func testExtractSimpleValue() {
-        let result = MirroirMCP.extractYAMLValue(from: "name: My Skill", key: "name")
+        let result = SkillFrontMatter.extractYAMLValue(from: "name: My Skill", key: "name")
         XCTAssertEqual(result, "My Skill")
     }
 
     func testExtractDoubleQuotedValue() {
-        let result = MirroirMCP.extractYAMLValue(from: "name: \"Quoted Name\"", key: "name")
+        let result = SkillFrontMatter.extractYAMLValue(from: "name: \"Quoted Name\"", key: "name")
         XCTAssertEqual(result, "Quoted Name")
     }
 
     func testExtractSingleQuotedValue() {
-        let result = MirroirMCP.extractYAMLValue(from: "name: 'Single Quoted'", key: "name")
+        let result = SkillFrontMatter.extractYAMLValue(from: "name: 'Single Quoted'", key: "name")
         XCTAssertEqual(result, "Single Quoted")
     }
 
     func testExtractEmptyValue() {
-        let result = MirroirMCP.extractYAMLValue(from: "name:", key: "name")
+        let result = SkillFrontMatter.extractYAMLValue(from: "name:", key: "name")
         XCTAssertEqual(result, "")
     }
 
     func testExtractValueWithExtraSpaces() {
-        let result = MirroirMCP.extractYAMLValue(from: "name:   spaced  out  ", key: "name")
+        let result = SkillFrontMatter.extractYAMLValue(from: "name:   spaced  out  ", key: "name")
         XCTAssertEqual(result, "spaced  out")
     }
 
@@ -107,7 +107,7 @@ final class SkillToolsTests: XCTestCase {
         steps:
           - launch: "Slack"
         """
-        let info = MirroirMCP.extractSkillHeader(
+        let info = SkillFrontMatter.extractSkillHeader(
             from: yaml, fallbackName: "fallback", source: "test")
         XCTAssertEqual(info.name, "Send Message")
         XCTAssertEqual(info.description, "Send a DM to someone")
@@ -121,7 +121,7 @@ final class SkillToolsTests: XCTestCase {
         steps:
           - launch: "Weather"
         """
-        let info = MirroirMCP.extractSkillHeader(
+        let info = SkillFrontMatter.extractSkillHeader(
             from: yaml, fallbackName: "my-skill", source: "global")
         XCTAssertEqual(info.name, "my-skill")
         XCTAssertEqual(info.description, "Check the forecast")
@@ -134,7 +134,7 @@ final class SkillToolsTests: XCTestCase {
         steps:
           - launch: "Settings"
         """
-        let info = MirroirMCP.extractSkillHeader(
+        let info = SkillFrontMatter.extractSkillHeader(
             from: yaml, fallbackName: "fallback", source: "local")
         XCTAssertEqual(info.name, "Quick Test")
         XCTAssertEqual(info.description, "")
@@ -151,7 +151,7 @@ final class SkillToolsTests: XCTestCase {
         steps:
           - launch: "Notes"
         """
-        let info = MirroirMCP.extractSkillHeader(
+        let info = SkillFrontMatter.extractSkillHeader(
             from: yaml, fallbackName: "fallback", source: "test")
         XCTAssertEqual(info.name, "Multi Line")
         XCTAssertEqual(info.description,
@@ -167,7 +167,7 @@ final class SkillToolsTests: XCTestCase {
         steps:
           - launch: "App"
         """
-        let info = MirroirMCP.extractSkillHeader(
+        let info = SkillFrontMatter.extractSkillHeader(
             from: yaml, fallbackName: "fallback", source: "test")
         XCTAssertEqual(info.name, "Literal Block")
         XCTAssertEqual(info.description, "Line one Line two")
@@ -181,14 +181,14 @@ final class SkillToolsTests: XCTestCase {
         steps:
           - launch: "App"
         """
-        let info = MirroirMCP.extractSkillHeader(
+        let info = SkillFrontMatter.extractSkillHeader(
             from: yaml, fallbackName: "fallback", source: "test")
         XCTAssertEqual(info.name, "Strip Block")
         XCTAssertEqual(info.description, "Stripped trailing newline")
     }
 
     func testHeaderEmptyContent() {
-        let info = MirroirMCP.extractSkillHeader(
+        let info = SkillFrontMatter.extractSkillHeader(
             from: "", fallbackName: "empty", source: "test")
         XCTAssertEqual(info.name, "empty")
         XCTAssertEqual(info.description, "")
@@ -203,7 +203,7 @@ final class SkillToolsTests: XCTestCase {
         steps:
           - launch: "Calendar"
         """
-        let info = MirroirMCP.extractSkillHeader(
+        let info = SkillFrontMatter.extractSkillHeader(
             from: yaml, fallbackName: "fallback", source: "test")
         XCTAssertEqual(info.description, "Description content here")
     }
@@ -218,14 +218,14 @@ final class SkillToolsTests: XCTestCase {
         app: App
         ---
         """)
-        let info = MirroirMCP.extractSkillHeader(
+        let info = SkillFrontMatter.extractSkillHeader(
             from: path, source: "local")
         XCTAssertEqual(info.name, "File Test")
         XCTAssertEqual(info.description, "Read from disk")
     }
 
     func testHeaderFromMissingFile() {
-        let info = MirroirMCP.extractSkillHeader(
+        let info = SkillFrontMatter.extractSkillHeader(
             from: tmpDir + "/nonexistent.md", source: "local")
         XCTAssertEqual(info.name, "nonexistent")
         XCTAssertEqual(info.description, "")
@@ -295,7 +295,7 @@ final class SkillToolsTests: XCTestCase {
 
     func testResolveExactPath() {
         createFile("apps/slack/send-message.md", content: "name: Send")
-        let (path, ambiguous) = MirroirMCP.resolveSkill(
+        let (path, ambiguous) = SkillLibrary.resolveSkill(
             name: "apps/slack/send-message", dirs: [tmpDir])
         XCTAssertNotNil(path)
         XCTAssertTrue(path!.hasSuffix("apps/slack/send-message.md"))
@@ -304,7 +304,7 @@ final class SkillToolsTests: XCTestCase {
 
     func testResolveBasenameUnique() {
         createFile("apps/slack/send-message.md", content: "name: Send")
-        let (path, ambiguous) = MirroirMCP.resolveSkill(
+        let (path, ambiguous) = SkillLibrary.resolveSkill(
             name: "send-message", dirs: [tmpDir])
         XCTAssertNotNil(path)
         XCTAssertTrue(path!.hasSuffix("send-message.md"))
@@ -314,7 +314,7 @@ final class SkillToolsTests: XCTestCase {
     func testResolveBasenameAmbiguous() {
         createFile("apps/slack/send-message.md", content: "name: Slack Send")
         createFile("apps/teams/send-message.md", content: "name: Teams Send")
-        let (path, ambiguous) = MirroirMCP.resolveSkill(
+        let (path, ambiguous) = SkillLibrary.resolveSkill(
             name: "send-message", dirs: [tmpDir])
         XCTAssertNil(path)
         XCTAssertEqual(ambiguous.count, 2)
@@ -325,21 +325,21 @@ final class SkillToolsTests: XCTestCase {
         createFile("skills/apps/mail/read-unread.md", content: "name: Mail")
         createFile("skills/apps/messages/read-unread.md", content: "name: Messages")
         for name in ["mail/read-unread", "apps/mail/read-unread", "apps/mail/read-unread.md"] {
-            let (path, ambiguous) = MirroirMCP.resolveSkill(name: name, dirs: [tmpDir])
+            let (path, ambiguous) = SkillLibrary.resolveSkill(name: name, dirs: [tmpDir])
             XCTAssertEqual(path.map { ($0 as NSString).pathComponents.suffix(2).joined(separator: "/") },
                            "mail/read-unread.md", name)
             XCTAssertTrue(ambiguous.isEmpty, name)
         }
-        let (bare, both) = MirroirMCP.resolveSkill(name: "read-unread", dirs: [tmpDir])
+        let (bare, both) = SkillLibrary.resolveSkill(name: "read-unread", dirs: [tmpDir])
         XCTAssertNil(bare)
         XCTAssertEqual(both.count, 2)
-        let (partial, none) = MirroirMCP.resolveSkill(name: "ail/read-unread", dirs: [tmpDir])
+        let (partial, none) = SkillLibrary.resolveSkill(name: "ail/read-unread", dirs: [tmpDir])
         XCTAssertNil(partial, "a folder name must match whole")
         XCTAssertTrue(none.isEmpty)
     }
 
     func testResolveNotFound() {
-        let (path, ambiguous) = MirroirMCP.resolveSkill(
+        let (path, ambiguous) = SkillLibrary.resolveSkill(
             name: "nonexistent", dirs: [tmpDir])
         XCTAssertNil(path)
         XCTAssertTrue(ambiguous.isEmpty)
@@ -355,7 +355,7 @@ final class SkillToolsTests: XCTestCase {
         createFile("local/test.md", content: "name: Local", baseDir: tmpDir)
         createFile("global/test.md", content: "name: Global", baseDir: tmpDir)
 
-        let (path, _) = MirroirMCP.resolveSkill(
+        let (path, _) = SkillLibrary.resolveSkill(
             name: "test", dirs: [localDir, globalDir])
         XCTAssertNotNil(path)
         XCTAssertTrue(path!.contains("/local/"))
@@ -374,7 +374,7 @@ final class SkillToolsTests: XCTestCase {
         createFile("global/apps/settings/list-apps.md",
             content: "name: Global List", baseDir: tmpDir)
 
-        let (path, ambiguous) = MirroirMCP.resolveSkill(
+        let (path, ambiguous) = SkillLibrary.resolveSkill(
             name: "list-apps", dirs: [localDir, globalDir])
         XCTAssertNotNil(path, "Same rel path in both dirs should resolve, not be ambiguous")
         XCTAssertTrue(ambiguous.isEmpty)
@@ -383,22 +383,22 @@ final class SkillToolsTests: XCTestCase {
 
     func testResolveNeverPicksAYamlFile() {
         createFile("test.yaml", content: "name: Test")
-        XCTAssertNil(MirroirMCP.resolveSkill(name: "test", dirs: [tmpDir]).path)
-        XCTAssertNil(MirroirMCP.resolveSkill(name: "test.yaml", dirs: [tmpDir]).path)
+        XCTAssertNil(SkillLibrary.resolveSkill(name: "test", dirs: [tmpDir]).path)
+        XCTAssertNil(SkillLibrary.resolveSkill(name: "test.yaml", dirs: [tmpDir]).path)
     }
 
     // MARK: - skillStem
 
     func testSkillStemYaml() {
-        XCTAssertEqual(MirroirMCP.skillStem("apps/slack/send.yaml"), "apps/slack/send")
+        XCTAssertEqual(SkillLibrary.skillStem("apps/slack/send.yaml"), "apps/slack/send")
     }
 
     func testSkillStemMd() {
-        XCTAssertEqual(MirroirMCP.skillStem("apps/slack/send.md"), "apps/slack/send")
+        XCTAssertEqual(SkillLibrary.skillStem("apps/slack/send.md"), "apps/slack/send")
     }
 
     func testSkillStemNoExtension() {
-        XCTAssertEqual(MirroirMCP.skillStem("apps/slack/send"), "apps/slack/send")
+        XCTAssertEqual(SkillLibrary.skillStem("apps/slack/send"), "apps/slack/send")
     }
 
     // MARK: - Helpers

@@ -80,7 +80,7 @@ enum RecordStepHandler {
         case .success(let fingerprint): arrival = fingerprint
         case .failure(let refusal): return .error(refusal.reason)
         }
-        let hints = MirroirMCP.deriveHints(
+        let hints = RecordedStepRules.deriveHints(
             type: stepType, label: label, tapX: tapX, tapY: tapY,
             matchStrategy: matchStrategy,
             elapsedMs: elapsedMs, scrollCount: scrollCount,

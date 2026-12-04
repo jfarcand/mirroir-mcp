@@ -54,7 +54,7 @@ extension SkillFileLoaderTests {
         // The name means the SKILL.md, whose load error names its missing block.
         XCTAssertEqual(RunnerSkillResolver.resolve(name: "login", dirs: [tmpDir]), .unusable(md))
         XCTAssertEqual(RunnerSkillResolver.resolve(name: "login.yaml", dirs: [tmpDir]), .notFound)
-        XCTAssertEqual(MirroirMCP.resolveSkill(name: "login", dirs: [tmpDir]).path, md)
+        XCTAssertEqual(SkillLibrary.resolveSkill(name: "login", dirs: [tmpDir]).path, md)
     }
 
     // MARK: - Name resolution
@@ -92,7 +92,7 @@ extension SkillFileLoaderTests {
     }
 
     func testSwitchTargetWithABareNameStillReplaysLive() {
-        XCTAssertEqual(MirroirMCP.deriveHints(
+        XCTAssertEqual(RecordedStepRules.deriveHints(
             type: "switch_target", tapX: nil, tapY: nil, matchStrategy: nil,
             elapsedMs: nil, scrollCount: nil, scrollDirection: nil)?.compiledAction, .passthrough)
     }
@@ -102,20 +102,20 @@ extension SkillFileLoaderTests {
         defer { unsetenv("MIRROIR_LOADER_TEST_PASS") }
         let source = "Type ${MIRROIR_LOADER_TEST_PASS}"
 
-        XCTAssertEqual(MirroirMCP.storedLabel("\"hunter2\"", type: "type", source: source),
+        XCTAssertEqual(RecordedStepRules.storedLabel("\"hunter2\"", type: "type", source: source),
                        "${MIRROIR_LOADER_TEST_PASS}")
         // A tool with no skill step type keeps its label, secret swapped all the same.
-        XCTAssertEqual(MirroirMCP.storedLabel("hunter2", type: "type_text", source: source),
+        XCTAssertEqual(RecordedStepRules.storedLabel("hunter2", type: "type_text", source: source),
                        "${MIRROIR_LOADER_TEST_PASS}")
         // An incomplete label is kept as recorded rather than rewritten into something else.
-        XCTAssertEqual(MirroirMCP.storedLabel("login_time", type: "measure", source: source),
+        XCTAssertEqual(RecordedStepRules.storedLabel("login_time", type: "measure", source: source),
                        "login_time")
     }
 
     func testSwitchTargetIsTheTargetStep() {
         let step = SkillParser.parseStep(key: "switch_target", rawValue: "{ kind: ios, app: \"Notes\" }")
         XCTAssertEqual(step.typeKey, "target")
-        XCTAssertEqual(MirroirMCP.deriveHints(
+        XCTAssertEqual(RecordedStepRules.deriveHints(
             type: step.typeKey, tapX: nil, tapY: nil, matchStrategy: nil,
             elapsedMs: nil, scrollCount: nil, scrollDirection: nil)?.compiledAction, .passthrough)
     }
