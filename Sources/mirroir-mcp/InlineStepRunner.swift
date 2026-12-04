@@ -111,11 +111,6 @@ enum InlineStepRunner {
     static func run(_ steps: [SkillStep], executor: StepExecutor, policy: PermissionPolicy) -> Report {
         let call = executor.call
         let reads = executor.describer as? RecordingDescriber
-        // The actions a condition or repeat runs pass the checks a top-level step does.
-        executor.actionGuard = { action in
-            drivingStop(action, executor: executor, policy: policy)
-                ?? blockedTap(action, executor: executor, policy: policy)
-        }
         var results: [StepResult] = []
         var tapRead: (label: String, elements: [TapPoint])?
         var pointBefore: [Int: (label: String, elements: [TapPoint])] = [:]
@@ -140,9 +135,7 @@ enum InlineStepRunner {
                let before = executor.ocrDescriber.describe(settleTimeoutUs: 0) {
                 pointBefore[index] = (pointName(point), before.elements)
             }
-            let result = drivingStop(step, executor: executor, policy: policy)
-                ?? blockedTap(step, executor: executor, policy: policy)
-                ?? executor.execute(step: step, stepIndex: index, skillName: runName)
+            let result = runStep(step, index: index, executor: executor, policy: policy)
             results.append(result)
             tapRead = nil
             if case .tap(let label) = step, result.status == .passed {
@@ -161,6 +154,21 @@ enum InlineStepRunner {
             report.unchangedTap = tapRead.label
         }
         return report
+    }
+
+    /// Run one step on `executor` behind the checks every step of a run
+    /// passes: driving mode first, then the blocked-app check. The actions a
+    /// condition, repeat or measure runs pass the same checks.
+    static func runStep(
+        _ step: SkillStep, index: Int, executor: StepExecutor, policy: PermissionPolicy
+    ) -> StepResult {
+        executor.actionGuard = { action in
+            drivingStop(action, executor: executor, policy: policy)
+                ?? blockedTap(action, executor: executor, policy: policy)
+        }
+        return drivingStop(step, executor: executor, policy: policy)
+            ?? blockedTap(step, executor: executor, policy: policy)
+            ?? executor.execute(step: step, stepIndex: index, skillName: runName)
     }
 
     /// What the reply says when the screen read the same before and after a
@@ -228,9 +236,11 @@ enum InlineStepRunner {
     }
 
     /// The executor for a run on `ctx`: the target's own input and OCR, with
-    /// failure screenshots kept out of the server's working directory.
+    /// failure screenshots kept out of the server's working directory. Steps
+    /// find their text through `describer`, the target's own by default.
     static func executor(
-        for ctx: TargetContext, registry: TargetRegistry, call: MCPCallControl = MCPCallControl()
+        for ctx: TargetContext, registry: TargetRegistry, call: MCPCallControl = MCPCallControl(),
+        describer: (any ScreenDescribing)? = nil
     ) -> StepExecutor {
         let defaults = StepExecutorConfig.default
         let config = StepExecutorConfig(
@@ -240,7 +250,7 @@ enum InlineStepRunner {
             dryRun: false)
         // Recorded so a final text tap can be compared with the read it was found in.
         let executor = StepExecutor(bridge: ctx.bridge, input: ctx.input,
-                                    describer: RecordingDescriber(wrapping: ctx.describer), capture: ctx.capture,
+                                    describer: RecordingDescriber(wrapping: describer ?? ctx.describer), capture: ctx.capture,
                                     config: config, registry: registry,
                                     ocrDescriber: ctx.ocrDescriber, profile: ctx.profile)
         executor.call = call

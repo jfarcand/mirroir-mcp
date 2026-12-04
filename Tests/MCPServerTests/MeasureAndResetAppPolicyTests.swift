@@ -149,6 +149,41 @@ final class MeasureAndResetAppPolicyTests: XCTestCase {
         XCTAssertTrue(malformed.text.contains("Invalid action format"), malformed.text)
     }
 
+    /// The tool runs the measure step itself, so a measured tap in run_steps
+    /// is checked for a blocked app's icon exactly as the tool's is.
+    func testAMeasureStepInRunStepsDoesNotTapABlockedAppsIcon() {
+        describer.describeResult = ScreenDescriber.DescribeResult(
+            elements: [TapPoint(text: "Horloge", tapX: 263, tapY: 289, confidence: 0.9),
+                       TapPoint(text: "Réglages", tapX: 263, tapY: 394, confidence: 0.9),
+                       TapPoint(text: "Q Rechercher", tapX: 215, tapY: 784, confidence: 0.9)],
+            screenshotBase64: "")
+        let blocking = policy(allow: ["*"], blockedApps: ["Réglages"])
+        let registry = makeTestRegistry(
+            bridge: StubBridge(), input: input, describer: describer, ocrDescriber: describer)
+        let executor = InlineStepRunner.executor(for: registry.activeTarget, registry: registry)
+        let step = SkillStep.measure(name: "open", action: .tap(label: "Réglages"),
+                                     until: "Général", maxSeconds: 1)
+        let report = InlineStepRunner.run([step], executor: executor, policy: blocking)
+        XCTAssertTrue(report.failed, report.text)
+        XCTAssertTrue(report.text.contains("'Réglages' icon"), report.text)
+        XCTAssertTrue(input.tapCalls.isEmpty)
+    }
+
+    /// A cancel ends the wait at its next read and names the measurement.
+    func testACancelledMeasureStopsWaiting() {
+        let registry = makeTestRegistry(
+            bridge: StubBridge(), input: input, describer: describer, ocrDescriber: describer)
+        let call = MCPCallControl()
+        call.cancel(reason: "test")
+        let step = SkillStep.measure(name: "search", action: .tap(label: "Search"),
+                                     until: "Results", maxSeconds: 5)
+        let result = MeasureCall.run(step, ctx: registry.activeTarget, registry: registry,
+                                     policy: policy(allow: ["*"]), call: call)
+        guard case .text(let text) = result.content.first else { return XCTFail("no reply") }
+        XCTAssertTrue(result.isError, text)
+        XCTAssertEqual(text, "search: \(StepExecutor.cancelledMessage)")
+    }
+
     // MARK: - reset_app
 
     /// reset_app opens the app to bring its card to the centre, so a blocked
