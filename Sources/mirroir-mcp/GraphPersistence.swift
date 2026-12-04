@@ -216,10 +216,10 @@ enum GraphPersistence {
             decoder.dateDecodingStrategy = .iso8601
             let serializable = try decoder.decode(SerializableGraph.self, from: data)
 
-            // Accept v1 (legacy, no displayLabel on edges) and v2 (current).
-            guard serializable.version >= 1 && serializable.version <= SerializableGraph.currentVersion else {
+            // A graph in another format version is not read: exploring the app again rebuilds it.
+            guard serializable.version == SerializableGraph.currentVersion else {
                 DebugLog.log("persistence", "Unsupported graph version \(serializable.version) " +
-                    "for \(bundleID), expected 1–\(SerializableGraph.currentVersion)")
+                    "for \(bundleID), expected \(SerializableGraph.currentVersion)")
                 return nil
             }
 
