@@ -178,8 +178,10 @@ async fn an_invocation_past_its_budget_is_killed() -> TestResult {
     perms.set_mode(0o755);
     fs::set_permissions(&script_path, perms).await?;
     let runner = PlaywrightRunner::with_npx(script_path).with_launch_allowance(Duration::ZERO);
+    // Long enough for a loaded machine to start `sh` and print before the
+    // deadline, short enough that a kill that never comes fails the test.
     let spec = PlaywrightSpec {
-        test_timeout: Duration::from_secs(1),
+        test_timeout: Duration::from_secs(3),
         ..sample_spec()
     };
     let started = Instant::now();
@@ -188,8 +190,15 @@ async fn an_invocation_past_its_budget_is_killed() -> TestResult {
         return Err(format!("the deadline took {:?}", started.elapsed()).into());
     }
     match res {
-        Err(RunnerError::Playwright(PlaywrightError::Timeout { stdout_tail, .. })) => {
-            assert!(stdout_tail.contains("resolving"), "{stdout_tail}");
+        Err(RunnerError::Playwright(PlaywrightError::Timeout {
+            stdout_tail,
+            stderr_tail,
+            ..
+        })) => {
+            assert!(
+                stdout_tail.contains("resolving"),
+                "stdout: {stdout_tail:?} stderr: {stderr_tail:?}"
+            );
             Ok(())
         }
         other => Err(format!("expected Timeout, got {other:?}").into()),
