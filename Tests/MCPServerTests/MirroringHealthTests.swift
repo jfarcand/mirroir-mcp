@@ -38,6 +38,22 @@ final class MirroringHealthTests: XCTestCase {
         XCTAssertTrue(status.contains("Its app is hidden, so input will not reach it. \(block.move.advice)"), status)
     }
 
+    /// The doctor reads the same state and warns on a hidden app as check_health does.
+    func testTheDoctorPhrasesTheSameReading() {
+        let block = SessionBlock(quoted: ["iPhone in Use"], move: .pressResume)
+        let hidden = DoctorCommand.mirroringCheck(MirroringStateReading(state: .connected, info: window, block: block))
+        XCTAssertEqual(hidden.status, .warned)
+        XCTAssertEqual(hidden.fixHint, block.move.advice)
+        let healthy = DoctorCommand.mirroringCheck(MirroringStateReading(state: .connected, info: window, block: nil))
+        XCTAssertEqual(healthy.status, .passed)
+        XCTAssertTrue(healthy.detail.hasPrefix("410x898"), healthy.detail)
+        for state in [WindowState.paused, .noWindow, .minimized, .notRunning] {
+            let check = DoctorCommand.mirroringCheck(MirroringStateReading(state: state, info: nil, block: nil))
+            XCTAssertEqual(check.status, .failed, "\(state)")
+            XCTAssertNotNil(check.fixHint, "\(state)")
+        }
+    }
+
     func testEveryStateHasAHealthVerdict() {
         let verdicts: [(WindowState, Bool)] = [(.connected, true), (.paused, false), (.noWindow, false),
                                                (.minimized, false), (.notRunning, false)]
