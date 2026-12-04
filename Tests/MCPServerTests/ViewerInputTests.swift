@@ -150,6 +150,20 @@ final class ViewerInputTests: XCTestCase {
         XCTAssertEqual(caller.calls.map(\.tool), ["tap"], "input runs again once the agent is done")
     }
 
+    func testPastedTextNeedsTypeTextPermission() {
+        let caller = RecordingToolCaller()
+        caller.forbidden = [ViewerInputBridge.pasteTool]
+        let pasteboard = MemoryPasteboard()
+        let bridge = ViewerInputBridge(caller: caller, pasteboard: pasteboard)
+        let refusals = LockedStrings()
+        bridge.observe(touchHeld: { _ in }, result: { if $0.isError { refusals.append($0.text) } })
+        bridge.enqueue([.pasteboard("secret")], frameWindowSize: nil)
+        bridge.waitUntilIdle()
+        XCTAssertNil(pasteboard.string(), "nothing reaches the pasteboard")
+        XCTAssertEqual(refusals.values.count, 1)
+        XCTAssertTrue(refusals.values.first?.contains("type_text is not allowed") == true)
+    }
+
     func testInputQueuedOrWaitingWhenAnAgentCallBeginsIsNotRun() {
         let caller = GatedToolCaller()
         let bridge = ViewerInputBridge(caller: caller, pasteboard: MemoryPasteboard())
@@ -323,6 +337,8 @@ final class ViewerInputTests: XCTestCase {
 /// first), standing in for a viewer call waiting behind an agent's turn on
 /// the serve loop. Records what each call's `admit` answered.
 final class GatedToolCaller: ViewerToolCalling, @unchecked Sendable {
+    func permits(_ tool: String) -> Bool { true }
+
     let entered = DispatchSemaphore(value: 0)
     let gate = DispatchSemaphore(value: 0)
     private let lock = NSLock()

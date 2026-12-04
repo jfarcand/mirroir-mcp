@@ -105,6 +105,10 @@ final class ViewerInputBridge: @unchecked Sendable {
         lock.withLock { agentCalls -= 1 }
     }
 
+    /// The tool whose permission text pasted into the viewer needs: through
+    /// Universal Clipboard it reaches the phone as typed text would.
+    static let pasteTool = "type_text"
+
     /// Input that runs even behind an agent: it lifts a held touch or only
     /// touches the Mac's pasteboard.
     private static func alwaysRuns(_ action: ViewerInputAction) -> Bool {
@@ -180,6 +184,12 @@ final class ViewerInputBridge: @unchecked Sendable {
         case .resume:
             report(caller.resume(admit: admission()))
         case .pasteboard(let text):
+            guard caller.permits(Self.pasteTool) else {
+                report(ViewerToolResult(
+                    text: "The viewer's copied text was not passed on: \(Self.pasteTool) is not allowed in permissions.json.",
+                    isError: true))
+                return
+            }
             if !pasteboard.replaceContents(with: text) {
                 report(ViewerToolResult(text: "The Mac's pasteboard refused the viewer's copied text.", isError: true))
             }
@@ -295,6 +305,10 @@ final class ViewerLoopToolCaller: ViewerToolCalling, @unchecked Sendable {
         case .answered(let response)?: return Self.result(of: response)
         case nil: return Self.result(of: nil)
         }
+    }
+
+    func permits(_ tool: String) -> Bool {
+        server.permits(tool)
     }
 
     func resume(admit: @escaping @Sendable () -> Bool) -> ViewerToolResult {

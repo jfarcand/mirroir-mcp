@@ -189,7 +189,7 @@ Then open `http://localhost:8766/` (paste the token) or `vnc://localhost:5901` o
 | Return, Delete, arrows, Command or Control chords | `press_key` |
 | ⌘1, ⌘2, ⌘3, or the page's buttons | Home, App Switcher, Spotlight, checked as `press_home`, `press_app_switcher`, `spotlight` |
 | ⌘4, the page's Resume button, or a click on the paused screen | Resume a paused iPhone Mirroring |
-| Text pasted into the page | the Mac's pasteboard, then the phone by Universal Clipboard |
+| Text pasted into the page | the Mac's pasteboard, then the phone by Universal Clipboard, when `type_text` is allowed; the phone's copies come back when `read_clipboard` is |
 
 Text copied on the phone shows in the page. Shift+Escape moves the keyboard off the screen.
 

@@ -145,6 +145,12 @@ final class MCPServer: Sendable {
 
     /// Serve one request. `call` carries a tool call's cancellation and
     /// progress from the transport that received it.
+    /// Whether the permission policy allows `tool`, for input that reaches the
+    /// phone without a tool call (the viewer's clipboard).
+    func permits(_ tool: String) -> Bool {
+        policy.checkTool(tool) == .allowed
+    }
+
     func handleRequest(_ request: JSONRPCRequest, call: MCPCallControl = MCPCallControl()) -> JSONRPCResponse? {
         // Notifications have no id — the spec says receivers MUST NOT respond
         if request.id == nil {

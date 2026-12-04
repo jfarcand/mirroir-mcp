@@ -76,6 +76,10 @@ final class ViewerHub: @unchecked Sendable {
     private let stream: any WindowFrameStreaming
     private let bridge: any WindowBridging
     private let pasteboard: any PasteboardAccessing
+    /// Asked whether text the phone copied may be read out to the viewers.
+    private let caller: any ViewerToolCalling
+    /// The tool whose permission text the phone copied needs before it goes to the viewers.
+    static let copyTool = "read_clipboard"
     private let maxClients: Int
     private let pollInterval: DispatchTimeInterval
     private let makeEncoder: (@escaping @Sendable (Result<EncodedVideoFrame, VideoEncodingError>) -> Void)
@@ -107,6 +111,7 @@ final class ViewerHub: @unchecked Sendable {
         self.stream = stream
         self.bridge = bridge
         self.pasteboard = pasteboard
+        self.caller = caller
         self.dragMode = dragMode
         self.maxClients = maxClients
         self.pollInterval = pollInterval
@@ -384,7 +389,8 @@ final class ViewerHub: @unchecked Sendable {
             pasteboardCount = count
             return true
         }
-        guard changed, case .remoteText(let text) = pasteboard.arrival() else { return }
+        // Sent to the viewers only as read_clipboard would read it.
+        guard changed, caller.permits(Self.copyTool), case .remoteText(let text) = pasteboard.arrival() else { return }
         let targets: [any ViewerHubClient] = lock.withLock { Array(clients.values) }
         targets.forEach { $0.cutText(text) }
     }
