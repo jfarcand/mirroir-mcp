@@ -401,4 +401,29 @@ extension StepExecutorTests {
         XCTAssertEqual(result.status, .failed)
         XCTAssertTrue(result.message?.contains("timed out") ?? false)
     }
+
+    /// A measure: step with no max waits as long as the run's wait_for timeout,
+    /// which `mirroir test --timeout` sets.
+    func testMeasureWithoutAMaxWaitsTheRunsTimeout() {
+        describer.describeResults = [
+            ScreenDescriber.DescribeResult(
+                elements: [TapPoint(text: "Login", tapX: 200, tapY: 400, confidence: 0.95)],
+                screenshotBase64: ""),
+            ScreenDescriber.DescribeResult(
+                elements: [TapPoint(text: "Loading", tapX: 200, tapY: 300, confidence: 0.95)],
+                screenshotBase64: ""),
+        ]
+        let oneSecond = StepExecutor(
+            bridge: bridge, input: input, describer: describer, capture: capture,
+            config: StepExecutorConfig(waitForTimeoutSeconds: 1, settlingDelayMs: 0,
+                                       screenshotDir: NSTemporaryDirectory(), dryRun: false))
+
+        let result = oneSecond.execute(
+            step: .measure(name: "test", action: .tap(label: "Login"),
+                           until: "Dashboard", maxSeconds: nil),
+            stepIndex: 0, skillName: "test")
+        XCTAssertEqual(result.status, .failed)
+        XCTAssertTrue(result.message?.contains("timed out") ?? false, result.message ?? "")
+        XCTAssertLessThan(result.durationSeconds, 5)
+    }
 }

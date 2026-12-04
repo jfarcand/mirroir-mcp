@@ -72,7 +72,9 @@ extension MirroirMCP {
                     return .error("Missing required parameter: until (string)")
                 }
 
-                let maxSeconds = args["max_seconds"]?.asNumber()
+                // The tool's own default wait; a skill's measure: step waits
+                // as long as its run's wait_for timeout.
+                let maxSeconds = args["max_seconds"]?.asNumber() ?? EnvConfig.defaultMeasureTimeoutSeconds
                 let name = args["name"]?.asString() ?? "measure"
 
                 // The action is read once: what it names is what the policy
