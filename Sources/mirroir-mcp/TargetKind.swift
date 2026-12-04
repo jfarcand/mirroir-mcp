@@ -24,9 +24,11 @@ import HelperLib
 /// `build` factory — this file only wires them up.
 enum TargetKind {
     /// A factory that produces a fully-wired `TargetContext` from an optional
-    /// `TargetConfig` and a target name. Targets that predate explicit config
-    /// accept a `nil` config for default initialization.
-    typealias Builder = @Sendable (_ config: TargetConfig?, _ name: String) -> TargetContext
+    /// `TargetConfig`, a target name, and the policy `launch_app` checks the
+    /// app it opens against (nil where none applies). Targets that predate
+    /// explicit config accept a `nil` config for default initialization.
+    typealias Builder = @Sendable (_ config: TargetConfig?, _ name: String,
+                                   _ launchPolicy: PermissionPolicy?) -> TargetContext
 
     /// All registered target builders. Keys are the config-type strings accepted
     /// in `targets.json`.
@@ -64,7 +66,7 @@ enum TargetKind {
 
     /// Build a `TargetContext` from a parsed `TargetConfig`, or `nil` if the
     /// config-type string is unknown.
-    static func build(config: TargetConfig, name: String) -> TargetContext? {
-        builders[config.type].map { $0(config, name) }
+    static func build(config: TargetConfig, name: String, launchPolicy: PermissionPolicy?) -> TargetContext? {
+        builders[config.type].map { $0(config, name, launchPolicy) }
     }
 }

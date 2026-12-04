@@ -50,7 +50,7 @@ enum MacOSAppTarget {
     )
 
     /// Build a fully-wired TargetContext for a macOS app.
-    static func build(config: TargetConfig?, name: String) -> TargetContext {
+    static func build(config: TargetConfig?, name: String, launchPolicy: PermissionPolicy?) -> TargetContext {
         let bridge = GenericWindowBridge(
             targetName: name,
             bundleID: config?.bundleID ?? "",
@@ -75,7 +75,7 @@ enum MacOSAppTarget {
             bridge: bridge,
             input: PausableInput(wrapping: FocusObservingInput(
                 wrapping: InputSimulation(bridge: bridge, cursorMode: profile.cursorMode,
-                                          pasteVerifier: describers.ocr),
+                                          pasteVerifier: describers.ocr, launchPolicy: launchPolicy),
                 bridge: bridge)),
             capture: capture,
             describer: describer,

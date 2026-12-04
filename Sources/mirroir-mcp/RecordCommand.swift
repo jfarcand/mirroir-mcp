@@ -148,7 +148,7 @@ enum RecordCommand {
         let bridge = MirroringBridge()
 
         // A paused session is freed first, the way every MCP input tool does.
-        if let refusal = IPhoneMirroringTarget.input(bridge: bridge).ensureConnected(tag: "record") {
+        if let refusal = IPhoneMirroringTarget.input(bridge: bridge, launchPolicy: nil).ensureConnected(tag: "record") {
             fputs("Error: \(refusal)\n", stderr)
             fputs("Start iPhone Mirroring and connect your device before recording.\n", stderr)
             return nil
@@ -207,7 +207,7 @@ enum RecordCommand {
         let executor = StepExecutor(
             bridge: bridge,
             input: FocusObservingInput(
-                wrapping: IPhoneMirroringTarget.input(bridge: bridge, pasteVerifier: describer),
+                wrapping: IPhoneMirroringTarget.input(bridge: bridge, pasteVerifier: describer, launchPolicy: nil),
                 bridge: bridge),
             describer: describer, capture: capture,
             config: .default)

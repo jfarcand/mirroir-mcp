@@ -165,7 +165,7 @@ final class WindowDeliveryTests: XCTestCase {
     /// so the CLI posts to the window exactly like the MCP server does, on the
     /// macOS versions `WindowInputPolicy` allows.
     func testEveryMirrorEntryPointFollowsTheWindowInputPolicy() {
-        let poster = IPhoneMirroringTarget.input(bridge: MirroringBridge()).windowPoster
+        let poster = IPhoneMirroringTarget.input(bridge: MirroringBridge(), launchPolicy: nil).windowPoster
         XCTAssertEqual(poster != nil, WindowInputPolicy.live.usesWindow)
     }
 }

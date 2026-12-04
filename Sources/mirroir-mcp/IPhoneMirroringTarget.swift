@@ -72,12 +72,13 @@ enum IPhoneMirroringTarget {
     /// mirror's window by SkyLight record, so the app in front keeps the focus,
     /// where `WindowInputPolicy` allows it; elsewhere they are HID input.
     static func input(
-        bridge: MirroringBridge, pasteVerifier: (any ScreenDescribing)? = nil
+        bridge: MirroringBridge, pasteVerifier: (any ScreenDescribing)? = nil, launchPolicy: PermissionPolicy?
     ) -> InputSimulation {
         InputSimulation(bridge: bridge, cursorMode: profile.cursorMode,
                         pasteVerifier: pasteVerifier,
                         windowPoster: WindowInputPolicy.livePoster,
-                        macLauncher: macLauncher(for: bridge))
+                        macLauncher: macLauncher(for: bridge),
+                        launchPolicy: launchPolicy)
     }
 
     /// The bundle of Apple's iPhone Mirroring app.
@@ -93,7 +94,7 @@ enum IPhoneMirroringTarget {
     }
 
     /// Build a fully-wired TargetContext for iPhone Mirroring.
-    static func build(config: TargetConfig?, name: String = "iphone") -> TargetContext {
+    static func build(config: TargetConfig?, name: String = "iphone", launchPolicy: PermissionPolicy?) -> TargetContext {
         let bridge = MirroringBridge(targetName: name, bundleID: config?.bundleID)
         let capture = ScreenCapture(bridge: bridge)
         let describers = MirroirMCP.buildDescribers(
@@ -107,7 +108,7 @@ enum IPhoneMirroringTarget {
             profile: profile,
             bridge: bridge,
             input: PausableInput(wrapping: FocusObservingInput(
-                wrapping: input(bridge: bridge, pasteVerifier: describers.ocr),
+                wrapping: input(bridge: bridge, pasteVerifier: describers.ocr, launchPolicy: launchPolicy),
                 bridge: bridge)),
             capture: capture,
             describer: describers.describer,

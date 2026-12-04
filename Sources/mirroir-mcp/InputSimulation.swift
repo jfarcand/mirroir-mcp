@@ -91,6 +91,10 @@ final class InputSimulation: Sendable {
     /// Opens an iPhone app from Mac Spotlight before launch_app searches the
     /// iPhone's own. Nil for every target but the real iPhone Mirroring.
     let macLauncher: (any MacAppLaunching)?
+    /// The policy `launch_app` checks the app Spotlight would actually open
+    /// against, when Return opens a top hit not matched by name. Nil where no
+    /// policy applies (the CLI's own replays).
+    let launchPolicy: PermissionPolicy?
     /// The target's PID right now, or nil when the target is not running.
     ///
     /// Resolved on every read rather than captured at init: the target can
@@ -119,8 +123,10 @@ final class InputSimulation: Sendable {
          pasteboard: any PasteboardAccessing = GeneralPasteboard(),
          windowPoster: (any WindowEventPosting)? = nil,
          macFront: MacFront = .live,
-         macLauncher: (any MacAppLaunching)? = nil) {
+         macLauncher: (any MacAppLaunching)? = nil,
+         launchPolicy: PermissionPolicy? = nil) {
         self.bridge = bridge
+        self.launchPolicy = launchPolicy
         self.macLauncher = macLauncher
         self.windowPoster = windowPoster
         self.macFront = macFront

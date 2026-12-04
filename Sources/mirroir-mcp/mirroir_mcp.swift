@@ -136,7 +136,7 @@ struct MirroirMCP {
             DebugLog.persist("startup", "Agent transport: HTTP")
         }
 
-        let registry = buildTargetRegistry()
+        let registry = buildTargetRegistry(launchPolicy: policy)
         let server = MCPServer(policy: policy, transport: transport, extensions: extensions)
 
         // Log active targets
@@ -182,15 +182,17 @@ struct MirroirMCP {
         return warmUp
     }
 
-    /// Build a TargetRegistry from targets.json or fall back to a single iPhone target.
-    static func buildTargetRegistry() -> TargetRegistry {
+    /// Build a TargetRegistry from targets.json or fall back to a single iPhone
+    /// target. `launchPolicy` is what `launch_app` checks the app it opens
+    /// against; nil for the CLI's own replays, which apply no policy.
+    static func buildTargetRegistry(launchPolicy: PermissionPolicy?) -> TargetRegistry {
         if let file = TargetConfigLoader.load(), !file.targets.isEmpty {
             return buildMultiTargetRegistry(configs: file.targets,
-                                            defaultName: file.defaultTarget)
+                                            defaultName: file.defaultTarget, launchPolicy: launchPolicy)
         }
 
         // Single-target fallback: no config file → default iPhone-Mirroring target.
-        let ctx = IPhoneMirroringTarget.build(config: nil)
+        let ctx = IPhoneMirroringTarget.build(config: nil, launchPolicy: launchPolicy)
         return TargetRegistry(targets: ["iphone": ctx], defaultName: "iphone")
     }
 
@@ -198,7 +200,8 @@ struct MirroirMCP {
     /// each entry to its self-contained target module via `TargetKind`.
     private static func buildMultiTargetRegistry(
         configs: [String: TargetConfig],
-        defaultName: String?
+        defaultName: String?,
+        launchPolicy: PermissionPolicy?
     ) -> TargetRegistry {
         var targets = [String: TargetContext]()
         var remotes = [String: RemoteTarget]()
@@ -215,7 +218,7 @@ struct MirroirMCP {
                 }
                 continue
             }
-            guard let ctx = TargetKind.build(config: config, name: name) else {
+            guard let ctx = TargetKind.build(config: config, name: name, launchPolicy: launchPolicy) else {
                 let message = TargetKind.unknownTypeMessage(type: config.type, name: name)
                 DebugLog.persist("TargetRegistry", message)
                 fputs("mirroir-mcp: \(message)\n", stderr)
@@ -226,7 +229,7 @@ struct MirroirMCP {
 
         // Remote targets need a local one beside them: the default iPhone.
         if targets.isEmpty {
-            targets["iphone"] = IPhoneMirroringTarget.build(config: nil)
+            targets["iphone"] = IPhoneMirroringTarget.build(config: nil, launchPolicy: launchPolicy)
         }
 
         // Resolve default: use specified default if it exists, otherwise first alphabetical.

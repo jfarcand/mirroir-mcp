@@ -98,7 +98,7 @@ enum CompileCommand {
         let bridge = MirroringBridge()
 
         // A paused session is freed first, the way every MCP input tool does.
-        if let refusal = IPhoneMirroringTarget.input(bridge: bridge).ensureConnected(tag: "compile") {
+        if let refusal = IPhoneMirroringTarget.input(bridge: bridge, launchPolicy: nil).ensureConnected(tag: "compile") {
             fputs("Error: \(refusal)\n", stderr)
             fputs("Start iPhone Mirroring and connect your device before compiling.\n", stderr)
             return 1
@@ -113,7 +113,7 @@ enum CompileCommand {
         let realDescriber = ScreenDescriber(
             bridge: bridge, capture: capture, textRecognizer: MirroirMCP.buildTextRecognizer())
         let input = FocusObservingInput(
-            wrapping: IPhoneMirroringTarget.input(bridge: bridge, pasteVerifier: realDescriber),
+            wrapping: IPhoneMirroringTarget.input(bridge: bridge, pasteVerifier: realDescriber, launchPolicy: nil),
             bridge: bridge)
         let recordingDescriber = RecordingDescriber(wrapping: realDescriber)
 
@@ -129,7 +129,7 @@ enum CompileCommand {
             bridge: bridge, input: input,
             describer: recordingDescriber, capture: capture,
             config: executorConfig,
-            registry: MirroirMCP.buildTargetRegistry()
+            registry: MirroirMCP.buildTargetRegistry(launchPolicy: nil)
         )
 
         let windowWidth = device.windowWidth
