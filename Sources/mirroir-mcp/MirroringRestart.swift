@@ -19,11 +19,6 @@
 import Foundation
 import HelperLib
 
-/// A target whose app can be quit and opened again by this server.
-protocol MirroringRestartable: WindowBridging {
-    func restart(timing: MirroringRestart.Timing) -> MirroringRestart.Outcome
-}
-
 enum MirroringRestart {
     /// How long each phase may take, and how often it is checked.
     struct Timing: Sendable {

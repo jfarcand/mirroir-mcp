@@ -31,11 +31,6 @@ enum MacSpotlightOutcome: Equatable {
     case panelLeftOpen(String)
 }
 
-/// Opens an iPhone app through Mac Spotlight's "<name>.app — From iPhone" row.
-protocol MacAppLaunching: Sendable {
-    func open(appNamed name: String) -> MacSpotlightOutcome
-}
-
 /// The live launcher. macOS opens an iPhone app in Mirroring only for Spotlight
 /// itself (the launch needs a private entitlement): `open` on the app's
 /// placeholder bundle fails, and neither Return sent to Spotlight's process nor

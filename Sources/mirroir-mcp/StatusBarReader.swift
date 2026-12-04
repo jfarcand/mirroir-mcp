@@ -21,13 +21,6 @@ import Foundation
 import HelperLib
 import ImageIO
 
-/// A describer that can read the status bar on its own, enlarged.
-protocol StatusBarReading: Sendable {
-    /// The text in the top `zoneFraction` of a fresh frame, read at `scale` times its size,
-    /// in window points. Nil when the frame could not be captured or read.
-    func readStatusBarEnlarged(zoneFraction: Double, scale: Int) -> [TapPoint]?
-}
-
 enum StatusBarReader {
     /// How much the strip is enlarged: small status-bar text over a busy picture
     /// is read on more pixels than the whole-screen pass gives it.

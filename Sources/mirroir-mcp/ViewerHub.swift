@@ -35,26 +35,6 @@ struct ViewerFrameGeometry: Sendable {
     }
 }
 
-/// What one connected client is told by the hub, on any thread.
-protocol ViewerHubClient: AnyObject, Sendable {
-    /// Identifies the client inside the hub.
-    var clientID: UInt64 { get }
-    /// A newer frame is available from `ViewerHub.latestFrame`.
-    func frameAvailable()
-    /// A new H.264 frame, for a client that asked for H.264.
-    func encodedFrame(_ frame: EncodedVideoFrame)
-    /// The encoder cannot run: send pixels instead.
-    func videoUnavailable()
-    /// The status or the desktop name changed.
-    func statusChanged()
-    /// The phone copied text, which reached the Mac's pasteboard.
-    func cutText(_ text: String)
-    /// The OAuth access token the client connected with, if any.
-    var authority: ViewerSessionAuthority? { get }
-    /// That token no longer admits it (expired, revoked, its client removed): the client must close.
-    func authorityEnded()
-}
-
 /// Shared sessions: every client sees the same screen and any of them may
 /// drive. The hub holds no frame of its own: the stream keeps the latest one,
 /// and each client copies what it needs.
