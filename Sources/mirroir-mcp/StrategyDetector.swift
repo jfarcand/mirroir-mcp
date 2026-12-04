@@ -37,12 +37,12 @@ enum StrategyDetector {
     /// Detect the exploration strategy based on available context.
     ///
     /// - Parameters:
-    ///   - targetType: The target type string (e.g. "iphone-mirroring", "macos-app").
+    ///   - profile: The target's capability profile; its default strategy is the baseline.
     ///   - appName: The display name of the app being explored.
     ///   - explicitStrategy: Optional explicit override from the user.
     /// - Returns: The detected strategy choice.
     static func detect(
-        targetType: String,
+        profile: TargetProfile,
         appName: String,
         explicitStrategy: String? = nil
     ) -> StrategyChoice {
@@ -52,9 +52,6 @@ enum StrategyDetector {
                 return choice
             }
         }
-
-        // Target profile drives the baseline — no string sniffing.
-        let profile = TargetKind.profile(for: targetType)
 
         // App name matching for social apps overrides only mobile defaults.
         if profile.defaultStrategy == .mobile

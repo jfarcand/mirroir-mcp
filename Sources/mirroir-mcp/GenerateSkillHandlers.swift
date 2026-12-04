@@ -73,7 +73,7 @@ extension MirroirMCP {
         // Detect and store strategy
         let explicitStrategy = args["strategy"]?.asString()
         let strategyChoice = StrategyDetector.detect(
-            targetType: ctx.targetType,
+            profile: ctx.profile,
             appName: appName,
             explicitStrategy: explicitStrategy
         )
@@ -392,7 +392,7 @@ extension MirroirMCP {
         let outputDir = args["output_dir"]?.asString()
         let explicitStrategy = args["strategy"]?.asString()
         let strategyChoice = StrategyDetector.detect(
-            targetType: ctx.targetType,
+            profile: ctx.profile,
             appName: appName,
             explicitStrategy: explicitStrategy
         )

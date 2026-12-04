@@ -37,7 +37,7 @@ enum TargetKind {
         MacOSAppTarget.configTypeName: MacOSAppTarget.build,
     ]
 
-    /// Profile lookup by config-type string. Used by `StrategyDetector` and
+    /// Profile lookup by config-type string. Used by `TargetRegistry` and
     /// other read-only sites that need the profile without building a full
     /// target. Unknown types fall back to the macOS-app profile (conservative —
     /// no iOS-only safe-zones applied to unfamiliar targets).
