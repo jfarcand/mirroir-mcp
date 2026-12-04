@@ -25,7 +25,7 @@ final class ComponentDetectorTests: XCTestCase {
     // MARK: - Helpers
 
     let screenHeight: Double = 890
-    let definitions = ComponentCatalog.definitions
+    let definitions = ComponentLoader.loadAll()
 
     func point(
         _ text: String, x: Double = 200, y: Double = 400

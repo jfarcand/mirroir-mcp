@@ -70,7 +70,7 @@ final class ClassifyScreenMRTRTests: XCTestCase {
     /// The whole exchange: ask about a real screen, answer as a client would,
     /// and confirm the retry classifies the screen that was asked about.
     func testRoundTripClassifiesTheCapturedScreen() throws {
-        let definitions = ComponentCatalog.definitions
+        let definitions = ComponentLoader.loadAll()
         let screen = try liveScreen()
 
         // 1. The tool asks.
@@ -131,7 +131,7 @@ final class ClassifyScreenMRTRTests: XCTestCase {
     func testAlteredStateIsRefusedOnRetry() throws {
         let screen = try liveScreen()
         let asked = ScreenClassification.askClient(
-            screen, definitions: ComponentCatalog.definitions, maxTokens: 2000)
+            screen, definitions: ComponentLoader.loadAll(), maxTokens: 2000)
         guard let state = asked.requestState else { return XCTFail("no state issued") }
 
         let tampered = MCPToolCallContext(

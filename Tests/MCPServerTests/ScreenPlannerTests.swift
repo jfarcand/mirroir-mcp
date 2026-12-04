@@ -296,7 +296,7 @@ final class ScreenPlannerTests: XCTestCase {
         let classified = ElementClassifier.classify(elements, screenHeight: screenHeight)
         let components = ComponentDetector.detect(
             classified: classified,
-            definitions: ComponentCatalog.definitions,
+            definitions: ComponentLoader.loadAll(),
             screenHeight: screenHeight
         )
         let plan = ScreenPlanner.buildComponentPlan(
