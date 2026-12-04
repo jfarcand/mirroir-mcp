@@ -121,28 +121,40 @@ final class BlockedAppTapGuardTests: XCTestCase {
 
     func testReturnOnABlockedTopHitIsRefused() {
         let refusal = BlockedAppTapGuard.returnRefusal(
-            key: "return", modifiers: [], describer: describer(spotlightHoldingWal), policy: blocking(["Wallet"]))
+            pressesReturn: true, describer: describer(spotlightHoldingWal), policy: blocking(["Wallet"]))
         XCTAssertTrue(refusal?.contains("'Wallet'") == true, refusal ?? "nil")
     }
 
     func testReturnOnAnAllowedTopHitIsNotRefused() {
         XCTAssertNil(BlockedAppTapGuard.returnRefusal(
-            key: "return", modifiers: [], describer: describer(spotlightHoldingWal), policy: blocking(["Banking"])))
+            pressesReturn: true, describer: describer(spotlightHoldingWal), policy: blocking(["Banking"])))
     }
 
     func testOtherKeysAndReturnOutsideSpotlightAreNotChecked() {
         let policy = blocking(["Wallet"])
         XCTAssertNil(BlockedAppTapGuard.returnRefusal(
-            key: "tab", modifiers: [], describer: describer(spotlightHoldingWal), policy: policy))
+            pressesReturn: false, describer: describer(spotlightHoldingWal), policy: policy))
         XCTAssertNil(BlockedAppTapGuard.returnRefusal(
-            key: "return", modifiers: [], describer: describer(home), policy: policy))
+            pressesReturn: true, describer: describer(home), policy: policy))
     }
 
     func testReturnReadsNoScreenWithoutBlockedApps() {
         let stub = describer(spotlightHoldingWal)
         XCTAssertNil(BlockedAppTapGuard.returnRefusal(
-            key: "return", modifiers: [], describer: stub,
+            pressesReturn: true, describer: stub,
             policy: PermissionPolicy(skipPermissions: false, config: nil)))
         XCTAssertEqual(stub.describeCallCount, 0)
+    }
+
+    func testEveryWayOfPressingReturnIsRecognized() {
+        for key in ["return", "\n", "\r"] {
+            XCTAssertTrue(BlockedAppTapGuard.pressesReturn(key: key), key.debugDescription)
+        }
+        for key in ["tab", "a", "escape", "returns"] {
+            XCTAssertFalse(BlockedAppTapGuard.pressesReturn(key: key), key)
+        }
+        XCTAssertTrue(BlockedAppTapGuard.typesReturn("Wallet\n"))
+        XCTAssertTrue(BlockedAppTapGuard.typesReturn("Wal\rlet"))
+        XCTAssertFalse(BlockedAppTapGuard.typesReturn("Wallet"))
     }
 }

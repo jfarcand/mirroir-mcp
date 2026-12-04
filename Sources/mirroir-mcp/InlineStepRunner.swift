@@ -197,8 +197,8 @@ enum InlineStepRunner {
     }
 
     /// A failed result for a tap or long press that lands on the icon of an
-    /// app `policy` blocks, or a Return that would open a blocked Spotlight top
-    /// hit (`BlockedAppTapGuard`); nil for any other step.
+    /// app `policy` blocks, or a key or typed text whose Return would open a
+    /// blocked Spotlight top hit (`BlockedAppTapGuard`); nil for any other step.
     private static func blockedTap(
         _ step: SkillStep, executor: StepExecutor, policy: PermissionPolicy
     ) -> StepResult? {
@@ -207,9 +207,12 @@ enum InlineStepRunner {
         case .tap(let text), .longPress(let text, _):
             refusal = BlockedAppTapGuard.refusal(
                 target: .label(text), bridge: executor.bridge, describer: executor.describer, policy: policy)
-        case .pressKey(let key, let modifiers):
+        case .pressKey(let key, _):
             refusal = BlockedAppTapGuard.returnRefusal(
-                key: key, modifiers: modifiers, describer: executor.describer, policy: policy)
+                pressesReturn: BlockedAppTapGuard.pressesReturn(key: key), describer: executor.describer, policy: policy)
+        case .type(let text):
+            refusal = BlockedAppTapGuard.returnRefusal(
+                pressesReturn: BlockedAppTapGuard.typesReturn(text), describer: executor.describer, policy: policy)
         default: return nil
         }
         guard let refusal else { return nil }

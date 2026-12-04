@@ -304,6 +304,11 @@ extension MirroirMCP {
                     return .error("Missing required parameter: text (string)")
                 }
 
+                if let refusal = BlockedAppTapGuard.returnRefusal(
+                    pressesReturn: BlockedAppTapGuard.typesReturn(text), describer: ctx.ocrDescriber, policy: policy) {
+                    return .error(refusal)
+                }
+
                 let clear = args["clear"]?.asBool() ?? false
                 if let layout = args["keyboard_layout"]?.asString(),
                    let refusal = input.rememberKeyboardLayout(layout) {

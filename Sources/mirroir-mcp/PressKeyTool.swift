@@ -81,7 +81,8 @@ extension MirroirMCP {
                 }
 
                 if let refusal = BlockedAppTapGuard.returnRefusal(
-                    key: keyName, modifiers: modifiers, describer: ctx.ocrDescriber, policy: policy) {
+                    pressesReturn: BlockedAppTapGuard.pressesReturn(key: keyName),
+                    describer: ctx.ocrDescriber, policy: policy) {
                     return .error(refusal)
                 }
 

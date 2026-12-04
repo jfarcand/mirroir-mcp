@@ -117,13 +117,31 @@ enum BlockedAppTapGuard {
         return (topHit.text, reason)
     }
 
-    /// The refusal for a bare Return on the screen `describer` reads now, when
-    /// Spotlight shows a top hit `policy` refuses. Reads the screen only for
-    /// Return and only when `policy` can refuse an app.
+    /// The keycodes that submit Spotlight's query: Return (kVK_Return) and the
+    /// keypad's Enter (kVK_ANSI_KeypadEnter).
+    static let returnKeycodes: Set<UInt16> = [0x24, 0x4C]
+
+    /// Whether pressing `key`, with any modifiers, presses Return: its name
+    /// ("return") or a single character typed with that key ("\n", "\r").
+    static func pressesReturn(key: String) -> Bool {
+        if let code = AppleScriptKeyMap.keyCode(for: key) { return returnKeycodes.contains(code) }
+        guard key.count == 1, let char = key.first, let mapping = CGKeyMap.lookup(char) else { return false }
+        return returnKeycodes.contains(mapping.keycode)
+    }
+
+    /// Whether typing `text` presses Return somewhere in it.
+    static func typesReturn(_ text: String) -> Bool {
+        text.contains { char in CGKeyMap.lookup(char).map { returnKeycodes.contains($0.keycode) } ?? false }
+    }
+
+    /// The refusal for input that presses Return, on the screen `describer`
+    /// reads now, when Spotlight shows a top hit `policy` refuses. The caller
+    /// says whether its input presses Return; the screen is read only then,
+    /// and only when `policy` can refuse an app.
     static func returnRefusal(
-        key: String, modifiers: [String], describer: any ScreenDescribing, policy: PermissionPolicy
+        pressesReturn: Bool, describer: any ScreenDescribing, policy: PermissionPolicy
     ) -> String? {
-        guard key == KeyName.return.rawValue, modifiers.isEmpty, policy.restrictsApps,
+        guard pressesReturn, policy.restrictsApps,
               let screen = describer.describe(), screen.ocrFailure == nil,
               let refused = refusedTopHit(in: screen.elements, policy: policy) else { return nil }
         return "Return would open Spotlight's top result, '\(refused.app)'. \(refused.reason) No input was sent."

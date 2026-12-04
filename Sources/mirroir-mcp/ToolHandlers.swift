@@ -36,7 +36,7 @@ extension MirroirMCP {
         registerTapTools(server: server, registry: registry, policy: policy)
         registerTouchTools(server: server, registry: registry, policy: policy)
         registerGestureTools(server: server, registry: registry)
-        registerHoldKeysTools(server: server, registry: registry)
+        registerHoldKeysTools(server: server, registry: registry, policy: policy)
         registerNavigationTools(server: server, registry: registry,
                                 policy: policy)
         registerInfoTools(server: server, registry: registry, updateNotice: UpdateCheck.liveNotice,
