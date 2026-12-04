@@ -1,0 +1,7 @@
+{
+  "description": "A message of 16393 bytes whose length field says 4",
+  "valid": false,
+  "error": "FRAME_TOO_LARGE",
+  "error_code": 3,
+  "decode_rule": 3
+}

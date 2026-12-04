@@ -1,0 +1,7 @@
+{
+  "description": "OPEN that says IPv4 but carries IPv6-sized addresses",
+  "valid": false,
+  "error": "PROTOCOL_ERROR",
+  "error_code": 1,
+  "decode_rule": 7
+}

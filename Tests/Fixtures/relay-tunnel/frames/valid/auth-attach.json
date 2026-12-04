@@ -1,0 +1,16 @@
+{
+  "description": "AUTH for ATTACH: the signature of signature/attach, no token",
+  "valid": true,
+  "sender": "connector",
+  "frame": {
+    "version": 1,
+    "type": "AUTH",
+    "type_code": 3,
+    "stream_id": 0,
+    "payload_length": 65,
+    "fields": {
+      "signature_hex": "b126d7d06ba1d8971ad48896706ca205d5f40cc786b8f3d4a506b392092a3f6a7c7d93802dc15921db5db25fc7bb9da40081f45fcdf42092a7f8e8e12bf2f0fa",
+      "enrolment_token_hex": ""
+    }
+  }
+}

@@ -200,6 +200,59 @@ final class InstallAgentCommandTests: XCTestCase {
                        "the agent runs exactly the public mode install-agent was given")
     }
 
+    func testRelayFlagsAreJudgedAsServeJudgesThemAndPassedThrough() throws {
+        let config = try InstallAgentCommand.parseArguments(
+            ["--public-url", "https://abc123.relay.example", "--relay", "--relay-ca-file", "/ca/root.pem"])
+        XCTAssertEqual(config.relay, RelayServe.Options(caFile: "/ca/root.pem"))
+        XCTAssertNil(try InstallAgentCommand.parseArguments(["--public-url", "https://phone.example.com"]).relay)
+        // serve refuses a relay without public mode, and a relay option without the relay: so does install-agent.
+        XCTAssertThrowsError(try InstallAgentCommand.parseArguments(["--relay"])) {
+            XCTAssertEqual($0 as? ServeArgumentError, .relayWithoutPublicURL)
+        }
+        XCTAssertThrowsError(try InstallAgentCommand.parseArguments(
+            ["--public-url", "https://abc123.relay.example", "--relay-ca-file", "/ca/root.pem"]))
+        XCTAssertThrowsError(try InstallAgentCommand.parseArguments(["--relay-ca-file"]))
+
+        let job = InstallAgentCommand.plist(executable: "/x/mirroir-mcp", port: 9100, logPath: "/x/log",
+                                            publicMode: config.publicMode, relay: config.relay)
+        let arguments = try XCTUnwrap(job["ProgramArguments"] as? [String])
+        XCTAssertEqual(Array(arguments.suffix(3)), ["--relay", "--relay-ca-file", "/ca/root.pem"])
+        let served = try ServeCommand.parseArguments(Array(arguments.dropFirst(2)))
+        XCTAssertEqual(served.relay, config.relay, "the agent holds exactly the tunnel install-agent was given")
+        XCTAssertEqual(served.publicMode, config.publicMode)
+
+        let withoutCA = InstallAgentCommand.relayArguments(RelayServe.Options(caFile: nil))
+        XCTAssertEqual(withoutCA, ["--relay"])
+        XCTAssertEqual(InstallAgentCommand.relayArguments(nil), [])
+    }
+
+    func testARelayIsExplainedWhetherAFlagOrTheSettingsTurnItOn() throws {
+        let keyPath = directory + "/config/tls/privkey.pem"
+        let parsed = try InstallAgentCommand.parseArguments(
+            ["--public-url", "https://abc123.relay.example", "--tls-key", keyPath, "--relay"])
+        var outcome = InstallAgentCommand.install(config: parsed, paths: paths(), sign: signed,
+                                                  isAdHocSigned: { _ in false }, viewerSetting: false)
+        XCTAssertEqual(outcome.exitCode, 0, outcome.standardError)
+        for expected in ["Relay: the agent also holds a tunnel", "mirroir-mcp relay enroll", "relay status"] {
+            XCTAssertTrue(outcome.standardOutput.contains(expected), "missing \(expected)")
+        }
+        var plist = try decode(try Data(contentsOf: URL(fileURLWithPath: paths().plist)))
+        XCTAssertTrue((plist["ProgramArguments"] as? [String])?.contains("--relay") ?? false)
+
+        let plain = InstallAgentConfig(port: 8765, printOnly: false)
+        outcome = InstallAgentCommand.install(config: plain, paths: paths(), sign: signed,
+                                              isAdHocSigned: { _ in false }, viewerSetting: false,
+                                              publicSetting: parsed.publicMode, relaySetting: true)
+        XCTAssertTrue(outcome.standardOutput.contains("Relay: the agent also holds a tunnel"))
+        plist = try decode(try Data(contentsOf: URL(fileURLWithPath: paths().plist)))
+        XCTAssertFalse((plist["ProgramArguments"] as? [String])?.contains("--relay") ?? true,
+                       "the settings turn it on; the plist is not given the flag twice")
+
+        outcome = InstallAgentCommand.install(config: plain, paths: paths(), sign: signed,
+                                              isAdHocSigned: { _ in false }, viewerSetting: false)
+        XCTAssertFalse(outcome.standardOutput.contains("Relay:"))
+    }
+
     func testPublicModeInstructionsNameEveryStep() throws {
         let keyPath = directory + "/config/tls/privkey.pem"
         let publicMode = try XCTUnwrap(try InstallAgentCommand.parseArguments(

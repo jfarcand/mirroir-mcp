@@ -1,0 +1,7 @@
+{
+  "description": "RESET with a 1-byte payload",
+  "valid": false,
+  "error": "PROTOCOL_ERROR",
+  "error_code": 1,
+  "decode_rule": 7
+}

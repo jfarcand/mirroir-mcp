@@ -1,0 +1,7 @@
+{
+  "description": "Seven bytes: shorter than a frame header",
+  "valid": false,
+  "error": "PROTOCOL_ERROR",
+  "error_code": 1,
+  "decode_rule": 1
+}

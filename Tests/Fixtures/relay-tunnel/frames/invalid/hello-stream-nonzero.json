@@ -1,0 +1,7 @@
+{
+  "description": "HELLO on stream 1",
+  "valid": false,
+  "error": "PROTOCOL_ERROR",
+  "error_code": 1,
+  "decode_rule": 6
+}

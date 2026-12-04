@@ -29,12 +29,16 @@ struct ServeConfig: Equatable {
     var viewer: ViewerOptions?
     /// Public mode, when `--public-url` (or `servePublicURL`) turns it on.
     var publicMode: PublicServe.Options?
+    /// The relay tunnel, when `--relay` (or `serveRelay`) asks for it.
+    var relay: RelayServe.Options?
 }
 
 /// A `serve` command line refused for a reason no other command has.
 enum ServeArgumentError: LocalizedError, Equatable {
     case skipPermissionsRefused(String)
     case publicOptionWithoutURL(String)
+    case relayWithoutPublicURL
+    case relayOptionWithoutRelay(String)
 
     var errorDescription: String? {
         switch self {
@@ -43,6 +47,11 @@ enum ServeArgumentError: LocalizedError, Equatable {
                 + "listing them in permissions.json"
         case .publicOptionWithoutURL(let option):
             return "'\(option)' configures public mode, which only --public-url turns on"
+        case .relayWithoutPublicURL:
+            return "--relay forwards clients to public mode: give --public-url https://<the hostname "
+                + "`mirroir-mcp relay status` shows> as well"
+        case .relayOptionWithoutRelay(let option):
+            return "'\(option)' configures the relay tunnel, which only --relay turns on"
         }
     }
 }
@@ -94,6 +103,11 @@ enum ServeCommand {
           --public-port <n>       Port of the public listener (default: \(TimingConstants.servePublicPort))
           --tls-cert <path>       Certificate chain it serves (default: \(EnvConfig.serveTLSCertificate))
           --tls-key <path>        Its EC private key, mode 0600 (default: \(EnvConfig.serveTLSKey))
+          --relay                 Also hold a tunnel to the relay this Mac is enrolled with
+                                  (`mirroir-mcp relay enroll`), so clients reach the public
+                                  listener through it and this Mac needs no inbound port.
+          --relay-ca-file <path>  PEM certificates trusted for a self-hosted relay's own
+                                  certificate, beside the system roots.
           --help, -h              Show this help
 
         Tools are limited by permissions.json, read as the stdio server reads it:
@@ -117,6 +131,9 @@ enum ServeCommand {
         var certificatePath = EnvConfig.serveTLSCertificate
         var keyPath = EnvConfig.serveTLSKey
         var publicFlags: [String] = []
+        var relay = EnvConfig.serveRelay
+        var relayCAFile = EnvConfig.relayCAFile.isEmpty ? nil : EnvConfig.relayCAFile
+        var relayFlags: [String] = []
 
         var i = 0
         func value(for flag: String) throws -> String {
@@ -153,6 +170,11 @@ enum ServeCommand {
             case "--tls-key":
                 keyPath = (try value(for: arg) as NSString).expandingTildeInPath
                 publicFlags.append(arg)
+            case "--relay":
+                relay = true
+            case "--relay-ca-file":
+                relayCAFile = (try value(for: arg) as NSString).expandingTildeInPath
+                relayFlags.append(arg)
             case _ where PermissionPolicy.skipPermissionsOptions.contains(arg):
                 throw ServeArgumentError.skipPermissionsRefused(arg)
             default:
@@ -170,8 +192,10 @@ enum ServeCommand {
         } else if let flag = publicFlags.first {
             throw ServeArgumentError.publicOptionWithoutURL(flag)
         }
+        if !relay, let flag = relayFlags.first { throw ServeArgumentError.relayOptionWithoutRelay(flag) }
+        if relay, publicMode == nil { throw ServeArgumentError.relayWithoutPublicURL }
         return ServeConfig(port: port, tokenFile: tokenFile, allowedOrigins: allowedOrigins, viewer: options,
-                           publicMode: publicMode)
+                           publicMode: publicMode, relay: relay ? RelayServe.Options(caFile: relayCAFile) : nil)
     }
 
     /// A port number from a command line: 1 to 65535.
@@ -199,12 +223,16 @@ enum ServeCommand {
         }
         var password: String?
         var publicMode: PublicServe.Prepared?
+        var relay: RelayServe.Prepared?
         do {
             token = try ServeToken.load(path: config.tokenFile)
             if let viewer = config.viewer { password = try ViewerPassword.load(path: viewer.passwordFile) }
             if let options = config.publicMode {
                 publicMode = try PublicServe.prepare(options, oauthDirectory: OAuthStateFile.defaultDirectory,
                                                      viewer: config.viewer != nil)
+                if let relayOptions = config.relay {
+                    relay = try RelayServe.prepare(relayOptions, publicHost: options.publicURL.host)
+                }
             }
         } catch {
             fputs("Error: \(error.localizedDescription)\n", stderr)
@@ -256,12 +284,14 @@ enum ServeCommand {
             + "\(MCPHTTPEndpoint.path) (token file \(config.tokenFile))")
         // Held for as long as the process serves: the listener lives with it.
         var publicServe: PublicServe?
+        // With a relay, every client reaches the public listener from loopback: the tunnel says who each one is.
+        let relayed = relay == nil ? nil : RelayedPeers()
         if let publicMode {
             do {
                 publicServe = try PublicServe.start(
                     publicMode, allowedOrigins: config.allowedOrigins,
                     mcpReply: { mcpReply(for: server, endpoint: $0, on: mainThread, viewer: viewer?.hub) },
-                    viewerHub: viewer?.hub, onFailure: exitOnFailure)
+                    viewerHub: viewer?.hub, relayed: relayed, onFailure: exitOnFailure)
             } catch {
                 fputs("Error: public mode could not start: \(error.localizedDescription)\n", stderr)
                 return 1
@@ -270,6 +300,14 @@ enum ServeCommand {
             DebugLog.persist("serve", "public: \(publicURL.origin)\(MCPHTTPEndpoint.path) on port "
                 + "\(publicServe?.boundPort ?? publicMode.options.port), OAuth access tokens only"
                 + (viewer == nil ? "" : "; viewer at \(publicURL.origin)\(PublicListenerRouter.viewerPrefix)/"))
+        }
+        if let relay {
+            guard let localPort = publicServe?.boundPort else {
+                fputs("Error: the relay tunnel could not start: the public listener has no port\n", stderr)
+                return 1
+            }
+            // Held until the process exits, which closes it.
+            RelayServe.start(relay, localPort: localPort, relayed: relayed).stopAtExit()
         }
         mainThread.run()
     }

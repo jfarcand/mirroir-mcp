@@ -1,0 +1,19 @@
+{
+  "description": "READY with every limit at its highest legal value",
+  "valid": true,
+  "sender": "relay",
+  "frame": {
+    "version": 1,
+    "type": "READY",
+    "type_code": 4,
+    "stream_id": 0,
+    "payload_length": 41,
+    "fields": {
+      "device_hostname": "k7q2m4xw3nbv5hty.relay.example",
+      "max_streams": 1024,
+      "initial_window": 16777216,
+      "ping_interval_secs": 300,
+      "idle_timeout_secs": 900
+    }
+  }
+}

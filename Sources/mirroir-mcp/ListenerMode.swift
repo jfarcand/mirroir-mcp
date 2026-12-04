@@ -27,8 +27,10 @@ enum ListenerMode: @unchecked Sendable {
 
     /// `127.0.0.1` only, plain TCP.
     case loopback(port: UInt16)
-    /// Every interface, TLS 1.2 or later with `identity`.
-    case publicTLS(port: UInt16, identity: TLSIdentity)
+    /// Every interface, TLS 1.2 or later with `identity`. With `relayed`, a
+    /// loopback connection the relay tunnel announced there starts with a
+    /// PROXY protocol v2 header, read before TLS.
+    case publicTLS(port: UInt16, identity: TLSIdentity, relayed: RelayedPeers? = nil)
 
     /// How long `start` waits for the listener to bind, and `cancel` for it to let go.
     static let startTimeout: TimeInterval = 5
@@ -36,7 +38,7 @@ enum ListenerMode: @unchecked Sendable {
     /// The port asked for; 0 lets the system choose a free one.
     var port: UInt16 {
         switch self {
-        case .loopback(let port), .publicTLS(let port, _): return port
+        case .loopback(let port), .publicTLS(let port, _, _): return port
         }
     }
 
@@ -44,7 +46,7 @@ enum ListenerMode: @unchecked Sendable {
     func on(port: UInt16) -> ListenerMode {
         switch self {
         case .loopback: return .loopback(port: port)
-        case .publicTLS(_, let identity): return .publicTLS(port: port, identity: identity)
+        case .publicTLS(_, let identity, let relayed): return .publicTLS(port: port, identity: identity, relayed: relayed)
         }
     }
 
@@ -52,7 +54,7 @@ enum ListenerMode: @unchecked Sendable {
     var parameters: NWParameters {
         switch self {
         case .loopback(let port): return LoopbackListener.parameters(port: port)
-        case .publicTLS(_, let identity): return TLSListener.parameters(identity: identity)
+        case .publicTLS(_, let identity, let relayed): return TLSListener.parameters(identity: identity, relayed: relayed)
         }
     }
 
@@ -70,7 +72,7 @@ enum ListenerMode: @unchecked Sendable {
                onFailure: @escaping @Sendable (String) -> Void) throws -> NWListener {
         let listener: NWListener
         do {
-            if case .publicTLS(let port, _) = self, port != 0, let fixed = NWEndpoint.Port(rawValue: port) {
+            if case .publicTLS(let port, _, _) = self, port != 0, let fixed = NWEndpoint.Port(rawValue: port) {
                 listener = try NWListener(using: parameters, on: fixed)
             } else {
                 listener = try NWListener(using: parameters)

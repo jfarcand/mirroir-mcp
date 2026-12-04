@@ -1,0 +1,7 @@
+{
+  "description": "AUTH whose token length says 5 but 2 bytes follow",
+  "valid": false,
+  "error": "PROTOCOL_ERROR",
+  "error_code": 1,
+  "decode_rule": 7
+}

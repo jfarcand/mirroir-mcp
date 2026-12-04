@@ -1,0 +1,16 @@
+{
+  "description": "RESET with CONNECT_FAILED: the connector could not reach its local target",
+  "valid": true,
+  "sender": "connector",
+  "frame": {
+    "version": 1,
+    "type": "RESET",
+    "type_code": 9,
+    "stream_id": 2,
+    "payload_length": 2,
+    "fields": {
+      "error": "CONNECT_FAILED",
+      "error_code": 11
+    }
+  }
+}

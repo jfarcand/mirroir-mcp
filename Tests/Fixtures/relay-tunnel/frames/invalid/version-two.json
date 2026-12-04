@@ -1,0 +1,7 @@
+{
+  "description": "Version byte 2, otherwise a valid PING",
+  "valid": false,
+  "error": "UNSUPPORTED_VERSION",
+  "error_code": 2,
+  "decode_rule": 2
+}

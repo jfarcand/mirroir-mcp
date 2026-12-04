@@ -1,0 +1,15 @@
+{
+  "description": "PROXY protocol v2 header the connector writes for frames/valid/open-ipv6 when started with the PROXY flag",
+  "open_fixture": "frames/valid/open-ipv6",
+  "signature_hex": "0d0a0d0a000d0a515549540a",
+  "version_command_hex": "21",
+  "command": "PROXY",
+  "family_protocol_hex": "21",
+  "transport": "TCP6",
+  "address_length": 36,
+  "source_address": "2001:db8::7",
+  "destination_address": "2001:db8:1::10",
+  "source_port": 51234,
+  "destination_port": 443,
+  "total_length": 52
+}

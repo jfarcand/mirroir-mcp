@@ -31,13 +31,21 @@ enum TLSListener {
     /// Wildcard, dual-stack parameters serving `identity`. No local endpoint
     /// is required, so every interface is bound; the Host rule of the public
     /// router is what keeps other names out.
-    static func parameters(identity: TLSIdentity) -> NWParameters {
+    ///
+    /// - Parameter relayed: When serve holds a relay tunnel, where the
+    ///   tunnel announces its loopback connections: a framer under TLS then
+    ///   takes the PROXY header off those, and refuses one from anyone else.
+    static func parameters(identity: TLSIdentity, relayed: RelayedPeers? = nil) -> NWParameters {
         let tls = NWProtocolTLS.Options()
         sec_protocol_options_set_local_identity(tls.securityProtocolOptions, identity.identity)
         sec_protocol_options_set_min_tls_protocol_version(tls.securityProtocolOptions, .TLSv12)
         sec_protocol_options_add_tls_application_protocol(tls.securityProtocolOptions, applicationProtocol)
         let parameters = NWParameters(tls: tls, tcp: NWProtocolTCP.Options())
         parameters.allowLocalEndpointReuse = true
+        if let relayed {
+            // After TLS in the list is under it in the stack: the header comes before the ClientHello.
+            parameters.defaultProtocolStack.applicationProtocols.append(ProxyHeaderFramer.options(peers: relayed))
+        }
         return parameters
     }
 

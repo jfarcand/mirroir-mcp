@@ -1,0 +1,21 @@
+{
+  "description": "OPEN with the longest SNI (253 bytes) and the highest stream id",
+  "valid": true,
+  "sender": "relay",
+  "frame": {
+    "version": 1,
+    "type": "OPEN",
+    "type_code": 5,
+    "stream_id": 4294967295,
+    "payload_length": 267,
+    "fields": {
+      "family": "TCP4",
+      "family_code": 4,
+      "source_address": "203.0.113.7",
+      "destination_address": "198.51.100.10",
+      "source_port": 51234,
+      "destination_port": 443,
+      "sni": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+    }
+  }
+}

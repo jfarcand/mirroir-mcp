@@ -1,0 +1,7 @@
+{
+  "description": "OPEN for IPv6 cut inside the destination address",
+  "valid": false,
+  "error": "PROTOCOL_ERROR",
+  "error_code": 1,
+  "decode_rule": 7
+}

@@ -1,0 +1,17 @@
+{
+  "description": "RESET with an error code this version does not define; the frame is valid and the code is treated as INTERNAL_ERROR",
+  "valid": true,
+  "sender": "either",
+  "frame": {
+    "version": 1,
+    "type": "RESET",
+    "type_code": 9,
+    "stream_id": 1,
+    "payload_length": 2,
+    "fields": {
+      "error": null,
+      "error_code": 65535,
+      "treated_as": "INTERNAL_ERROR"
+    }
+  }
+}

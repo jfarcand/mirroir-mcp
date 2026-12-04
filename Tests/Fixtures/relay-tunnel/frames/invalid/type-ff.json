@@ -1,0 +1,7 @@
+{
+  "description": "Frame type 0xff",
+  "valid": false,
+  "error": "PROTOCOL_ERROR",
+  "error_code": 1,
+  "decode_rule": 5
+}

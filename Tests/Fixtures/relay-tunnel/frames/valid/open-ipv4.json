@@ -1,0 +1,21 @@
+{
+  "description": "OPEN for an IPv4 client; proxy-v2/tcp4 is the PROXY header for this stream",
+  "valid": true,
+  "sender": "relay",
+  "frame": {
+    "version": 1,
+    "type": "OPEN",
+    "type_code": 5,
+    "stream_id": 1,
+    "payload_length": 44,
+    "fields": {
+      "family": "TCP4",
+      "family_code": 4,
+      "source_address": "203.0.113.7",
+      "destination_address": "198.51.100.10",
+      "source_port": 51234,
+      "destination_port": 443,
+      "sni": "k7q2m4xw3nbv5hty.relay.example"
+    }
+  }
+}

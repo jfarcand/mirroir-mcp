@@ -106,6 +106,19 @@ Env-var names are derived from the camelCase key by inserting `_` before every u
 | `servePublicPort` | `443` | Port of the public HTTPS listener, on every interface (`--public-port`) |
 | `serveTLSCertificate` | `~/.mirroir-mcp/tls/fullchain.pem` | Certificate chain the public listener serves (`--tls-cert`) |
 | `serveTLSKey` | `~/.mirroir-mcp/tls/privkey.pem` | Its EC private key, owned by you and mode 0600 (`--tls-key`) |
+| `servePublicHandshakeTimeoutSeconds` | `10` | Seconds a connection to the public listener has to finish its TLS handshake before it is closed |
+| `servePublicIdleTimeoutSeconds` | `15` | Seconds a connection to the public listener may stay silent while its request is awaited. A request that is whole, an event stream and the viewer's socket are not idle |
+| `servePublicMaxConnections` | `64` | Connections the public listener serves at once; one more is answered 503 |
+| `servePublicMaxConnectionsPerAddress` | `8` | Connections one client address (an IPv4 address, an IPv6 /64) may hold on the public listener at once; one more is closed without an answer. Through a relay, the address is the client's, not the relay's |
+
+## Relay
+
+Reaching public mode through a [relay](relay.md). Each has a `serve` flag of the same meaning, which wins over the setting.
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| `serveRelay` | `false` | `serve` also holds a tunnel to the relay this Mac is enrolled with (`--relay`) |
+| `relayCAFile` | `""` | PEM certificates trusted for a self-hosted relay's own certificate, beside the system roots (`--relay-ca-file`). Empty uses the file given at enrolment, if any |
 
 ## Exploration
 

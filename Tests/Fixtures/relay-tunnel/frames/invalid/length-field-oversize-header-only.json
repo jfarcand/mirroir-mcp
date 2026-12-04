@@ -1,0 +1,7 @@
+{
+  "description": "Length field 65535 with no payload bytes: the size rule comes before the length-match rule",
+  "valid": false,
+  "error": "FRAME_TOO_LARGE",
+  "error_code": 3,
+  "decode_rule": 3
+}

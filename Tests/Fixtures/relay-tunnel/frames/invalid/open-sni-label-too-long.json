@@ -1,0 +1,7 @@
+{
+  "description": "OPEN whose SNI has a 64-byte label",
+  "valid": false,
+  "error": "PROTOCOL_ERROR",
+  "error_code": 1,
+  "decode_rule": 7
+}

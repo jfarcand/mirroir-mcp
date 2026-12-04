@@ -1,0 +1,15 @@
+{
+  "description": "WINDOW with the largest increment the codec accepts (2^31 - 1)",
+  "valid": true,
+  "sender": "either",
+  "frame": {
+    "version": 1,
+    "type": "WINDOW",
+    "type_code": 7,
+    "stream_id": 1,
+    "payload_length": 4,
+    "fields": {
+      "increment": 2147483647
+    }
+  }
+}

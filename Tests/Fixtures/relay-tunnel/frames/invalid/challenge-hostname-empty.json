@@ -1,0 +1,7 @@
+{
+  "description": "CHALLENGE with an empty hostname",
+  "valid": false,
+  "error": "PROTOCOL_ERROR",
+  "error_code": 1,
+  "decode_rule": 7
+}

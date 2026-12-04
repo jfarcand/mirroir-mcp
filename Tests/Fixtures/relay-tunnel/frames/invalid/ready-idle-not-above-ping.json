@@ -1,0 +1,7 @@
+{
+  "description": "READY with idle_timeout_secs equal to ping_interval_secs",
+  "valid": false,
+  "error": "PROTOCOL_ERROR",
+  "error_code": 1,
+  "decode_rule": 7
+}

@@ -125,6 +125,8 @@ For a client that reaches the Mac directly, such as claude.ai, [public mode](#pu
 | `--public-port <n>` | Port the public listener binds. Default 443. |
 | `--tls-cert <path>` | Certificate chain it serves. Default `~/.mirroir-mcp/tls/fullchain.pem`. |
 | `--tls-key <path>` | Its EC private key, mode 0600. Default `~/.mirroir-mcp/tls/privkey.pem`. |
+| `--relay` | Also hold a tunnel to a [relay](relay.md), so clients reach public mode without an inbound port on this Mac. Needs `--public-url` and `mirroir-mcp relay enroll` first. Same as `"serveRelay": true`. |
+| `--relay-ca-file <path>` | PEM certificates trusted for a self-hosted relay's own certificate. |
 
 What to know before relying on it:
 
@@ -152,6 +154,10 @@ What to know before relying on it:
 | `auth revoke <grant-id>` / `--all` | Withdraw one grant, or all; their tokens stop working and their viewer sessions close |
 | `auth client add <name>` | Make a machine client (client credentials) and print its `client_id` and `client_secret` once |
 | `auth client list` / `remove <id>` | List or remove clients |
+
+#### Relay
+
+`mirroir-mcp relay enroll --relay <url> --token-stdin` enrols this Mac with a relay, and `mirroir-mcp relay status` shows the hostname it was assigned; `serve --relay` then holds the tunnel. The relay forwards TLS as it is, so the certificate, OAuth and the phone stay on the Mac. See [Relay](relay.md).
 
 #### Live viewer
 
