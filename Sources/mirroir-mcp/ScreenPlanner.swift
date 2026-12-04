@@ -73,6 +73,8 @@ enum ScreenPlanner {
     static let shortLabelMaxLength = 20
     /// Threshold above which a label is considered "long" (descriptive).
     static let longLabelThreshold = 30
+    /// Band of the screen height, as fractions, that earns the mid-screen bonus.
+    static let midScreenBand: ClosedRange<Double> = 0.25...0.75
 
     // MARK: - Plan Building
 
@@ -203,26 +205,9 @@ enum ScreenPlanner {
             break
         }
 
-        // Label length signals (same as element-level)
-        let trimmedLength = text.trimmingCharacters(in: .whitespaces).count
-        let isSingleWord = !text.contains(" ")
-        if isSingleWord && trimmedLength <= shortLabelMaxLength {
-            score += shortLabelWeight
-            reasons.append("short +\(Int(shortLabelWeight))")
-        }
-        if trimmedLength > longLabelThreshold {
-            score += longLabelPenalty
-            reasons.append("long \(Int(longLabelPenalty))")
-        }
-
-        // Mid-screen position bonus
-        let y = tapTarget.tapY
-        let lowerBound = screenHeight * 0.25
-        let upperBound = screenHeight * 0.75
-        if y >= lowerBound && y <= upperBound {
-            score += midScreenWeight
-            reasons.append("mid +\(Int(midScreenWeight))")
-        }
+        let shared = labelAndPositionScore(text: text, tapY: tapTarget.tapY, screenHeight: screenHeight)
+        score += shared.score
+        reasons += shared.reasons
 
         return (score, reasons.joined(separator: ", "))
     }
@@ -245,6 +230,22 @@ enum ScreenPlanner {
             reasons.append("no chevron \(Int(fallbackPenalty))")
         }
 
+        let shared = labelAndPositionScore(text: text, tapY: element.point.tapY, screenHeight: screenHeight)
+        score += shared.score
+        reasons += shared.reasons
+
+        return (score, reasons.joined(separator: ", "))
+    }
+
+    /// The label-length and screen-position signals both plans score alike:
+    /// a short single-word label is a bonus, a long label a penalty, and a tap
+    /// point in the middle band of the screen a bonus.
+    private static func labelAndPositionScore(
+        text: String, tapY: Double, screenHeight: Double
+    ) -> (score: Double, reasons: [String]) {
+        var score: Double = 0
+        var reasons: [String] = []
+
         // Label length signals
         let trimmedLength = text.trimmingCharacters(in: .whitespaces).count
         let isSingleWord = !text.contains(" ")
@@ -257,16 +258,14 @@ enum ScreenPlanner {
             reasons.append("long \(Int(longLabelPenalty))")
         }
 
-        // Mid-screen position bonus (Y between 25%-75%)
-        let y = element.point.tapY
-        let lowerBound = screenHeight * 0.25
-        let upperBound = screenHeight * 0.75
-        if y >= lowerBound && y <= upperBound {
+        // Mid-screen position bonus
+        if tapY >= screenHeight * midScreenBand.lowerBound
+            && tapY <= screenHeight * midScreenBand.upperBound {
             score += midScreenWeight
             reasons.append("mid +\(Int(midScreenWeight))")
         }
 
-        return (score, reasons.joined(separator: ", "))
+        return (score, reasons)
     }
 
     // MARK: - Q-Value Boost
