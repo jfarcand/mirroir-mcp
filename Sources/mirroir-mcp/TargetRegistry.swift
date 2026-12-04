@@ -68,39 +68,6 @@ struct TargetContext: Target, Sendable {
         self.backtracker = backtracker
         self.lifecycle = lifecycle
     }
-
-    /// Legacy initializer for existing call sites (tests and targets constructed
-    /// outside the `TargetKind` registry). Infers `profile`, `backtracker`, and
-    /// `lifecycle` from the `targetType` string by asking `TargetKind` for the
-    /// matching profile. New code should use the canonical initializer or the
-    /// per-target `build()` factories directly. `ocrDescriber` is the
-    /// `describer` itself unless the caller supplies a separate one.
-    init(
-        name: String,
-        targetType: String,
-        bundleID: String?,
-        bridge: any WindowBridging,
-        input: any InputProviding,
-        capture: any ScreenCapturing,
-        describer: any ScreenDescribing,
-        ocrDescriber: (any ScreenDescribing)? = nil,
-        recorder: any ScreenRecording
-    ) {
-        let profile = TargetKind.profile(for: targetType)
-        let backtracker: any Backtracking = profile.coordinateSystem == .mobile
-            ? OCRChevronBacktracker()
-            : KeyboardShortcutBacktracker.cmdBracket
-        let lifecycle: any AppLifecycleHandling = profile.coordinateSystem == .mobile
-            ? MirroringAppLifecycle()
-            : MacOSAppLifecycle()
-        self.init(
-            name: name, targetType: targetType, bundleID: bundleID,
-            profile: profile, bridge: bridge, input: input,
-            capture: capture, describer: describer,
-            ocrDescriber: ocrDescriber ?? describer, recorder: recorder,
-            backtracker: backtracker, lifecycle: lifecycle
-        )
-    }
 }
 
 /// Registry of all configured targets with an active-target model.

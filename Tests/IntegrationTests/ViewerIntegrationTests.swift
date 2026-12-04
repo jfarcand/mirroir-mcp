@@ -47,9 +47,12 @@ final class ViewerIntegrationTests: XCTestCase {
         let capture = ScreenCapture(bridge: bridge)
         describer = ScreenDescriber(bridge: bridge, capture: capture)
         recorder = TapRecordingInput(wrapping: InputSimulation(bridge: bridge))
-        let context = TargetContext(name: "iphone", targetType: "iphone-mirroring",
-                                    bundleID: IntegrationTestHelper.fakeBundleID, bridge: bridge, input: recorder,
-                                    capture: capture, describer: describer, recorder: ScreenRecorder(bridge: bridge))
+        let context = TargetContext(name: "iphone", targetType: IPhoneMirroringTarget.configTypeName,
+                                    bundleID: IntegrationTestHelper.fakeBundleID,
+                                    profile: IPhoneMirroringTarget.profile, bridge: bridge, input: recorder,
+                                    capture: capture, describer: describer, ocrDescriber: describer,
+                                    recorder: ScreenRecorder(bridge: bridge),
+                                    backtracker: OCRChevronBacktracker(), lifecycle: MirroringAppLifecycle())
         let registry = TargetRegistry(targets: ["iphone": context], defaultName: "iphone")
         let policy = PermissionPolicy(skipPermissions: true, config: nil)
         let server = MCPServer(policy: policy, transport: .http)
