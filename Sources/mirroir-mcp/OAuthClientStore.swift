@@ -93,7 +93,10 @@ final class OAuthClientStore: @unchecked Sendable {
     private let lock = NSLock()
     private var clients: [String: OAuthClient] = [:]
     private var stamp: OAuthStateFile.Stamp?
-    private var lastLook = Date.distantPast
+    /// When the file was last looked at, on `uptime`: a clock set back or
+    /// forward must not stretch or skip the reload interval.
+    private var lastLook = -TimeInterval.infinity
+    private let uptime: @Sendable () -> TimeInterval
 
     /// Load the clients in `directory`.
     ///
@@ -103,13 +106,15 @@ final class OAuthClientStore: @unchecked Sendable {
     ///   cannot be trusted or read.
     init(directory: String, builtIn: [OAuthClient] = [], lifetimes: Lifetimes = .standard,
          reloadInterval: TimeInterval = TimeInterval(TimingConstants.oauthStateReloadIntervalSeconds),
-         now: @escaping @Sendable () -> Date = { Date() }) throws {
+         now: @escaping @Sendable () -> Date = { Date() },
+         uptime: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) throws {
         self.directory = directory
         self.path = directory + "/" + OAuthStateFile.clientsFileName
         self.builtIn = Dictionary(builtIn.map { ($0.clientID, $0) }, uniquingKeysWith: { first, _ in first })
         self.lifetimes = lifetimes
         self.reloadInterval = reloadInterval
         self.now = now
+        self.uptime = uptime
         try lock.withLock { try readClients() }
     }
 
@@ -261,14 +266,14 @@ final class OAuthClientStore: @unchecked Sendable {
                 ClientsFile(clients: next.values.sorted { $0.clientID < $1.clientID }), to: path)
             clients = next
             stamp = OAuthStateFile.stamp(of: path)
-            lastLook = current
+            lastLook = uptime()
         }
     }
 
     private func reloadIfChanged(force: Bool) {
-        let current = now()
-        guard force || current.timeIntervalSince(lastLook) >= reloadInterval else { return }
-        lastLook = current
+        let looked = uptime()
+        guard force || looked - lastLook >= reloadInterval else { return }
+        lastLook = looked
         guard OAuthStateFile.stamp(of: path) != stamp else { return }
         do {
             try readClients()

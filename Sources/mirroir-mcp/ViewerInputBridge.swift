@@ -332,8 +332,8 @@ final class ViewerLoopToolCaller: ViewerToolCalling, @unchecked Sendable {
         }
         // The overlay can give way to another screen, such as iPhone Mirroring
         // asking for the Mac's password, so only a connected session counts.
-        let deadline = Date().addingTimeInterval(TimeInterval(EnvConfig.resumeFromPausedUs) / 1_000_000)
-        while bridge.getState() != .connected, Date() < deadline { usleep(resumePollUs) }
+        let deadline = DispatchTime.now() + .microseconds(Int(EnvConfig.resumeFromPausedUs))
+        while bridge.getState() != .connected, DispatchTime.now() < deadline { usleep(resumePollUs) }
         guard bridge.getState() == .connected else {
             let next = mirroring.sessionBlock()
             return ViewerToolResult(

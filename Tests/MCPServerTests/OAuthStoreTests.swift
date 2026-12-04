@@ -96,7 +96,8 @@ final class OAuthStoreTests: XCTestCase {
     }
 
     func testALookupLooksAtTheFileAtMostOncePerInterval() throws {
-        let server = try OAuthClientStore(directory: directory, reloadInterval: 1, now: clock.source)
+        let server = try OAuthClientStore(directory: directory, reloadInterval: 1, now: clock.source,
+                                          uptime: clock.uptime)
         XCTAssertNil(server.client(id: "x"))
         let made = OAuthClient.machine(named: "late", now: clock.now).client
         try clients().add(made)

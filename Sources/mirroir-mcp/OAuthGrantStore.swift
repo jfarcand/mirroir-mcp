@@ -79,7 +79,10 @@ final class OAuthGrantStore: @unchecked Sendable {
     private let lock = NSLock()
     private var grants: [String: OAuthGrant] = [:]
     private var stamp: OAuthStateFile.Stamp?
-    private var lastLook = Date.distantPast
+    /// When the file was last looked at, on `uptime`: a clock set back or
+    /// forward must not stretch or skip the reload interval.
+    private var lastLook = -TimeInterval.infinity
+    private let uptime: @Sendable () -> TimeInterval
     private var codes: [String: AuthorizationCodeRecord] = [:]
     private var spentCodes: [String: (grantID: String, expiresAt: Date)] = [:]
     private var accessTokens: [String: AccessRecord] = [:]
@@ -94,12 +97,14 @@ final class OAuthGrantStore: @unchecked Sendable {
     ///   cannot be trusted or read.
     init(directory: String, lifetimes: Lifetimes = .standard,
          reloadInterval: TimeInterval = TimeInterval(TimingConstants.oauthStateReloadIntervalSeconds),
-         now: @escaping @Sendable () -> Date = { Date() }) throws {
+         now: @escaping @Sendable () -> Date = { Date() },
+         uptime: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) throws {
         self.directory = directory
         self.path = directory + "/" + OAuthStateFile.grantsFileName
         self.lifetimes = lifetimes
         self.reloadInterval = reloadInterval
         self.now = now
+        self.uptime = uptime
         try lock.withLock { try readGrants() }
     }
 
@@ -390,7 +395,7 @@ final class OAuthGrantStore: @unchecked Sendable {
             grants = grants.filter { $0.value.familyExpiresAt > current && $0.value.refreshExpiresAt > current }
             try OAuthStateFile.write(GrantsFile(grants: grants.values.sorted { $0.grantID < $1.grantID }), to: path)
             stamp = OAuthStateFile.stamp(of: path)
-            lastLook = current
+            lastLook = uptime()
             return value
         }
     }
@@ -399,9 +404,9 @@ final class OAuthGrantStore: @unchecked Sendable {
     /// per `reloadInterval` unless `force`. Returns the ids of grants that
     /// disappeared; their access tokens are dropped.
     private func reloadIfChanged(force: Bool = false) -> [String] {
-        let current = now()
-        guard force || current.timeIntervalSince(lastLook) >= reloadInterval else { return [] }
-        lastLook = current
+        let looked = uptime()
+        guard force || looked - lastLook >= reloadInterval else { return [] }
+        lastLook = looked
         guard OAuthStateFile.stamp(of: path) != stamp else { return [] }
         let before = Set(grants.keys)
         do {
