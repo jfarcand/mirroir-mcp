@@ -18,7 +18,7 @@
 
 //! Lockfile verification suite.
 //!
-//! `mirroir.lock` records `checksum: sha256:…` for every resolved archetype.
+//! `mirroir.lock` records `checksum: sha256-v2:…` for every resolved archetype.
 //! Comparing ref strings and version pins accepts a tree whose *contents*
 //! moved under a pin that did not — a locally edited archetype, a pack
 //! rewritten in place, a tampered install. These tests pin the recompute.
@@ -116,7 +116,7 @@ fn an_edited_archetype_byte_fails_locked_and_frozen() -> Result<(), String> {
     }
     let lock = sandbox.path().join(".mirroir").join("mirroir.lock");
     let recorded = fs::read_to_string(&lock).map_err(|e| format!("no lockfile written: {e}"))?;
-    if !recorded.contains("checksum: sha256:") {
+    if !recorded.contains("checksum: sha256-v2:") {
         return Err(format!("the lockfile records no checksum:\n{recorded}"));
     }
 

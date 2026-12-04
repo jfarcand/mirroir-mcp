@@ -118,10 +118,21 @@ fn build_locked_record(resolved: &ResolvedArchetype, home_root: &Path) -> Result
     }
 }
 
-/// SHA-256 of all files in `dir` (recursive), in sorted path order. Each file
-/// contributes its relative path — components joined with `/` whatever the
-/// host's separator, as raw bytes — and its content, each preceded by its
-/// length as a little-endian `u64`, so no two distinct trees encode alike.
+/// The label a checksum in the current encoding carries: the algorithm and
+/// the tree encoding, as Subresource Integrity labels a hash with its
+/// algorithm. A later encoding takes a new label, so a recorded lock always
+/// says how to check it.
+pub const CHECKSUM_LABEL: &str = "sha256-v2";
+
+/// The label of the first encoding, which locks recorded before
+/// [`CHECKSUM_LABEL`] carry: path, a NUL, then content, unframed.
+pub const LEGACY_CHECKSUM_LABEL: &str = "sha256";
+
+/// SHA-256 of all files in `dir` (recursive), in sorted path order, labelled
+/// [`CHECKSUM_LABEL`]. Each file contributes its relative path — components
+/// joined with `/` whatever the host's separator, as raw bytes — and its
+/// content, each preceded by its length as a little-endian `u64`, so no two
+/// distinct trees encode alike.
 ///
 /// Generation records the result in each [`ResolvedRecord::checksum`];
 /// [`crate::mirroir::lock::enforce_freshness`] recomputes it against the tree
@@ -147,7 +158,45 @@ pub fn checksum_directory(dir: &Path) -> Result<String> {
         hash_framed(&mut hasher, &bytes);
     }
     let digest = hasher.finalize();
-    Ok(format!("sha256:{}", hex::encode(digest)))
+    Ok(format!("{CHECKSUM_LABEL}:{}", hex::encode(digest)))
+}
+
+/// `dir`'s checksum in the encoding `recorded` is labelled with, so a lock
+/// written before the current encoding is still checked as it was written
+/// instead of reading as stale. `None` for a label no encoding has.
+///
+/// # Errors
+///
+/// [`RunnerError::Io`] when the directory cannot be walked or a file read.
+pub fn checksum_directory_as(dir: &Path, recorded: &str) -> Result<Option<String>> {
+    match recorded.split_once(':').map(|(label, _)| label) {
+        Some(CHECKSUM_LABEL) => checksum_directory(dir).map(Some),
+        Some(LEGACY_CHECKSUM_LABEL) => legacy_checksum_directory(dir).map(Some),
+        _ => Ok(None),
+    }
+}
+
+/// The [`LEGACY_CHECKSUM_LABEL`] encoding: each file's relative path as the
+/// host spells it, a NUL, then its content.
+fn legacy_checksum_directory(dir: &Path) -> Result<String> {
+    let mut hasher = Sha256::new();
+    let mut entries: Vec<PathBuf> = Vec::new();
+    collect_files(dir, dir, &mut entries)?;
+    entries.sort();
+    for rel in entries {
+        let abs = dir.join(&rel);
+        let bytes = fs::read(&abs).map_err(|source| RunnerError::Io {
+            context: format!("read for checksum {}", abs.display()),
+            source,
+        })?;
+        hasher.update(rel.to_string_lossy().as_bytes());
+        hasher.update([0u8]);
+        hasher.update(&bytes);
+    }
+    Ok(format!(
+        "{LEGACY_CHECKSUM_LABEL}:{}",
+        hex::encode(hasher.finalize())
+    ))
 }
 
 /// `rel`'s components as raw bytes joined with `/`: the same tree encodes the
@@ -210,7 +259,7 @@ mod tests {
         let h1 = checksum_directory(dir)?;
         let h2 = checksum_directory(dir)?;
         assert_eq!(h1, h2);
-        assert!(h1.starts_with("sha256:"));
+        assert!(h1.starts_with(&format!("{CHECKSUM_LABEL}:")));
 
         // Change a byte and verify the checksum changes.
         fs::write(dir.join("a.txt"), "alphaX")?;
@@ -248,8 +297,37 @@ mod tests {
         fs::create_dir(tmp.path().join("sub"))?;
         fs::write(tmp.path().join("sub").join("b.txt"), "beta")?;
         // u64-LE length + `a.txt`, length + `alpha`, length + `sub/b.txt`, length + `beta`.
-        let expected = "sha256:af60569eb1f341b7fa4102ca94a06209e81981ade54d649c1961f3d265cbbc1b";
+        let expected = "sha256-v2:af60569eb1f341b7fa4102ca94a06209e81981ade54d649c1961f3d265cbbc1b";
         assert_eq!(checksum_directory(tmp.path())?, expected);
+        Ok(())
+    }
+
+    /// A lock recorded in the first encoding is still checked in it: the
+    /// same tree verifies, an edited one does not, and an unknown label
+    /// names no encoding.
+    #[test]
+    fn a_legacy_checksum_is_checked_in_its_own_encoding() -> TestResult {
+        let tmp = tempfile::tempdir()?;
+        fs::write(tmp.path().join("a.txt"), "alpha")?;
+        // SHA-256 of `a.txt` NUL `alpha`, the first encoding.
+        let mut hasher = Sha256::new();
+        hasher.update(b"a.txt\0alpha");
+        let recorded = format!("sha256:{}", hex::encode(hasher.finalize()));
+        assert_eq!(
+            checksum_directory_as(tmp.path(), &recorded)?,
+            Some(recorded.clone())
+        );
+        let current = checksum_directory(tmp.path())?;
+        assert_eq!(
+            checksum_directory_as(tmp.path(), &current)?,
+            Some(current.clone())
+        );
+        fs::write(tmp.path().join("a.txt"), "edited")?;
+        assert_ne!(
+            checksum_directory_as(tmp.path(), &recorded)?,
+            Some(recorded)
+        );
+        assert_eq!(checksum_directory_as(tmp.path(), "md5:abc")?, None);
         Ok(())
     }
 }

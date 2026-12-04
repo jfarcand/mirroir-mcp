@@ -338,7 +338,7 @@ fn accept(
     }
     let lock = fs::read_to_string(fixture.at(".mirroir/mirroir.lock"))
         .map_err(|e| format!("9 ACCEPT: read the lockfile: {e}"))?;
-    expect(&lock, "checksum: sha256:", "9 ACCEPT")?;
+    expect(&lock, "checksum: sha256-v2:", "9 ACCEPT")?;
     log.record(
         9,
         "ACCEPT",

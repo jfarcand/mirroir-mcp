@@ -142,7 +142,7 @@ archetypes:
       url: https://github.com/jfarcand/mirroir-skills
       tag: v1.0.0
       commit: 0f67289ab...
-    checksum: sha256:c3bac34c7bb4...
+    checksum: sha256-v2:c3bac34c7bb4...
 ```
 
 ### What is verified
@@ -157,7 +157,11 @@ Two questions, both asked on every run:
    the lockfile recorded. The hash covers every file in sorted path order: its
    relative path (components joined with `/` on every host) and its content,
    each preceded by its length as a little-endian `u64`. A walk that cannot
-   read an entry fails instead of hashing the files it did reach.
+   read an entry fails instead of hashing the files it did reach. The
+   checksum's label names its encoding (`sha256-v2`): a lock recorded in the
+   first encoding (`sha256:`) is still checked in that encoding, so it stays
+   valid, and is written in the current one the next time the lock is
+   generated.
 
 The second question is the one a ref-set diff cannot answer. A locally edited
 archetype, a pack rewritten in place under the same tag, a tampered install —
@@ -166,8 +170,8 @@ moves:
 
 ```
 lockfile is stale relative to mirroir.yaml: ref `./archetypes/checkout` is
-locked at checksum sha256:4a1f… but /repo/.mirroir/archetypes/checkout now
-hashes to sha256:9c02…
+locked at checksum sha256-v2:4a1f… but /repo/.mirroir/archetypes/checkout now
+hashes to sha256-v2:9c02…
 ```
 
 ### Modes

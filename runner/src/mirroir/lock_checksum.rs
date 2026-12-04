@@ -21,7 +21,7 @@ use std::path::Path;
 use tracing::info;
 
 use crate::error::Result;
-use crate::mirroir::lock_generate::checksum_directory;
+use crate::mirroir::lock_generate::checksum_directory_as;
 use crate::mirroir::resolve::{ArchetypeOrigin, origin_directory};
 use crate::parser::lockfile::{LockedOrigin, Lockfile, ResolvedRecord};
 
@@ -29,7 +29,8 @@ use crate::parser::lockfile::{LockedOrigin, Lockfile, ResolvedRecord};
 /// human-readable reason per record whose tree no longer hashes to what the
 /// lockfile recorded.
 ///
-/// The lockfile records `checksum: sha256:…` for each resolution. Comparing
+/// The lockfile records `checksum: <label>:<hex>` for each resolution, each
+/// checked in the encoding its label names. Comparing
 /// ref strings and version pins alone accepts a tree whose *contents* changed
 /// under a pin that did not — a locally edited archetype, a pack rewritten in
 /// place, a tampered install — so the bytes are hashed again here and compared.
@@ -63,7 +64,14 @@ pub fn checksum_drift_reasons(
             ));
             continue;
         }
-        let observed = checksum_directory(&directory)?;
+        let Some(observed) = checksum_directory_as(&directory, &locked.resolved.checksum)? else {
+            reasons.push(format!(
+                "ref `{reference}` is locked with checksum {locked_sum}, whose label names no encoding \
+                 this runner knows; re-record the lock",
+                locked_sum = locked.resolved.checksum,
+            ));
+            continue;
+        };
         if observed == locked.resolved.checksum {
             info!(reference, "lockfile checksum verified");
             continue;
@@ -108,6 +116,7 @@ mod tests {
     use jiff::Timestamp;
 
     use super::*;
+    use crate::mirroir::lock_generate::checksum_directory;
     use crate::parser::lockfile::LockedArchetype;
     use crate::parser::version::ArtifactKind;
 
