@@ -88,21 +88,29 @@ enum ActionStepFormatter {
 
     /// Format an action step from actionType and arrivedVia.
     /// Returns nil if no action should be emitted (e.g. first screen with no arrivedVia).
+    static func format(actionType: String?, arrivedVia: String?) -> String? {
+        step(actionType: actionType, arrivedVia: arrivedVia).map {
+            StepProseFormatter.formatSimpleStep(key: $0.key, value: $0.value)
+        }
+    }
+
+    /// The step an exploration action replays as: its YAML type key and value.
+    /// Returns nil if no action should be emitted (e.g. first screen with no arrivedVia).
     ///
     /// Most actions require `arrivedVia` to specify the target element or value.
     /// Self-sufficient actions like `press_home` emit a step without arrivedVia.
-    static func format(actionType: String?, arrivedVia: String?) -> String? {
+    static func step(actionType: String?, arrivedVia: String?) -> (key: String, value: String)? {
         guard let actionType = actionType, !actionType.isEmpty else {
             // No action type: only emit if arrivedVia is present (default to tap)
             guard let rawVia = arrivedVia, !rawVia.isEmpty else { return nil }
             let via = cleanLabel(rawVia)
             guard !via.isEmpty else { return nil }
-            return StepProseFormatter.formatSimpleStep(key: "tap", value: via)
+            return ("tap", via)
         }
 
         // Self-sufficient actions that produce a step without arrivedVia
         if actionType == "press_home" {
-            return StepProseFormatter.formatSimpleStep(key: "home", value: "")
+            return ("home", "")
         }
 
         // All remaining actions require arrivedVia
@@ -110,6 +118,6 @@ enum ActionStepFormatter {
         let arrivedVia = cleanLabel(rawVia)
         guard !arrivedVia.isEmpty else { return nil }
 
-        return StepProseFormatter.formatSimpleStep(key: actionType, value: arrivedVia)
+        return (actionType, arrivedVia)
     }
 }

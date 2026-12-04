@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: CLI command `mirroir migrate` that converts YAML skills to SKILL.md format.
-// ABOUTME: Transforms structured YAML steps into natural-language markdown for AI execution.
+// ABOUTME: Writes the steps as prose for an AI and keeps them verbatim in a `## Replay` block for the CLI.
 
 import Foundation
 
@@ -164,6 +164,12 @@ enum MigrateCommand {
             parts.append(contentsOf: convertedSteps)
         }
 
+        // The YAML steps themselves, for the CLI to replay without an AI.
+        if let replay = SkillMdReplay.section(yamlSkill: content) {
+            parts.append("")
+            parts.append(contentsOf: replay)
+        }
+
         return parts.joined(separator: "\n") + "\n"
     }
 
@@ -276,7 +282,9 @@ enum MigrateCommand {
         """
         Usage: mirroir-mcp migrate [options] <file.yaml> [file2.yaml ...]
 
-        Convert YAML skill files to SKILL.md format (YAML front matter + markdown).
+        Convert YAML skill files to SKILL.md format: front matter, the steps as
+        prose under ## Steps for an AI, and the YAML steps themselves under
+        ## Replay for `mirroir-mcp test` to replay without one.
 
         Arguments:
           <file.yaml>             One or more YAML files to convert

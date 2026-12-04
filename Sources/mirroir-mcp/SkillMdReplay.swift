@@ -94,6 +94,33 @@ enum SkillMdReplay {
         return section(stepLines: stepLines)
     }
 
+    /// The section for a YAML skill: its `steps:` list copied line for line, nested
+    /// lines and comments included, up to where `SkillParser.parseSteps` stops reading
+    /// (the first non-indented line that is no list item). Nil when the skill lists
+    /// no steps.
+    static func section(yamlSkill content: String) -> [String]? {
+        var stepLines: [String]?
+        for line in content.components(separatedBy: .newlines) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard var open = stepLines else {
+                if trimmed == "steps:" { stepLines = [] }
+                continue
+            }
+            let indented = line.hasPrefix(" ") || line.hasPrefix("\t")
+            if !indented, !trimmed.isEmpty, !trimmed.hasPrefix("- ") { break }
+            open.append(line)
+            stepLines = open
+        }
+        guard var lines = stepLines else { return nil }
+        while let last = lines.last, last.trimmingCharacters(in: .whitespaces).isEmpty {
+            lines.removeLast()
+        }
+        guard !SkillParser.parseSteps(from: (["steps:"] + lines).joined(separator: "\n")).isEmpty else {
+            return nil
+        }
+        return [heading, "", "```yaml", "steps:"] + lines + ["```"]
+    }
+
     private static func checked(_ yaml: String) -> Block {
         let lines = yaml.components(separatedBy: .newlines)
         guard lines.contains(where: { $0.trimmingCharacters(in: .whitespaces) == "steps:" }) else {
