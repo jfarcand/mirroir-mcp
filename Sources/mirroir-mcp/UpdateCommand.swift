@@ -46,9 +46,17 @@ enum InstallChannel: Equatable {
     var command: String? {
         switch self {
         case .homebrew: return "brew upgrade mirroir-mcp"
-        case .source(let root): return "git -C '\(root)' pull --ff-only && cd '\(root)' && ./mirroir.sh"
+        case .source(let root):
+            let quoted = Self.shellQuoted(root)
+            return "git -C \(quoted) pull --ff-only && cd \(quoted) && ./mirroir.sh"
         case .npx, .mcpBundle, .unknown: return nil
         }
+    }
+
+    /// `text` as one single-quoted shell word: a quote inside it closes the
+    /// quoting, is escaped, and reopens it, so no character of a path runs.
+    static func shellQuoted(_ text: String) -> String {
+        "'" + text.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     /// What to do for this channel, in one or two sentences.
