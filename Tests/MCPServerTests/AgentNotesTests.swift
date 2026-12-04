@@ -66,7 +66,7 @@ final class AgentNotesTests: XCTestCase {
             XCTAssertFalse(AgentNotes.path(topic: topic, in: directory).dropFirst(directory.count + 1).contains("/"))
         }
         let files = try FileManager.default.contentsOfDirectory(atPath: directory)
-        XCTAssertEqual(Set(files), ["x.md", "a-b.md", "app.md", "etc-passwd.md"])
+        XCTAssertEqual(Set(files), ["x.md", "a-b.md", "app.md", "etc-passwd.md", AgentNotes.lockFileName])
     }
 
     func testANoteIsOneLine() {
@@ -205,5 +205,25 @@ final class AgentNotesTests: XCTestCase {
         XCTAssertEqual(PermissionPolicy.annotations(for: "save_note")["destructiveHint"], .bool(false))
         XCTAssertEqual(RepeatedSequenceAdvisor.noteTool, "save_note")
         XCTAssertTrue(PermissionPolicy.mutatingTools.contains(RepeatedSequenceAdvisor.noteTool))
+    }
+
+    func testAnUnreadableTopicFileIsLeftUnchanged() throws {
+        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        let bytes = Data([0x23, 0x20, 0xFF, 0xFE, 0x0A])
+        let file = directory + "/clock.md"
+        try bytes.write(to: URL(fileURLWithPath: file))
+        guard case .failure(.unreadable(let path, _)) = save("Clock", "A new note.") else {
+            return XCTFail("a file that cannot be read must not be replaced")
+        }
+        XCTAssertEqual(path, file)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: file)), bytes)
+    }
+
+    func testSavesFromManyThreadsAreAllKept() {
+        let saves = 20
+        DispatchQueue.concurrentPerform(iterations: saves) { index in
+            _ = AgentNotes.save(topic: "Clock", note: "Note \(index).", replaces: nil, today: day, in: directory)
+        }
+        XCTAssertEqual(AgentNotes.notes(topic: "Clock", in: directory).count, saves)
     }
 }

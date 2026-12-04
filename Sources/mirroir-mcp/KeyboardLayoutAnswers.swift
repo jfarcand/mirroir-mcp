@@ -64,22 +64,42 @@ final class KeyboardLayoutAnswers: @unchecked Sendable {
     }
 
     private func load() -> [String: String] {
-        guard let data = FileManager.default.contents(atPath: path) else { return [:] }
-        return (try? JSONSerialization.jsonObject(with: data) as? [String: String]) ?? [:]
+        (try? loadOrThrow()) ?? [:]
     }
 
+    /// The answers on file: none when there is no file.
+    ///
+    /// - Throws: the read error, or `SettingsFileError.notAnObject` for a file
+    ///   that is not a map of names.
+    private func loadOrThrow() throws -> [String: String] {
+        guard FileManager.default.fileExists(atPath: path) else { return [:] }
+        let data = try Data(contentsOf: URL(fileURLWithPath: path))
+        guard let answers = try JSONSerialization.jsonObject(with: data) as? [String: String] else {
+            throw SettingsFileError.notAnObject(path)
+        }
+        return answers
+    }
+
+    /// Read, change and write the answers under the process lock and the file
+    /// lock, so another mirroir process saving at once loses nothing. A file
+    /// that cannot be read is left as it is.
     private func update(_ change: (inout [String: String]) -> Void) {
         lock.lock()
         defer { lock.unlock() }
-        var answers = load()
-        change(&answers)
         do {
-            let data = try JSONSerialization.data(withJSONObject: answers, options: [.prettyPrinted, .sortedKeys])
             try FileManager.default.createDirectory(
                 atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-            try data.write(to: URL(fileURLWithPath: path), options: .atomic)
+            try FileLock.withExclusiveLock(at: path + Self.lockSuffix) {
+                var answers = try loadOrThrow()
+                change(&answers)
+                let data = try JSONSerialization.data(withJSONObject: answers, options: [.prettyPrinted, .sortedKeys])
+                try data.write(to: URL(fileURLWithPath: path), options: .atomic)
+            }
         } catch {
-            DebugLog.log("keyboard", "could not save keyboard layout answers to \(path): \(error)")
+            DebugLog.log("keyboard", "could not save keyboard layout answers to \(path), left unchanged: \(error)")
         }
     }
+
+    /// Appended to the answers file's path to name its lock file.
+    static let lockSuffix = ".lock"
 }

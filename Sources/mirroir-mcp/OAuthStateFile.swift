@@ -105,13 +105,11 @@ enum OAuthStateFile {
         try FileManager.default.createDirectory(
             atPath: directory, withIntermediateDirectories: true,
             attributes: [.posixPermissions: NSNumber(value: PrivateFile.directoryMode)])
-        let path = directory + "/" + lockFileName
-        let descriptor = open(path, O_CREAT | O_RDWR | O_NOFOLLOW, PrivateFile.fileMode)
-        guard descriptor >= 0 else { throw StateError.lockUnavailable(path) }
-        defer { close(descriptor) }
-        guard flock(descriptor, LOCK_EX) == 0 else { throw StateError.lockUnavailable(path) }
-        defer { flock(descriptor, LOCK_UN) }
-        return try body()
+        do {
+            return try FileLock.withExclusiveLock(at: directory + "/" + lockFileName, body)
+        } catch let unavailable as FileLock.Unavailable {
+            throw StateError.lockUnavailable(unavailable.path)
+        }
     }
 
     private static let encoder: JSONEncoder = {

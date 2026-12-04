@@ -53,6 +53,7 @@ enum AgentNotes {
         case full(topic: String)
         case replacedNoteNotFound(topic: String, text: String)
         case unwritable(path: String, reason: String)
+        case unreadable(path: String, reason: String)
 
         var errorDescription: String? {
             switch self {
@@ -72,6 +73,8 @@ enum AgentNotes {
                 return "No note on '\(topic)' reads \"\(text)\". get_notes lists them."
             case .unwritable(let path, let reason):
                 return "Could not save the note to \(path): \(reason)"
+            case .unreadable(let path, let reason):
+                return "The notes in \(path) could not be read, so nothing was saved (it would replace them): \(reason)"
             }
         }
     }
@@ -108,7 +111,31 @@ enum AgentNotes {
         guard !line.isEmpty else { return .failure(.emptyNote) }
         guard line.count <= maxNoteLength else { return .failure(.noteTooLong(count: line.count)) }
 
-        var kept = notes(topic: name, in: directory)
+        do {
+            try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+            return try FileLock.withExclusiveLock(at: directory + "/" + lockFileName) {
+                try saveLocked(topic: name, line: line, replaces: replaces, today: today, in: directory)
+            }
+        } catch let failure as SaveError {
+            return .failure(failure)
+        } catch {
+            return .failure(.unwritable(path: path(topic: name, in: directory), reason: "\(error)"))
+        }
+    }
+
+    /// The lock file every save holds, so two processes never write one topic at once.
+    static let lockFileName = ".lock"
+
+    /// The save itself, under the lock: read the topic, change it, write it back.
+    private static func saveLocked(topic name: String, line: String, replaces: String?, today: Date,
+                                   in directory: String) throws -> Result<Int, SaveError> {
+        let file = path(topic: name, in: directory)
+        var kept: [String]
+        do {
+            kept = try existingNotes(at: file)
+        } catch {
+            throw SaveError.unreadable(path: file, reason: error.localizedDescription)
+        }
         if let replaces {
             let target = oneLine(replaces)
             guard let index = kept.firstIndex(where: { text(of: $0) == target }) else {
@@ -119,15 +146,21 @@ enum AgentNotes {
         guard kept.count < maxNotesPerTopic else { return .failure(.full(topic: name)) }
         kept.append("\(line) (\(dateFormatter.string(from: today)))")
 
-        let file = path(topic: name, in: directory)
         let content = "# \(name)\n\n" + kept.map { "- \($0)" }.joined(separator: "\n") + "\n"
         do {
-            try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
             try content.write(toFile: file, atomically: true, encoding: .utf8)
         } catch {
             return .failure(.unwritable(path: file, reason: error.localizedDescription))
         }
         return .success(kept.count)
+    }
+
+    /// The notes in `file`: none when it does not exist.
+    ///
+    /// - Throws: the read error for a file that exists but cannot be read as UTF-8.
+    private static func existingNotes(at file: String) throws -> [String] {
+        guard FileManager.default.fileExists(atPath: file) else { return [] }
+        return bullets(in: try String(contentsOfFile: file, encoding: .utf8))
     }
 
     /// The file a topic's notes are kept in. The topic is reduced to a slug,
