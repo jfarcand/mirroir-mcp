@@ -198,7 +198,7 @@ Both directories are scanned recursively, so you can organize skills into subdir
 
 SKILL.md uses YAML front matter for metadata and a markdown body with natural-language steps, which is what AI agents natively understand. Its `## Replay` section holds one fenced `yaml` block, `steps:` and the step list, for the CLI: `mirroir test` replays a fresh `.compiled.json` when there is one, else this block, and refuses a SKILL.md with neither, naming the missing block.
 
-```markdown
+````markdown
 ---
 version: 1
 name: Login Flow
@@ -230,7 +230,7 @@ steps:
   - assert_visible: "Welcome"
   - screenshot: "final_state"
 ```
-```
+````
 
 Convert YAML skills with `mirroir migrate`, which writes the prose and a `## Replay` block holding the YAML steps verbatim:
 

@@ -57,7 +57,7 @@ A skill is a SKILL.md: YAML front matter for metadata, a markdown body with natu
 
 ### SKILL.md Format
 
-```markdown
+````markdown
 ---
 version: 1
 name: Send Slack Message
@@ -95,7 +95,7 @@ steps:
   - press_key: "return"
   - screenshot: "message_sent"
 ```
-```
+````
 
 `mirroir test` replays a SKILL.md from its fresh `.compiled.json` when it has one (the speed cache [compiling](compiled-skills.md) writes), else from its `## Replay` block. A SKILL.md with neither is not replayable, and `mirroir test` names the missing block. An AI given the skill by `get_skill` follows the `## Steps` prose.
 
