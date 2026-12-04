@@ -247,7 +247,11 @@ extension MirroirMCP {
                 "required": .array([.string("skill_name")]),
             ],
             handler: { args in
-                SaveCompiledHandler.handle(
+                if let refusal = MirroirRootLocator.remoteRefusal(
+                    explicitDir: args["output_dir"]?.asString(), transport: server.transport) {
+                    return .error(refusal)
+                }
+                return SaveCompiledHandler.handle(
                     args: args, session: session, target: registry.activeTarget)
             }
         ))

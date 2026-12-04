@@ -49,6 +49,20 @@ enum MirroirRootLocator {
         return target.standardizedFileURL.path == homeMirroir.path ? nil : target
     }
 
+    /// Why an `output_dir` a remote caller passed is refused, or nil. Over
+    /// `mirroir-mcp serve` the caller is not this Mac's owner, so it may emit
+    /// only into a `.mirroir/` the owner already made: an `output_dir` without
+    /// one would let it create files anywhere this Mac's user can write.
+    static func remoteRefusal(explicitDir: String?, transport: MCPTransport) -> String? {
+        guard transport != .stdio, let explicitDir, !explicitDir.isEmpty else { return nil }
+        let tree = URL(fileURLWithPath: explicitDir, isDirectory: true)
+            .appendingPathComponent(dirName, isDirectory: true).resolvingSymlinksInPath()
+        var isDir: ObjCBool = false
+        if FileManager.default.fileExists(atPath: tree.path, isDirectory: &isDir), isDir.boolValue { return nil }
+        return "Over mirroir-mcp serve, output_dir must hold an existing \(dirName)/ directory, and "
+            + "\(explicitDir) has none. Create it on this Mac first, or leave output_dir out."
+    }
+
     /// Walk up from `base` returning the nearest existing `.mirroir/`, or nil.
     ///
     /// Walks on path strings rather than `URL.deletingLastPathComponent()`.

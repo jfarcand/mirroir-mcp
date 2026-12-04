@@ -175,6 +175,10 @@ extension MirroirMCP {
                 guard let action = args["action"]?.asString() else {
                     return .error("Missing required parameter: action")
                 }
+                if let refusal = MirroirRootLocator.remoteRefusal(
+                    explicitDir: args["output_dir"]?.asString(), transport: server.transport) {
+                    return .error(refusal)
+                }
 
                 switch action {
                 case "start":
