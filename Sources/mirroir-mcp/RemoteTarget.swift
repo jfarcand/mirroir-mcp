@@ -147,12 +147,22 @@ enum RemoteTargetError: Error, Equatable {
 /// The transport over URLSession. A redirect is never followed: the 3xx is
 /// the reply, which every caller refuses, so a bearer token, a client secret
 /// or a request body never travels to a URL other than the one named.
+///
+/// A request ends at its deadline however the remote behaves (URLSession's
+/// own timeout counts only silence), and as soon as `isCancelled` says the
+/// call that sent it was cancelled.
 struct URLSessionRemoteTransport: RemoteTransport {
     /// The session requests go through: the shared one, whose trust is the system's.
     let session: URLSession
+    /// Whether the call this request serves was cancelled.
+    let isCancelled: @Sendable () -> Bool
 
-    init(session: URLSession = .shared) {
+    /// How often a waiting request looks at `isCancelled`.
+    static let cancelCheckInterval: DispatchTimeInterval = .milliseconds(200)
+
+    init(session: URLSession = .shared, isCancelled: @escaping @Sendable () -> Bool = { false }) {
         self.session = session
+        self.isCancelled = isCancelled
     }
 
     func send(_ remote: RemoteRequest, timeoutSeconds: Double) -> Result<RemoteReply, RemoteTargetError> {
@@ -179,7 +189,17 @@ struct URLSessionRemoteTransport: RemoteTransport {
         }
         task.delegate = RedirectRefusal()
         task.resume()
-        done.wait()
+        let deadline = DispatchTime.now() + .milliseconds(Int(timeoutSeconds * 1000))
+        while done.wait(timeout: min(.now() + Self.cancelCheckInterval, deadline)) == .timedOut {
+            if isCancelled() {
+                task.cancel()
+                return .failure(.call("the call to \(url.absoluteString) was cancelled"))
+            }
+            if DispatchTime.now() >= deadline {
+                task.cancel()
+                return .failure(.call("\(url.absoluteString) did not answer within \(Int(timeoutSeconds)) s"))
+            }
+        }
         return box.withLock { $0 } ?? .failure(.call("no answer from \(url.absoluteString)"))
     }
 }

@@ -419,7 +419,9 @@ final class MCPServer: Sendable {
         if let route = remoteRoute.withLock({ $0 }), let remote = route(toolName, arguments) {
             DebugLog.log("remote", "\(toolName) -> \(remote.name) at \(remote.url.absoluteString)")
             let fields: [String: JSONValue]
-            switch remote.call(tool: toolName, arguments: arguments) {
+            // A cancel from the client ends the forwarded request too.
+            let transport = URLSessionRemoteTransport(isCancelled: { call.isCancelled })
+            switch remote.call(tool: toolName, arguments: arguments, transport: transport) {
             case .success(let result):
                 fields = result
             case .failure(let error):
