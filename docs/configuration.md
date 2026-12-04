@@ -48,7 +48,8 @@ Env-var names are derived from the camelCase key by inserting `_` before every u
 | `pasteVerifyTimeoutUs` | `2000000` | Longest wait after Cmd+V for a pasted run to appear on screen; past it `type_text` fails instead of reporting success (microseconds) |
 | `pasteVerifyPollUs` | `250000` | Gap between OCR reads while waiting for a pasted run (microseconds) |
 | `pasteVerifyWindowChars` | `6` | Trailing OCR-readable characters of the entered line, ending with the pasted run, that must appear on screen to count a paste as delivered |
-| `networkChangeTimeoutUs` | `5000000` | Longest wait after `set_network` taps a tile or switch for it to read the asked state; it is read again every `toolSettlingDelayUs` until then. Wi-Fi's tile keeps showing the network a moment while it disconnects (microseconds) |
+| `stepSettlingDelayMs` | `500` | Pause after an action for the screen to settle before it is read again: skill steps, explorer taps and swipes, app-switcher and Control Center moves (milliseconds) |
+| `networkChangeTimeoutUs` | `5000000` | Longest wait after `set_network` taps a tile or switch for it to read the asked state; it is read again every `stepSettlingDelayMs` until then. Wi-Fi's tile keeps showing the network a moment while it disconnects (microseconds) |
 | `clickHoldUs` | `50000` | Click hold duration in microseconds |
 | `deadKeyDelayUs` | `30000` | Delay between dead-key trigger and base character for accented input (microseconds) |
 | `windowGeometryRecheckUs` | `250000` | When a tap, swipe or drag point falls outside the window size just read, the window is read twice more, this long apart, before refusing: a window caught mid-animation (Mission Control, a hot corner, a move) reads at a passing size. The call goes ahead only when both reads agree and the point fits; reads that disagree are refused as a window being moved or resized (microseconds) |

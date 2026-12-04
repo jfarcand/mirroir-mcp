@@ -66,7 +66,7 @@ extension MirroirMCP {
                 }
                 switch NetworkToggle.toggle(
                     mode: mode, input: ctx.input, describer: ctx.ocrDescriber,
-                    controlCenterDescriber: ctx.describer, menuBridge: menuBridge, settleUs: EnvConfig.toolSettlingDelayUs,
+                    controlCenterDescriber: ctx.describer, menuBridge: menuBridge, settleUs: EnvConfig.stepSettlingDelayMs * 1000,
                     settingsRefusal: {
                         guard case .denied(let reason) = policy.checkAppLaunch(
                             NetworkToggle.settingsAppName) else { return nil }

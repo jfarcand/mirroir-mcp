@@ -79,10 +79,6 @@ extension EnvConfig {
         readInt("appLaunchRenderTimeoutMs", default: TimingConstants.appLaunchRenderTimeoutMs)
     }
 
-    public static var toolSettlingDelayUs: UInt32 {
-        readUInt32("toolSettlingDelayUs", default: TimingConstants.toolSettlingDelayUs)
-    }
-
     public static var networkChangeTimeoutUs: UInt32 {
         readUInt32("networkChangeTimeoutUs", default: TimingConstants.networkChangeTimeoutUs)
     }

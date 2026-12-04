@@ -251,9 +251,6 @@ public enum TimingConstants {
     /// center; the settled layout is what the drag must target).
     public static let appSwitcherOpenSettleUs: UInt32 = 2_500_000
 
-    /// UI settling delay after App Switcher or network toggle operations (microseconds).
-    public static let toolSettlingDelayUs: UInt32 = 500_000
-
     /// Longest wait after a network tile or switch tap for it to read the
     /// asked state (microseconds). Cellular reads its new state at once; Wi-Fi
     /// first disconnects, and its tile shows the network name a moment longer.

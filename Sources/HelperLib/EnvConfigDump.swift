@@ -167,7 +167,6 @@ extension EnvConfig {
                 ("appSwitcherCardYFraction", "\(appSwitcherCardYFraction)"),
                 ("appSwitcherSwipeDistance", "\(appSwitcherSwipeDistance)"),
                 ("appSwitcherSwipeDurationMs", "\(appSwitcherSwipeDurationMs)"),
-                ("toolSettlingDelayUs", "\(toolSettlingDelayUs)"),
                 ("networkChangeTimeoutUs", "\(networkChangeTimeoutUs)"),
             ]),
             ("Icon Detection", [

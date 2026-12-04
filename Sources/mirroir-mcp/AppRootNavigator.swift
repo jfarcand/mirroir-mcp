@@ -67,7 +67,7 @@ enum AppRootNavigator {
         DebugLog.log("navigate",
             "tap-back navigation unavailable or exhausted — Spotlight-relaunching '\(appName)'")
         _ = input.launchApp(name: appName)
-        usleep(EnvConfig.toolSettlingDelayUs)
+        usleep(EnvConfig.stepSettlingDelayMs * 1000)
         return .relaunchedViaSpotlight
     }
 
@@ -93,7 +93,7 @@ enum AppRootNavigator {
             _ = backtracker.tapBack(
                 elements: result.elements, input: input,
                 windowSize: windowSize, fallback: backButtonFallback)
-            usleep(EnvConfig.toolSettlingDelayUs)
+            usleep(EnvConfig.stepSettlingDelayMs * 1000)
         }
         return nil
     }

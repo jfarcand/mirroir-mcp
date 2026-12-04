@@ -164,7 +164,7 @@ enum CalibrationScroller {
                 break
             }
 
-            usleep(EnvConfig.toolSettlingDelayUs)
+            usleep(EnvConfig.stepSettlingDelayMs * 1000)
             scrollCount += 1
 
             guard let result = describer.describe() else {
