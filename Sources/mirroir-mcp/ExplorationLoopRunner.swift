@@ -76,9 +76,6 @@ enum ExplorationLoopRunner {
                 let stats = explorer.stats
                 call.report(progress: Double(stats.actionCount),
                             message: "\(stats.nodeCount) screens, \(stats.actionCount) actions")
-            case .backtracked(_, _):
-                stepResults.append("Backtracked to parent screen.")
-                DebugLog.log("explore", "step \(stepResults.count): backtracked")
             case .paused(let reason):
                 stepResults.append("Paused: \(reason)")
                 let stats = explorer.stats

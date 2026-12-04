@@ -183,7 +183,6 @@ final class SocialFeedExplorationE2ETests: XCTestCase {
             case .continue(let d): return d
             case .paused(let r): return "paused: \(r)"
             case .trapped(let r): return "trapped: \(r)"
-            case .backtracked: return "backtracked"
             case .finished: return "finished"
             }
         }.joined(separator: "\n  ")

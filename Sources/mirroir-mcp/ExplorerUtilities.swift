@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Shared utility functions for app exploration: alert dismissal, back button navigation, app context verification.
+// ABOUTME: Shared utility functions for app exploration: alert dismissal, back navigation, scroll swipes, Home, app context.
 // ABOUTME: Used by BFSExplorer and the exploration helpers for operations independent of the traversal.
 
 import Foundation
@@ -189,31 +189,6 @@ enum ExplorerUtilities {
             return (backButton.tapX, backButton.tapY, true)
         }
         return (windowSize.width * fallback.xFraction, windowSize.height * fallback.yFraction, false)
-    }
-
-    // MARK: - Combined Navigate Back
-
-    /// Tap back and OCR the resulting screen. Combines tapBackButton + dismissAlertIfPresent.
-    ///
-    /// - Parameters:
-    ///   - currentElements: Elements from the current screen (for back button detection).
-    ///   - input: Input provider for tap actions.
-    ///   - describer: Screen describer for OCR.
-    ///   - windowSize: Window size for fallback position calculation.
-    ///   - fallback: Canonical back-button position used when OCR misses the chevron.
-    /// - Returns: OCR result of the screen after tapping back, or nil if OCR fails.
-    static func navigateBack(
-        currentElements: [TapPoint],
-        input: InputProviding,
-        describer: ScreenDescribing,
-        windowSize: CGSize,
-        fallback: BackButtonFallback = defaultBackButtonFallback
-    ) -> ScreenDescriber.DescribeResult? {
-        tapBackButton(
-            elements: currentElements, input: input,
-            windowSize: windowSize, fallback: fallback
-        )
-        return dismissAlertIfPresent(describer: describer, input: input)
     }
 
     // MARK: - Scrolling

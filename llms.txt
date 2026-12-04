@@ -304,7 +304,7 @@ scripts/unit-tests.sh    # run the unit tests
 - `Sources/mirroir-mcp/CompiledStepExecutor.swift` — Compiled replay engine; each step is checked against the live screen
 
 ### Autonomous Exploration
-- `Sources/mirroir-mcp/BFSExplorer.swift` — Breadth-first exploration with frontier queue and path replay (default explorer)
+- `Sources/mirroir-mcp/BFSExplorer.swift` — Breadth-first exploration with frontier queue and path replay
 - `Sources/mirroir-mcp/BFSExplorerHelpers.swift` — Calibration pipeline (scroll, classify, component detect, plan)
 - `Sources/mirroir-mcp/NavigationGraph.swift` — Directed screen graph (nodes=screens, edges=transitions, structural fingerprinting)
 - `Sources/mirroir-mcp/EdgeClassifier.swift` — Classify navigation edges (push/tab/modal/dead/external)

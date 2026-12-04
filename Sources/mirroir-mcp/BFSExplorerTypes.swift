@@ -22,8 +22,6 @@ import Foundation
 enum ExploreStepResult: Sendable {
     /// Exploration continues — an action was performed and a new/revisited screen was reached.
     case `continue`(description: String)
-    /// Backtracked from one screen to another after exhausting elements.
-    case backtracked(from: String, to: String)
     /// Exploration paused due to a budget constraint or external condition.
     case paused(reason: String)
     /// Exploration is complete — all reachable screens have been visited.
