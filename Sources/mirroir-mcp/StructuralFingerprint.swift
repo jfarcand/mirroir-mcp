@@ -36,9 +36,6 @@ enum StructuralFingerprint {
     /// Y range for the header zone (title bar area). Elements here are strongly structural.
     static let headerZoneRange: ClosedRange<Double> = 100...250
 
-    /// Bottom percentage of screen considered tab bar zone. Elements here are structural.
-    static let tabBarFraction: Double = 0.15
-
     // MARK: - Screen Fingerprint
 
     /// Build a `ScreenFingerprint` from OCR elements and detected icons.

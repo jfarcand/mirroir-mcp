@@ -76,11 +76,8 @@ enum BundleAppCommand {
             let arg = args[i]
             switch arg {
             case "--app", "--icon":
-                i += 1
-                guard i < args.count, !args[i].hasPrefix("-") else {
-                    throw CLIArgumentError.missingValue(flag: arg)
-                }
-                if arg == "--app" { appPath = args[i] } else { iconPath = args[i] }
+                let value = try CLIArguments.value(after: arg, in: args, at: &i)
+                if arg == "--app" { appPath = value } else { iconPath = value }
             default:
                 throw CLIArguments.unrecognized(arg, command: commandName)
             }

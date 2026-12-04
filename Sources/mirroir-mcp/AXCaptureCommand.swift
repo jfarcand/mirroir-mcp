@@ -50,11 +50,7 @@ enum AXCaptureCommand {
 
         var i = 0
         func value(for flag: String) throws -> String {
-            i += 1
-            guard i < args.count, !args[i].hasPrefix("-") else {
-                throw CLIArgumentError.missingValue(flag: flag)
-            }
-            return args[i]
+            try CLIArguments.value(after: flag, in: args, at: &i)
         }
 
         while i < args.count {
@@ -63,12 +59,7 @@ enum AXCaptureCommand {
             case "--out":
                 outputDirectory = try value(for: arg)
             case "--watch":
-                let raw = try value(for: arg)
-                guard let seconds = Int(raw), seconds > 0 else {
-                    throw CLIArgumentError.invalidValue(
-                        flag: arg, value: raw, expected: "a positive whole number of seconds")
-                }
-                watchSeconds = seconds
+                watchSeconds = try CLIArguments.positiveSeconds(try value(for: arg), flag: arg)
             default:
                 guard !arg.hasPrefix("-"), name == nil else {
                     throw CLIArguments.unrecognized(arg, command: commandName)

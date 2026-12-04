@@ -123,7 +123,7 @@ fn judge_response_arrives_through_the_playwright_attachment() -> Result<(), Stri
                 "version: 1\n",
                 "profiles:\n",
                 "  - name: stub-oracle\n",
-                "    base_url: \"http://127.0.0.1:{port}/v1/chat/completions\"\n",
+                "    base_url: \"http://127.0.0.1:{port}\"\n",
                 "    model: stub\n",
                 "    timeout_s: 10\n"
             ),

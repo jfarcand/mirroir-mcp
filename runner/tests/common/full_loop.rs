@@ -295,7 +295,7 @@ impl<'a> LoopFixture<'a> {
                     "version: 1\n",
                     "profiles:\n",
                     "  - name: byte-stable\n",
-                    "    base_url: \"http://127.0.0.1:{port}/v1/chat/completions\"\n",
+                    "    base_url: \"http://127.0.0.1:{port}\"\n",
                     "    model: stub\n",
                     "    timeout_s: 30\n"
                 ),

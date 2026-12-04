@@ -69,17 +69,13 @@ extension InputSimulation {
         if let tapError = tap(x: point.x, y: point.y) {
             return "the '\(name)' icon could not be tapped: \(tapError)"
         }
-        let poll = max(1, EnvConfig.pasteVerifyPollUs)
-        let attempts = max(1, Int(EnvConfig.pasteVerifyTimeoutUs / poll))
-        for attempt in 0 ..< attempts {
-            if attempt > 0 { usleep(poll) }
-            if let screen = pasteVerifier?.describe(settleTimeoutUs: 0),
-               screen.ocrFailure == nil,
-               !SpotlightDetector.isHomeScreenVisible(elements: screen.elements, windowHeight: windowHeight),
-               !StructuralFingerprint.areEquivalent(home, screen.elements) {
-                DebugLog.log("launchApp", "launched '\(name)' from its Home Screen icon")
-                return nil
-            }
+        let left = pollScreen { screen in
+            !SpotlightDetector.isHomeScreenVisible(elements: screen.elements, windowHeight: windowHeight)
+                && !StructuralFingerprint.areEquivalent(home, screen.elements)
+        }
+        if left != nil {
+            DebugLog.log("launchApp", "launched '\(name)' from its Home Screen icon")
+            return nil
         }
         return "the '\(name)' icon was tapped but the Home Screen still shows"
     }

@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Decodes query strings and application/x-www-form-urlencoded bodies into a name-to-value map.
+// ABOUTME: Decodes query strings and application/x-www-form-urlencoded bodies into a name-to-value map, and encodes values.
 // ABOUTME: `+` is a space, escapes are percent-decoded as UTF-8, and a name sent twice refuses the whole form.
 
 import Foundation
@@ -62,6 +62,17 @@ enum URLFormCodec {
     static func decode(body: Data) throws -> [String: String] {
         guard let text = String(data: body, encoding: .utf8) else { throw DecodeError.malformedEncoding }
         return try decode(text)
+    }
+
+    /// RFC 3986's unreserved characters: the only ones `encode(_:)` leaves as they are.
+    private static let unreserved = CharacterSet(
+        charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+
+    /// `value` with every character but the unreserved ones percent-encoded as
+    /// UTF-8, ready for a query string, a form body or a Basic credential.
+    /// Empty when the text holds no encodable UTF-8, so nothing is ever sent unencoded.
+    static func encode(_ value: String) -> String {
+        value.addingPercentEncoding(withAllowedCharacters: unreserved) ?? ""
     }
 
     /// One name or value: `+` becomes a space first, so an escaped `%2B`

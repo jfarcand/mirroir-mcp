@@ -108,7 +108,18 @@ function configureClaudeCode() {
   }
 
   console.log("'claude' CLI not found. Updating .mcp.json directly...");
-  const configPath = path.join(process.cwd(), ".mcp.json");
+  const written = writeMcpJson(process.cwd(), ".mcp.json", "mcpServers",
+    { type: "stdio", command: "npx", args: ["-y", "mirroir-mcp"] }, "Claude Code",
+    "claude mcp add --transport stdio mirroir -- npx -y mirroir-mcp");
+  if (written) installSkill();
+}
+
+// Adds the mirroir server to the JSON config `file` in `dir`, under `rootKey`,
+// keeping every other entry. Prints what it did, naming the client `label`;
+// on a config it cannot parse it prints `manualHint`, when given, and writes
+// nothing. Returns true only when it wrote the entry now.
+function writeMcpJson(dir, file, rootKey, entry, label, manualHint) {
+  const configPath = path.join(dir, file);
   let config = {};
 
   if (fs.existsSync(configPath)) {
@@ -116,27 +127,24 @@ function configureClaudeCode() {
       config = JSON.parse(fs.readFileSync(configPath, "utf8"));
     } catch (parseErr) {
       console.error(`Could not parse ${configPath} — add the MCP server manually.`);
-      console.log('  claude mcp add --transport stdio mirroir -- npx -y mirroir-mcp');
-      return;
+      if (manualHint) console.log(`  ${manualHint}`);
+      return false;
     }
   }
 
-  if (!config.mcpServers) config.mcpServers = {};
+  if (!config[rootKey]) config[rootKey] = {};
 
-  if (config.mcpServers["mirroir"]) {
+  if (config[rootKey]["mirroir"]) {
     console.log(`mirroir already configured in ${configPath}`);
-    return;
+    return false;
   }
 
-  config.mcpServers["mirroir"] = {
-    type: "stdio",
-    command: "npx",
-    args: ["-y", "mirroir-mcp"]
-  };
+  config[rootKey]["mirroir"] = entry;
 
+  fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(configPath, JSON.stringify(config, null, 2) + "\n");
-  console.log(`Claude Code configured: ${configPath}`);
-  installSkill();
+  console.log(`${label} configured: ${configPath}`);
+  return true;
 }
 
 // --- Agent Skill ---
@@ -153,66 +161,13 @@ function installSkill() {
 }
 
 function configureCursor() {
-  const dir = path.join(process.cwd(), ".cursor");
-  const configPath = path.join(dir, "mcp.json");
-  let config = {};
-
-  if (fs.existsSync(configPath)) {
-    try {
-      config = JSON.parse(fs.readFileSync(configPath, "utf8"));
-    } catch (parseErr) {
-      console.error(`Could not parse ${configPath} — add the MCP server manually.`);
-      return;
-    }
-  }
-
-  if (!config.mcpServers) config.mcpServers = {};
-
-  if (config.mcpServers["mirroir"]) {
-    console.log(`mirroir already configured in ${configPath}`);
-    return;
-  }
-
-  config.mcpServers["mirroir"] = {
-    command: "npx",
-    args: ["-y", "mirroir-mcp"]
-  };
-
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(configPath, JSON.stringify(config, null, 2) + "\n");
-  console.log(`Cursor configured: ${configPath}`);
+  writeMcpJson(path.join(process.cwd(), ".cursor"), "mcp.json", "mcpServers",
+    { command: "npx", args: ["-y", "mirroir-mcp"] }, "Cursor");
 }
 
 function configureCopilot() {
-  const dir = path.join(process.cwd(), ".vscode");
-  const configPath = path.join(dir, "mcp.json");
-  let config = {};
-
-  if (fs.existsSync(configPath)) {
-    try {
-      config = JSON.parse(fs.readFileSync(configPath, "utf8"));
-    } catch (parseErr) {
-      console.error(`Could not parse ${configPath} — add the MCP server manually.`);
-      return;
-    }
-  }
-
-  if (!config.servers) config.servers = {};
-
-  if (config.servers["mirroir"]) {
-    console.log(`mirroir already configured in ${configPath}`);
-    return;
-  }
-
-  config.servers["mirroir"] = {
-    type: "stdio",
-    command: "npx",
-    args: ["-y", "mirroir-mcp"]
-  };
-
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(configPath, JSON.stringify(config, null, 2) + "\n");
-  console.log(`GitHub Copilot configured: ${configPath}`);
+  writeMcpJson(path.join(process.cwd(), ".vscode"), "mcp.json", "servers",
+    { type: "stdio", command: "npx", args: ["-y", "mirroir-mcp"] }, "GitHub Copilot");
 }
 
 function configureCodex() {

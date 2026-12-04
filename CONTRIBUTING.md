@@ -132,10 +132,8 @@ mirroir-mcp/
 │   │   │
 │   │   │── # ── AI Integration ──
 │   │   ├── AIAgentProvider.swift    # AI agent abstraction
-│   │   ├── AnthropicProvider.swift  # Claude API integration
-│   │   ├── OpenAIProvider.swift     # GPT API integration
-│   │   ├── OllamaProvider.swift     # Local Ollama integration
-│   │   ├── EmbacleProvider.swift    # embacle-server integration
+│   │   ├── ChatCompletionProvider.swift # Anthropic, OpenAI, Ollama, embacle via /v1/chat/completions
+│   │   ├── ChatCompletionRequest.swift  # The one chat-completions request builder
 │   │   ├── CommandProvider.swift    # CLI command-based AI provider
 │   │   ├── AgentDiagnostic.swift    # AI-assisted test failure diagnosis
 │   │   │

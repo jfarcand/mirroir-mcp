@@ -327,65 +327,58 @@ final class InputSimulation: Sendable {
     /// Tap at a position relative to the target window.
     /// Returns nil on success, or an error message on failure.
     func tap(x: Double, y: Double, cursorMode override: CursorMode? = nil) -> String? {
-        let prep = preparePointingInput(tag: "tap", x: x, y: y, byWindow: true)
-        guard let info = prep.info else { return prep.error ?? "Unknown error" }
-        if let poster = prep.windowPoster {
-            let posted = poster.click(at: CGPoint(x: x, y: y), holdUs: CGEventInput.clickHoldUs, in: info)
-            DebugLog.log("tap", "relative=(\(x),\(y)) window record=\(posted ? "OK" : "FAILED")")
-            guard posted else { return "Window click failed" }
-            return checkLivenessAfter(tag: "tap", action: "The tap")
-        }
-
-        let saved = saveCursor(mode: override)
-        defer { restoreCursor(saved) }
-
-        let screenX = info.position.x + CGFloat(x)
-        let screenY = info.position.y + CGFloat(y)
-        DebugLog.log("tap", "relative=(\(x),\(y)) screen=(\(Int(screenX)),\(Int(screenY)))")
-
-        let result = CGEventInput.click(at: CGPoint(x: screenX, y: screenY), targetPID: cursorFreePID)
-        DebugLog.log("tap", "CGEvent=\(result ? "OK" : "FAILED")")
-        guard result else { return "CGEvent click failed" }
-        return checkLivenessAfter(tag: "tap", action: "The tap")
+        pointingGesture(
+            tag: "tap", failure: "click", action: "The tap", detail: "", x: x, y: y, cursorMode: override,
+            window: { poster, point, info in
+                poster.click(at: point, holdUs: CGEventInput.clickHoldUs, in: info)
+            },
+            event: { CGEventInput.click(at: $0, targetPID: cursorFreePID) })
     }
 
     /// Long press at a position relative to the target window.
     /// Returns nil on success, or an error message on failure.
     func longPress(x: Double, y: Double, durationMs: Int = 500,
                    cursorMode override: CursorMode? = nil) -> String? {
-        let prep = preparePointingInput(tag: "longPress", x: x, y: y, byWindow: true)
-        guard let info = prep.info else { return prep.error ?? "Unknown error" }
-        if let poster = prep.windowPoster {
-            let holdUs = UInt32(CGEventInput.safeDurationMs(durationMs)) * 1000
-            let posted = poster.click(at: CGPoint(x: x, y: y), holdUs: holdUs, in: info)
-            DebugLog.log("longPress", "relative=(\(x),\(y)) duration=\(durationMs)ms window record=\(posted ? "OK" : "FAILED")")
-            guard posted else { return "Window long press failed" }
-            return checkLivenessAfter(tag: "longPress", action: "The long press")
-        }
-
-        let saved = saveCursor(mode: override)
-        defer { restoreCursor(saved) }
-
-        let screenX = Double(info.position.x) + x
-        let screenY = Double(info.position.y) + y
-        DebugLog.log("longPress", "relative=(\(x),\(y)) screen=(\(Int(screenX)),\(Int(screenY))) duration=\(durationMs)ms")
-
-        let result = CGEventInput.longPress(at: CGPoint(x: screenX, y: screenY), durationMs: durationMs, targetPID: cursorFreePID)
-        DebugLog.log("longPress", "CGEvent=\(result ? "OK" : "FAILED")")
-        guard result else { return "CGEvent long press failed" }
-        return checkLivenessAfter(tag: "longPress", action: "The long press")
+        pointingGesture(
+            tag: "longPress", failure: "long press", action: "The long press",
+            detail: " duration=\(durationMs)ms", x: x, y: y, cursorMode: override,
+            window: { poster, point, info in
+                poster.click(at: point, holdUs: UInt32(CGEventInput.safeDurationMs(durationMs)) * 1000, in: info)
+            },
+            event: { CGEventInput.longPress(at: $0, durationMs: durationMs, targetPID: cursorFreePID) })
     }
 
     /// Double-tap at a position relative to the target window.
     /// Returns nil on success, or an error message on failure.
     func doubleTap(x: Double, y: Double, cursorMode override: CursorMode? = nil) -> String? {
-        let prep = preparePointingInput(tag: "doubleTap", x: x, y: y, byWindow: true)
+        pointingGesture(
+            tag: "doubleTap", failure: "double tap", action: "The double tap", detail: "",
+            x: x, y: y, cursorMode: override,
+            window: { poster, point, info in
+                poster.doubleClick(at: point, gapUs: CGEventInput.clickHoldUs, in: info)
+            },
+            event: { CGEventInput.doubleTap(at: $0, targetPID: cursorFreePID) })
+    }
+
+    /// One pointing gesture at window point (`x`, `y`): posted to the window
+    /// by `window` when the target takes window-addressed events, otherwise
+    /// sent by `event` at the screen point with the cursor kept per
+    /// `cursorMode`; then the target's liveness is checked. `failure` names
+    /// the gesture in a failure ("Window click failed"), `action` in the
+    /// liveness check, `detail` is appended to the log lines.
+    private func pointingGesture(
+        tag: String, failure: String, action: String, detail: String,
+        x: Double, y: Double, cursorMode override: CursorMode?,
+        window: (any WindowEventPosting, CGPoint, WindowInfo) -> Bool,
+        event: (CGPoint) -> Bool
+    ) -> String? {
+        let prep = preparePointingInput(tag: tag, x: x, y: y, byWindow: true)
         guard let info = prep.info else { return prep.error ?? "Unknown error" }
         if let poster = prep.windowPoster {
-            let posted = poster.doubleClick(at: CGPoint(x: x, y: y), gapUs: CGEventInput.clickHoldUs, in: info)
-            DebugLog.log("doubleTap", "relative=(\(x),\(y)) window record=\(posted ? "OK" : "FAILED")")
-            guard posted else { return "Window double tap failed" }
-            return checkLivenessAfter(tag: "doubleTap", action: "The double tap")
+            let posted = window(poster, CGPoint(x: x, y: y), info)
+            DebugLog.log(tag, "relative=(\(x),\(y))\(detail) window record=\(posted ? "OK" : "FAILED")")
+            guard posted else { return "Window \(failure) failed" }
+            return checkLivenessAfter(tag: tag, action: action)
         }
 
         let saved = saveCursor(mode: override)
@@ -393,12 +386,12 @@ final class InputSimulation: Sendable {
 
         let screenX = Double(info.position.x) + x
         let screenY = Double(info.position.y) + y
-        DebugLog.log("doubleTap", "relative=(\(x),\(y)) screen=(\(Int(screenX)),\(Int(screenY)))")
+        DebugLog.log(tag, "relative=(\(x),\(y)) screen=(\(Int(screenX)),\(Int(screenY)))\(detail)")
 
-        let result = CGEventInput.doubleTap(at: CGPoint(x: screenX, y: screenY), targetPID: cursorFreePID)
-        DebugLog.log("doubleTap", "CGEvent=\(result ? "OK" : "FAILED")")
-        guard result else { return "CGEvent double tap failed" }
-        return checkLivenessAfter(tag: "doubleTap", action: "The double tap")
+        let result = event(CGPoint(x: screenX, y: screenY))
+        DebugLog.log(tag, "CGEvent=\(result ? "OK" : "FAILED")")
+        guard result else { return "CGEvent \(failure) failed" }
+        return checkLivenessAfter(tag: tag, action: action)
     }
 
     /// Drag from one point to another relative to the target window.

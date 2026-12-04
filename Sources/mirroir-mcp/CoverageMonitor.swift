@@ -32,8 +32,6 @@ enum CoveragePhase: String, Sendable {
 /// Follows the Session Accumulator pattern with explicit lifecycle.
 final class CoverageMonitor: @unchecked Sendable {
 
-    /// Minimum screens per minute to stay in discovery phase.
-    static let discoveryThreshold: Double = 1.0
     /// Screens per minute below which we enter plateau phase.
     static let plateauThreshold: Double = 0.5
     /// Seconds of plateau before transitioning to exhaustion.

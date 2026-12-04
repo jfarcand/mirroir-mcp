@@ -115,17 +115,6 @@ enum GraphPathFinder {
         return screens
     }
 
-    /// Find the shortest path (by hop count) from one screen to another using BFS.
-    /// Returns the edge sequence, or nil if unreachable. Public wrapper around the
-    /// internal `reconstructPath` for use by explorers and skill generators.
-    static func shortestPath(
-        from source: String,
-        to target: String,
-        adjacency: [String: [NavigationEdge]]
-    ) -> [NavigationEdge]? {
-        reconstructPath(from: source, to: target, adjacency: adjacency)
-    }
-
     // MARK: - Private
 
     /// Find leaf nodes: screens with no outgoing forward edges, plus depth-capped nodes.

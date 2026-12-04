@@ -117,16 +117,7 @@ public enum GridOverlay {
 
         // Encode back to PNG
         guard let resultImage = ctx.makeImage() else { return nil }
-        let mutableData = NSMutableData()
-        guard let dest = CGImageDestinationCreateWithData(
-            mutableData as CFMutableData,
-            "public.png" as CFString,
-            1,
-            nil
-        ) else { return nil }
-        CGImageDestinationAddImage(dest, resultImage, nil)
-        guard CGImageDestinationFinalize(dest) else { return nil }
-        return mutableData as Data
+        return ImageCodec.encodePNG(resultImage)
     }
 
     /// Draw a coordinate label at the given point with a semi-transparent

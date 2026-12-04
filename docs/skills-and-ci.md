@@ -220,13 +220,13 @@ Built-in agents:
 | `ollama:<model>` | [Ollama](https://ollama.com) (local) | None |
 | `embacle`, `embacle:claude` | [embacle-server](https://github.com/dravr-ai/dravr-embacle) | CLI agent key |
 
-How a request reaches its agent: Anthropic, OpenAI and Ollama agents always call their own HTTP API. An `embacle` agent whose model is a bare Copilot model id (`embacle` sends `claude-sonnet-5.5`) runs on the embedded embacle runtime when `libembacle` is linked and `agentTransport` is not `"http"`, and over HTTP to `base_url` otherwise. An embacle model in embacle-server's `runner:model` form always goes over HTTP, because the embedded runtime is the Copilot runner only: `embacle:claude` sends `claude:sonnet`, which selects embacle-server's Claude Code runner, so it needs `embacle-server` listening on `http://localhost:3000`. A bare runner name as the model (`claude`, `copilot`, …) means that runner's default model and also goes over HTTP.
+Every `api` agent asks for its diagnosis the same way: one OpenAI-compatible `POST <base_url>/v1/chat/completions`, with the key named by `api_key_env` sent as a bearer token. Anthropic and OpenAI agents refuse to run without that key; Ollama and embacle need none. How a request reaches its agent: Anthropic, OpenAI and Ollama agents always call their own HTTP API. An `embacle` agent whose model is a bare Copilot model id (`embacle` sends `claude-sonnet-5.5`) runs on the embedded embacle runtime when `libembacle` is linked and `agentTransport` is not `"http"`, and over HTTP to `base_url` otherwise. An embacle model in embacle-server's `runner:model` form always goes over HTTP, because the embedded runtime is the Copilot runner only: `embacle:claude` sends `claude:sonnet`, which selects embacle-server's Claude Code runner, so it needs `embacle-server` listening on `http://localhost:3000`. A bare runner name as the model (`claude`, `copilot`, …) means that runner's default model and also goes over HTTP.
 
 Custom agents are defined as YAML profiles in `<cwd>/.mirroir-mcp/agents/<name>.yaml` (project-local) or `~/.mirroir-mcp/agents/<name>.yaml` (global, project-local wins). Pass the file's `<name>` to `--agent`.
 
 A profile runs in one of two modes:
 
-**`mode: api`** — call a cloud or local HTTP endpoint:
+**`mode: api`** — call a cloud or local OpenAI-compatible chat-completions endpoint:
 
 ```yaml
 # ~/.mirroir-mcp/agents/my-gpt.yaml
@@ -255,7 +255,7 @@ system_prompt: "Diagnose the failed step and reply with JSON."
 | `provider` | api | `anthropic`, `openai`, `ollama`, or `embacle` |
 | `model` | api | Model identifier |
 | `api_key_env` | api | Environment variable holding the API key |
-| `base_url` | api | Endpoint base URL |
+| `base_url` | api | Host the request goes to, without a path: `/v1/chat/completions` is appended (defaults: `https://api.anthropic.com`, `https://api.openai.com`, `http://localhost:11434`, `http://localhost:3000` for embacle) |
 | `command` | command | Executable to launch (`PATH`-resolved, or an absolute path) |
 | `args` | command | Argument array; `${PAYLOAD}` is replaced with the JSON payload |
 | `system_prompt` | both | System prompt sent with the request |

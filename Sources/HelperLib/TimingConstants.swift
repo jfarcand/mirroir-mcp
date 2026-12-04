@@ -353,9 +353,9 @@ public enum TimingConstants {
     /// Default max tokens for AI model responses.
     public static let defaultAIMaxTokens: Int = 1024
 
-    /// Default max tokens for Anthropic Messages API diagnosis calls.
-    /// Higher than defaultAIMaxTokens because current Claude models always think
-    /// (adaptive thinking) and thinking tokens count toward max_tokens.
+    /// Default max tokens for Anthropic diagnosis calls.
+    /// Higher than defaultAIMaxTokens so a Claude model that thinks before it
+    /// answers is not cut off: thinking tokens count toward max_tokens.
     public static let anthropicMaxTokens: Int = 16000
 
     /// `output_config.effort` for Anthropic diagnosis calls. A diagnosis is a short

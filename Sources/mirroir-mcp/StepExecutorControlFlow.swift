@@ -121,9 +121,9 @@ extension StepExecutor {
                           durationSeconds: elapsed(startTime))
     }
 
-    /// Run one action of a condition, repeat or expect_change: the caller's guard first, then
-    /// the same `execute` a top-level step goes through.
-    private func runAction(_ action: SkillStep, stepIndex: Int, skillName: String) -> StepResult {
+    /// Run one action of a condition, repeat, expect_change or measure: the caller's guard
+    /// first, then the same `execute` a top-level step goes through.
+    func runAction(_ action: SkillStep, stepIndex: Int, skillName: String) -> StepResult {
         if let stopped = actionGuard?(action) { return stopped }
         return execute(step: action, stepIndex: stepIndex, skillName: skillName)
     }

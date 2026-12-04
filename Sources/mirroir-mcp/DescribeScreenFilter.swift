@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Narrows describe_screen's element list to what the agent asked for: text matching a query, with or without coordinates.
-// ABOUTME: Pure transformation over OCR elements; the tool handler owns capture and the rest of the reply.
+// ABOUTME: Pure transformation over OCR elements; the tool handler owns capture, DescribeScreenReply the rest of the reply.
 
 import Foundation
 import HelperLib
