@@ -63,12 +63,10 @@ final class SkillFileTests: XCTestCase {
         ]
         let expectedUnknownTypes: Set<String> = []
 
-        let files = yamlFilesSkippingLegacy()
-        for file in files {
-            let fullPath = Self.skillsDir + "/" + file
-            let content = try String(contentsOfFile: fullPath, encoding: .utf8)
-            let skill = SkillParser.parse(content: content, filePath: fullPath)
-            for step in skill.steps {
+        let blocks = try replayBlocks()
+        XCTAssertFalse(blocks.isEmpty, "no SKILL.md under skills/ has a ## Replay block")
+        for (file, steps) in blocks {
+            for step in steps {
                 if case .skipped(let stepType, let reason) = step {
                     let allowed = knownAIOnlyTypes.contains(stepType)
                         || expectedUnknownTypes.contains(stepType)
@@ -82,36 +80,29 @@ final class SkillFileTests: XCTestCase {
     // MARK: - Step type coverage across all skills
 
     func testAllExecutableStepTypesCovered() throws {
-        let files = yamlFilesSkippingLegacy()
         var seenTypes: Set<String> = []
-
-        for file in files {
-            let fullPath = Self.skillsDir + "/" + file
-            let content = try String(contentsOfFile: fullPath, encoding: .utf8)
-            let skill = SkillParser.parse(content: content, filePath: fullPath)
-            for step in skill.steps {
+        for (_, steps) in try replayBlocks() {
+            for step in steps {
                 seenTypes.insert(stepKind(step))
             }
         }
-
-        // When no YAML files exist (CI with .md-only), skip step-type coverage
-        guard !files.isEmpty else { return }
 
         // Step types that appear in at least one real skill
         let expectedInSkills: Set<String> = [
             "launch", "tap", "type", "press_key", "swipe",
             "wait_for", "assert_visible", "assert_not_visible",
             "screenshot", "home", "shake", "scroll_to",
-            "remember", "condition", "repeat", "long_press",
+            "remember", "long_press",
         ]
         for expected in expectedInSkills {
             XCTAssertTrue(seenTypes.contains(expected),
                 "Step type '\(expected)' not found in any skill")
         }
 
-        // These types are only tested synthetically (SkillParserTests),
-        // not used in any shipped skill yet:
-        // open_url, scroll_to, reset_app, set_network, measure
+        // condition and repeat appear only in skills with no Replay block, which run
+        // through an AI client. These types are only tested synthetically
+        // (SkillParserTests), not replayed by any shipped skill:
+        // condition, repeat, open_url, reset_app, set_network, measure
     }
 
     // MARK: - Header extraction from real files
@@ -251,7 +242,7 @@ final class SkillFileTests: XCTestCase {
             userInfo: [NSLocalizedDescriptionKey: "No .yaml or .md file found for '\(stem)'"])
     }
 
-    /// Return unique skill stems from the skills directory, filtering out legacy/,
+    /// Return unique skill stems from the skills directory, filtering out
     /// dotfile directories (.claude/, .github/), and root-level files — the repo's
     /// docs (README.md, CLA.md) and config (drift-defaults.yaml), never skills.
     /// When both .yaml and .md exist for the same stem, only one entry is returned.
@@ -261,8 +252,6 @@ final class SkillFileTests: XCTestCase {
         var stems: [String] = []
 
         for relPath in allFiles {
-            // Skip legacy directory
-            if relPath.hasPrefix("legacy/") { continue }
             // Skip component definitions (loaded by ComponentLoader, not the skill runner)
             if relPath.hasPrefix("components/") { continue }
             // Skip patterns/ (element patterns, recipes, APP.md files — not skills)
@@ -288,14 +277,24 @@ final class SkillFileTests: XCTestCase {
         return stems.sorted()
     }
 
-    /// Return .yaml skill files for tests that require parsed steps, excluding
-    /// legacy/ and archetypes/ (the latter are framework scenarios driven by the
-    /// runner's .mirroir/ pipeline, not standalone iPhone skills) and root-level
-    /// repo config such as drift-defaults.yaml.
-    private func yamlFilesSkippingLegacy() -> [String] {
-        SkillLibrary.findYAMLFiles(in: Self.skillsDir).filter {
-            !$0.hasPrefix("legacy/") && !$0.hasPrefix("archetypes/") && $0.contains("/")
-        }
+    /// The steps of each SKILL.md under `skills/` that carries a `## Replay` block,
+    /// keyed by its path relative to the skills directory. A malformed block fails.
+    private func replayBlocks() throws -> [(String, [SkillStep])] {
+        try SkillLibrary.findSkillFiles(in: Self.skillsDir)
+            .filter { $0.hasPrefix("skills/") }
+            .sorted()
+            .compactMap { file in
+                let content = try String(contentsOfFile: Self.skillsDir + "/" + file, encoding: .utf8)
+                switch SkillMdReplay.block(in: content) {
+                case .absent:
+                    return nil
+                case .malformed(let reason):
+                    XCTFail("\(file): malformed ## Replay block: \(reason)")
+                    return nil
+                case .yaml(let yaml):
+                    return (file, SkillParser.parseSteps(from: yaml))
+                }
+            }
     }
 
     /// A SkillStep's YAML kind, for comparison.
