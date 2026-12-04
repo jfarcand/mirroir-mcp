@@ -14,11 +14,56 @@
  * the License.
  */
 // ABOUTME: Process-target step argument types — spawn, wait_port, kill, assert_log{,_clean}.
-// ABOUTME: Split from step.rs to keep the grammar file under the 500-line ceiling; behavior unchanged.
+// ABOUTME: A spawn that runs to exit binds `capture_stdout:` variables the later steps expand.
 
 use std::collections::HashMap;
+use std::fmt;
+use std::result::Result as StdResult;
 
 use serde::Deserialize;
+use thiserror::Error;
+
+use crate::parser::env::{expand_bound, is_variable_name};
+
+/// A `capture_stdout:` name refused at parse time.
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+#[error("`{name}` cannot name a variable: use a letter or `_`, then letters, digits and `_`")]
+pub struct VariableNameError {
+    /// The refused name.
+    pub name: String,
+}
+
+/// The name a `spawn:` step binds its standard output to, spelled so a
+/// `${name}` placeholder can reference it.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize)]
+#[serde(try_from = "String")]
+pub struct VariableName(String);
+
+impl VariableName {
+    /// The name as written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for VariableName {
+    type Error = VariableNameError;
+
+    fn try_from(name: String) -> StdResult<Self, Self::Error> {
+        if is_variable_name(&name) {
+            Ok(Self(name))
+        } else {
+            Err(VariableNameError { name })
+        }
+    }
+}
+
+impl fmt::Display for VariableName {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
 
 /// Arguments for `spawn` — start a subprocess managed by the process target.
 /// Either `from: SAMPLE.md` (read the sample's boot block) or an inline
@@ -40,15 +85,43 @@ pub struct SpawnArgs {
     /// Environment variable overrides.
     #[serde(default)]
     pub env: HashMap<String, String>,
-    /// Optional ceiling on subprocess runtime, in seconds.
+    /// Ceiling on the subprocess's runtime, in seconds. Makes the step run
+    /// the process to its exit; past the ceiling its process group is killed
+    /// and the step fails.
     #[serde(default)]
     pub timeout_s: Option<u32>,
-    /// Required exit code (defaults to 0 at dispatch time).
+    /// The exit code the process must end with. Makes the step run the
+    /// process to its exit.
     #[serde(default)]
     pub expect_exit: Option<i32>,
-    /// When set, capture stdout into the named runner variable for `${var}` substitution.
+    /// Bind the process's standard output, trailing newlines trimmed, to this
+    /// variable; the steps after it expand `${name}`. Makes the step run the
+    /// process to its exit.
     #[serde(default)]
-    pub capture_stdout: Option<String>,
+    pub capture_stdout: Option<VariableName>,
+}
+
+impl SpawnArgs {
+    /// Whether the step runs the process to its exit instead of leaving it
+    /// running in the background: any of `timeout_s`, `expect_exit` or
+    /// `capture_stdout` asks for an outcome only an exited process has.
+    #[must_use]
+    pub const fn runs_to_exit(&self) -> bool {
+        self.timeout_s.is_some() || self.expect_exit.is_some() || self.capture_stdout.is_some()
+    }
+
+    /// The step with every variable `bound` holds expanded in its command,
+    /// working directory and environment values.
+    #[must_use]
+    pub fn with_captures(&self, bound: &HashMap<String, String>) -> Self {
+        let mut expanded = self.clone();
+        expanded.command = self.command.as_deref().map(|c| expand_bound(c, bound));
+        expanded.cwd = self.cwd.as_deref().map(|c| expand_bound(c, bound));
+        for value in expanded.env.values_mut() {
+            *value = expand_bound(value, bound);
+        }
+        expanded
+    }
 }
 
 /// Arguments for `wait_port` — block until a TCP port reaches the expected state.
@@ -85,9 +158,21 @@ pub struct KillArgs {
     /// Grace period before `SIGKILL`, in seconds. Defaults to `5`.
     #[serde(default = "default_grace_s")]
     pub grace_s: u32,
-    /// Optional cleanup shell command to run after the process exits.
+    /// A command run once the process has exited, tokenized like `spawn`'s
+    /// `command:`; it must exit 0.
     #[serde(default)]
     pub cleanup: Option<String>,
+}
+
+impl KillArgs {
+    /// The step with every variable `bound` holds expanded in its `cleanup:`.
+    #[must_use]
+    pub fn with_captures(&self, bound: &HashMap<String, String>) -> Self {
+        Self {
+            cleanup: self.cleanup.as_deref().map(|c| expand_bound(c, bound)),
+            ..self.clone()
+        }
+    }
 }
 
 fn default_grace_s() -> u32 {

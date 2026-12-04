@@ -24,15 +24,11 @@ use crate::compile::playwright_keys::{playwright_key_combo, swipe_delta};
 use crate::compile::playwright_measure::emit_measure;
 use crate::error::Result;
 use crate::parser::scenario::Scenario;
-use crate::parser::step::{AssertArgs, SkillStep, TapArgs, TargetKind, TypeArgs, WaitForArgs};
+use crate::parser::step::{AssertArgs, SkillStep, TapArgs, TypeArgs, WaitForArgs};
 use crate::parser::step_args::CaptureSurface;
 use crate::parser::surface::{is_web, step_kind};
 use crate::replay_plan::{ScenarioPlan, Segment};
-
-/// Ceiling, in milliseconds, for a locator action or assertion whose step
-/// declares no `timeout_s` of its own. An `ios` block's run budget grants each
-/// of its steps the same ceiling (`target::ios_budget`).
-pub const DEFAULT_STEP_TIMEOUT_MS: u64 = 30_000;
+use crate::step_budget::DEFAULT_STEP_TIMEOUT_MS;
 
 /// The element a bare `type:` writes into when no `tap:` preceded it: whatever
 /// the page has focused. Naming a target with `into:` is always preferable —
@@ -260,12 +256,12 @@ const fn timeout_ms(timeout_s: Option<u32>) -> u64 {
 /// Anything [`emit_step`] returns, plus [`PlaywrightError::Encode`] when a
 /// capture selector can't be encoded as a JS string literal.
 pub fn emit_steps(scenario: &Scenario, plan: &ScenarioPlan, body: &mut String) -> Result<()> {
-    let foreign: Vec<(TargetKind, Range<usize>)> = plan
+    let foreign: Vec<(CaptureSurface, Range<usize>)> = plan
         .segments()
         .iter()
         .filter_map(|segment| match segment {
-            Segment::Block { kind, range } if *kind != TargetKind::Web => {
-                Some((*kind, range.clone()))
+            Segment::Block { surface, range } if *surface != CaptureSurface::Web => {
+                Some((*surface, range.clone()))
             }
             _ => None,
         })
@@ -301,10 +297,7 @@ fn emit_capture(index: usize, step: &SkillStep, body: &mut String) -> Result<()>
         SkillStep::Judge(args) => {
             // An inline response or a file the scenario supplies wins over the
             // page: the author already said where the text comes from.
-            if args.response_text.is_some()
-                || args.response_file.is_some()
-                || args.response_selector.trim().is_empty()
-            {
+            if args.response.is_some() || args.response_selector.trim().is_empty() {
                 return Ok(());
             }
             let selector = js_string_literal(&args.response_selector, "judge.response_selector")?;
@@ -333,156 +326,35 @@ fn emit_capture(index: usize, step: &SkillStep, body: &mut String) -> Result<()>
     Ok(())
 }
 
+/// Characters JSON leaves raw that end a JavaScript line comment (U+2028,
+/// U+2029), plus NEL (U+0085), which some tools read as a line break.
+const LINE_BREAKING: [(char, &str); 3] = [
+    ('\u{2028}', "\\u2028"),
+    ('\u{2029}', "\\u2029"),
+    ('\u{0085}', "\\u0085"),
+];
+
 /// Encode `s` as a JSON/JS string literal (double-quoted, escapes applied).
+///
+/// The literal holds no raw line terminator, so it stays on one line also
+/// inside a `//` comment of the generated spec (a `remember:` note).
 ///
 /// # Errors
 ///
 /// [`PlaywrightError::Encode`] when `serde_json` fails to encode `s`.
 pub fn js_string_literal(s: &str, context: &str) -> Result<String> {
-    serde_json::to_string(s).map_err(|source| {
-        PlaywrightError::Encode {
-            context: context.to_owned(),
-            source,
+    let mut literal = serde_json::to_string(s).map_err(|source| PlaywrightError::Encode {
+        context: context.to_owned(),
+        source,
+    })?;
+    for (raw, escaped) in LINE_BREAKING {
+        if literal.contains(raw) {
+            literal = literal.replace(raw, escaped);
         }
-        .into()
-    })
+    }
+    Ok(literal)
 }
 
 #[cfg(test)]
-mod tests {
-    use std::error::Error as StdError;
-    use std::result::Result as StdResult;
-
-    use super::*;
-
-    type TestResult = StdResult<(), Box<dyn StdError>>;
-
-    fn emit(step: &SkillStep, ctx: &mut EmitContext) -> StdResult<String, Box<dyn StdError>> {
-        let mut out = String::new();
-        emit_step(step, ctx, &mut out)?;
-        Ok(out)
-    }
-
-    #[test]
-    fn js_string_literal_escapes_special_chars() -> TestResult {
-        assert_eq!(js_string_literal("hello", "ctx")?, "\"hello\"");
-        assert_eq!(js_string_literal("a\"b", "ctx")?, "\"a\\\"b\"");
-        assert_eq!(js_string_literal("line\nfeed", "ctx")?, "\"line\\nfeed\"");
-        Ok(())
-    }
-
-    #[test]
-    fn bare_type_fills_the_element_the_preceding_tap_touched() -> TestResult {
-        let mut ctx = EmitContext::default();
-        let tapped = emit(&SkillStep::Tap(TapArgs::new("email".to_owned())), &mut ctx)?;
-        assert_eq!(
-            tapped,
-            "  await _by(page, \"email\").click({ timeout: 30000 });\n"
-        );
-        let typed = emit(
-            &SkillStep::Type(TypeArgs::new("ada@example.com".to_owned())),
-            &mut ctx,
-        )?;
-        assert_eq!(
-            typed,
-            "  await _by(page, \"email\").fill(\"ada@example.com\", { timeout: 30000 });\n"
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn type_with_no_preceding_touch_falls_back_to_the_focused_element() -> TestResult {
-        let mut ctx = EmitContext::default();
-        let typed = emit(&SkillStep::Type(TypeArgs::new("hi".to_owned())), &mut ctx)?;
-        assert_eq!(
-            typed,
-            "  await page.locator(\":focus\").fill(\"hi\", { timeout: 30000 });\n"
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn type_into_overrides_the_preceding_touch() -> TestResult {
-        let mut ctx = EmitContext::default();
-        let _ = emit(&SkillStep::Tap(TapArgs::new("send".to_owned())), &mut ctx)?;
-        let typed = emit(
-            &SkillStep::Type(TypeArgs {
-                text: "hello".to_owned(),
-                into: Some("prompt-input".to_owned()),
-                last: false,
-                timeout_s: Some(5),
-            }),
-            &mut ctx,
-        )?;
-        assert_eq!(
-            typed,
-            "  await _by(page, \"prompt-input\").fill(\"hello\", { timeout: 5000 });\n"
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn assert_visible_gains_contains_and_last() -> TestResult {
-        let mut ctx = EmitContext::default();
-        let plain = emit(
-            &SkillStep::AssertVisible(AssertArgs::new("welcome".to_owned())),
-            &mut ctx,
-        )?;
-        assert_eq!(
-            plain,
-            "  await expect(_by(page, \"welcome\")).toBeVisible({ timeout: 30000 });\n"
-        );
-        let contains = emit(
-            &SkillStep::AssertVisible(AssertArgs {
-                label: "message-agent".to_owned(),
-                contains: Some("4".to_owned()),
-                last: true,
-                timeout_s: None,
-            }),
-            &mut ctx,
-        )?;
-        assert_eq!(
-            contains,
-            "  await expect(_by(page, \"message-agent\").last()).toContainText(\"4\", { timeout: 30000 });\n"
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn assert_not_visible_inverts_whichever_matcher_the_arguments_select() -> TestResult {
-        let mut ctx = EmitContext::default();
-        let hidden = emit(
-            &SkillStep::AssertNotVisible(AssertArgs::new("error-toast".to_owned())),
-            &mut ctx,
-        )?;
-        assert_eq!(
-            hidden,
-            "  await expect(_by(page, \"error-toast\")).toBeHidden({ timeout: 30000 });\n"
-        );
-        let lacks = emit(
-            &SkillStep::AssertNotVisible(AssertArgs {
-                label: "status".to_owned(),
-                contains: Some("Error".to_owned()),
-                last: false,
-                timeout_s: None,
-            }),
-            &mut ctx,
-        )?;
-        assert_eq!(
-            lacks,
-            "  await expect(_by(page, \"status\")).not.toContainText(\"Error\", { timeout: 30000 });\n"
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn swipe_parks_the_pointer_before_it_scrolls() -> TestResult {
-        let mut ctx = EmitContext::default();
-        let swiped = emit(&SkillStep::Swipe("down".to_owned()), &mut ctx)?;
-        assert_eq!(
-            swiped,
-            "  await _center(page);\n  await page.mouse.wheel(0, 300);\n"
-        );
-        Ok(())
-    }
-}
+#[path = "playwright_emit_tests.rs"]
+mod tests;

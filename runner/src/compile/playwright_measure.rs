@@ -43,7 +43,9 @@ pub fn emit_measure(args: &MeasureArgs, ctx: &mut EmitContext, out: &mut String)
     let until = js_string_literal(&until_label, "measure until label")?;
     let timeout_ms = args
         .max_seconds
-        .map_or(DEFAULT_MEASURE_TIMEOUT_MS, |secs| (secs * 1000.0) as u64);
+        .map_or(DEFAULT_MEASURE_TIMEOUT_MS, |ceiling| {
+            u64::try_from(ceiling.duration().as_millis()).unwrap_or(u64::MAX)
+        });
     writeln!(out, "  {{")?;
     writeln!(out, "    const _t0 = Date.now();")?;
     if let Some(action) = action {

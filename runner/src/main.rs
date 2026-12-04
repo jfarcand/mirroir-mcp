@@ -23,24 +23,27 @@
 //! parent `AGENTS.md` for the Rust discipline this workspace enforces.
 
 use std::env as std_env;
+use std::error::Error as StdError;
 use std::fs;
-use std::io;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{ArgGroup, Parser, Subcommand, ValueEnum};
 use tokio::runtime::Builder as TokioRuntimeBuilder;
+use tokio::select;
 use tracing::{error, info};
 
 mod accept;
 mod baseline_coverage;
 mod compile;
 mod cross_surface_error;
+mod cross_surface_plan;
 /// Test-only: the emitter → runner seam with mirroir-mcp's `generate_skill`.
 #[cfg(test)]
 mod emitted_scenario_contract;
 mod error;
 mod http_error;
+mod interrupt;
 mod ios_error;
 mod logging;
 mod maestro;
@@ -48,6 +51,7 @@ mod mirroir;
 mod oracle;
 mod parser;
 mod replay;
+mod replay_context;
 mod replay_cross_surface;
 mod replay_dispatch;
 mod replay_ios;
@@ -58,6 +62,8 @@ mod replay_step;
 mod replay_target;
 mod scenario_set;
 mod scene_error;
+mod step_budget;
+mod subprocess;
 mod target;
 mod tls;
 mod verdict;
@@ -65,16 +71,23 @@ mod verdict;
 use crate::accept::{AcceptArgs, run_accept};
 use crate::compile::emit::emit_playwright;
 use crate::error::{Result, RunnerError};
+use crate::interrupt::next_interrupt;
 use crate::logging::init_tracing;
 use crate::maestro::cli::{ImportArgs, run_import};
 use crate::mirroir::lock::LockfileMode;
 use crate::mirroir::pack_install::{PackArgs, run_pack};
-use crate::mirroir::run::{MirroirRunOptions, run_mirroir, run_mirroir_autodiscover};
+use crate::mirroir::run::{run_mirroir, run_mirroir_autodiscover};
+use crate::mirroir::run_options::{AfterCompose, ComposeMode, MirroirRunOptions};
 use crate::oracle::baseline::BaselineMode;
 use crate::oracle::drift::{DriftVerdict, detect_drift};
-use crate::parser::step::{ResponseDriftConfig, TargetKind};
-use crate::replay::{ReplayRoots, ScenarioSet, load_scenario, run_sample, run_scenario};
+use crate::parser::drift_thresholds::UnitRatio;
+use crate::parser::scenario::load_scenario;
+use crate::parser::scenario_set::ScenarioSet;
+use crate::parser::step::{CaptureSurface, ResponseDriftConfig};
+use crate::replay::run_scenario;
+use crate::replay_context::ReplayRoots;
 use crate::replay_plan::ScenarioPlan;
+use crate::replay_sample::run_sample;
 use crate::verdict::RunVerdict;
 
 /// Formats `--emit` can compile a scenario into.
@@ -103,6 +116,11 @@ enum Command {
 #[derive(Parser, Debug)]
 #[command(name = "mirroir-run", version, about, long_about = None)]
 #[command(args_conflicts_with_subcommands = true, subcommand_negates_reqs = true)]
+#[command(group(
+    ArgGroup::new("mode")
+        .args(["sample", "validate", "run_scenario", "emit", "diff_text", "config"])
+        .multiple(false)
+))]
 struct Cli {
     /// The `accept` / `pack` / `import` subcommand; absent for every ordinary run.
     #[command(subcommand)]
@@ -114,7 +132,7 @@ struct Cli {
     /// `--scenarios`, and runs each scenario YAML (resolved relative to the
     /// sample dir) through the full step dispatcher. Scenarios may use
     /// `spawn: { from: SAMPLE.md, ... }` to inherit boot defaults.
-    #[arg(long, conflicts_with_all = ["validate", "run_scenario"])]
+    #[arg(long)]
     sample: Option<PathBuf>,
 
     /// Validate a single scenario YAML file and exit.
@@ -125,7 +143,7 @@ struct Cli {
     /// steps are split by a runner-side step — that shape would need a second
     /// browser context and cannot replay as written. Useful for CI gating of
     /// scenarios authored by the recorder.
-    #[arg(long, conflicts_with_all = ["sample", "run_scenario"])]
+    #[arg(long)]
     validate: Option<PathBuf>,
 
     /// Execute a single scenario YAML file end-to-end (no sample context).
@@ -134,7 +152,7 @@ struct Cli {
     /// dispatch; a scenario that evaluates none of them is a failure, not a
     /// pass. Scenarios that use `spawn: { from: SAMPLE.md }` are rejected —
     /// use `--sample` mode for those.
-    #[arg(long, conflicts_with_all = ["sample", "validate", "emit"])]
+    #[arg(long)]
     run_scenario: Option<PathBuf>,
 
     /// Compile to disk without running: `--emit playwright <path>` writes the
@@ -145,8 +163,7 @@ struct Cli {
     /// narrowed by `--scenarios`) or a single scenario YAML. The directories it
     /// writes are the ones a run executes, so the reviewed spec is the spec
     /// that runs.
-    #[arg(long, value_enum, value_name = "FORMAT", requires = "path",
-          conflicts_with_all = ["sample", "validate", "run_scenario", "diff_text"])]
+    #[arg(long, value_enum, value_name = "FORMAT", requires = "path")]
     emit: Option<EmitFormat>,
 
     /// Sample directory or scenario YAML to compile. Only meaningful with
@@ -160,18 +177,13 @@ struct Cli {
     ///
     /// Exits 0 on Match and 65 on Drift — the same code every drifted run
     /// returns. Takes two paths: baseline and current.
-    #[arg(
-        long,
-        num_args = 2,
-        value_names = ["BASELINE", "CURRENT"],
-        conflicts_with_all = ["sample", "validate", "run_scenario", "emit"],
-    )]
+    #[arg(long, num_args = 2, value_names = ["BASELINE", "CURRENT"])]
     diff_text: Option<Vec<PathBuf>>,
 
     /// Levenshtein threshold for `--diff-text` mode. Values above this are
     /// classified as Drift; values at or below are Match.
-    #[arg(long, default_value_t = 0.2)]
-    levenshtein_threshold: f64,
+    #[arg(long, default_value = "0.2")]
+    levenshtein_threshold: UnitRatio,
 
     /// Scenario set to run. When omitted, the `.mirroir/` pipeline honors the
     /// config's `default_set` (falling back to `must_pass`); the `--sample`
@@ -199,7 +211,7 @@ struct Cli {
     /// `~/.mirroir/skills/`, lockfile freshness check, compose into
     /// `.mirroir/.build/`, then replay each sample through the existing
     /// `run_sample` machinery.
-    #[arg(long, conflicts_with_all = ["sample", "validate", "run_scenario", "emit", "diff_text"])]
+    #[arg(long)]
     config: Option<PathBuf>,
 
     /// Skip loading `mirroir.local.yaml` (CI-friendly).
@@ -253,13 +265,32 @@ fn main() -> ExitCode {
         }
     };
 
-    match runtime.block_on(run(&cli)) {
+    // A stopping signal drops the run future: every process registry and
+    // spawned group it holds is dropped with it, which SIGKILLs each group, so
+    // Ctrl-C or a cancelled CI job leaves no server bound to its port.
+    let outcome = runtime.block_on(async {
+        select! {
+            outcome = run(&cli) => outcome,
+            signal = next_interrupt() => match signal {
+                Ok(signal) => Err(RunnerError::Interrupted { signal }),
+                Err(source) => Err(RunnerError::Io {
+                    context: "install the SIGINT / SIGTERM handlers".to_owned(),
+                    source,
+                }),
+            },
+        }
+    });
+    match outcome {
         Ok(verdict) => {
             info!(verdict = %verdict, exit_code = verdict.exit_code(), "mirroir-run finished");
             ExitCode::from(verdict.exit_code())
         }
         Err(e) => {
-            error!(error = %e, exit_code = e.exit_code(), "mirroir-run failed");
+            error!(
+                error = &e as &dyn StdError,
+                exit_code = e.exit_code(),
+                "mirroir-run failed"
+            );
             ExitCode::from(e.exit_code())
         }
     }
@@ -291,7 +322,7 @@ async fn run(cli: &Cli) -> Result<RunVerdict> {
             name = %scenario.name,
             steps = scenario.steps.len(),
             web_block = ?plan.web(),
-            ios_block = ?plan.block(TargetKind::Ios),
+            ios_block = ?plan.block(CaptureSurface::Ios),
             segments = plan.segments().len(),
             tags = ?scenario.tags,
             "scenario validated"
@@ -318,9 +349,12 @@ async fn run(cli: &Cli) -> Result<RunVerdict> {
     // .mirroir/ pipeline — explicit --config OR bare invocation with autodiscovery.
     let mirroir_options = MirroirRunOptions {
         lockfile_mode: lockfile_mode_from_cli(cli),
-        compose_only: cli.compose_only,
-        recompose: cli.recompose,
-        no_compose: cli.no_compose,
+        compose: compose_mode_from_cli(cli),
+        after_compose: if cli.compose_only {
+            AfterCompose::Stop
+        } else {
+            AfterCompose::Replay
+        },
         no_local: cli.no_local,
     };
     if let Some(path) = &cli.config {
@@ -341,9 +375,8 @@ async fn run(cli: &Cli) -> Result<RunVerdict> {
 /// test, and a compile failure is an `Err` like any other.
 async fn run_emit(cli: &Cli, format: EmitFormat) -> Result<RunVerdict> {
     let Some(target) = cli.path.as_deref() else {
-        return Err(RunnerError::Io {
-            context: "--emit needs a sample directory or scenario file".to_owned(),
-            source: io::Error::new(io::ErrorKind::InvalidInput, "missing PATH"),
+        return Err(RunnerError::Usage {
+            reason: "--emit needs a sample directory or scenario file as PATH",
         });
     };
     let cwd = std_env::current_dir().map_err(|source| RunnerError::Io {
@@ -365,6 +398,16 @@ async fn run_emit(cli: &Cli, format: EmitFormat) -> Result<RunVerdict> {
     Ok(RunVerdict::Pass)
 }
 
+fn compose_mode_from_cli(cli: &Cli) -> ComposeMode {
+    if cli.no_compose {
+        ComposeMode::Reuse
+    } else if cli.recompose {
+        ComposeMode::Fresh
+    } else {
+        ComposeMode::Incremental
+    }
+}
+
 fn lockfile_mode_from_cli(cli: &Cli) -> LockfileMode {
     if cli.frozen {
         LockfileMode::Frozen
@@ -381,16 +424,11 @@ fn lockfile_mode_from_cli(cli: &Cli) -> LockfileMode {
 /// returns [`RunVerdict::Drift`] when drift exceeded the configured threshold —
 /// which the binary turns into exit code 65, the same code every drifted run
 /// uses.
-fn run_diff_text(paths: &[PathBuf], threshold: f64) -> Result<RunVerdict> {
-    // Clap enforces num_args = 2; defensive read.
-    let [baseline_path, current_path] = match paths {
-        [b, c] => [b.as_path(), c.as_path()],
-        _ => {
-            return Err(RunnerError::Io {
-                context: "--diff-text requires exactly two paths".to_owned(),
-                source: io::Error::new(io::ErrorKind::InvalidInput, "expected two paths"),
-            });
-        }
+fn run_diff_text(paths: &[PathBuf], threshold: UnitRatio) -> Result<RunVerdict> {
+    let [baseline_path, current_path] = paths else {
+        return Err(RunnerError::Usage {
+            reason: "--diff-text takes exactly two paths: BASELINE and CURRENT",
+        });
     };
     let baseline = fs::read_to_string(baseline_path).map_err(|source| RunnerError::Io {
         context: format!("read baseline {}", baseline_path.display()),
@@ -403,7 +441,7 @@ fn run_diff_text(paths: &[PathBuf], threshold: f64) -> Result<RunVerdict> {
     let config = ResponseDriftConfig {
         max_levenshtein_pct: threshold,
     };
-    let verdict = detect_drift(&baseline, &current, &config);
+    let verdict = detect_drift(&baseline, &current, config);
     match verdict {
         DriftVerdict::Match {
             fingerprint_similarity,

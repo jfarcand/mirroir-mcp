@@ -18,11 +18,11 @@
 
 use std::ops::Range;
 
+use crate::cross_surface_plan::validate_cross_surface;
 use crate::error::{Result, RunnerError};
 use crate::parser::step::{SkillStep, TargetArgs, TargetKind};
 use crate::parser::step_args::CaptureSurface;
 use crate::parser::surface::{is_annotation, is_device_step, is_web};
-use crate::replay_cross_surface::validate_cross_surface;
 use crate::replay_target::{
     block_not_contiguous, check_hook, check_ios_block, check_target, no_web_target,
 };
@@ -37,7 +37,7 @@ pub enum Segment {
     /// run as one invocation of the surface's engine.
     Block {
         /// The surface the block drives.
-        kind: TargetKind,
+        surface: CaptureSurface,
         /// Step indices, opening `target:` included.
         range: Range<usize>,
     },
@@ -98,8 +98,8 @@ impl ScenarioPlan {
         while index < steps.len() {
             let step = &steps[index];
             if let SkillStep::Target(target) = step {
-                check_target(index, target)?;
-                if let Some(first) = opened_block(&segments, target.kind) {
+                let surface = check_target(index, target)?;
+                if let Some(first) = opened_block(&segments, surface) {
                     return Err(RunnerError::SurfaceDeclaredTwice {
                         surface: target.kind,
                         first: first.start,
@@ -107,11 +107,11 @@ impl ScenarioPlan {
                     });
                 }
                 let end = block_end(steps, index, target.kind);
-                if target.kind == TargetKind::Ios {
+                if surface == CaptureSurface::Ios {
                     check_ios_block(steps, index..end)?;
                 }
                 segments.push(Segment::Block {
-                    kind: target.kind,
+                    surface,
                     range: index..end,
                 });
                 index = end;
@@ -120,7 +120,7 @@ impl ScenarioPlan {
             if is_web(step) {
                 return Err(device_step_outside_a_block(steps, &segments, index));
             }
-            check_hook(steps, index, opened_block(&segments, TargetKind::Ios))?;
+            check_hook(steps, index, opened_block(&segments, CaptureSurface::Ios))?;
             segments.push(Segment::Hook(index));
             index += 1;
         }
@@ -139,29 +139,22 @@ impl ScenarioPlan {
         &self.segments
     }
 
-    /// The step range of the block `kind` opens, if the scenario has one.
+    /// The step range of the `surface` block, if the scenario has one.
     #[must_use]
-    pub fn block(&self, kind: TargetKind) -> Option<Range<usize>> {
-        self.segments.iter().find_map(|segment| match segment {
-            Segment::Block { kind: k, range } if *k == kind => Some(range.clone()),
-            _ => None,
-        })
+    pub fn block(&self, surface: CaptureSurface) -> Option<Range<usize>> {
+        opened_block(&self.segments, surface)
     }
 
     /// The scenario's web block, if it has one.
     #[must_use]
     pub fn web(&self) -> Option<Range<usize>> {
-        self.block(TargetKind::Web)
+        self.block(CaptureSurface::Web)
     }
 
     /// Whether a block runs the surface a `cross_surface` capture reads.
     #[must_use]
     pub fn opens(&self, surface: CaptureSurface) -> bool {
-        let kind = match surface {
-            CaptureSurface::Web => TargetKind::Web,
-            CaptureSurface::Ios => TargetKind::Ios,
-        };
-        self.block(kind).is_some()
+        self.block(surface).is_some()
     }
 
     /// The `target: { kind: web }` step the web block opens with.
@@ -183,10 +176,10 @@ impl ScenarioPlan {
     }
 }
 
-/// The range of the `kind` block already planned, if one opened.
-fn opened_block(segments: &[Segment], kind: TargetKind) -> Option<Range<usize>> {
+/// The range of the `surface` block already planned, if one opened.
+fn opened_block(segments: &[Segment], surface: CaptureSurface) -> Option<Range<usize>> {
     segments.iter().find_map(|segment| match segment {
-        Segment::Block { kind: k, range } if *k == kind => Some(range.clone()),
+        Segment::Block { surface: s, range } if *s == surface => Some(range.clone()),
         _ => None,
     })
 }
@@ -219,7 +212,7 @@ fn device_step_outside_a_block(
     index: usize,
 ) -> RunnerError {
     let last_block = segments.iter().rev().find_map(|segment| match segment {
-        Segment::Block { kind, range } => Some((*kind, range.clone())),
+        Segment::Block { surface, range } => Some((surface.target_kind(), range.clone())),
         Segment::Hook(_) => None,
     });
     match last_block {

@@ -13,8 +13,8 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Process target — implements spawn/kill/wait_port/assert_log{,_clean} step variants.
-// ABOUTME: Uses tokio::process::Command + nix SIGTERM, captures stdout/stderr to a temp log file.
+// ABOUTME: Process target — spawn (in the background or to its exit), kill, wait_port, assert_log{,_clean}.
+// ABOUTME: Each subprocess leads its own process group, logged to a temp file, killed with its group on drop.
 
 use std::collections::HashMap;
 use std::fs as stdfs;
@@ -25,103 +25,139 @@ use std::time::Duration;
 
 use tempfile::TempDir;
 use tokio::fs;
-use tokio::process::{Child, Command};
 use tokio::task::JoinHandle;
 use tokio::time::{Instant, sleep, timeout};
 use tracing::{debug, info, warn};
 
 use crate::error::{Result, RunnerError};
 use crate::parser::step::{AssertLogArgs, AssertLogCleanArgs, KillArgs, SpawnArgs, WaitPortArgs};
-use crate::target::process_log::{
-    build_regex, pump_streams, send_group_sigkill, send_group_sigterm,
-};
+use crate::subprocess::GroupChild;
+use crate::target::process_command::{command_for, describe_exit, run_cleanup};
+use crate::target::process_error::ProcessError;
+use crate::target::process_log::{StdoutCapture, build_regex, pump_streams};
 use crate::target::process_port::wait_for_port;
 
 /// Default poll deadline for `assert_log:` when the YAML omits `timeout_s`.
 const ASSERT_LOG_DEFAULT_TIMEOUT_S: u32 = 5;
 
+/// How long a spawn that runs to its exit may take when it names no
+/// `timeout_s:` — an `expect_exit:` or `capture_stdout:` alone.
+const RUN_TO_EXIT_DEFAULT_TIMEOUT_S: u32 = 300;
+
+/// How long a stopped process's log pump may take to drain. Only a process
+/// that escaped its group (a daemon that called `setsid`) can still hold the
+/// pipe past its parent's death; the log keeps what arrived before it.
+const LOG_PUMP_JOIN_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// The log pump: copies the child's output into its log and returns what its
+/// stdout carried when the spawn captures it.
+type LogPump = JoinHandle<io::Result<Vec<u8>>>;
+
 /// Runtime state for one subprocess that was started by a `spawn:` step.
 struct ProcessHandle {
-    child: Option<Child>,
+    /// The live process; `None` once it has exited or been killed.
+    child: Option<GroupChild>,
     log_path: PathBuf,
     /// Owned tempdir — dropped (and unlinked) when the handle is dropped.
     _log_dir: TempDir,
-    log_pump: Option<JoinHandle<io::Result<()>>>,
+    log_pump: Option<LogPump>,
 }
 
 /// In-memory registry of subprocesses managed by the runner.
 ///
 /// Step dispatchers call [`Self::spawn`] / [`Self::kill_process`] /
 /// [`Self::wait_port`] / [`Self::assert_log`] / [`Self::assert_log_clean`]
-/// in scenario order. A registry instance is scoped to a single scenario
-/// run: when it drops, `kill_on_drop(true)` on the underlying [`Child`]
-/// ensures no subprocess leaks past the run.
+/// in scenario order. A registry instance is scoped to a scenario run or a
+/// sample session: every process it holds leads its own process group, and
+/// dropping the registry — an error path, or the run future dropped on
+/// Ctrl-C — SIGKILLs each group still alive (see [`GroupChild`]).
+///
+/// It also holds the variables `spawn: { capture_stdout: … }` steps bound,
+/// which the steps after them expand.
 #[derive(Default)]
 pub struct ProcessRegistry {
     processes: HashMap<String, ProcessHandle>,
+    variables: HashMap<String, String>,
 }
 
 impl ProcessRegistry {
-    /// Implements the `spawn:` step. Parses `args.command` with shell-words
-    /// (no shell layer, signals reach the real child), captures stdout +
-    /// stderr to a temp log file, and registers the resulting handle.
+    /// Implements the `spawn:` step. Tokenizes `args.command` with
+    /// shell-words (no shell layer, signals reach the real child) and
+    /// captures stdout + stderr to a temp log file.
     ///
-    /// `args.from` (i.e. `from: SAMPLE.md`) is reserved for the SAMPLE.md
-    /// integration commit; without an inline `command:`, this method returns
-    /// [`RunnerError::SpawnMissingSource`] rather than silently no-op'ing.
+    /// A plain spawn leaves the process running in the background. A spawn
+    /// that names `timeout_s`, `expect_exit` or `capture_stdout` runs it to
+    /// its exit within the step: past `timeout_s` (default
+    /// [`RUN_TO_EXIT_DEFAULT_TIMEOUT_S`]) its group is killed and the step
+    /// fails; an exit code other than `expect_exit` (default 0) fails the
+    /// step; and `capture_stdout` binds what it printed. Any spawn may reuse
+    /// the id of a process that has exited or been killed — a new handle and
+    /// log replace the old one — so scenarios sharing a session registry can
+    /// each spawn and kill the same helper.
     ///
     /// # Errors
     ///
-    /// * [`RunnerError::DuplicateProcessId`] when the id is already live.
-    /// * [`RunnerError::SpawnMissingSource`] when neither `command` nor `from` is provided.
-    /// * [`RunnerError::ProcessSpawn`] on shell-words parse failure or `Command::spawn` failure.
+    /// * [`ProcessError::DuplicateProcessId`] when the id is already live.
+    /// * [`ProcessError::SpawnMissingSource`] when neither `command` nor `from` is provided.
+    /// * [`ProcessError::CommandLine`] / [`ProcessError::EmptyCommand`] for a
+    ///   command line that does not tokenize into a program.
+    /// * [`ProcessError::Spawn`] when the process cannot start.
     /// * [`RunnerError::Io`] when the temp log directory cannot be created.
-    pub fn spawn(&mut self, args: &SpawnArgs) -> Result<()> {
-        if self.processes.contains_key(&args.id) {
-            return Err(RunnerError::DuplicateProcessId {
+    /// * [`ProcessError::Timeout`], [`ProcessError::UnexpectedExit`] and
+    ///   [`ProcessError::LogPump`] for a spawn run to its exit.
+    pub async fn spawn(&mut self, args: &SpawnArgs) -> Result<()> {
+        if self.is_live(&args.id) {
+            return Err(ProcessError::DuplicateProcessId {
                 id: args.id.clone(),
-            });
+            }
+            .into());
         }
-        self.spawn_internal(args)
+        self.start(args)?;
+        if args.runs_to_exit() {
+            self.run_to_exit(args).await?;
+        }
+        Ok(())
     }
 
-    /// Idempotent variant of [`Self::spawn`] used in `boot_once: true` sample
-    /// runs: when the id is already live, returns `Ok(())` and logs instead of
-    /// erroring. Useful when scenarios declare `spawn: { from: SAMPLE.md }`
-    /// for portability with per-scenario runs but the sample driver already
-    /// owns the shared subprocess.
+    /// Variant of [`Self::spawn`] for `boot_once: true` sample runs: when the
+    /// id is already live — the session boot — returns `Ok(())` and logs
+    /// instead of erroring, so a scenario's `spawn: { from: SAMPLE.md }`
+    /// stays portable between per-scenario and session-scoped runs.
     ///
     /// # Errors
     ///
-    /// Same as [`Self::spawn`] except [`RunnerError::DuplicateProcessId`] is
-    /// never returned.
-    pub fn ensure_spawned(&mut self, args: &SpawnArgs) -> Result<()> {
-        if self.processes.contains_key(&args.id) {
+    /// Same as [`Self::spawn`] except [`ProcessError::DuplicateProcessId`] is
+    /// never returned for a live process.
+    pub async fn ensure_spawned(&mut self, args: &SpawnArgs) -> Result<()> {
+        if self.is_live(&args.id) {
             info!(id = %args.id, "ensure_spawned: id already live; skipping re-spawn");
             return Ok(());
         }
-        self.spawn_internal(args)
+        self.spawn(args).await
     }
 
-    fn spawn_internal(&mut self, args: &SpawnArgs) -> Result<()> {
-        let Some(command_line) = args.command.as_deref() else {
-            return Err(RunnerError::SpawnMissingSource {
-                id: args.id.clone(),
-            });
-        };
+    /// Whether `id` names a process that is still running.
+    #[must_use]
+    pub fn is_live(&self, id: &str) -> bool {
+        self.processes
+            .get(id)
+            .is_some_and(|handle| handle.child.is_some())
+    }
 
-        let parts = shell_words::split(command_line).map_err(|err| RunnerError::ProcessSpawn {
-            id: args.id.clone(),
-            command: command_line.to_owned(),
-            source: io::Error::new(io::ErrorKind::InvalidInput, err.to_string()),
-        })?;
-        let Some((program, prog_args)) = parts.split_first() else {
-            return Err(RunnerError::ProcessSpawn {
+    /// The variables `capture_stdout:` steps have bound so far.
+    #[must_use]
+    pub const fn variables(&self) -> &HashMap<String, String> {
+        &self.variables
+    }
+
+    fn start(&mut self, args: &SpawnArgs) -> Result<()> {
+        let Some(command_line) = args.command.as_deref() else {
+            return Err(ProcessError::SpawnMissingSource {
                 id: args.id.clone(),
-                command: command_line.to_owned(),
-                source: io::Error::new(io::ErrorKind::InvalidInput, "empty command"),
-            });
+            }
+            .into());
         };
+        let mut cmd = command_for(&args.id, command_line)?;
 
         let log_dir = TempDir::new().map_err(|source| RunnerError::Io {
             context: format!("create tempdir for spawn `{}`", args.id),
@@ -135,51 +171,37 @@ impl ProcessRegistry {
             source,
         })?;
 
-        let mut cmd = Command::new(program);
-        cmd.args(prog_args);
         if let Some(cwd) = &args.cwd {
             cmd.current_dir(cwd);
         }
-        for (k, v) in &args.env {
-            cmd.env(k, v);
-        }
-        cmd.stdin(Stdio::null());
-        cmd.stdout(Stdio::piped());
-        cmd.stderr(Stdio::piped());
-        cmd.kill_on_drop(true);
-        // Put the child in its own process group (pgid == child pid) so kill can
-        // signal the whole tree — a `sh -c '<cmd>'` forks `<cmd>`, and killing
-        // only the shell would orphan it (and leave the stdout/stderr pipe open,
-        // hanging the log-pump join). Group teardown also stops real boot trees
-        // (server + forked workers) leaking across samples.
-        #[cfg(unix)]
-        cmd.process_group(0);
-
-        let mut child = cmd.spawn().map_err(|source| RunnerError::ProcessSpawn {
-            id: args.id.clone(),
-            command: command_line.to_owned(),
-            source,
-        })?;
-
-        let stdout = child
-            .stdout
-            .take()
-            .ok_or_else(|| RunnerError::ProcessControl {
+        cmd.envs(&args.env)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut child =
+            GroupChild::spawn(&args.id, &mut cmd).map_err(|source| ProcessError::Spawn {
                 id: args.id.clone(),
-                context: "captured stdout missing".to_owned(),
-                source: io::Error::other("Stdio::piped did not yield a handle"),
+                command: command_line.to_owned(),
+                source,
             })?;
-        let stderr = child
-            .stderr
-            .take()
-            .ok_or_else(|| RunnerError::ProcessControl {
+        let streams = (
+            child.child_mut().stdout.take(),
+            child.child_mut().stderr.take(),
+        );
+        let (Some(stdout), Some(stderr)) = streams else {
+            return Err(ProcessError::Control {
                 id: args.id.clone(),
-                context: "captured stderr missing".to_owned(),
-                source: io::Error::other("Stdio::piped did not yield a handle"),
-            })?;
-
-        let pump_path = log_path.clone();
-        let log_pump = tokio::spawn(pump_streams(stdout, stderr, pump_path));
+                context: "take the piped stdout and stderr",
+                source: io::Error::from(io::ErrorKind::BrokenPipe),
+            }
+            .into());
+        };
+        let capture = if args.capture_stdout.is_some() {
+            StdoutCapture::Keep
+        } else {
+            StdoutCapture::Discard
+        };
+        let log_pump = tokio::spawn(pump_streams(stdout, stderr, log_path.clone(), capture));
 
         info!(
             id = %args.id,
@@ -187,7 +209,6 @@ impl ProcessRegistry {
             log = %log_path.display(),
             "spawned subprocess"
         );
-
         self.processes.insert(
             args.id.clone(),
             ProcessHandle {
@@ -200,69 +221,112 @@ impl ProcessRegistry {
         Ok(())
     }
 
-    /// Implements the `kill:` step. Sends SIGTERM (unix), waits `grace_s`
-    /// seconds for graceful exit, then SIGKILLs and waits again. The log
-    /// pump task is awaited so subsequent [`Self::assert_log`] calls see
-    /// the final output.
+    /// Wait for a just-started spawn to exit, then check its exit code and
+    /// bind its captured stdout.
+    async fn run_to_exit(&mut self, args: &SpawnArgs) -> Result<()> {
+        let handle = self.handle_mut(&args.id)?;
+        let Some(mut child) = handle.child.take() else {
+            return Ok(());
+        };
+        let timeout_s = args.timeout_s.unwrap_or(RUN_TO_EXIT_DEFAULT_TIMEOUT_S);
+        let ceiling = Duration::from_secs(u64::from(timeout_s));
+        let Ok(waited) = timeout(ceiling, child.wait()).await else {
+            child.kill().await.map_err(|source| ProcessError::Control {
+                id: args.id.clone(),
+                context: "kill a spawn past its timeout",
+                source,
+            })?;
+            join_pump(&args.id, handle.log_pump.take()).await?;
+            return Err(ProcessError::Timeout {
+                id: args.id.clone(),
+                timeout_s,
+            }
+            .into());
+        };
+        let status = waited.map_err(|source| ProcessError::Control {
+            id: args.id.clone(),
+            context: "wait for a spawn to exit",
+            source,
+        })?;
+        // The group may hold a forked helper still writing the pipe; dropping
+        // the handle SIGKILLs the group, which closes it.
+        drop(child);
+        let stdout = join_pump(&args.id, handle.log_pump.take()).await?;
+        let expected = args.expect_exit.unwrap_or(0);
+        if status.code() != Some(expected) {
+            return Err(ProcessError::UnexpectedExit {
+                id: args.id.clone(),
+                expected,
+                actual: describe_exit(status),
+            }
+            .into());
+        }
+        info!(id = %args.id, status = %describe_exit(status), "subprocess ran to its exit");
+        if let Some(name) = &args.capture_stdout {
+            let text = String::from_utf8_lossy(&stdout);
+            let value = text.trim_end_matches(['\n', '\r']).to_owned();
+            debug!(id = %args.id, variable = %name, "bound captured stdout");
+            self.variables.insert(name.as_str().to_owned(), value);
+        }
+        Ok(())
+    }
+
+    /// Implements the `kill:` step: waits up to `grace_s` for the process to
+    /// exit on its own, then SIGTERMs its process group and waits up to
+    /// `grace_s` again, then SIGKILLs the group and the process — so a step
+    /// can take up to twice `grace_s`. The log pump is joined so later
+    /// [`Self::assert_log`] calls see the final output, and the step's
+    /// `cleanup:` command, if any, runs once the process is gone — also when
+    /// it had already exited (a spawn run to its exit, or an earlier `kill:`).
     ///
     /// The handle stays in the registry with `child = None` afterwards, so
     /// post-mortem `assert_log:` steps can still read the captured log.
-    /// Re-spawning the same id is rejected via [`RunnerError::DuplicateProcessId`].
     ///
     /// # Errors
     ///
-    /// * [`RunnerError::UnknownProcess`] when no spawn matches the id.
-    /// * [`RunnerError::ProcessControl`] when SIGKILL fails.
+    /// * [`ProcessError::UnknownProcess`] when no spawn matches the id.
+    /// * [`ProcessError::Control`] when killing or reaping the process fails.
+    /// * [`ProcessError::LogPump`] when copying its output into the log failed.
+    /// * Anything [`run_cleanup`] returns.
     pub async fn kill_process(&mut self, args: &KillArgs) -> Result<()> {
-        let handle =
-            self.processes
-                .get_mut(&args.id)
-                .ok_or_else(|| RunnerError::UnknownProcess {
-                    id: args.id.clone(),
-                })?;
+        self.stop(&args.id, args.grace_s).await?;
+        if let Some(cleanup) = &args.cleanup {
+            run_cleanup(&args.id, cleanup).await?;
+        }
+        Ok(())
+    }
+
+    async fn stop(&mut self, id: &str, grace_s: u32) -> Result<()> {
+        let handle = self.handle_mut(id)?;
         let Some(mut child) = handle.child.take() else {
-            // Already torn down by a prior `kill:` step — treat as idempotent.
-            info!(id = %args.id, "kill: child already terminated; skipping");
+            info!(id, "kill: child already terminated; skipping");
             return Ok(());
         };
-
-        // Graceful-shutdown semantics: wait up to `grace_s` for *natural*
-        // exit first, then SIGTERM, then SIGKILL. Sending SIGTERM as the
-        // first move races fast subprocesses that haven't yet flushed their
-        // stdout — `/bin/sh -c 'echo X'` typically loses output if SIGTERMed
-        // before exec'ing `echo`.
-        let grace = Duration::from_secs(u64::from(args.grace_s));
+        let grace = Duration::from_secs(u64::from(grace_s));
+        // Waiting for a natural exit first keeps a fast subprocess from losing
+        // output it has not flushed yet — `/bin/sh -c 'echo X'` typically
+        // loses it if SIGTERMed before exec'ing `echo`.
         let natural = matches!(timeout(grace, child.wait()).await, Ok(Ok(_)));
-
         let graceful = if natural {
             true
         } else {
-            // Signal the whole process GROUP, not just the direct child: a
-            // `sh -c '<cmd>'` forks `<cmd>` as a child, and that grandchild
-            // inherits the stdout/stderr pipe. Killing only the shell orphans
-            // the grandchild, which keeps the pipe open and blocks the log-pump
-            // join below until the grandchild exits on its own. Group signalling
-            // also stops real boot trees (server + workers) leaking across
-            // samples.
-            send_group_sigterm(&args.id, &child);
-            let sigterm_grace = Duration::from_secs(u64::from(args.grace_s));
-            let exited_via_sigterm =
-                matches!(timeout(sigterm_grace, child.wait()).await, Ok(Ok(_)));
-            if !exited_via_sigterm {
-                debug!(id = %args.id, "SIGTERM grace expired, sending SIGKILL");
-                send_group_sigkill(&args.id, &child);
-                let _ = child.wait().await;
+            child.terminate();
+            let exited = matches!(timeout(grace, child.wait()).await, Ok(Ok(_)));
+            if !exited {
+                debug!(id, "SIGTERM grace expired, sending SIGKILL");
+                child.kill().await.map_err(|source| ProcessError::Control {
+                    id: id.to_owned(),
+                    context: "SIGKILL after the SIGTERM grace",
+                    source,
+                })?;
             }
-            exited_via_sigterm
+            exited
         };
-
-        if let Some(pump) = handle.log_pump.take()
-            && let Err(join_err) = pump.await
-        {
-            warn!(id = %args.id, error = %join_err, "log pump task did not join cleanly");
-        }
-
-        info!(id = %args.id, graceful, "subprocess terminated");
+        // Whatever the group still holds goes with it, and with them every
+        // holder of the log pipe.
+        drop(child);
+        join_pump(id, handle.log_pump.take()).await?;
+        info!(id, graceful, "subprocess terminated");
         Ok(())
     }
 
@@ -276,7 +340,7 @@ impl ProcessRegistry {
     ///
     /// # Errors
     ///
-    /// [`RunnerError::WaitPortTimeout`] when the expected state is not
+    /// [`ProcessError::WaitPortTimeout`] when the expected state is not
     /// observed before the deadline.
     pub async fn wait_port(&self, args: &WaitPortArgs) -> Result<()> {
         wait_for_port(args).await
@@ -291,11 +355,11 @@ impl ProcessRegistry {
     ///
     /// # Errors
     ///
-    /// * [`RunnerError::UnknownProcess`] when the id is not registered.
+    /// * [`ProcessError::UnknownProcess`] when the id is not registered.
     /// * [`RunnerError::Io`] when the log file cannot be read.
-    /// * [`RunnerError::RegexFlags`] on unsupported flag characters.
+    /// * [`ProcessError::RegexFlags`] on unsupported flag characters.
     /// * [`RunnerError::RegexCompile`] when the pattern is invalid.
-    /// * [`RunnerError::LogAssertion`] when no line matches before the deadline.
+    /// * [`ProcessError::LogAssertion`] when no line matches before the deadline.
     pub async fn assert_log(&self, args: &AssertLogArgs) -> Result<()> {
         let re = build_regex(&args.pattern, args.flags.as_deref())?;
         let timeout_s = args.timeout_s.unwrap_or(ASSERT_LOG_DEFAULT_TIMEOUT_S);
@@ -306,13 +370,14 @@ impl ProcessRegistry {
                 return Ok(());
             }
             if Instant::now() >= deadline {
-                return Err(RunnerError::LogAssertion {
+                return Err(ProcessError::LogAssertion {
                     id: args.id.clone(),
                     reason: format!(
                         "pattern `{}` did not match any captured line within {}s",
                         args.pattern, timeout_s
                     ),
-                });
+                }
+                .into());
             }
             sleep(Duration::from_millis(100)).await;
         }
@@ -345,21 +410,30 @@ impl ProcessRegistry {
             }
             let allowed = allow_regexes.iter().any(|re| re.is_match(line));
             if !allowed {
-                return Err(RunnerError::LogAssertion {
+                return Err(ProcessError::LogAssertion {
                     id: args.id.clone(),
                     reason: format!("deny matched line {} (no allow exempt): {line}", idx + 1),
-                });
+                }
+                .into());
             }
         }
         Ok(())
     }
 
+    fn handle_mut(&mut self, id: &str) -> Result<&mut ProcessHandle> {
+        self.processes
+            .get_mut(id)
+            .ok_or_else(|| ProcessError::UnknownProcess { id: id.to_owned() }.into())
+    }
+
+    /// The captured log, decoded lossily: a server that prints one byte that
+    /// is not UTF-8 still has every other line checked.
     async fn read_log(&self, id: &str) -> Result<String> {
         let handle = self
             .processes
             .get(id)
-            .ok_or_else(|| RunnerError::UnknownProcess { id: id.to_owned() })?;
-        let body = fs::read_to_string(&handle.log_path)
+            .ok_or_else(|| ProcessError::UnknownProcess { id: id.to_owned() })?;
+        let bytes = fs::read(&handle.log_path)
             .await
             .map_err(|source| RunnerError::Io {
                 context: format!("read log for `{id}`"),
@@ -368,109 +442,45 @@ impl ProcessRegistry {
         debug!(
             id = %id,
             path = %handle.log_path.display(),
-            bytes = body.len(),
+            bytes = bytes.len(),
             "read captured log"
         );
-        Ok(body)
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
+    }
+}
+
+/// Wait for a stopped process's log pump and return the stdout it kept.
+///
+/// A pump that outlives [`LOG_PUMP_JOIN_TIMEOUT`] is aborted with a warning:
+/// only a process that left the group can still hold the pipe, and the log
+/// keeps what arrived. A pump that panicked is logged; one that stopped on an
+/// I/O error fails, because the log it leaves is incomplete.
+async fn join_pump(id: &str, pump: Option<LogPump>) -> Result<Vec<u8>> {
+    let Some(mut pump) = pump else {
+        return Ok(Vec::new());
+    };
+    match timeout(LOG_PUMP_JOIN_TIMEOUT, &mut pump).await {
+        Ok(Ok(Ok(stdout))) => Ok(stdout),
+        Ok(Ok(Err(source))) => Err(ProcessError::LogPump {
+            id: id.to_owned(),
+            source,
+        }
+        .into()),
+        Ok(Err(join_err)) => {
+            warn!(id, error = %join_err, "log pump task did not join cleanly");
+            Ok(Vec::new())
+        }
+        Err(_) => {
+            pump.abort();
+            warn!(
+                id,
+                "a process outside the stopped group still holds the output pipe; the log keeps what arrived"
+            );
+            Ok(Vec::new())
+        }
     }
 }
 
 #[cfg(test)]
-mod tests {
-    use std::error::Error as StdError;
-    use std::result::Result as StdResult;
-
-    use super::*;
-
-    type TestResult = StdResult<(), Box<dyn StdError>>;
-
-    fn spawn_args(id: &str, command: &str) -> SpawnArgs {
-        SpawnArgs {
-            id: id.to_owned(),
-            from: None,
-            command: Some(command.to_owned()),
-            cwd: None,
-            env: HashMap::new(),
-            timeout_s: None,
-            expect_exit: None,
-            capture_stdout: None,
-        }
-    }
-
-    #[tokio::test]
-    async fn kill_terminates_long_running_subprocess() -> TestResult {
-        let mut reg = ProcessRegistry::default();
-        reg.spawn(&spawn_args("sleeper", "/bin/sh -c 'sleep 30'"))?;
-        let start = Instant::now();
-        reg.kill_process(&KillArgs {
-            id: "sleeper".to_owned(),
-            grace_s: 1,
-            cleanup: None,
-        })
-        .await?;
-        let elapsed = start.elapsed();
-        if elapsed >= Duration::from_secs(5) {
-            return Err(format!("kill took {elapsed:?} — should be sub-second").into());
-        }
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn duplicate_id_rejected() -> TestResult {
-        let mut reg = ProcessRegistry::default();
-        reg.spawn(&spawn_args("dup", "/bin/sh -c 'sleep 5'"))?;
-        let again = reg.spawn(&spawn_args("dup", "/bin/sh -c 'sleep 5'"));
-        let Err(RunnerError::DuplicateProcessId { id }) = again else {
-            return Err("expected DuplicateProcessId".into());
-        };
-        if id != "dup" {
-            return Err(format!("wrong id `{id}`").into());
-        }
-        reg.kill_process(&KillArgs {
-            id: "dup".to_owned(),
-            grace_s: 1,
-            cleanup: None,
-        })
-        .await?;
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn unknown_kill_id_errors() -> TestResult {
-        let mut reg = ProcessRegistry::default();
-        let res = reg
-            .kill_process(&KillArgs {
-                id: "ghost".to_owned(),
-                grace_s: 1,
-                cleanup: None,
-            })
-            .await;
-        let Err(RunnerError::UnknownProcess { id }) = res else {
-            return Err("expected UnknownProcess".into());
-        };
-        if id != "ghost" {
-            return Err(format!("wrong id `{id}`").into());
-        }
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn missing_command_returns_spawn_missing_source() -> TestResult {
-        let mut reg = ProcessRegistry::default();
-        let args = SpawnArgs {
-            id: "from-only".to_owned(),
-            from: Some("SAMPLE.md".to_owned()),
-            command: None,
-            cwd: None,
-            env: HashMap::new(),
-            timeout_s: None,
-            expect_exit: None,
-            capture_stdout: None,
-        };
-        let res = reg.spawn(&args);
-        if !matches!(res, Err(RunnerError::SpawnMissingSource { .. })) {
-            return Err(format!("expected SpawnMissingSource, got {res:?}").into());
-        }
-        Ok(())
-    }
-}
+#[path = "process_tests.rs"]
+mod tests;

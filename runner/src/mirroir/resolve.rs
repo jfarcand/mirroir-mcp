@@ -16,12 +16,13 @@
 // ABOUTME: Archetype reference resolution — turn an ArchetypeRef into an on-disk directory + manifest.
 // ABOUTME: Dispatches on the ref's declared kind (project-local / pack / user-global) to one resolver — not a fallback cascade.
 
+use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::error::{Result, RunnerError};
 use crate::mirroir::error::MirroirError;
-use crate::mirroir::resolve_version::resolve_version_from_constraint;
+use crate::mirroir::resolve_version::{VersionRequest, resolve_version_from_constraint};
 use crate::parser::archetype::{ArchetypeManifest, parse_archetype_manifest};
 use crate::parser::mirroir::{ArchetypeRef, ArchetypeRefKind};
 
@@ -67,6 +68,23 @@ pub enum ArchetypeOrigin {
         /// Resolved exact version.
         version: String,
     },
+}
+
+/// The origin as `mirroir.yaml` would name it: `<pack>/<name>@<version>`,
+/// `user/<name>@<version>`, or the project-local path. Written to the compose
+/// manifest, so it is a stable form rather than Rust's `Debug` output.
+impl fmt::Display for ArchetypeOrigin {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Pack {
+                pack,
+                name,
+                version,
+            } => write!(f, "{pack}/{name}@{version}"),
+            Self::ProjectLocal { path } => f.write_str(path),
+            Self::UserGlobal { name, version } => write!(f, "user/{name}@{version}"),
+        }
+    }
 }
 
 /// The on-disk directory an [`ArchetypeOrigin`] lives in.
@@ -158,12 +176,27 @@ fn resolve_project_local(
     let origin = ArchetypeOrigin::ProjectLocal {
         path: archetype_ref.name.clone(),
     };
-    let candidate = origin_directory(&origin, project_root, Path::new(""));
-    let manifest_path = candidate.join(ARCHETYPE_MANIFEST_FILE);
+    load_resolved(origin, project_root, Path::new(""))
+}
+
+/// Load the manifest of the archetype `origin` names, from the directory the
+/// install layout puts it in.
+///
+/// # Errors
+///
+/// * [`MirroirError::ArchetypeNotFound`] when that directory holds no manifest.
+/// * Anything [`load_manifest_from_path`] returns.
+fn load_resolved(
+    origin: ArchetypeOrigin,
+    project_root: &Path,
+    home_root: &Path,
+) -> Result<ResolvedArchetype> {
+    let directory = origin_directory(&origin, project_root, home_root);
+    let manifest_path = directory.join(ARCHETYPE_MANIFEST_FILE);
     if !manifest_path.is_file() {
         return Err(MirroirError::ArchetypeNotFound {
-            reference: archetype_ref.name.clone(),
-            searched: vec![candidate],
+            reference: origin.to_string(),
+            searched: vec![directory],
         }
         .into());
     }
@@ -171,7 +204,7 @@ fn resolve_project_local(
     Ok(ResolvedArchetype {
         origin,
         manifest,
-        directory: candidate,
+        directory,
     })
 }
 
@@ -190,33 +223,14 @@ fn resolve_pack(
 
     let resolved_version = resolve_version_from_constraint(
         &pack_root,
-        archetype_ref.version.as_deref(),
-        locked_version,
+        VersionRequest::new(locked_version, archetype_ref.version.as_deref()),
     )?;
-    let reference = format!(
-        "{pack}/{name}@{resolved_version}",
-        name = archetype_ref.name
-    );
     let origin = ArchetypeOrigin::Pack {
         pack: pack.to_owned(),
         name: archetype_ref.name.clone(),
         version: resolved_version,
     };
-    let archetype_dir = origin_directory(&origin, Path::new(""), home_root);
-    let manifest_path = archetype_dir.join(ARCHETYPE_MANIFEST_FILE);
-    if !manifest_path.is_file() {
-        return Err(MirroirError::ArchetypeNotFound {
-            reference,
-            searched: vec![archetype_dir],
-        }
-        .into());
-    }
-    let manifest = load_manifest_from_path(&manifest_path)?;
-    Ok(ResolvedArchetype {
-        origin,
-        manifest,
-        directory: archetype_dir,
-    })
+    load_resolved(origin, Path::new(""), home_root)
 }
 
 fn resolve_user_global(
@@ -230,29 +244,13 @@ fn resolve_user_global(
         .join(&archetype_ref.name);
     let resolved_version = resolve_version_from_constraint(
         &archetype_root,
-        archetype_ref.version.as_deref(),
-        locked_version,
+        VersionRequest::new(locked_version, archetype_ref.version.as_deref()),
     )?;
-    let reference = format!("user/{name}@{resolved_version}", name = archetype_ref.name);
     let origin = ArchetypeOrigin::UserGlobal {
         name: archetype_ref.name.clone(),
         version: resolved_version,
     };
-    let archetype_dir = origin_directory(&origin, Path::new(""), home_root);
-    let manifest_path = archetype_dir.join(ARCHETYPE_MANIFEST_FILE);
-    if !manifest_path.is_file() {
-        return Err(MirroirError::ArchetypeNotFound {
-            reference,
-            searched: vec![archetype_dir],
-        }
-        .into());
-    }
-    let manifest = load_manifest_from_path(&manifest_path)?;
-    Ok(ResolvedArchetype {
-        origin,
-        manifest,
-        directory: archetype_dir,
-    })
+    load_resolved(origin, Path::new(""), home_root)
 }
 
 fn load_manifest_from_path(path: &Path) -> Result<ArchetypeManifest> {

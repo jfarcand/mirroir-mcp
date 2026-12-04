@@ -97,7 +97,7 @@ enum ScreenReference {
 /// * Anything [`MirroirMcpRunner::run`] returns, unless a scene's own verdict
 ///   explains the failure.
 /// * Any [`crate::scene_error::SceneError`] [`verify_scenes`] returns.
-/// * [`OracleError::CompiledParse`] (or a version-gate error) for an existing
+/// * [`RunnerError::CompiledParse`] (or a version-gate error) for an existing
 ///   reference that does not load.
 /// * [`OracleError::CompiledNotRecorded`] when a block asked to record passed
 ///   without writing the compiled skill.

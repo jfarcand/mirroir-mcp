@@ -28,7 +28,7 @@ use serde::Deserialize;
 use super::ios::{
     BLOCK_FILE, CompiledRecording, MIRROIR_SKILLS_ENV, REPORT_FILE, TEST_SUBCOMMAND, test_arguments,
 };
-use crate::replay_cross_surface::IOS_CAPTURE_KEY;
+use crate::target::ios::IOS_CAPTURE_KEY;
 
 type TestResult = StdResult<(), Box<dyn StdError>>;
 

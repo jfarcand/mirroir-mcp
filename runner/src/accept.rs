@@ -25,11 +25,15 @@ use tracing::info;
 use crate::error::{Result, RunnerError};
 use crate::mirroir::discover::discover_mirroir_config;
 use crate::mirroir::lock::{regenerate_lockfile, write_lockfile};
-use crate::mirroir::run::{MirroirRunOptions, run_mirroir};
+use crate::mirroir::run::run_mirroir;
 use crate::mirroir::run_io::{load_config, project_root_for_config, resolve_home_root};
+use crate::mirroir::run_options::MirroirRunOptions;
 use crate::oracle::baseline::BaselineMode;
 use crate::oracle::drift_log::clear_drift_log;
-use crate::replay::{ReplayRoots, ScenarioSet, run_sample, run_scenario};
+use crate::parser::scenario_set::ScenarioSet;
+use crate::replay::run_scenario;
+use crate::replay_context::ReplayRoots;
+use crate::replay_sample::run_sample;
 use crate::verdict::RunVerdict;
 
 /// Environment variables whose mere presence means "this is a CI job".

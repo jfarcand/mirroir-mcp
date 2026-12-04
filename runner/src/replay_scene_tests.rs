@@ -31,7 +31,8 @@ use crate::error::{Result, RunnerError};
 use crate::oracle::baseline::ScenarioBaseline;
 use crate::oracle::drift_log::DriftFinding;
 use crate::oracle::drift_session::DriftSession;
-use crate::oracle::thresholds::{DriftPolicy, DriftThresholds, MaxThreshold};
+use crate::oracle::thresholds::DriftPolicy;
+use crate::parser::drift_thresholds::{DriftThresholds, IncreaseRatio, MaxIncreaseThreshold};
 use crate::parser::scenario::Scenario;
 use crate::parser::step::SkillStep;
 use crate::scene_error::SceneError;
@@ -116,20 +117,20 @@ fn failed(entries: Vec<(&str, SceneCapture)>) -> Result<ReporterOutcome> {
     .into())
 }
 
-fn policy() -> DriftPolicy {
-    DriftPolicy::new(
-        None,
-        None,
-        Some(DriftThresholds {
-            scene_tokens_pct_increase: Some(MaxThreshold { max: 0.50 }),
-            scene_frames_pct_increase: Some(MaxThreshold { max: 0.50 }),
+fn policy() -> StdResult<DriftPolicy, String> {
+    let ceiling = IncreaseRatio::new(0.50).map_err(|e| e.to_string())?;
+    Ok(DriftPolicy {
+        global: DriftThresholds {
+            scene_tokens_pct_increase: Some(MaxIncreaseThreshold { max: ceiling }),
+            scene_frames_pct_increase: Some(MaxIncreaseThreshold { max: ceiling }),
             ..DriftThresholds::default()
-        }),
-    )
+        },
+        ..DriftPolicy::default()
+    })
 }
 
 fn verify(ran: Result<ReporterOutcome>) -> StdResult<Result<ReporterOutcome>, String> {
-    let mut drift = DriftSession::new(policy(), None);
+    let mut drift = DriftSession::new(policy()?, None);
     Ok(verify_scenes(&steps()?, BLOCK, ran, &mut drift))
 }
 
@@ -137,7 +138,7 @@ fn verify(ran: Result<ReporterOutcome>) -> StdResult<Result<ReporterOutcome>, St
 /// are recorded under its scenario index, skill and route model.
 #[test]
 fn passing_scenes_record_their_cost_by_step_skill_and_model() -> TestResult {
-    let mut drift = DriftSession::new(policy(), None);
+    let mut drift = DriftSession::new(policy()?, None);
     verify_scenes(
         &steps()?,
         BLOCK,
@@ -294,7 +295,7 @@ fn scene_cost_drifts_only_against_the_same_model() -> TestResult {
         Ok(passed(vec![("2", reach), ("3", other)]))
     };
 
-    let mut drift = DriftSession::new(policy(), Some(previous.clone()));
+    let mut drift = DriftSession::new(policy()?, Some(previous.clone()));
     verify_scenes(&steps()?, BLOCK, scenes("model-a"), &mut drift).map_err(|e| e.to_string())?;
     if drift.verdict() != RunVerdict::Drift {
         return Err("72150 tokens against 30000 on the same model must drift".to_owned());
@@ -310,7 +311,7 @@ fn scene_cost_drifts_only_against_the_same_model() -> TestResult {
         ));
     }
 
-    let mut drift = DriftSession::new(policy(), Some(previous));
+    let mut drift = DriftSession::new(policy()?, Some(previous));
     verify_scenes(&steps()?, BLOCK, scenes("model-b"), &mut drift).map_err(|e| e.to_string())?;
     if drift.verdict() != RunVerdict::Pass {
         return Err("another model has no baseline to drift from".to_owned());

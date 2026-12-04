@@ -35,7 +35,7 @@ use super::{MIRROIR_SKILLS_ENV, MirroirMcpRunner};
 use crate::compile::report_error::ReportError;
 use crate::error::RunnerError;
 use crate::ios_error::IosError;
-use crate::replay_cross_surface::IOS_CAPTURE_KEY;
+use crate::target::ios::IOS_CAPTURE_KEY;
 
 type TestResult = StdResult<(), Box<dyn StdError>>;
 

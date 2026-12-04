@@ -16,11 +16,12 @@
 // ABOUTME: Structured error type for the oracle layer — judge scoring plus drift threshold resolution.
 // ABOUTME: Converts into RunnerError via #[from]; every variant carries the fields its message needs.
 
+use std::io;
 use std::path::{Path, PathBuf};
 
 use thiserror::Error;
 
-use crate::oracle::thresholds::DriftMetric;
+use crate::parser::drift_thresholds::DriftMetric;
 
 /// Errors raised by the LLM judge and the drift detector.
 ///
@@ -57,6 +58,39 @@ pub enum OracleError {
         source: reqwest::Error,
     },
 
+    /// The provider answered with a non-success HTTP status.
+    #[error("judge provider `{url}` answered HTTP {status}: {body}")]
+    ProviderStatus {
+        /// Provider URL that was contacted.
+        url: String,
+        /// The HTTP status code.
+        status: u16,
+        /// The response body, as the provider sent it.
+        body: String,
+    },
+
+    /// The provider answered with a body that is not JSON.
+    #[error("judge provider `{url}` sent a body that is not JSON")]
+    ReplyNotJson {
+        /// Provider URL that was contacted.
+        url: String,
+        /// Underlying JSON error.
+        #[source]
+        source: serde_json::Error,
+    },
+
+    /// A judge step found no response to score: no `response_text`, no
+    /// `response_file`, and no page capture under its index.
+    #[error(
+        "no response source for judge step {index}: set response_text or response_file, or place the step after a web block so `{selector}` is captured"
+    )]
+    NoResponseSource {
+        /// The judge step's index.
+        index: usize,
+        /// The selector the step's page capture would have read.
+        selector: String,
+    },
+
     /// The provider responded but the shape was unexpected.
     #[error("judge response decode failed: {reason}")]
     Decode {
@@ -64,14 +98,38 @@ pub enum OracleError {
         reason: String,
     },
 
-    /// `oracles/profiles.yaml` exists but could not be read or parsed as a
-    /// `profiles:` list of judge profiles.
-    #[error("failed to load judge profiles from {path}: {reason}")]
+    /// A judge profiles file, or a system prompt one names, exists but could
+    /// not be read.
+    #[error("failed to read judge profiles input {}", path.display())]
+    ProfilesRead {
+        /// Path to the unreadable file.
+        path: PathBuf,
+        /// Underlying I/O failure.
+        #[source]
+        source: io::Error,
+    },
+
+    /// `oracles/profiles.yaml` is not a `profiles:` list of judge profiles.
+    #[error("failed to parse judge profiles from {}", path.display())]
     ProfilesParse {
         /// Path to the offending `profiles.yaml`.
         path: PathBuf,
-        /// Read or parse error description.
-        reason: String,
+        /// Underlying YAML error.
+        #[source]
+        source: serde_norway::Error,
+    },
+
+    /// A judge profile declares only one of `system_prompt` and
+    /// `system_prompt_sha256`; the prompt is pinned by both or neither.
+    #[error(
+        "profile `{profile}` in {} must declare system_prompt and system_prompt_sha256 together",
+        path.display()
+    )]
+    SystemPromptUnpinned {
+        /// The profile's name.
+        profile: String,
+        /// Path to the `profiles.yaml` declaring it.
+        path: PathBuf,
     },
 
     /// Scenario pinned a `user_prompt_template_hash` that no longer matches the
@@ -138,34 +196,46 @@ pub enum OracleError {
         searched: Vec<PathBuf>,
     },
 
-    /// A `drift-defaults.yaml` or an APP.md `drift_defaults:` block exists but
-    /// could not be read or parsed.
-    #[error("failed to load drift thresholds from {path}: {reason}")]
+    /// A `drift-defaults.yaml` or an APP.md holding a `drift_defaults:` block
+    /// exists but could not be read.
+    #[error("failed to read drift thresholds from {}", path.display())]
+    ThresholdsRead {
+        /// Path to the offending file.
+        path: PathBuf,
+        /// Underlying I/O failure.
+        #[source]
+        source: io::Error,
+    },
+
+    /// A `drift-defaults.yaml` or an APP.md `drift_defaults:` block is not a
+    /// threshold document.
+    #[error("failed to parse drift thresholds from {}", path.display())]
     ThresholdsParse {
         /// Path to the offending file.
         path: PathBuf,
-        /// Read or parse error description.
-        reason: String,
+        /// Underlying YAML error.
+        #[source]
+        source: serde_norway::Error,
     },
 
-    /// The last-green baseline store exists but could not be read or parsed.
-    #[error("failed to load the last-green baseline at {path}: {reason}")]
+    /// The last-green baseline store exists but could not be read.
+    #[error("failed to read the last-green baseline at {}", path.display())]
+    BaselineRead {
+        /// Path to the offending `last-green.json`.
+        path: PathBuf,
+        /// Underlying I/O failure.
+        #[source]
+        source: io::Error,
+    },
+
+    /// The last-green baseline store is not a baseline document.
+    #[error("failed to parse the last-green baseline at {}", path.display())]
     BaselineParse {
         /// Path to the offending `last-green.json`.
         path: PathBuf,
-        /// Read or parse error description.
-        reason: String,
-    },
-
-    /// A `<scenario>.compiled.json` screen reference exists but is not a
-    /// compiled skill. A reference that cannot be read cannot be compared
-    /// against, so the run refuses rather than skipping the screen check.
-    #[error("failed to load the compiled screen reference at {path}: {reason}")]
-    CompiledParse {
-        /// Path to the offending compiled file.
-        path: PathBuf,
-        /// Parse error description.
-        reason: String,
+        /// Underlying JSON error.
+        #[source]
+        source: serde_json::Error,
     },
 
     /// `mirroir-mcp test` passed an `ios` block it was asked to record, and

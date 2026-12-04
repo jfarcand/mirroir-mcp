@@ -96,7 +96,10 @@ profiles:
 `JudgeRegistry::load` hashes every profile's prompt and logs
 `judge system prompt matches pin`; a prompt that does not match its pin fails
 the load with `SystemPromptMismatch`, and a `system_prompt` without its
-`system_prompt_sha256` (or the reverse) fails it with `ProfilesParse`. A
+`system_prompt_sha256` (or the reverse) fails it with `SystemPromptUnpinned`.
+A profiles file or prompt that cannot be read fails with `ProfilesRead`, and a
+profiles file that is not YAML with `ProfilesParse`, which carries the
+parser's line and column. A
 repo-local overlay may set a pinned prompt: it changes scores, not where
 prompts and keys are sent.
 
@@ -110,7 +113,9 @@ The runner is tolerant of typical model formatting:
 
 Anything that doesn't parse as a finite `f64` in `[0, 1]` is rejected
 with `OracleError::Decode`. Out-of-range values (e.g., `1.5`) also
-reject — protects against hallucinated scores.
+reject — protects against hallucinated scores. A provider that answers with an
+error status fails with `OracleError::ProviderStatus` (its code and body), and
+one whose body is not JSON with `OracleError::ReplyNotJson`.
 
 ## Threshold logic
 

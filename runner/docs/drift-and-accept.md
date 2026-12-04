@@ -127,7 +127,11 @@ The `drift-defaults.yaml` search takes the first that exists: the sample
 directory, `--skills <dir>` / `$MIRROIR_SKILLS`, the working directory,
 `<cwd>/.mirroir/`, then `$HOME/.mirroir/`. The global layer is required: a run
 that finds none is refused at load with `no drift-defaults.yaml found`, naming
-every path it searched. Its one copy lives at the root of the
+every path it searched. A layer file that cannot be read fails with
+`ThresholdsRead`, one that does not parse with `ThresholdsParse` (with the
+parser's line and column); the last-green store likewise fails with
+`BaselineRead` or `BaselineParse`, and is replaced by an atomic rename, so an
+interrupted run never leaves it half-written. Its one copy lives at the root of the
 [mirroir-skills](https://github.com/jfarcand/mirroir-skills) repo — point
 `--skills` / `$MIRROIR_SKILLS` at a checkout, or let `generate_skill`'s emit
 seed `.mirroir/drift-defaults.yaml` from it.

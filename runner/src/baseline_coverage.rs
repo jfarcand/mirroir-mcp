@@ -25,9 +25,9 @@ use tracing::{info, warn};
 
 use crate::error::{Result, RunnerError};
 use crate::parser::sample::SampleManifest;
+use crate::parser::scenario::load_scenario_with_extras;
+use crate::parser::scenario_set::ScenarioSet;
 use crate::parser::step::SkillStep;
-use crate::replay::load_scenario_with_extras;
-use crate::scenario_set::ScenarioSet;
 
 /// Directory a sample keeps its baselines in. Read flat: the layout a
 /// `SAMPLE.md` declares is `baselines/<flow>.ios.txt`, so a capture filed in a
@@ -307,7 +307,6 @@ mod tests {
                     command: String::new(),
                     cwd: None,
                     env: HashMap::new(),
-                    timeout_s: None,
                 },
                 scenarios: Scenarios {
                     must_pass: vec![PathBuf::from("scenarios/parity.yaml")],

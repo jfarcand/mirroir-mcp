@@ -17,6 +17,7 @@
 // ABOUTME: Converts into RunnerError via #[from]; every variant carries the fields its message needs.
 
 use std::io;
+use std::time::Duration;
 
 use thiserror::Error;
 
@@ -85,6 +86,22 @@ pub enum PlaywrightError {
         /// Playwright prints its own failure summary.
         stdout_tail: String,
         /// Stderr captured from the subprocess (truncated to ~4 KiB).
+        stderr_tail: String,
+    },
+
+    /// `npx playwright test` outlived its budget — the scenario's test
+    /// timeout per browser plus the launch allowance — and was killed with
+    /// its process group. Covers a stall before any test starts: `npx`
+    /// resolving the package, a browser download, a launch that never returns.
+    #[error(
+        "playwright invocation outlived its {budget:?} budget and was killed\nstdout tail:\n{stdout_tail}\nstderr tail:\n{stderr_tail}"
+    )]
+    Timeout {
+        /// The budget it was given.
+        budget: Duration,
+        /// Stdout captured before the kill (truncated to ~4 KiB).
+        stdout_tail: String,
+        /// Stderr captured before the kill (truncated to ~4 KiB).
         stderr_tail: String,
     },
 

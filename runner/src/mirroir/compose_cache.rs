@@ -24,12 +24,12 @@ use std::time::SystemTime;
 
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use tracing::info;
 
 use crate::error::{Result, RunnerError};
 use crate::mirroir::compose::build_dir_for;
 use crate::mirroir::resolve::{ArchetypeOrigin, ResolvedArchetype};
+use crate::parser::compiled::sha256_hex;
 use crate::parser::mirroir::PlanEntry;
 use crate::parser::version::{self, ArtifactKind, SchemaVersion};
 
@@ -139,14 +139,6 @@ pub fn archetype_version(resolved: &ResolvedArchetype) -> Option<String> {
     }
 }
 
-/// Hex-encoded SHA-256 of `bytes`.
-#[must_use]
-pub fn sha256_hex(bytes: &[u8]) -> String {
-    let mut hasher = Sha256::new();
-    hasher.update(bytes);
-    hex::encode(hasher.finalize())
-}
-
 /// Deterministic hash of the plan-entry fields that affect the composed output.
 ///
 /// The entry carries two `HashMap`s — `vars` and `boot.env` — and every
@@ -172,11 +164,6 @@ pub fn hash_plan_entry(entry: &PlanEntry) -> String {
         &optional(entry.boot.cwd.as_deref()),
     );
     push_map(&mut canonical, "boot.env", &entry.boot.env);
-    push_field(
-        &mut canonical,
-        "boot.timeout_s",
-        &optional_number(entry.boot.timeout_s),
-    );
     push_field(
         &mut canonical,
         "boot.boot_once",
@@ -339,8 +326,8 @@ mod tests {
         env.insert("BETA".to_owned(), "2".to_owned());
         PlanEntry {
             name: name.to_owned(),
-            source: PlanEntrySource::Archetypes {
-                references: vec![archetype_ref],
+            source: PlanEntrySource::Archetype {
+                reference: archetype_ref,
             },
             flows: vec!["chat-stream".to_owned()],
             vars,
@@ -348,7 +335,6 @@ mod tests {
                 command: "echo hi".to_owned(),
                 cwd: Some("${CWD_FALLBACK:-/tmp}".to_owned()),
                 env,
-                timeout_s: None,
                 boot_once: true,
                 boot_ready_port: Some(port.parse::<u16>().unwrap_or(8080)),
                 boot_ready_timeout_s: Some(120),

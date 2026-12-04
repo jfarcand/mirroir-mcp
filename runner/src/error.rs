@@ -16,6 +16,7 @@
 // ABOUTME: Structured error type for the mirroir-run binary — typed variants only, no untyped errors.
 // ABOUTME: Every fallible operation returns Result<T, RunnerError> built from thiserror variants.
 
+use std::error::Error as StdError;
 use std::fmt;
 use std::io;
 use std::ops::RangeInclusive;
@@ -28,6 +29,7 @@ use crate::compile::error::PlaywrightError;
 use crate::compile::report_error::ReportError;
 use crate::cross_surface_error::CrossSurfaceError;
 use crate::http_error::HttpError;
+use crate::interrupt::InterruptSignal;
 use crate::ios_error::IosError;
 use crate::maestro::error::MaestroError;
 use crate::mirroir::error::MirroirError;
@@ -35,11 +37,14 @@ use crate::oracle::error::OracleError;
 use crate::parser::step::TargetKind;
 use crate::parser::version::{ArtifactKind, SchemaVersion};
 use crate::scene_error::SceneError;
+use crate::target::process_error::ProcessError;
 
 /// `Result` alias used throughout the `mirroir-run` binary.
 ///
-/// All fallible operations propagate [`RunnerError`] via `?`. No untyped error macros,
-/// no catch-all result alias, no ad-hoc string errors.
+/// All fallible operations propagate [`RunnerError`] via `?`. No untyped error macros
+/// and no catch-all result alias: an underlying failure rides as a `#[source]`,
+/// and a `String` field carries context for a reader — what was being done, or
+/// the reason a step or value was refused — never a stringified cause.
 pub type Result<T> = StdResult<T, RunnerError>;
 
 /// All errors the runner produces.
@@ -70,6 +75,18 @@ pub enum RunnerError {
         source: serde_norway::Error,
     },
 
+    /// A `<scenario>.compiled.json` screen reference exists but is not a
+    /// compiled skill. A reference that cannot be read cannot be compared
+    /// against, so the run refuses rather than skipping the screen check.
+    #[error("failed to load the compiled screen reference at {}", path.display())]
+    CompiledParse {
+        /// Path to the offending compiled file.
+        path: PathBuf,
+        /// Underlying JSON error.
+        #[source]
+        source: serde_json::Error,
+    },
+
     /// Filesystem or other I/O operation failed.
     #[error("I/O error: {context}")]
     Io {
@@ -78,6 +95,16 @@ pub enum RunnerError {
         /// Underlying [`std::io::Error`].
         #[source]
         source: io::Error,
+    },
+
+    /// A document the runner writes could not be encoded as JSON.
+    #[error("failed to encode {context} as JSON")]
+    JsonEncode {
+        /// What was being encoded.
+        context: &'static str,
+        /// Underlying `serde_json` error.
+        #[source]
+        source: serde_json::Error,
     },
 
     /// A loaded artifact declares a major `version` this binary does not support.
@@ -119,78 +146,22 @@ pub enum RunnerError {
         variable: String,
     },
 
-    /// `spawn` step could not start the requested subprocess.
-    #[error("spawn `{id}` failed: command `{command}`")]
-    ProcessSpawn {
-        /// Scenario-supplied identifier for the subprocess.
-        id: String,
-        /// The command line that was attempted (already env-substituted).
-        command: String,
-        /// Underlying I/O error from `tokio::process::Command::spawn`.
-        #[source]
-        source: io::Error,
+    /// The run was stopped by a signal — Ctrl-C (`SIGINT`) or `SIGTERM` —
+    /// before it finished. Every subprocess the run started has been killed
+    /// with its process group by the time this is reported. Exits
+    /// `128 + <signal number>`: 130 for `SIGINT`, 143 for `SIGTERM`.
+    #[error("interrupted by {signal}; the run's subprocesses were stopped")]
+    Interrupted {
+        /// The signal that stopped the run.
+        signal: InterruptSignal,
     },
 
-    /// `kill` / `wait` against a previously-spawned subprocess failed.
-    #[error("kill/wait on `{id}` failed: {context}")]
-    ProcessControl {
-        /// Subprocess identifier.
-        id: String,
-        /// Short phrase describing which control operation tripped.
-        context: String,
-        /// Underlying I/O error.
-        #[source]
-        source: io::Error,
-    },
-
-    /// Step referenced a subprocess id that the registry has never seen.
-    #[error("no spawned process registered under id `{id}`")]
-    UnknownProcess {
-        /// The unknown identifier.
-        id: String,
-    },
-
-    /// `spawn` step asked for an id that is already live in the registry.
-    #[error("subprocess id `{id}` is already registered (call `kill` first)")]
-    DuplicateProcessId {
-        /// The conflicting identifier.
-        id: String,
-    },
-
-    /// `spawn` step declared neither a `command:` nor a `from: SAMPLE.md` source.
-    #[error("spawn `{id}` declared no command and no `from:` source")]
-    SpawnMissingSource {
-        /// The subprocess identifier whose spawn args were under-specified.
-        id: String,
-    },
-
-    /// `wait_port` step did not see the expected port state before its deadline.
-    #[error("wait_port {port} (expect {expect}) timed out after {timeout_s}s")]
-    WaitPortTimeout {
-        /// TCP port that was being probed.
-        port: u16,
-        /// Configured timeout in seconds.
-        timeout_s: u32,
-        /// Expected state at the deadline (`open` or `closed`).
-        expect: &'static str,
-    },
-
-    /// `assert_log` / `assert_log_clean` step found the log in the wrong shape.
-    #[error("log assertion on `{id}` failed: {reason}")]
-    LogAssertion {
-        /// Subprocess identifier whose log was being inspected.
-        id: String,
-        /// Why the assertion failed (e.g. "pattern not found", "deny matched").
-        reason: String,
-    },
-
-    /// A regex flag string from the YAML used unsupported characters.
-    #[error("invalid regex flags `{flags}`: {reason}")]
-    RegexFlags {
-        /// The offending flag string.
-        flags: String,
-        /// What was wrong with it.
-        reason: String,
+    /// The command line combined options in a way the argument parser does
+    /// not catch on its own.
+    #[error("invalid invocation: {reason}")]
+    Usage {
+        /// What was wrong with the invocation.
+        reason: &'static str,
     },
 
     /// `SAMPLE.md` had no fenced `yaml` code block to parse as the manifest.
@@ -198,16 +169,6 @@ pub enum RunnerError {
     SampleMissingYaml {
         /// Filesystem path of the offending `SAMPLE.md`.
         path: String,
-    },
-
-    /// A scenario used `spawn: { from: SAMPLE.md }` in a mode where no sample
-    /// context is available (typically `--run-scenario`, which is single-file).
-    #[error(
-        "spawn `{id}` requested `from: SAMPLE.md` but no sample context is active (use `--sample` mode)"
-    )]
-    SpawnFromSampleNoContext {
-        /// The subprocess id whose spawn args needed manifest resolution.
-        id: String,
     },
 
     /// A `- report: fail` step declared the scenario a failure. The verdict is
@@ -437,6 +398,11 @@ pub enum RunnerError {
     #[error(transparent)]
     Ios(#[from] IosError),
 
+    /// A process-target step failure — spawn, kill, cleanup, `wait_port:` or
+    /// a log assertion.
+    #[error(transparent)]
+    Process(#[from] ProcessError),
+
     /// An HTTP client, TLS config or `http:` step failure.
     #[error(transparent)]
     Http(#[from] HttpError),
@@ -467,4 +433,38 @@ pub enum RunnerError {
     /// A `scene:` step that failed, ran out of budget, or went unreported.
     #[error(transparent)]
     Scene(#[from] SceneError),
+}
+
+/// `err` followed by each cause in its source chain, joined with `: ` — the
+/// text form of an error for a sink that stores a string (the run summary
+/// JSON, an aggregate's first failure). A log line records the error itself,
+/// which renders the chain as `error.sources=[…]`.
+#[must_use]
+pub fn chain(err: &(dyn StdError + 'static)) -> String {
+    let mut text = err.to_string();
+    let mut cause = err.source();
+    while let Some(inner) = cause {
+        text.push_str(": ");
+        text.push_str(&inner.to_string());
+        cause = inner.source();
+    }
+    text
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io;
+
+    use super::{RunnerError, chain};
+
+    /// The string form carries every cause, not only the outer message: a
+    /// YAML typo names its line, an I/O failure its OS reason.
+    #[test]
+    fn chain_renders_every_cause() {
+        let err = RunnerError::Io {
+            context: "read scenario".to_owned(),
+            source: io::Error::other("disk on fire"),
+        };
+        assert_eq!(chain(&err), "I/O error: read scenario: disk on fire");
+    }
 }

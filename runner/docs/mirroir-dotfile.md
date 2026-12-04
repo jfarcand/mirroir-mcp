@@ -72,8 +72,12 @@ Two flavors of plan entry — archetype-extending and local.
     boot_ready_timeout_s: 120
 ```
 
-- `archetypes:` is a list (v1: exactly one entry).
-- `flows:` picks which of the archetype's `provides.flows` to run.
+- `name:` is unique across both tiers and one path component (no `/`, `\`,
+  `.` or `..`): it names the entry's `.mirroir/.build/<name>/` directory.
+- `archetypes:` is a list holding exactly one entry, in `mirroir.yaml` and in a
+  `mirroir.local.yaml` override alike.
+- `flows:` picks which of the archetype's `provides.flows` to run; each is one
+  path component, like `name:`.
 - `vars:` fills `${VAR}` placeholders in the archetype's source files.
 - `boot:` is verbatim per-instance wiring; supports `${VAR}` substitution.
 
@@ -115,6 +119,9 @@ Version constraints:
 - `@v1.0` or `@1.0` — floating minor
 - `@latest` or omitted — floating any (CI should pin via lockfile)
 
+Anything else — `@^1.2`, `@1.x`, `@1.2.3-rc1`, an empty `@` — is refused when
+the plan loads (`InvalidArchetypeRef`) rather than read as "any version".
+
 ## Lockfile
 
 `mirroir.lock` records the exact resolution of each archetype ref at
@@ -147,7 +154,10 @@ Two questions, both asked on every run:
    ref's `@<version>` constraint.
 2. **Does each locked tree still hash to its recorded `checksum:`?** The
    archetype directory is walked and re-hashed, and the result compared to what
-   the lockfile recorded.
+   the lockfile recorded. The hash covers every file in sorted path order: its
+   relative path (components joined with `/` on every host) and its content,
+   each preceded by its length as a little-endian `u64`. A walk that cannot
+   read an entry fails instead of hashing the files it did reach.
 
 The second question is the one a ref-set diff cannot answer. A locally edited
 archetype, a pack rewritten in place under the same tag, a tampered install —
@@ -471,8 +481,10 @@ in [drift-and-accept.md](drift-and-accept.md).
   pin. In dev: `mirroir-run accept` (re-records + warns what changed). In CI:
   re-record locally, review `git diff .mirroir/mirroir.lock`, commit it.
 - **`MirroirError::CompositionUnsupported`** — plan entry has `archetypes:`
-  with more than one element. v1 supports exactly one ref; cross-archetype
-  composition is on the roadmap.
+  with more than one element. A plan entry composes exactly one archetype.
+- **`MirroirError::DuplicatePlanEntry`** — two plan entries share a `name`.
+- **`MirroirError::UnsafePlanEntryPath`** — a `name` or a `flows:` entry is not
+  one path component.
 - **`MirroirError::InvalidArchetypeRef`** — bare name without prefix
   (`dashboard`). Use `mirroir-skills/dashboard@v1`, `./<path>`, or
   `user/dashboard@v1`.

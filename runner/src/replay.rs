@@ -16,9 +16,7 @@
 // ABOUTME: Scenario replay orchestration — loads scenarios, dispatches steps, aggregates verdicts.
 // ABOUTME: Both `--run-scenario <file>` and `--sample <dir>` modes funnel through `run_scenario_with_context`.
 
-use std::collections::HashMap;
 use std::env;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use tracing::{info, warn};
@@ -33,12 +31,10 @@ use crate::oracle::baseline::{BaselineMode, load_baseline, record_baseline};
 use crate::oracle::drift_log::append_findings;
 use crate::oracle::drift_session::DriftSession;
 use crate::oracle::thresholds::{ThresholdSearch, load_policy};
-use crate::parser::env::substitute;
-use crate::parser::sample::{SampleManifest, extract_yaml_block};
-use crate::parser::scenario::Scenario;
-use crate::parser::step::TargetKind;
+use crate::parser::scenario::{Scenario, load_scenario_with_extras};
+use crate::parser::step::CaptureSurface;
 use crate::parser::surface::step_kind;
-use crate::parser::version::{self, ArtifactKind};
+use crate::replay_context::{ReplayRoots, SampleContext};
 use crate::replay_dispatch::verify_measures;
 use crate::replay_ios::{IosBlock, promote_reference, run_ios_block};
 use crate::replay_plan::{ScenarioPlan, Segment};
@@ -46,138 +42,6 @@ use crate::replay_step::{StepDispatch, StepVerdict, dispatch_step};
 use crate::target::http::HttpClient;
 use crate::target::process::ProcessRegistry;
 use crate::verdict::RunVerdict;
-
-pub use crate::replay_sample::run_sample;
-pub use crate::scenario_set::ScenarioSet;
-
-/// Read + env-substitute + parse a scenario YAML file with `version` gating.
-///
-/// `extras` is merged on top of the process environment before substitution
-/// — `--sample` mode uses this to expose `${MIRROIR_SAMPLE_DIR}` without
-/// touching the global process env (which would require `unsafe`).
-///
-/// # Errors
-///
-/// * [`RunnerError::Io`] when the file can't be read.
-/// * [`RunnerError::RegexCompile`] when env substitution fails.
-/// * [`RunnerError::YamlParse`] when YAML deserialization fails.
-/// * [`RunnerError::UnsupportedVersion`] when the `version:` major is unsupported.
-/// * [`RunnerError::UnknownFields`] for keys the scenario schema does not define.
-pub fn load_scenario_with_extras(path: &Path, extras: &[(&str, String)]) -> Result<Scenario> {
-    let raw = fs::read_to_string(path).map_err(|source| RunnerError::Io {
-        context: format!("read scenario file {}", path.display()),
-        source,
-    })?;
-
-    let mut environment: HashMap<String, String> = env::vars().collect();
-    for (k, v) in extras {
-        environment.insert((*k).to_owned(), v.clone());
-    }
-    let substituted = substitute(&raw, &environment)?;
-
-    let file = path.display().to_string();
-    let scenario: Scenario =
-        version::from_yaml_str(ArtifactKind::Scenario, &file, &substituted, |source| {
-            RunnerError::YamlParse {
-                file: file.clone(),
-                source,
-            }
-        })?;
-    Ok(scenario)
-}
-
-/// Convenience wrapper for [`load_scenario_with_extras`] with no extras —
-/// used by `--validate` / `--run-scenario` / `--emit` modes.
-///
-/// # Errors
-///
-/// Same as [`load_scenario_with_extras`].
-pub fn load_scenario(path: &Path) -> Result<Scenario> {
-    load_scenario_with_extras(path, &[])
-}
-
-/// Read + env-substitute + parse a `SAMPLE.md` manifest, gating on its `version` field.
-///
-/// `extras` is merged on top of the process environment before substitution,
-/// mirroring [`load_scenario_with_extras`]. The substitution runs on the
-/// extracted yaml body only — markdown prose around the fenced block is left
-/// untouched. This lets a SAMPLE.md declare `cwd: "${ATMOSPHERE_HOME}"` and
-/// resolve it from the caller's environment at load time.
-///
-/// # Errors
-///
-/// * [`RunnerError::Io`] when the file can't be read.
-/// * [`RunnerError::SampleMissingYaml`] when no fenced yaml block is present.
-/// * [`RunnerError::RegexCompile`] when env substitution fails.
-/// * [`RunnerError::YamlParse`] when the YAML body fails deserialization.
-/// * [`RunnerError::UnsupportedVersion`] when the manifest's `version:` major is unsupported.
-/// * [`RunnerError::UnknownFields`] for keys the manifest schema does not define.
-pub fn load_sample_manifest_with_extras(
-    path: &Path,
-    extras: &[(&str, String)],
-) -> Result<SampleManifest> {
-    let raw = fs::read_to_string(path).map_err(|source| RunnerError::Io {
-        context: format!("read SAMPLE.md at {}", path.display()),
-        source,
-    })?;
-    let body = extract_yaml_block(&raw).ok_or_else(|| RunnerError::SampleMissingYaml {
-        path: path.display().to_string(),
-    })?;
-
-    let mut environment: HashMap<String, String> = env::vars().collect();
-    for (k, v) in extras {
-        environment.insert((*k).to_owned(), v.clone());
-    }
-    let substituted = substitute(&body, &environment)?;
-
-    let file = path.display().to_string();
-    let manifest: SampleManifest =
-        version::from_yaml_str(ArtifactKind::Sample, &file, &substituted, |source| {
-            RunnerError::YamlParse {
-                file: file.clone(),
-                source,
-            }
-        })?;
-    Ok(manifest)
-}
-
-/// Convenience wrapper for [`load_sample_manifest_with_extras`] with no extras —
-/// used by `--sample` mode and the `--atmosphere` dispatcher.
-///
-/// # Errors
-///
-/// Same as [`load_sample_manifest_with_extras`].
-pub fn load_sample_manifest(path: &Path) -> Result<SampleManifest> {
-    load_sample_manifest_with_extras(path, &[])
-}
-
-/// Bundle of the SAMPLE.md manifest + the directory it was loaded from.
-///
-/// Carried by [`run_scenario_with_context`] when running a sample-driven
-/// replay so `from: SAMPLE.md` on a `spawn:` step can fill in defaults.
-#[derive(Debug, Clone, Copy)]
-pub struct SampleContext<'a> {
-    /// Directory `SAMPLE.md` lives in. `cwd:` overrides resolve relative to this.
-    pub sample_dir: &'a Path,
-    /// Parsed manifest.
-    pub manifest: &'a SampleManifest,
-}
-
-/// Where a replay looks for the artifacts it is not handed inline — the
-/// `mirroir-skills` checkout named by `--skills` / `MIRROIR_SKILLS`, which
-/// supplies the global `drift-defaults.yaml` layer — and what it does with the
-/// baselines it finds.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct ReplayRoots<'a> {
-    /// The `mirroir-skills` checkout, when the invocation named one. Supplies
-    /// the global `drift-defaults.yaml` layer, and is handed to every
-    /// `mirroir-mcp test` block as `MIRROIR_SKILLS`.
-    pub skills: Option<&'a Path>,
-    /// Compare against the recorded baselines, or re-record them from what
-    /// this run observes. `mirroir-run accept` is the only caller that passes
-    /// [`BaselineMode::Accept`].
-    pub baselines: BaselineMode,
-}
 
 /// Execute one scenario end-to-end.
 ///
@@ -272,25 +136,25 @@ pub async fn run_scenario_with_context(
     let mut captures = RunCaptures::default();
     let mut pending_reference = None;
     for segment in plan.segments() {
-        let (kind, range) = match segment {
+        let (surface, range) = match segment {
             Segment::Hook(index) => {
-                run_hooks(
-                    &[*index],
-                    &scenario,
-                    &dispatch,
-                    processes,
-                    &http,
-                    &captures,
-                    &mut counters,
-                    &mut drift,
-                )
-                .await?;
+                let index = *index;
+                if let Some(step) = scenario.steps.get(index) {
+                    info!(index, kind = step_kind(step), "dispatching step");
+                    let verdict = dispatch_step(
+                        index, step, &dispatch, processes, &http, &captures, &mut drift,
+                    )
+                    .await?;
+                    if matches!(verdict, StepVerdict::Evaluated) {
+                        counters.evaluated += 1;
+                    }
+                }
                 continue;
             }
-            Segment::Block { kind, range } => (*kind, range.clone()),
+            Segment::Block { surface, range } => (*surface, range.clone()),
         };
-        let block_captures = match kind {
-            TargetKind::Web => {
+        let block_captures = match surface {
+            CaptureSurface::Web => {
                 let workspace = PlaywrightWorkspace::for_scenario(
                     &review_root,
                     sample_name.as_deref(),
@@ -299,7 +163,7 @@ pub async fn run_scenario_with_context(
                 let source = ScenarioSource::read(path)?;
                 run_web_block(&scenario, &plan, &source, range.len(), &workspace).await?
             }
-            TargetKind::Ios => {
+            CaptureSurface::Ios => {
                 let dir = PlaywrightWorkspace::ios_block_dir(
                     &review_root,
                     sample_name.as_deref(),
@@ -316,13 +180,6 @@ pub async fn run_scenario_with_context(
                 let (block_captures, recorded) = run_ios_block(block, &mut drift).await?;
                 pending_reference = recorded;
                 block_captures
-            }
-            // The plan admits only surfaces with an executor on this host.
-            TargetKind::Process | TargetKind::Http | TargetKind::Macos => {
-                return Err(RunnerError::NoExecutorForTargetKind {
-                    index: range.start,
-                    kind,
-                });
             }
         };
         counters.evaluated += range.len();
@@ -388,32 +245,6 @@ pub async fn run_scenario(path: &Path, roots: ReplayRoots<'_>) -> Result<RunVerd
 #[derive(Debug, Default, Clone, Copy)]
 struct Counters {
     evaluated: usize,
-}
-
-/// Dispatch the runner-side steps at `indices`, in order, accumulating what
-/// each contributed to the scenario verdict.
-#[allow(clippy::too_many_arguments)]
-async fn run_hooks(
-    indices: &[usize],
-    scenario: &Scenario,
-    dispatch: &StepDispatch<'_>,
-    processes: &mut ProcessRegistry,
-    http: &HttpClient,
-    captures: &RunCaptures,
-    counters: &mut Counters,
-    drift: &mut DriftSession,
-) -> Result<()> {
-    for &index in indices {
-        let Some(step) = scenario.steps.get(index) else {
-            continue;
-        };
-        info!(index, kind = step_kind(step), "dispatching step");
-        match dispatch_step(index, step, dispatch, processes, http, captures, drift).await? {
-            StepVerdict::Evaluated => counters.evaluated += 1,
-            StepVerdict::NoVerdict => {}
-        }
-    }
-    Ok(())
 }
 
 /// Compile the scenario to a single Playwright spec, invoke it once in

@@ -23,7 +23,8 @@ use crate::oracle::baseline::ScenarioBaseline;
 use crate::oracle::drift::{Fingerprint, jaccard_similarity, levenshtein_pct};
 use crate::oracle::drift_log::DriftFinding;
 use crate::oracle::screen_drift::{ScreenCheck, compare_screens};
-use crate::oracle::thresholds::{DriftMetric, DriftPolicy};
+use crate::oracle::thresholds::DriftPolicy;
+use crate::parser::drift_thresholds::DriftMetric;
 use crate::verdict::RunVerdict;
 
 /// One scenario's drift accumulator.
@@ -241,25 +242,35 @@ mod tests {
     use super::*;
     use crate::error::RunnerError;
     use crate::oracle::error::OracleError;
-    use crate::oracle::thresholds::{
-        DriftThresholds, MaxDeltaThreshold, MaxThreshold, MinThreshold,
+    use crate::parser::drift_thresholds::{
+        DriftThresholds, IncreaseRatio, MaxDeltaThreshold, MaxIncreaseThreshold, MaxRatioThreshold,
+        MinThreshold, UnitRatio,
     };
 
     type TestResult = StdResult<(), String>;
 
-    fn full_policy() -> DriftPolicy {
-        DriftPolicy::new(
-            None,
-            None,
-            Some(DriftThresholds {
-                fingerprint_similarity: Some(MinThreshold { min: 0.85 }),
-                judge_score_swing: Some(MaxDeltaThreshold { max_delta: 0.10 }),
-                response_levenshtein_pct: Some(MaxThreshold { max: 0.25 }),
-                step_latency_pct_increase: Some(MaxThreshold { max: 0.30 }),
-                scene_tokens_pct_increase: Some(MaxThreshold { max: 0.50 }),
-                scene_frames_pct_increase: Some(MaxThreshold { max: 0.50 }),
-            }),
-        )
+    fn full_policy() -> StdResult<DriftPolicy, String> {
+        let unit = |value| UnitRatio::new(value).map_err(|e| e.to_string());
+        let increase = |value| IncreaseRatio::new(value).map_err(|e| e.to_string());
+        Ok(DriftPolicy {
+            global: DriftThresholds {
+                fingerprint_similarity: Some(MinThreshold { min: unit(0.85)? }),
+                judge_score_swing: Some(MaxDeltaThreshold {
+                    max_delta: unit(0.10)?,
+                }),
+                response_levenshtein_pct: Some(MaxRatioThreshold { max: unit(0.25)? }),
+                step_latency_pct_increase: Some(MaxIncreaseThreshold {
+                    max: increase(0.30)?,
+                }),
+                scene_tokens_pct_increase: Some(MaxIncreaseThreshold {
+                    max: increase(0.50)?,
+                }),
+                scene_frames_pct_increase: Some(MaxIncreaseThreshold {
+                    max: increase(0.50)?,
+                }),
+            },
+            ..DriftPolicy::default()
+        })
     }
 
     fn baseline(response: &str, score: f64) -> ScenarioBaseline {
@@ -274,7 +285,7 @@ mod tests {
     #[test]
     fn reworded_response_at_the_same_score_is_drift() -> TestResult {
         let mut session = DriftSession::new(
-            full_policy(),
+            full_policy()?,
             Some(baseline("Your order has been placed.", 0.95)),
         );
         session
@@ -305,7 +316,7 @@ mod tests {
     #[test]
     fn an_identical_response_is_a_pass() -> TestResult {
         let mut session = DriftSession::new(
-            full_policy(),
+            full_policy()?,
             Some(baseline("Your order has been placed.", 0.95)),
         );
         session
@@ -360,7 +371,7 @@ mod tests {
     #[test]
     fn a_step_threshold_outranks_the_layers() -> TestResult {
         let mut session = DriftSession::new(
-            full_policy(),
+            full_policy()?,
             Some(baseline("Your order has been placed.", 0.95)),
         );
         session
@@ -388,7 +399,7 @@ mod tests {
     fn latency_growth_past_the_ceiling_is_drift() -> TestResult {
         let mut previous = ScenarioBaseline::default();
         previous.metrics.insert("first_token".to_owned(), 1000.0);
-        let mut session = DriftSession::new(full_policy(), Some(previous.clone()));
+        let mut session = DriftSession::new(full_policy()?, Some(previous.clone()));
         session
             .observe_measure(DriftMetric::StepLatencyPctIncrease, "first_token", 1200.0)
             .map_err(|e| e.to_string())?;
@@ -396,7 +407,7 @@ mod tests {
             return Err("a 20% increase is inside the 30% ceiling".to_owned());
         }
 
-        let mut session = DriftSession::new(full_policy(), Some(previous));
+        let mut session = DriftSession::new(full_policy()?, Some(previous));
         session
             .observe_measure(DriftMetric::StepLatencyPctIncrease, "first_token", 1800.0)
             .map_err(|e| e.to_string())?;
@@ -411,7 +422,7 @@ mod tests {
     #[test]
     fn a_score_swing_past_max_delta_is_drift() -> TestResult {
         let mut session = DriftSession::new(
-            full_policy(),
+            full_policy()?,
             Some(baseline("Your order has been placed.", 0.95)),
         );
         session

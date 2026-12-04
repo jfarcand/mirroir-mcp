@@ -23,7 +23,7 @@ use serde::Deserialize;
 
 use crate::error::{Result, RunnerError};
 use crate::mirroir::error::MirroirError;
-use crate::parser::mirroir::{ArchetypeRef, MirroirConfig, PlanEntry, PlanEntrySource};
+use crate::parser::mirroir::{MirroirConfig, PlanEntry, PlanEntrySource};
 use crate::parser::version::{self, ArtifactKind};
 
 /// Partial schema for `mirroir.local.yaml`. Same top-level shape as
@@ -86,8 +86,6 @@ pub struct PlanEntryBootOverride {
     #[serde(default)]
     pub env: Option<HashMap<String, String>>,
     #[serde(default)]
-    pub timeout_s: Option<u32>,
-    #[serde(default)]
     pub boot_once: Option<bool>,
     #[serde(default)]
     pub boot_ready_port: Option<u16>,
@@ -120,15 +118,17 @@ pub fn parse_local_overrides(source_label: &str, yaml: &str) -> Result<MirroirLo
 ///   `archetypes`) replace; scalars (`boot.command`, `boot.cwd`, …) replace
 ///   when `Some`.
 /// - `skip: true` flips the entry's skip flag for this run.
-/// - Override entries whose `name` doesn't match any base entry are appended
-///   as new entries (must include either `archetypes` or `local` plus `boot`,
-///   per base schema rules — enforced at use time, not here).
+/// - Override entries whose `name` doesn't match any base entry are ignored
+///   with a warning: an override changes an entry `mirroir.yaml` declares,
+///   it never adds one.
 ///
 /// # Errors
 ///
-/// Returns [`MirroirError::InvalidArchetypeRef`] if an override declares
-/// an unparseable archetype reference. Other validation (e.g., new entries
-/// missing `boot`) surfaces when the runner consumes the merged config.
+/// * [`MirroirError::InvalidArchetypeRef`] for an unparseable archetype reference.
+/// * [`MirroirError::PlanEntryAmbiguous`] / [`MirroirError::CompositionUnsupported`]
+///   for an `archetypes:` list that is empty, names several, or comes with `local:`.
+/// * [`MirroirError::UnsafePlanEntryPath`] for a replaced flow that is not one
+///   path component.
 pub fn apply_overrides(base: &mut MirroirConfig, overrides: MirroirLocalOverrides) -> Result<()> {
     if let Some(env_overrides) = overrides.env {
         for (k, v) in env_overrides {
@@ -182,11 +182,7 @@ fn apply_entry_override(entry: &mut PlanEntry, ov: PlanEntryOverride) -> Result<
     // Source switch — rare. Mutually exclusive with `archetypes` / `local`.
     match (ov.archetypes, ov.local) {
         (Some(refs), None) => {
-            let parsed = refs
-                .iter()
-                .map(|s| ArchetypeRef::parse(s))
-                .collect::<Result<Vec<_>>>()?;
-            entry.source = PlanEntrySource::Archetypes { references: parsed };
+            entry.source = PlanEntrySource::archetype(&entry.name, &refs)?;
         }
         (None, Some(path)) => {
             entry.source = PlanEntrySource::Local { path };
@@ -201,7 +197,7 @@ fn apply_entry_override(entry: &mut PlanEntry, ov: PlanEntryOverride) -> Result<
         (None, None) => {}
     }
 
-    Ok(())
+    entry.check_paths()
 }
 
 fn apply_boot_override(entry: &mut PlanEntry, boot_ov: PlanEntryBootOverride) {
@@ -215,9 +211,6 @@ fn apply_boot_override(entry: &mut PlanEntry, boot_ov: PlanEntryBootOverride) {
         for (k, v) in env_ov {
             entry.boot.env.insert(k, v);
         }
-    }
-    if let Some(timeout_s) = boot_ov.timeout_s {
-        entry.boot.timeout_s = Some(timeout_s);
     }
     if let Some(boot_once) = boot_ov.boot_once {
         entry.boot.boot_once = boot_once;

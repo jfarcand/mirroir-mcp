@@ -39,6 +39,16 @@ pub enum IosError {
         reason: String,
     },
 
+    /// The scenario's name cannot be written into the skill handed to
+    /// mirroir-mcp.
+    #[error("scenario name `{name}` cannot be handed to mirroir-mcp: {reason}")]
+    NameNotExpressible {
+        /// The scenario's name.
+        name: String,
+        /// What the dialect lacks.
+        reason: &'static str,
+    },
+
     /// An AI-only step sits inside an `ios` block. `mirroir-mcp test` cannot
     /// evaluate a step only a model reads, so it reports it not evaluated and
     /// the block fails however its device steps went. The plan refuses the

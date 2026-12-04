@@ -34,7 +34,6 @@ session:
     env:                                     # optional env overrides for the boot process
       SPRING_PROFILES_ACTIVE: ci
       LOG_LEVEL: INFO
-    timeout_s: 60                            # optional ceiling on boot runtime
 
   boot_once: true                            # default false
                                              # when true: spawn ONCE before scenarios, kill after

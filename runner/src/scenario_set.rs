@@ -13,50 +13,14 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Which scenarios of a `SAMPLE.md` a run drives — the `ScenarioSet` enum and its selection.
+// ABOUTME: Which scenarios of a `SAMPLE.md` a run drives — the selection a `ScenarioSet` names.
 // ABOUTME: The selection itself refuses to hand back an empty list, so no caller can replay nothing and call it a pass.
 
 use std::path::{Path, PathBuf};
 
-use clap::ValueEnum;
-
 use crate::error::{Result, RunnerError};
 use crate::parser::sample::SampleManifest;
-
-/// Which set of scenarios from a `SAMPLE.md` session block to drive.
-#[derive(Copy, Clone, Debug, ValueEnum)]
-pub enum ScenarioSet {
-    /// `session.scenarios.must_pass` — these must pass for the sample to be considered green.
-    MustPass,
-    /// `session.scenarios.nice_to_pass` — informational; FAIL doesn't block the sample.
-    NiceToPass,
-    /// Both `must_pass` and `nice_to_pass`.
-    All,
-}
-
-impl ScenarioSet {
-    /// The `mirroir.yaml` / `SAMPLE.md` spelling of the set, for error and
-    /// report messages.
-    #[must_use]
-    pub const fn label(self) -> &'static str {
-        match self {
-            Self::MustPass => "must_pass",
-            Self::NiceToPass => "nice_to_pass",
-            Self::All => "all",
-        }
-    }
-
-    /// True when `self` covers the `nice_to_pass` tier as well — of a
-    /// `SAMPLE.md`'s scenarios, and of a `.mirroir/` plan's entries.
-    ///
-    /// `NiceToPass` covers both tiers of a plan on purpose: the set narrows
-    /// which scenarios inside each sample run, and a `must_pass` plan entry
-    /// can still declare `nice_to_pass` scenarios of its own.
-    #[must_use]
-    pub const fn includes_nice_to_pass(self) -> bool {
-        matches!(self, Self::NiceToPass | Self::All)
-    }
-}
+use crate::parser::scenario_set::{ScenarioSet, populated_tiers};
 
 /// Build the ordered list of scenario paths the user asked for: the scenario
 /// list `set` names in `manifest`, in declaration order.
@@ -100,18 +64,14 @@ pub fn select_scenarios(
             sample_dir: sample_dir.to_path_buf(),
         });
     }
-    let mut populated: Vec<&str> = Vec::with_capacity(2);
-    if !scenarios.must_pass.is_empty() {
-        populated.push("must_pass");
-    }
-    if !scenarios.nice_to_pass.is_empty() {
-        populated.push("nice_to_pass");
-    }
     Err(RunnerError::SampleSetMatchedNothing {
         sample_dir: sample_dir.to_path_buf(),
         selected: set.label().to_owned(),
         total,
-        populated: populated.join(", "),
+        populated: populated_tiers(
+            !scenarios.must_pass.is_empty(),
+            !scenarios.nice_to_pass.is_empty(),
+        ),
     })
 }
 
@@ -135,7 +95,6 @@ mod tests {
                     command: String::new(),
                     cwd: None,
                     env: HashMap::new(),
-                    timeout_s: None,
                 },
                 scenarios: Scenarios {
                     must_pass: must_pass.iter().map(PathBuf::from).collect(),

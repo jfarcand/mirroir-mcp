@@ -25,7 +25,6 @@ use sha2::{Digest, Sha256};
 
 use crate::error::{Result, RunnerError};
 use crate::mirroir::git::gather_git_source;
-use crate::mirroir::lock::format_ref;
 use crate::mirroir::resolve::{
     ArchetypeOrigin, ResolvedArchetype, pack_version_directory, resolve_archetype,
 };
@@ -55,20 +54,18 @@ pub fn regenerate_lockfile(
         .iter()
         .chain(config.plan.nice_to_pass.iter())
     {
-        if let PlanEntrySource::Archetypes { references } = &entry.source {
-            for r in references {
-                let reference = format_ref(r);
-                if !seen_refs.insert(reference.clone()) {
-                    // Same ref already locked; skip duplicate.
-                    continue;
-                }
-                let resolved = resolve_archetype(r, project_root, home_root, None)?;
-                let record = build_locked_record(&resolved, home_root)?;
-                archetypes.push(LockedArchetype {
-                    reference,
-                    resolved: record,
-                });
+        if let PlanEntrySource::Archetype { reference: r } = &entry.source {
+            let reference = r.to_string();
+            if !seen_refs.insert(reference.clone()) {
+                // Same ref already locked; skip duplicate.
+                continue;
             }
+            let resolved = resolve_archetype(r, project_root, home_root, None)?;
+            let record = build_locked_record(&resolved, home_root)?;
+            archetypes.push(LockedArchetype {
+                reference,
+                resolved: record,
+            });
         }
     }
 
@@ -121,8 +118,10 @@ fn build_locked_record(resolved: &ResolvedArchetype, home_root: &Path) -> Result
     }
 }
 
-/// SHA-256 of all files in `dir` (recursive). Filenames are folded into the
-/// hash in sorted order to produce a deterministic content checksum.
+/// SHA-256 of all files in `dir` (recursive), in sorted path order. Each file
+/// contributes its relative path — components joined with `/` whatever the
+/// host's separator, as raw bytes — and its content, each preceded by its
+/// length as a little-endian `u64`, so no two distinct trees encode alike.
 ///
 /// Generation records the result in each [`ResolvedRecord::checksum`];
 /// [`crate::mirroir::lock::enforce_freshness`] recomputes it against the tree
@@ -143,13 +142,31 @@ pub fn checksum_directory(dir: &Path) -> Result<String> {
             context: format!("read for checksum {}", abs.display()),
             source,
         })?;
-        // Include path + content so structurally-different trees hash differently.
-        hasher.update(rel.to_string_lossy().as_bytes());
-        hasher.update([0u8]);
-        hasher.update(&bytes);
+        let path = portable_path_bytes(&rel);
+        hash_framed(&mut hasher, &path);
+        hash_framed(&mut hasher, &bytes);
     }
     let digest = hasher.finalize();
     Ok(format!("sha256:{}", hex::encode(digest)))
+}
+
+/// `rel`'s components as raw bytes joined with `/`: the same tree encodes the
+/// same on every host.
+fn portable_path_bytes(rel: &Path) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for (index, component) in rel.components().enumerate() {
+        if index > 0 {
+            bytes.push(b'/');
+        }
+        bytes.extend_from_slice(component.as_os_str().as_encoded_bytes());
+    }
+    bytes
+}
+
+/// Feed `bytes` to `hasher` behind its length.
+fn hash_framed(hasher: &mut Sha256, bytes: &[u8]) {
+    hasher.update((bytes.len() as u64).to_le_bytes());
+    hasher.update(bytes);
 }
 
 fn collect_files(root: &Path, current: &Path, out: &mut Vec<PathBuf>) -> Result<()> {
@@ -157,7 +174,11 @@ fn collect_files(root: &Path, current: &Path, out: &mut Vec<PathBuf>) -> Result<
         context: format!("read_dir {}", current.display()),
         source,
     })?;
-    for entry in entries.flatten() {
+    for entry in entries {
+        let entry = entry.map_err(|source| RunnerError::Io {
+            context: format!("walk {}", current.display()),
+            source,
+        })?;
         let path = entry.path();
         if path.is_dir() {
             collect_files(root, &path, out)?;
@@ -195,6 +216,40 @@ mod tests {
         fs::write(dir.join("a.txt"), "alphaX")?;
         let h3 = checksum_directory(dir)?;
         assert_ne!(h1, h3);
+        Ok(())
+    }
+
+    /// A path/content split that the separator-only encoding could not tell
+    /// apart hashes differently once each part carries its length.
+    #[test]
+    fn moving_bytes_between_path_and_content_changes_the_checksum() -> TestResult {
+        let first = tempfile::tempdir()?;
+        fs::write(first.path().join("ab"), "c")?;
+        let second = tempfile::tempdir()?;
+        fs::write(second.path().join("a"), "bc")?;
+        assert_ne!(
+            checksum_directory(first.path())?,
+            checksum_directory(second.path())?
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn nested_paths_encode_with_a_forward_slash() {
+        let rel: PathBuf = ["sub", "b.txt"].iter().collect();
+        assert_eq!(portable_path_bytes(&rel), b"sub/b.txt");
+    }
+
+    /// The encoding is pinned: a change to it invalidates every recorded lock.
+    #[test]
+    fn the_checksum_encoding_is_stable() -> TestResult {
+        let tmp = tempfile::tempdir()?;
+        fs::write(tmp.path().join("a.txt"), "alpha")?;
+        fs::create_dir(tmp.path().join("sub"))?;
+        fs::write(tmp.path().join("sub").join("b.txt"), "beta")?;
+        // u64-LE length + `a.txt`, length + `alpha`, length + `sub/b.txt`, length + `beta`.
+        let expected = "sha256:af60569eb1f341b7fa4102ca94a06209e81981ade54d649c1961f3d265cbbc1b";
+        assert_eq!(checksum_directory(tmp.path())?, expected);
         Ok(())
     }
 }

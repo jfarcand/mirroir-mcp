@@ -23,7 +23,6 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::error::{Result, RunnerError};
-use crate::oracle::error::OracleError;
 use crate::parser::version::{self, ArtifactKind, SchemaVersion};
 
 /// Suffix that replaces a scenario's last extension to name its compiled
@@ -173,7 +172,7 @@ pub fn sha256_hex(bytes: &[u8]) -> String {
 /// # Errors
 ///
 /// * [`RunnerError::Io`] when the file can't be read.
-/// * [`OracleError::CompiledParse`] when it is not a compiled skill.
+/// * [`RunnerError::CompiledParse`] when it is not a compiled skill.
 /// * [`RunnerError::UnsupportedVersion`] for a major other than 5.
 /// * [`RunnerError::UnknownFields`] for keys the schema does not define.
 pub fn load_compiled(path: &Path) -> Result<CompiledSkill> {
@@ -183,11 +182,10 @@ pub fn load_compiled(path: &Path) -> Result<CompiledSkill> {
     })?;
     let label = path.display().to_string();
     version::from_json_str(ArtifactKind::CompiledSkill, &label, &raw, |source| {
-        OracleError::CompiledParse {
+        RunnerError::CompiledParse {
             path: path.to_path_buf(),
-            reason: source.to_string(),
+            source,
         }
-        .into()
     })
 }
 

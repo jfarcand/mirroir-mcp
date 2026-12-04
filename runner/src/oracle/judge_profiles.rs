@@ -246,8 +246,12 @@ impl JudgeRegistry {
     ///
     /// # Errors
     ///
-    /// [`OracleError::ProfilesParse`] when a file exists but can't be read
-    /// or parsed as a `profiles:` list.
+    /// * [`OracleError::ProfilesRead`] when a profiles file or a system prompt
+    ///   it names exists but can't be read.
+    /// * [`OracleError::ProfilesParse`] when a profiles file is not a
+    ///   `profiles:` list.
+    /// * [`OracleError::SystemPromptUnpinned`] for a system prompt declared
+    ///   without its pin, or a pin without its prompt.
     pub fn load(home_root: Option<&Path>, project_root: &Path) -> Result<Self> {
         let mut registry = Self::default();
         if let Some(home) = home_root {
@@ -292,9 +296,9 @@ impl JudgeRegistry {
     }
 
     fn overlay_from_file(&mut self, path: &Path, trust: Trust) -> Result<()> {
-        let raw = fs::read_to_string(path).map_err(|source| OracleError::ProfilesParse {
+        let raw = fs::read_to_string(path).map_err(|source| OracleError::ProfilesRead {
             path: path.to_path_buf(),
-            reason: source.to_string(),
+            source,
         })?;
         let parsed: ProfilesFile = version::from_yaml_str(
             ArtifactKind::JudgeProfiles,
@@ -303,7 +307,7 @@ impl JudgeRegistry {
             |source| {
                 OracleError::ProfilesParse {
                     path: path.to_path_buf(),
-                    reason: source.to_string(),
+                    source,
                 }
                 .into()
             },
@@ -410,9 +414,9 @@ fn system_prompt_of(spec: &mut ProfileSpec, profiles_path: &Path) -> Result<Opti
                 .parent()
                 .unwrap_or_else(|| Path::new("."))
                 .join(file);
-            let text = fs::read_to_string(&path).map_err(|source| OracleError::ProfilesParse {
+            let text = fs::read_to_string(&path).map_err(|source| OracleError::ProfilesRead {
                 path: path.clone(),
-                reason: format!("system prompt of profile `{}`: {source}", spec.name),
+                source,
             })?;
             Ok(Some(SystemPrompt {
                 source: path.display().to_string(),
@@ -420,12 +424,9 @@ fn system_prompt_of(spec: &mut ProfileSpec, profiles_path: &Path) -> Result<Opti
                 pinned,
             }))
         }
-        _ => Err(OracleError::ProfilesParse {
+        _ => Err(OracleError::SystemPromptUnpinned {
+            profile: spec.name.clone(),
             path: profiles_path.to_path_buf(),
-            reason: format!(
-                "profile `{}` must declare system_prompt and system_prompt_sha256 together",
-                spec.name
-            ),
         }
         .into()),
     }

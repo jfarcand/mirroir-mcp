@@ -25,9 +25,11 @@ use crate::compile::playwright_prelude::ScenarioSource;
 use crate::compile::workspace::{PlaywrightWorkspace, path_stem};
 use crate::error::Result;
 use crate::parser::sample::SampleManifest;
-use crate::replay::{load_sample_manifest, load_scenario_with_extras};
+use crate::parser::sample::load_sample_manifest;
+use crate::parser::scenario::load_scenario_with_extras;
+use crate::parser::scenario_set::ScenarioSet;
 use crate::replay_plan::ScenarioPlan;
-use crate::scenario_set::{ScenarioSet, select_scenarios};
+use crate::scenario_set::select_scenarios;
 
 /// One scenario's emitted artifacts.
 #[derive(Debug, Clone, PartialEq, Eq)]

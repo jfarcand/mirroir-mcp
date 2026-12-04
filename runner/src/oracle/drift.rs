@@ -150,19 +150,17 @@ pub enum DriftVerdict {
 /// computed; only Levenshtein is thresholded (per the design spec —
 /// fingerprint similarity is reported for diagnostics).
 #[must_use]
-pub fn detect_drift(baseline: &str, current: &str, config: &ResponseDriftConfig) -> DriftVerdict {
+pub fn detect_drift(baseline: &str, current: &str, config: ResponseDriftConfig) -> DriftVerdict {
     let baseline_fp = Fingerprint::of(baseline);
     let current_fp = Fingerprint::of(current);
     let fingerprint_similarity = jaccard_similarity(&baseline_fp, &current_fp);
     let lev = levenshtein_pct(baseline, current);
-    if lev > config.max_levenshtein_pct {
+    let max = config.max_levenshtein_pct.get();
+    if lev > max {
         DriftVerdict::Drift {
             fingerprint_similarity,
             levenshtein_pct: lev,
-            reason: format!(
-                "levenshtein {lev:.3} > max {threshold:.3}",
-                threshold = config.max_levenshtein_pct
-            ),
+            reason: format!("levenshtein {lev:.3} > max {max:.3}"),
         }
     } else {
         DriftVerdict::Match {
@@ -178,6 +176,7 @@ mod tests {
     use std::result::Result as StdResult;
 
     use super::*;
+    use crate::parser::drift_thresholds::UnitRatio;
 
     type TestResult = StdResult<(), Box<dyn StdError>>;
 
@@ -252,9 +251,9 @@ mod tests {
         let baseline = "The quick brown fox jumps over the lazy dog.";
         let current = "The quick brown fox jumps over the lazy dog.";
         let config = ResponseDriftConfig {
-            max_levenshtein_pct: 0.2,
+            max_levenshtein_pct: UnitRatio::new(0.2)?,
         };
-        let verdict = detect_drift(baseline, current, &config);
+        let verdict = detect_drift(baseline, current, config);
         let DriftVerdict::Match {
             fingerprint_similarity,
             levenshtein_pct,
@@ -277,9 +276,9 @@ mod tests {
         let baseline = "Server returned 42 messages.";
         let current = "The capital of Mars is unknowable.";
         let config = ResponseDriftConfig {
-            max_levenshtein_pct: 0.2,
+            max_levenshtein_pct: UnitRatio::new(0.2)?,
         };
-        let verdict = detect_drift(baseline, current, &config);
+        let verdict = detect_drift(baseline, current, config);
         let DriftVerdict::Drift {
             reason,
             levenshtein_pct,
@@ -302,9 +301,9 @@ mod tests {
         let baseline = "Hello world from mirroir";
         let current = "Hello world from mirroir!"; // one extra `!`
         let config = ResponseDriftConfig {
-            max_levenshtein_pct: 0.1,
+            max_levenshtein_pct: UnitRatio::new(0.1)?,
         };
-        let verdict = detect_drift(baseline, current, &config);
+        let verdict = detect_drift(baseline, current, config);
         if !matches!(verdict, DriftVerdict::Match { .. }) {
             return Err(format!("expected Match, got {verdict:?}").into());
         }

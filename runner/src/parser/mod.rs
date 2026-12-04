@@ -18,6 +18,7 @@
 
 pub mod archetype;
 pub mod compiled;
+pub mod drift_thresholds;
 pub mod env;
 pub mod local_overrides;
 pub mod lockfile;
@@ -26,9 +27,11 @@ pub mod mirroir_plan;
 pub mod pack_index;
 pub mod sample;
 pub mod scenario;
+pub mod scenario_set;
 pub mod shorthand;
 pub mod step;
 pub mod step_args;
+pub mod step_judge_args;
 pub mod step_process_args;
 pub mod step_scene_args;
 pub mod step_web_args;

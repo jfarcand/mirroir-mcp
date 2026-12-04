@@ -312,8 +312,17 @@ fn a_source_that_cannot_be_fetched_leaves_nothing_behind() -> TestResult {
     let home = TempDir::new()?;
     let missing = home.path().join("no-such-repo").display().to_string();
     match install_pack(&missing, None, home.path()) {
-        Err(RunnerError::Io { context, .. }) => assert!(context.contains("clone"), "{context}"),
-        other => return Err(format!("expected Io, got {other:?}").into()),
+        Err(RunnerError::Mirroir(MirroirError::GitFailed {
+            args,
+            outcome,
+            stderr,
+            ..
+        })) => {
+            assert!(args.contains("clone"), "{args}");
+            assert!(outcome.starts_with("exit code"), "{outcome}");
+            assert!(!stderr.is_empty(), "git's stderr is carried");
+        }
+        other => return Err(format!("expected GitFailed, got {other:?}").into()),
     }
     assert_eq!(leftovers(home.path())?, Vec::<String>::new());
     Ok(())

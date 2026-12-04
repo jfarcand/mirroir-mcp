@@ -33,16 +33,19 @@ pub fn color_enabled(is_terminal: bool, no_color: Option<&OsStr>) -> bool {
     is_terminal && no_color.is_none_or(OsStr::is_empty)
 }
 
-/// Install the global tracing subscriber. Its level comes from `RUST_LOG`
-/// (`info` when unset), and its colour from [`color_enabled`] for stdout.
+/// Install the global tracing subscriber, writing to stderr: stdout carries
+/// only what a command prints as its result (`--emit`'s paths, `--diff-text`'s
+/// verdict). Its level comes from `RUST_LOG` (`info` when unset), and its
+/// colour from [`color_enabled`] for stderr.
 ///
 /// # Errors
 ///
 /// Returns the subscriber's error when a global subscriber is already installed.
 pub fn init_tracing() -> Result<(), Box<dyn Error + Send + Sync>> {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-    let ansi = color_enabled(io::stdout().is_terminal(), env::var_os(NO_COLOR).as_deref());
+    let ansi = color_enabled(io::stderr().is_terminal(), env::var_os(NO_COLOR).as_deref());
     fmt::fmt()
+        .with_writer(io::stderr)
         .with_env_filter(filter)
         .with_ansi(ansi)
         .try_init()

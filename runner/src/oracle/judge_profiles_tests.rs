@@ -205,7 +205,7 @@ fn a_system_prompt_that_does_not_match_its_pin_fails_the_load() -> TestResult {
 }
 
 #[test]
-fn a_system_prompt_without_its_pin_is_a_parse_error() -> TestResult {
+fn a_system_prompt_without_its_pin_is_refused() -> TestResult {
     let dir = tempfile::tempdir()?;
     let oracles = dir.path().join("oracles");
     fs::create_dir_all(&oracles)?;
@@ -223,9 +223,28 @@ fn a_system_prompt_without_its_pin_is_a_parse_error() -> TestResult {
     assert!(
         matches!(
             res,
-            Err(RunnerError::Oracle(OracleError::ProfilesParse { .. }))
+            Err(RunnerError::Oracle(
+                OracleError::SystemPromptUnpinned { .. }
+            ))
         ),
         "{res:?}"
     );
     Ok(())
+}
+
+/// A profiles file that is not YAML keeps its parser's error, line included.
+#[test]
+fn a_malformed_profiles_file_keeps_its_parse_error() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let oracles = dir.path().join("oracles");
+    fs::create_dir_all(&oracles)?;
+    fs::write(oracles.join("profiles.yaml"), "version: 1\nprofiles: [\n")?;
+    match JudgeRegistry::load(None, dir.path()) {
+        Err(RunnerError::Oracle(OracleError::ProfilesParse { source, .. }))
+            if source.location().is_some() =>
+        {
+            Ok(())
+        }
+        other => Err(format!("expected ProfilesParse with a location, got {other:?}").into()),
+    }
 }

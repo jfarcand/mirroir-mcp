@@ -17,11 +17,12 @@
 // ABOUTME: Top-level entry point for bare `mirroir-run` and `mirroir-run --config <PATH>`.
 
 use std::collections::HashMap;
+use std::error::Error as StdError;
 use std::path::{Path, PathBuf};
 
-use tracing::{info, warn};
+use tracing::{error, info, warn};
 
-use crate::error::Result;
+use crate::error::{Result, chain};
 use crate::mirroir::compose::{ComposedSample, build_dir_for, compose_needed, compose_sample};
 use crate::mirroir::discover::discover_mirroir_config;
 use crate::mirroir::error::MirroirError;
@@ -34,42 +35,16 @@ use crate::mirroir::run_io::{
     RunTotals, SampleStatus, SampleVerdict, load_and_apply_local_overrides, load_config,
     project_root_for_config, resolve_home_root, write_summary_full,
 };
+use crate::mirroir::run_options::{AfterCompose, ComposeMode, MirroirRunOptions};
 use crate::mirroir::run_selection::{
     ensure_selection_runs_something, select_set, set_filtered_entries,
 };
 use crate::parser::lockfile::Lockfile;
-use crate::parser::mirroir::{
-    ArchetypeRef, ArchetypeRefKind, MirroirConfig, PlanEntry, PlanEntrySource,
-};
-use crate::replay::{ReplayRoots, ScenarioSet, run_sample};
+use crate::parser::mirroir::{MirroirConfig, PlanEntry, PlanEntrySource};
+use crate::parser::scenario_set::ScenarioSet;
+use crate::replay_context::ReplayRoots;
+use crate::replay_sample::run_sample;
 use crate::verdict::RunVerdict;
-
-/// Knobs passed from the CLI into [`run_mirroir`].
-#[derive(Debug, Clone, Copy)]
-pub struct MirroirRunOptions {
-    /// Lockfile freshness mode.
-    pub lockfile_mode: LockfileMode,
-    /// When true, compose into `.build/` and exit without replaying.
-    pub compose_only: bool,
-    /// When true, delete `.build/` before composing.
-    pub recompose: bool,
-    /// When true, skip compose (assume `.build/` is current).
-    pub no_compose: bool,
-    /// When true, skip loading `mirroir.local.yaml`.
-    pub no_local: bool,
-}
-
-impl Default for MirroirRunOptions {
-    fn default() -> Self {
-        Self {
-            lockfile_mode: LockfileMode::Default,
-            compose_only: false,
-            recompose: false,
-            no_compose: false,
-            no_local: false,
-        }
-    }
-}
 
 /// Run the full `.mirroir/` pipeline against `config_path`.
 ///
@@ -137,8 +112,7 @@ pub async fn run_mirroir(
         &config,
         &resolved_archetypes,
         &project_root,
-        options.recompose,
-        options.no_compose,
+        options.compose,
         selected_set.includes_nice_to_pass(),
     )?;
 
@@ -168,7 +142,7 @@ pub async fn run_mirroir(
     let mut inconclusive = 0usize;
     let mut verdicts: Vec<SampleVerdict> = Vec::with_capacity(composed.len() + filtered.len());
 
-    if options.compose_only {
+    if options.after_compose == AfterCompose::Stop {
         info!(
             samples = composed.len(),
             "compose-only mode; nothing replayed, so nothing passed"
@@ -225,8 +199,12 @@ pub async fn run_mirroir(
                 if err.is_inconclusive() {
                     inconclusive += 1;
                 }
-                let msg = err.to_string();
-                tracing::error!(sample = %entry.name, error = %msg, "sample failed");
+                let msg = chain(&err);
+                error!(
+                    sample = %entry.name,
+                    error = &err as &dyn StdError,
+                    "sample failed"
+                );
                 verdicts.push(SampleVerdict {
                     name: entry.name.clone(),
                     verdict: SampleStatus::Fail,
@@ -329,40 +307,28 @@ fn resolve_all_archetypes(
         .iter()
         .chain(config.plan.nice_to_pass.iter())
     {
-        if let PlanEntrySource::Archetypes { references } = &entry.source {
-            // v1 enforces exactly one reference per entry (parser layer).
-            if let Some(first) = references.first() {
-                let ref_str = format_ref_display(first);
-                let locked_version = lockfile
-                    .and_then(|l| l.archetypes.iter().find(|a| a.reference == ref_str))
-                    .and_then(|a| a.resolved.version.clone());
-                let resolved =
-                    resolve_archetype(first, project_root, home_root, locked_version.as_deref())?;
-                out.insert(entry.name.clone(), resolved);
-            }
+        if let PlanEntrySource::Archetype { reference } = &entry.source {
+            let ref_str = reference.to_string();
+            let locked_version = lockfile
+                .and_then(|l| l.archetypes.iter().find(|a| a.reference == ref_str))
+                .and_then(|a| a.resolved.version.clone());
+            let resolved = resolve_archetype(
+                reference,
+                project_root,
+                home_root,
+                locked_version.as_deref(),
+            )?;
+            out.insert(entry.name.clone(), resolved);
         }
     }
     Ok(out)
-}
-
-fn format_ref_display(r: &ArchetypeRef) -> String {
-    let base = match (&r.pack, r.kind) {
-        (Some(p), _) => format!("{p}/{}", r.name),
-        (None, ArchetypeRefKind::UserGlobal) => format!("user/{}", r.name),
-        (None, ArchetypeRefKind::Pack | ArchetypeRefKind::ProjectLocal) => r.name.clone(),
-    };
-    match &r.version {
-        Some(v) => format!("{base}@{v}"),
-        None => base,
-    }
 }
 
 fn build_composed_samples<'a>(
     config: &'a MirroirConfig,
     resolved_archetypes: &HashMap<String, ResolvedArchetype>,
     project_root: &Path,
-    recompose: bool,
-    no_compose: bool,
+    compose: ComposeMode,
     include_nice_to_pass: bool,
 ) -> Result<Vec<(&'a PlanEntry, ComposedSample)>> {
     let mut out = Vec::new();
@@ -377,28 +343,22 @@ fn build_composed_samples<'a>(
     for tier in tiers {
         for entry in tier {
             let resolved = resolved_archetypes.get(&entry.name);
-            let composed =
-                if no_compose && matches!(entry.source, PlanEntrySource::Archetypes { .. }) {
-                    // Reuse existing .build/<entry.name>/ as-is.
-                    let dir = build_dir_for(entry, project_root);
-                    ComposedSample {
-                        directory: dir,
-                        local: false,
-                    }
-                } else if recompose {
-                    compose_sample(entry, &config.env, resolved, project_root)?
-                } else if let Some(res) = resolved {
-                    if compose_needed(entry, res, project_root)? {
-                        compose_sample(entry, &config.env, resolved, project_root)?
-                    } else {
-                        ComposedSample {
-                            directory: build_dir_for(entry, project_root),
-                            local: false,
-                        }
-                    }
-                } else {
-                    compose_sample(entry, &config.env, resolved, project_root)?
-                };
+            let reuse = match (compose, resolved) {
+                // Reuse existing .build/<entry.name>/ as-is.
+                (ComposeMode::Reuse, _) => {
+                    matches!(entry.source, PlanEntrySource::Archetype { .. })
+                }
+                (ComposeMode::Fresh, _) | (ComposeMode::Incremental, None) => false,
+                (ComposeMode::Incremental, Some(res)) => !compose_needed(entry, res, project_root)?,
+            };
+            let composed = if reuse {
+                ComposedSample {
+                    directory: build_dir_for(entry, project_root),
+                    local: false,
+                }
+            } else {
+                compose_sample(entry, &config.env, resolved, project_root)?
+            };
             out.push((entry, composed));
         }
     }

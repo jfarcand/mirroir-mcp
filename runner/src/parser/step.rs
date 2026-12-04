@@ -26,8 +26,9 @@ use serde::de::{Error as DeError, IgnoredAny};
 use crate::parser::shorthand::ShorthandOr;
 
 pub use crate::parser::step_args::{
-    CrossSurfaceArgs, HttpArgs, HttpMethod, JudgeArgs, ReportArgs, ResponseDriftConfig,
+    CaptureSurface, CrossSurfaceArgs, HttpArgs, HttpMethod, MeasureSeconds, ReportArgs,
 };
+pub use crate::parser::step_judge_args::{JudgeArgs, ResponseDriftConfig};
 pub use crate::parser::step_process_args::{
     AssertLogArgs, AssertLogCleanArgs, KillArgs, PortState, SpawnArgs, WaitPortArgs,
 };
@@ -37,9 +38,8 @@ pub use crate::parser::step_web_args::{AssertArgs, TapArgs, TypeArgs, WaitForArg
 /// The grammar mirroir emits and mirroir-run replays.
 ///
 /// Externally tagged: each step's YAML representation is a single-key map where
-/// the key names the variant (`launch`, `tap`, `spawn`, `judge`, …). Forward
-/// compatibility through the [`Self::Skipped`] variant is reserved for future
-/// extension when the runner encounters an unknown step type at parse time.
+/// the key names the variant (`launch`, `tap`, `spawn`, `judge`, …). A key
+/// that names no variant is a parse error.
 #[derive(Debug, Clone, Deserialize, PartialEq)]
 #[serde(rename_all = "snake_case")]
 pub enum SkillStep {
@@ -228,7 +228,7 @@ fn default_max_scrolls() -> u32 {
 /// Arguments for `measure`. `action` is a `type:value` string per mirroir's
 /// `docs/tools.md` (e.g. `"tap:Label"`, `"press_key:return"`,
 /// `"wait_visible:streaming-caret"`).
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct MeasureArgs {
     /// Friendly name reported in the run artifact (e.g. `"first_token_latency"`).
     pub name: String,
@@ -241,7 +241,7 @@ pub struct MeasureArgs {
     pub until: Option<String>,
     /// Optional ceiling — fails the step if `until` doesn't appear within this many seconds.
     #[serde(default)]
-    pub max_seconds: Option<f64>,
+    pub max_seconds: Option<MeasureSeconds>,
 }
 
 /// Arguments for `long_press`. Accepts string shorthand (label only) or full record form.
@@ -289,7 +289,7 @@ pub struct DragArgs {
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 pub struct TargetArgs {
     /// Kind of surface. Only `web` (Playwright) opens a run here — see
-    /// [`TargetKind::runner_executes`] for which side owns each of the others.
+    /// [`TargetKind::block_surface`] for which side owns each of the others.
     pub kind: TargetKind,
     /// For `kind: web`, the list of browsers to materialize as Playwright projects.
     /// Empty list defaults to `[chromium]` at compile time.
@@ -304,7 +304,7 @@ pub struct TargetArgs {
 }
 
 /// Target kinds the grammar parses. Which of them this binary runs is
-/// [`TargetKind::runner_executes`].
+/// [`TargetKind::block_surface`].
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq, Hash)]
 #[serde(rename_all = "snake_case")]
 pub enum TargetKind {
@@ -323,7 +323,8 @@ pub enum TargetKind {
 }
 
 impl TargetKind {
-    /// Whether this binary executes a scenario that declares this surface.
+    /// The block surface this kind opens, or `None` when this binary has no
+    /// executor for a scenario that declares it.
     ///
     /// `web` compiles to one Playwright invocation; `ios` is handed, as one
     /// block, to `mirroir-mcp test`, which drives the device from Swift —
@@ -338,10 +339,11 @@ impl TargetKind {
     /// The match is exhaustive on purpose — a new surface must declare which
     /// side owns it before this compiles.
     #[must_use]
-    pub const fn runner_executes(self) -> bool {
+    pub const fn block_surface(self) -> Option<CaptureSurface> {
         match self {
-            Self::Web | Self::Ios => true,
-            Self::Process | Self::Http | Self::Macos => false,
+            Self::Web => Some(CaptureSurface::Web),
+            Self::Ios => Some(CaptureSurface::Ios),
+            Self::Process | Self::Http | Self::Macos => None,
         }
     }
 

@@ -16,57 +16,17 @@
 // ABOUTME: Oracle / verdict step argument types — judge, drift, http, report, cross_surface.
 // ABOUTME: Split from step.rs to keep the grammar file under the 500-line ceiling; behavior unchanged.
 
+use std::collections::HashMap;
 use std::fmt;
 use std::result::Result as StdResult;
+use std::time::Duration;
 
-use serde::Deserialize;
-
+use crate::parser::drift_thresholds::UnitRatio;
+use crate::parser::env::expand_bound;
 use crate::parser::shorthand::ShorthandOr;
-
-/// Arguments for `judge` — LLM oracle step. Captured at scenario time; evaluated by the Rust post-hook.
-#[derive(Debug, Clone, Deserialize, PartialEq)]
-pub struct JudgeArgs {
-    /// Judge profile name (resolves against `oracles/profiles.yaml`).
-    pub profile: String,
-    /// SHA-256 of the user-prompt template; pinned for reproducibility.
-    pub user_prompt_template_hash: String,
-    /// CSS selector that locates the response text in the captured DOM.
-    pub response_selector: String,
-    /// Minimum score for PASS, before tolerance.
-    pub pass_threshold: f64,
-    /// Tolerance band around `pass_threshold` to absorb hosted-model stochasticity.
-    #[serde(default)]
-    pub pass_threshold_tolerance: Option<f64>,
-    /// Human-readable signal (not load-bearing — for log readability).
-    #[serde(default)]
-    pub expected_signal: Option<String>,
-    /// Optional drift-detection configuration over the response text.
-    #[serde(default)]
-    pub response_drift: Option<ResponseDriftConfig>,
-    /// Inline response text to judge. Mutually exclusive with `response_file`.
-    /// Used when the scenario captures the response in a step preceding the
-    /// `judge:` step (e.g. via an `http:` probe or an explicit capture step).
-    #[serde(default)]
-    pub response_text: Option<String>,
-    /// Path to a file containing the response text. Useful when a preceding
-    /// step wrote the text to disk — a `cross_surface:` capture's `to`, or a
-    /// producer outside this run. Text the page itself produced arrives on the
-    /// `mirroir-captures` attachment instead and needs no file.
-    #[serde(default)]
-    pub response_file: Option<String>,
-    /// Path to the text this step drifts from, in place of the
-    /// `.harness/last-green.json` entry. Read on an ordinary run; rewritten
-    /// with what the run judged under `mirroir-run accept`.
-    #[serde(default)]
-    pub drift_baseline_file: Option<String>,
-}
-
-/// Configuration for response-text drift detection between runs.
-#[derive(Debug, Clone, Deserialize, PartialEq)]
-pub struct ResponseDriftConfig {
-    /// Maximum Levenshtein-pct delta vs. previous-green response. Above triggers DRIFT.
-    pub max_levenshtein_pct: f64,
-}
+use crate::parser::step::TargetKind;
+use serde::Deserialize;
+use thiserror::Error;
 
 /// Arguments for `http` — REST probe with optional response assertions.
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
@@ -84,6 +44,23 @@ pub struct HttpArgs {
     /// Optional request timeout in seconds (defaults to 30 s when omitted).
     #[serde(default)]
     pub timeout_s: Option<u32>,
+}
+
+impl HttpArgs {
+    /// The step with every variable `bound` holds expanded in its URL and
+    /// expected body substrings.
+    #[must_use]
+    pub fn with_captures(&self, bound: &HashMap<String, String>) -> Self {
+        Self {
+            url: expand_bound(&self.url, bound),
+            expect_body_contains: self
+                .expect_body_contains
+                .iter()
+                .map(|needle| expand_bound(needle, bound))
+                .collect(),
+            ..self.clone()
+        }
+    }
 }
 
 /// HTTP method for the `http` step.
@@ -139,7 +116,7 @@ pub struct CrossSurfaceArgs {
     /// Minimum pairwise fingerprint similarity in `[0, 1]`. Required: the
     /// threshold *is* the gate, so the scenario declares how close the surfaces
     /// have to be rather than inheriting a number nobody chose.
-    pub min_similarity: f64,
+    pub min_similarity: UnitRatio,
     /// Files this run writes before comparing, one per captured surface: a web
     /// block scrapes a selector, an iOS block records its final screen. Each
     /// produces one of the `response_files` instead of a hand-committed copy.
@@ -161,7 +138,8 @@ pub struct CrossSurfaceCapture {
     pub to: String,
 }
 
-/// The surface a `cross_surface` capture reads.
+/// A surface this binary runs as a device block — the kinds of `target:` it
+/// executes — and the surface a `cross_surface` capture reads.
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum CaptureSurface {
@@ -172,6 +150,15 @@ pub enum CaptureSurface {
 }
 
 impl CaptureSurface {
+    /// The `target:` kind that opens this surface's block.
+    #[must_use]
+    pub const fn target_kind(self) -> TargetKind {
+        match self {
+            Self::Web => TargetKind::Web,
+            Self::Ios => TargetKind::Ios,
+        }
+    }
+
     /// The surface as a scenario spells it.
     #[must_use]
     pub const fn as_yaml(self) -> &'static str {
@@ -206,6 +193,57 @@ impl<'de> Deserialize<'de> for ReportArgs {
     }
 }
 
+/// The shortest `measure:` ceiling: Playwright reads a timeout of 0 ms as
+/// "no timeout", so anything that would round to it is refused.
+const MIN_MEASURE_SECONDS: f64 = 0.001;
+
+/// Why a `measure:` `max_seconds` was refused.
+#[derive(Debug, Clone, Copy, PartialEq, Error)]
+#[error("{value} is not a finite number of seconds of at least {MIN_MEASURE_SECONDS}")]
+pub struct MeasureSecondsError {
+    /// The refused value.
+    pub value: f64,
+}
+
+/// A `measure:` step's `max_seconds`: finite and at least a millisecond. NaN,
+/// infinity, zero and negative values do not deserialize.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
+#[serde(try_from = "f64")]
+pub struct MeasureSeconds(Duration);
+
+impl MeasureSeconds {
+    /// The ceiling as a duration.
+    #[must_use]
+    pub const fn duration(self) -> Duration {
+        self.0
+    }
+
+    /// The ceiling in seconds, for comparing with an observed latency.
+    #[must_use]
+    pub const fn seconds(self) -> f64 {
+        self.0.as_secs_f64()
+    }
+}
+
+impl TryFrom<f64> for MeasureSeconds {
+    type Error = MeasureSecondsError;
+
+    fn try_from(value: f64) -> StdResult<Self, Self::Error> {
+        if value < MIN_MEASURE_SECONDS {
+            return Err(MeasureSecondsError { value });
+        }
+        Duration::try_from_secs_f64(value)
+            .map(Self)
+            .map_err(|_| MeasureSecondsError { value })
+    }
+}
+
+impl fmt::Display for MeasureSeconds {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.seconds())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::error::Error as StdError;
@@ -214,7 +252,7 @@ mod tests {
     use serde_norway::Deserializer;
     use serde_norway::with::singleton_map_recursive;
 
-    use super::{HttpMethod, ReportArgs, ReportVerdict};
+    use super::{HttpMethod, MeasureSeconds, ReportArgs, ReportVerdict};
     use crate::parser::step::SkillStep;
 
     type TestResult = StdResult<(), Box<dyn StdError>>;
@@ -225,28 +263,6 @@ mod tests {
 
     fn fail<T>(reason: String) -> StdResult<T, Box<dyn StdError>> {
         Err(reason.into())
-    }
-
-    #[test]
-    fn judge_full_shape() -> TestResult {
-        let yaml = r#"
-judge:
-  profile: fast-ci
-  user_prompt_template_hash: "sha256:abc"
-  response_selector: "[data-test=message-agent]"
-  pass_threshold: 0.9
-  pass_threshold_tolerance: 0.05
-  response_drift:
-    max_levenshtein_pct: 0.2
-"#;
-        let SkillStep::Judge(args) = parse(yaml)? else {
-            return fail("expected Judge variant".to_owned());
-        };
-        assert_eq!(args.profile, "fast-ci");
-        assert!((args.pass_threshold - 0.9).abs() < f64::EPSILON);
-        assert_eq!(args.pass_threshold_tolerance, Some(0.05));
-        assert!(args.response_drift.is_some());
-        Ok(())
     }
 
     #[test]
@@ -287,5 +303,18 @@ http:
             })
         ));
         Ok(())
+    }
+
+    /// NaN, zero, negative and sub-millisecond ceilings would make the
+    /// emitted wait unbounded; none of them deserialize.
+    #[test]
+    fn a_measure_ceiling_must_be_at_least_a_millisecond() {
+        for refused in [f64::NAN, f64::INFINITY, 0.0, -1.0, 0.0001] {
+            assert!(MeasureSeconds::try_from(refused).is_err(), "{refused}");
+        }
+        assert!(
+            MeasureSeconds::try_from(2.5)
+                .is_ok_and(|ceiling| ceiling.duration().as_millis() == 2500)
+        );
     }
 }

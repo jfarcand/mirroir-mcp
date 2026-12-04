@@ -92,8 +92,8 @@ silently invalidate a scenario's reproducibility guarantee.
 ## Consuming the runner from another repo's CI
 
 Every `runner-v*` tag publishes prebuilt binaries for
-`x86_64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`, `x86_64-apple-darwin`,
-`aarch64-apple-darwin`, and `x86_64-pc-windows-msvc`, plus the crate on
+`x86_64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`, `x86_64-apple-darwin`
+and `aarch64-apple-darwin`, plus the crate on
 crates.io and a formula in the `jfarcand/homebrew-tap` tap. Pick whichever fits
 the lane; no lane needs to build from source.
 
@@ -134,7 +134,9 @@ lane's threat model calls for it.
 | 1 | `FAIL` | One or more scenarios failed; check stderr for the typed `RunnerError` |
 | 65 | `DRIFT` | Every structural assertion held and at least one drift metric moved past its threshold |
 | 66 | `INCONCLUSIVE` | Every failure was a `scene:` step that ran out of budget before either predicate showed; any other failure makes it 1 |
-| 64, 67-71 | — | Reserved (per `sysexits.h` convention; not currently used by the runner) |
+| 130 | — | Stopped by Ctrl-C (`SIGINT`); every subprocess group the run started was killed |
+| 143 | — | Stopped by `SIGTERM` (a cancelled CI job); every subprocess group the run started was killed |
+| 64, 67-71 | — | Reserved (per `sysexits.h` convention; not used by the runner) |
 
 The runner never returns successfully with a partial pass — `must_pass`
 scenarios must all be green. It does return a *third* code, and the lane
@@ -155,6 +157,7 @@ decides what that means:
       65) echo "DRIFT — review .harness/drift-log.md"; cat .harness/drift-log.md ;;
       # A scene that ran out of budget proved neither a pass nor a regression.
       66) echo "INCONCLUSIVE — a scene ran out of budget"; exit 66 ;;
+      # 130 / 143: the run was stopped by SIGINT / SIGTERM, not a verdict.
       *)  exit "$code" ;;
     esac
 
@@ -247,23 +250,19 @@ Set `RUST_LOG=debug` to see the dispatcher's per-step trace:
 - run: RUST_LOG=debug ./target/release/mirroir-run --sample samples/foo
 ```
 
-Output is line-oriented `tracing-subscriber` formatted; pipe through
-`grep` / `awk` to slice. The `runner-e2e` lane tails the Ollama daemon
+Logs are line-oriented `tracing-subscriber` output on stderr (stdout
+carries only a command's result, such as `--emit`'s paths); redirect with
+`2>&1` and pipe through `grep` / `awk` to slice. The `runner-e2e` lane tails the Ollama daemon
 log on failure for post-mortem.
 
 ## Matrix expansion
 
-The current workflow runs on `[ubuntu-latest, macos-latest]`. To add
-Windows (not currently supported — `nix` SIGTERM handling is unix-only):
-
-1. Implement the non-unix `send_group_sigterm` / `send_group_sigkill`
-   stubs in `runner/src/target/process_log.rs` (currently no-ops under
-   `#[cfg(not(unix))]`; `process.rs` only calls them).
-2. Add `windows-latest` to the matrix.
-3. Adjust Ollama install (Windows uses the `.exe` installer).
-
-Tracking the Windows port: open a GitHub issue with the `os:windows`
-label when you need it.
+The workflow runs on `[ubuntu-latest, macos-latest]`. Windows is not a
+target: every subprocess the runner starts leads a unix process group
+(`runner/src/subprocess.rs`), which is how `kill:`, a timeout, a
+failed run and Ctrl-C stop the whole tree, and the integration tests drive
+`#!/bin/sh` stubs. A Windows port needs a job object in place of the
+process group and its own test matrix.
 
 ## Sample expansion: driving many samples
 

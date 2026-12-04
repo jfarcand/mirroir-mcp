@@ -25,10 +25,9 @@ use crate::oracle::drift_session::DriftSession;
 use crate::parser::step::{ReportArgs, SkillStep};
 use crate::parser::step_args::ReportVerdict;
 use crate::parser::surface::step_kind;
-use crate::replay::SampleContext;
+use crate::replay_context::{SESSION_BOOT_ID, SampleContext, resolve_spawn_args};
 use crate::replay_cross_surface::dispatch_cross_surface;
 use crate::replay_dispatch::dispatch_judge;
-use crate::replay_sample::resolve_spawn_args;
 use crate::target::http::HttpClient;
 use crate::target::process::ProcessRegistry;
 
@@ -53,7 +52,7 @@ pub struct StepDispatch<'a> {
     /// Sample context, used to resolve `spawn: { from: SAMPLE.md }`.
     pub context: Option<SampleContext<'a>>,
     /// True when a session-scoped boot owns the subprocess lifecycle, which
-    /// makes a scenario-level `kill:` of the shared id a no-op.
+    /// makes a scenario-level `kill:` of the live [`SESSION_BOOT_ID`] a no-op.
     pub session_shared: bool,
     /// Whether the run compares against its recorded baselines or re-records
     /// them. `judge:` and `cross_surface:` both write a baseline file in
@@ -95,22 +94,26 @@ pub async fn dispatch_step(
 ) -> Result<StepVerdict> {
     match step {
         SkillStep::Spawn(args) => {
-            let resolved = resolve_spawn_args(args, dispatch.context.as_ref())?;
+            let resolved = resolve_spawn_args(args, dispatch.context.as_ref())?
+                .with_captures(processes.variables());
             if dispatch.session_shared {
-                processes.ensure_spawned(&resolved)?;
+                processes.ensure_spawned(&resolved).await?;
             } else {
-                processes.spawn(&resolved)?;
+                processes.spawn(&resolved).await?;
             }
             Ok(StepVerdict::Evaluated)
         }
         SkillStep::Kill(args) => {
-            if dispatch.session_shared {
+            let args = args.with_captures(processes.variables());
+            if dispatch.session_shared && args.id == SESSION_BOOT_ID && processes.is_live(&args.id)
+            {
                 // In session-scoped mode the shared boot stays alive across
                 // scenarios; a scenario-level kill: of the boot id is a no-op
-                // so individual scenarios stay portable.
+                // so individual scenarios stay portable. Every other process
+                // the scenario started is stopped as written.
                 info!(id = %args.id, "kill: skipped (session-shared subprocess)");
             } else {
-                processes.kill_process(args).await?;
+                processes.kill_process(&args).await?;
             }
             Ok(StepVerdict::NoVerdict)
         }
@@ -127,7 +130,8 @@ pub async fn dispatch_step(
             Ok(StepVerdict::Evaluated)
         }
         SkillStep::Http(args) => {
-            http.dispatch(args).await?;
+            http.dispatch(&args.with_captures(processes.variables()))
+                .await?;
             Ok(StepVerdict::Evaluated)
         }
         SkillStep::Judge(args) => {

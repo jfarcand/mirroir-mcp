@@ -27,6 +27,7 @@ use crate::oracle::error::OracleError;
 use crate::oracle::llm_client::{
     AnthropicClient, ApiTarget, Endpoint, LlmClient, OllamaClient, OpenAiClient,
 };
+use crate::parser::drift_thresholds::UnitRatio;
 use crate::parser::step::JudgeArgs;
 use crate::tls;
 
@@ -106,8 +107,8 @@ pub fn enforce_threshold(
     args: &JudgeArgs,
     outcome: &JudgeOutcome,
 ) -> Result<()> {
-    let tolerance = args.pass_threshold_tolerance.unwrap_or(0.0);
-    let effective = args.pass_threshold - tolerance;
+    let tolerance = args.pass_threshold_tolerance.map_or(0.0, UnitRatio::get);
+    let effective = args.pass_threshold.get() - tolerance;
     if outcome.score < effective {
         return Err(OracleError::BelowThreshold {
             profile: profile_name.to_owned(),

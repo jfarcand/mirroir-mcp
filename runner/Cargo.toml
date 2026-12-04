@@ -41,7 +41,7 @@ sha2 = "0.11"
 shell-words = "1"
 tempfile = "3"
 thiserror = "2"
-tokio = { version = "1", features = ["full"] }
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "process", "rt-multi-thread", "signal", "time"] }
 # `attributes` (#[instrument]) is unused; leaving it off keeps tracing-attributes, and
 # with it the last syn 2 proc-macro, out of the build.
 tracing = { version = "0.1", default-features = false, features = ["std"] }
@@ -57,7 +57,7 @@ nix = { version = "0.32", default-features = false, features = ["signal"] }
 # disallows `anyhow::Context`.
 
 [dev-dependencies]
-tokio = { version = "1", features = ["macros", "rt-multi-thread", "test-util"] }
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "test-util"] }
 
 [profile.release]
 lto = "thin"
@@ -146,11 +146,11 @@ cognitive_complexity = "deny"
 # Additional Code Quality Lints
 # ============================================================================
 # Catch common performance issues.
-clone_on_copy = "warn"
-redundant_clone = "warn"
+clone_on_copy = "deny"
+redundant_clone = "deny"
 
 # Catch async anti-patterns.
-await_holding_lock = "warn"
+await_holding_lock = "deny"
 
 # Catch string allocation inefficiencies.
 str_to_string = "deny"
@@ -162,10 +162,10 @@ module_name_repetitions = "allow"
 # Rust Idiom Enforcement (Prevent AI-generated regressions)
 # ============================================================================
 # Enforce modern format string syntax: format!("{foo}") not format!("{}", foo).
-uninlined_format_args = "warn"
+uninlined_format_args = "deny"
 
-# Warn on .map().unwrap_or() - should use map_or() or is_some_and() instead.
-map_unwrap_or = "warn"
+# Deny .map().unwrap_or() - use map_or() or is_some_and() instead.
+map_unwrap_or = "deny"
 
 # Enforce `use` imports over inline qualified paths (crate::foo::bar).
 absolute_paths = "deny"
