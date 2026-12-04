@@ -13,11 +13,13 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Subprocesses the runner starts: a child leading its own process group, killed with it when dropped,
-// ABOUTME: and the tasks that drain its pipes — so an error path or Ctrl-C leaks no tree and no pipe blocks.
+// ABOUTME: Subprocesses the runner starts: a child killed with its whole tree when dropped (process group on unix,
+// ABOUTME: taskkill /T on Windows), and the tasks that drain its pipes — so an error path or Ctrl-C leaks nothing.
 
 use std::io;
 use std::process::ExitStatus;
+#[cfg(windows)]
+use std::process::{Command as StdCommand, Stdio};
 
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::{Child, Command};
@@ -29,25 +31,66 @@ use nix::sys::signal::{Signal, kill};
 #[cfg(unix)]
 use nix::unistd::Pid;
 
-/// A spawned child leading its own process group (pgid == pid on unix).
+/// Kill the process tree rooted at `id`, by the means the platform has: on
+/// unix SIGKILL to the process group `id` leads (a child [`GroupChild`] or
+/// git spawned with `process_group(0)`), on Windows `taskkill /T /F`, which
+/// ends the process and every process it started. A failure (the tree is
+/// already gone) is logged, not returned.
+pub fn kill_tree(label: &str, id: u32) {
+    #[cfg(unix)]
+    signal_group(label, id, Signal::SIGKILL);
+    #[cfg(windows)]
+    {
+        let status = StdCommand::new("taskkill")
+            .args(["/T", "/F", "/PID", &id.to_string()])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+        match status {
+            Ok(status) if status.success() => debug!(label, "taskkill ended the process tree"),
+            Ok(status) => debug!(label, %status, "taskkill did not end the process tree"),
+            Err(error) => warn!(label, %error, "taskkill could not run"),
+        }
+    }
+    #[cfg(not(any(unix, windows)))]
+    debug!(label, id, "no way to kill a process tree on this platform");
+}
+
+/// Send `signal` to the process group `id` leads.
+#[cfg(unix)]
+fn signal_group(label: &str, id: u32, signal: Signal) {
+    let Ok(pid) = i32::try_from(id) else {
+        warn!(label, id, "process id out of range; not signalling");
+        return;
+    };
+    // A negative pid targets the process group whose id is the leader's pid.
+    match kill(Pid::from_raw(-pid), signal) {
+        Ok(()) => debug!(label, "sent {signal:?} to the process group"),
+        Err(error) => debug!(label, %error, "{signal:?} to the process group failed"),
+    }
+}
+
+/// A spawned child that is killed with its whole tree: on unix it leads its
+/// own process group (pgid == pid), on Windows its tree is ended by
+/// `taskkill /T`.
 ///
 /// A `sh -c '<cmd>'` forks `<cmd>`, a `npm run dev` forks `node`: signalling
 /// only the direct child orphans the rest, which keeps the output pipes open
-/// and the port bound. Every signal here goes to the group instead. Dropping a
-/// `GroupChild` whose process has not been reaped SIGKILLs the group, so a
-/// run that fails, or is interrupted, before its `kill:` step still leaves
-/// nothing behind — also when the leader has already exited and left a forked
-/// helper running. On platforms without process groups the direct child is
-/// killed on drop.
+/// and the port bound. Every kill here goes to the tree instead. Dropping a
+/// `GroupChild` that was not killed kills the tree, so a run that fails, or
+/// is interrupted, before its `kill:` step still leaves nothing behind — also
+/// when the leader has already exited and left a forked helper running (on
+/// unix; Windows finds a tree through its live root only).
 #[derive(Debug)]
 pub struct GroupChild {
     label: String,
     child: Child,
-    /// The group id, recorded at spawn: it outlives the leader's reap, so a
-    /// helper the leader forked is still reached after the leader exited.
-    /// The kernel does not reuse it while any member of the group lives.
-    #[cfg(unix)]
-    pgid: Option<Pid>,
+    /// The tree's root id, recorded at spawn: on unix the group id, which
+    /// outlives the leader's reap, so a helper the leader forked is still
+    /// reached after the leader exited. The kernel does not reuse it while any
+    /// member of the group lives; once the tree is killed it is cleared.
+    tree: Option<u32>,
 }
 
 impl GroupChild {
@@ -61,16 +104,11 @@ impl GroupChild {
         #[cfg(unix)]
         cmd.process_group(0);
         let child = cmd.spawn()?;
-        #[cfg(unix)]
-        let pgid = child
-            .id()
-            .and_then(|pid| i32::try_from(pid).ok())
-            .map(Pid::from_raw);
+        let tree = child.id();
         Ok(Self {
             label: label.to_owned(),
             child,
-            #[cfg(unix)]
-            pgid,
+            tree,
         })
     }
 
@@ -88,54 +126,34 @@ impl GroupChild {
         self.child.wait().await
     }
 
-    /// Ask the whole group to stop (`SIGTERM`). A no-op where process groups
-    /// do not exist; [`Self::kill`] still ends the direct child there.
+    /// Ask the whole group to stop (`SIGTERM`). Windows has no such request
+    /// for a console tree, so there [`Self::kill`], which follows, ends it.
     pub fn terminate(&self) {
         #[cfg(unix)]
-        self.signal(Signal::SIGTERM);
+        if let Some(id) = self.tree {
+            signal_group(&self.label, id, Signal::SIGTERM);
+        }
     }
 
-    /// Kill the whole group, then the direct child, and reap it. Ends the
-    /// direct child on every platform.
+    /// Kill the whole tree, then the direct child, and reap it.
     ///
     /// # Errors
     ///
     /// The [`io::Error`] killing or reaping the direct child returns.
     pub async fn kill(&mut self) -> io::Result<()> {
-        #[cfg(unix)]
-        {
-            self.signal(Signal::SIGKILL);
-            // The group is gone: once its last member is reaped the kernel may
-            // give its id to another group, which a later drop must not signal.
-            self.pgid = None;
+        // Taken: once its last member is reaped the kernel may give the id to
+        // another group, which a later drop must not kill.
+        if let Some(id) = self.tree.take() {
+            kill_tree(&self.label, id);
         }
         self.child.kill().await
-    }
-
-    /// Send `signal` to the group, also after the leader has been reaped. A
-    /// failure (the group already gone) is logged, not returned.
-    #[cfg(unix)]
-    fn signal(&self, signal: Signal) {
-        let Some(pgid) = self.pgid else {
-            warn!(label = %self.label, "no process group id recorded; not signalling");
-            return;
-        };
-        // A negative pid targets the process group whose id is the leader's pid.
-        match kill(Pid::from_raw(-pgid.as_raw()), signal) {
-            Ok(()) => debug!(label = %self.label, "sent {signal:?} to the process group"),
-            Err(error) => {
-                debug!(label = %self.label, %error, "{signal:?} to the process group failed");
-            }
-        }
     }
 }
 
 impl Drop for GroupChild {
     fn drop(&mut self) {
-        // A group already killed has no id left to signal.
-        #[cfg(unix)]
-        if self.pgid.is_some() {
-            self.signal(Signal::SIGKILL);
+        if let Some(id) = self.tree.take() {
+            kill_tree(&self.label, id);
         }
     }
 }

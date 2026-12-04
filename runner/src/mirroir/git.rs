@@ -24,11 +24,9 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-#[cfg(unix)]
-use nix::sys::signal::{Signal, kill};
-#[cfg(unix)]
-use nix::unistd::Pid;
 use tracing::warn;
+
+use crate::subprocess::kill_tree;
 
 use crate::error::Result;
 use crate::mirroir::error::MirroirError;
@@ -147,15 +145,9 @@ fn wait_until(child: &mut Child, deadline: Instant) -> io::Result<Option<ExitSta
     }
 }
 
-/// SIGKILL the process group `child` leads, then the child itself, and reap it.
+/// Kill the process tree `child` roots (`kill_tree`), then the child itself, and reap it.
 fn kill_group(child: &mut Child) {
-    #[cfg(unix)]
-    if let Ok(pid) = i32::try_from(child.id()) {
-        // A negative pid targets the process group whose id is the child's pid.
-        if let Err(error) = kill(Pid::from_raw(-pid), Signal::SIGKILL) {
-            warn!(%error, "SIGKILL to the git process group failed");
-        }
-    }
+    kill_tree("git", child.id());
     if let Err(error) = child.kill().and_then(|()| child.wait().map(drop)) {
         warn!(%error, "git did not die on SIGKILL");
     }

@@ -92,8 +92,8 @@ silently invalidate a scenario's reproducibility guarantee.
 ## Consuming the runner from another repo's CI
 
 Every `runner-v*` tag publishes prebuilt binaries for
-`x86_64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`, `x86_64-apple-darwin`
-and `aarch64-apple-darwin`, plus the crate on
+`x86_64-unknown-linux-gnu`, `x86_64-unknown-linux-musl`, `x86_64-apple-darwin`,
+`aarch64-apple-darwin`, and `x86_64-pc-windows-msvc`, plus the crate on
 crates.io and a formula in the `jfarcand/homebrew-tap` tap. Pick whichever fits
 the lane; no lane needs to build from source.
 
@@ -257,12 +257,12 @@ log on failure for post-mortem.
 
 ## Matrix expansion
 
-The workflow runs on `[ubuntu-latest, macos-latest]`. Windows is not a
-target: every subprocess the runner starts leads a unix process group
-(`runner/src/subprocess.rs`), which is how `kill:`, a timeout, a
-failed run and Ctrl-C stop the whole tree, and the integration tests drive
-`#!/bin/sh` stubs. A Windows port needs a job object in place of the
-process group and its own test matrix.
+The workflow runs on `[ubuntu-latest, macos-latest]`, and a `windows-latest`
+job builds the runner under the strict lints. `kill:`, a timeout, a failed
+run and Ctrl-C stop a subprocess's whole tree on every platform
+(`runner/src/subprocess.rs`): through its process group on unix, with
+`taskkill /T /F` on Windows. The integration tests drive `#!/bin/sh` stubs,
+so they run on unix only.
 
 ## Sample expansion: driving many samples
 

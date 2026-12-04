@@ -47,10 +47,8 @@ cargo install mirroir-run
 brew install jfarcand/tap/mirroir-run
 ```
 
-Prebuilt binaries for macOS (Intel + Apple Silicon) and Linux (gnu + musl) are
-attached to each [`runner-v*` release](https://github.com/jfarcand/mirroir-mcp/releases).
-There is no Windows build: the runner stops each subprocess tree through its
-unix process group.
+Prebuilt binaries for macOS (Intel + Apple Silicon), Linux (gnu + musl), and
+Windows are attached to each [`runner-v*` release](https://github.com/jfarcand/mirroir-mcp/releases).
 
 ## Build
 
