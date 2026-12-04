@@ -36,15 +36,6 @@ extension BFSExplorer {
 
     // MARK: - Post-Backtrack Verification
 
-    /// Modal dismiss patterns for recovery when the explorer is stuck on a modal sheet.
-    /// Includes English and French patterns for iOS Health/Santé app compatibility.
-    static let modalDismissPatterns: Set<String> = {
-        var patterns = ElementClassifier.dismissCharacters
-        patterns.formUnion(MobileAppStrategy.modalDismissPatterns)
-        patterns.formUnion(["fermer", "annuler", "terminé"])
-        return patterns
-    }()
-
     /// Verify the explorer returned to the expected screen after tapping back.
     /// If the screen doesn't match, attempts recovery in sequence:
     /// 1. Dismiss modal (X, Close, Done, Fermer, Annuler) in top zone
@@ -122,9 +113,7 @@ extension BFSExplorer {
         let dismissButton: TapPoint? = {
             // Pass 1: explicit dismiss text (highest confidence)
             if let textMatch = result.elements.first(where: { el in
-                guard el.tapY <= topZone else { return false }
-                let text = el.text.trimmingCharacters(in: .whitespaces).lowercased()
-                return Self.modalDismissPatterns.contains(text)
+                el.tapY <= topZone && ElementClassifier.isDismissLabel(el.text)
             }) { return textMatch }
             // Pass 2: YOLO "icon" in top-right, below the status bar
             return result.elements.first(where: { el in

@@ -77,8 +77,8 @@ protocol ComponentClassifying: Sendable {
     ) -> [ScreenComponent]?
 }
 
-/// Common interface for app exploration algorithms (BFS, DFS).
-/// Both explorers follow the Session Accumulator pattern: `markStarted()` begins the
+/// Interface the explore loop drives an app explorer through (`BFSExplorer`).
+/// The explorer follows the Session Accumulator pattern: `markStarted()` begins the
 /// lifecycle, `step()` advances one action, and `generateBundle()` produces the final output.
 protocol Exploring: AnyObject, Sendable {
     /// Perform one exploration step using the given strategy.
@@ -191,20 +191,6 @@ protocol NavigationGraphing: AnyObject, Sendable {
 
     /// Clear the exploration plan for a screen, forcing a rebuild on next access.
     func clearScreenPlan(for fingerprint: String)
-
-    // MARK: - Scout Phase
-
-    /// Record the result of scouting an element on a screen.
-    func recordScoutResult(fingerprint: String, elementText: String, result: ScoutResult)
-
-    /// Get all scout results for a screen.
-    func scoutResults(for fingerprint: String) -> [String: ScoutResult]
-
-    /// Get the current traversal phase for a screen.
-    func traversalPhase(for fingerprint: String) -> TraversalPhase
-
-    /// Set the traversal phase for a screen.
-    func setTraversalPhase(for fingerprint: String, phase: TraversalPhase)
 
     // MARK: - Breadth Navigation
 
@@ -364,7 +350,5 @@ protocol ExplorationAdvising: Sendable {
 // MARK: - Conformances
 
 extension BFSExplorer: Exploring {}
-
-extension DFSExplorer: Exploring {}
 
 extension NavigationGraph: NavigationGraphing {}

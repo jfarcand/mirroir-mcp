@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Budget constraints for autonomous app exploration (depth, screens, time, actions).
-// ABOUTME: Prevents runaway exploration by enforcing configurable limits on DFS traversal.
+// ABOUTME: Prevents runaway exploration by enforcing configurable limits on the traversal.
 
 import Foundation
 import HelperLib
@@ -24,7 +24,7 @@ import HelperLib
 /// elapsed time, and per-screen action count.
 struct ExplorationBudget: Sendable {
 
-    /// Maximum DFS depth before forcing backtrack.
+    /// Maximum navigation depth from the root screen.
     let maxDepth: Int
 
     /// Maximum distinct screens before stopping exploration.
@@ -44,9 +44,6 @@ struct ExplorationBudget: Sendable {
     /// full page, while exploration scrolls are just for finding a specific element.
     let calibrationScrollLimit: Int
 
-    /// Maximum scout taps on a single screen before forcing transition to dive phase.
-    let maxScoutsPerScreen: Int
-
     /// Element text patterns that should never be tapped (destructive or dangerous actions).
     /// Plain entries match as case-insensitive substrings. Entries wrapped in
     /// slashes (`/et \d+ autres/`) compile as case-insensitive regular
@@ -61,8 +58,7 @@ struct ExplorationBudget: Sendable {
     /// Substring entries from `skipPatterns`, lowercased once at init.
     private let skipSubstrings: [String]
 
-    /// Memberwise init with a default value for `maxScoutsPerScreen` to preserve backward
-    /// compatibility at all existing call sites that predate the scout phase feature.
+    /// Memberwise init; `calibrationScrollLimit` defaults to 15.
     init(
         maxDepth: Int,
         maxScreens: Int,
@@ -70,7 +66,6 @@ struct ExplorationBudget: Sendable {
         maxActionsPerScreen: Int,
         scrollLimit: Int,
         calibrationScrollLimit: Int = 15,
-        maxScoutsPerScreen: Int = 8,
         skipPatterns: [String]
     ) {
         self.maxDepth = maxDepth
@@ -79,7 +74,6 @@ struct ExplorationBudget: Sendable {
         self.maxActionsPerScreen = maxActionsPerScreen
         self.scrollLimit = scrollLimit
         self.calibrationScrollLimit = calibrationScrollLimit
-        self.maxScoutsPerScreen = maxScoutsPerScreen
         self.skipPatterns = skipPatterns
 
         var regexes: [NSRegularExpression] = []
@@ -109,7 +103,6 @@ struct ExplorationBudget: Sendable {
         maxActionsPerScreen: 5,
         scrollLimit: 3,
         calibrationScrollLimit: 15,
-        maxScoutsPerScreen: 8,
         skipPatterns: builtInSkipPatterns
     )
 
@@ -136,7 +129,6 @@ struct ExplorationBudget: Sendable {
             maxActionsPerScreen: maxActionsPerScreen,
             scrollLimit: scrollLimit,
             calibrationScrollLimit: calibrationScrollLimit,
-            maxScoutsPerScreen: maxScoutsPerScreen,
             skipPatterns: skipPatterns + additionalPatterns
         )
     }
@@ -144,7 +136,7 @@ struct ExplorationBudget: Sendable {
     /// Check if the exploration budget is exhausted based on current state.
     ///
     /// - Parameters:
-    ///   - depth: Current DFS depth.
+    ///   - depth: Current navigation depth.
     ///   - screenCount: Number of distinct screens visited so far.
     ///   - elapsedSeconds: Wall-clock seconds since exploration started.
     /// - Returns: `true` if any budget limit has been reached.

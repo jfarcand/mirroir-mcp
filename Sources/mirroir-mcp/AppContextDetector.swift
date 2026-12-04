@@ -29,7 +29,7 @@ enum AppContextDiagnosis: Sendable, Equatable {
     case lockOrSystemScreen(description: String)
 }
 
-/// Detects when the DFS/BFS explorer has escaped the target app.
+/// Detects when the BFS explorer has escaped the target app.
 /// Recognizes home screen grids and system/lock screen patterns from OCR elements.
 /// Used by ExplorerUtilities.verifyAppContext for app context safety guardrails.
 enum AppContextDetector {

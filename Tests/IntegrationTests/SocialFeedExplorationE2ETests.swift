@@ -183,7 +183,6 @@ final class SocialFeedExplorationE2ETests: XCTestCase {
             case .continue(let d): return d
             case .paused(let r): return "paused: \(r)"
             case .trapped(let r): return "trapped: \(r)"
-            case .backtracked: return "backtracked"
             case .finished: return "finished"
             }
         }.joined(separator: "\n  ")
@@ -380,7 +379,7 @@ final class SocialFeedExplorationE2ETests: XCTestCase {
         let bandMinY = Double(window.height) * NavigationHintDetector.tabBarZoneFraction
         let probe = try describeCleanOrFail(ctx)
         let contentOnly = probe.elements.filter { el in
-            el.tapY > LandmarkPicker.headerZoneRange.upperBound + 20
+            el.tapY > StructuralFingerprint.headerZoneRange.upperBound + 20
                 && el.tapY < bandMinY
                 && !stableSet.contains(
                     el.text.trimmingCharacters(in: .whitespaces).lowercased())

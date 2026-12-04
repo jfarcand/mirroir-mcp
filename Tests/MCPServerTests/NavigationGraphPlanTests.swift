@@ -13,14 +13,14 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Tests for NavigationGraph scout phase, screen plan, backtrack sync, and root accessors.
-// ABOUTME: Covers traversal phases, planned element ordering, fingerprint sync, and edge cases.
+// ABOUTME: Tests for NavigationGraph screen plans, backtrack sync, and root accessors.
+// ABOUTME: Covers planned element ordering, fingerprint sync, breadth tracking, and edge cases.
 
 import XCTest
 @testable import HelperLib
 @testable import mirroir_mcp
 
-final class NavigationGraphScoutPlanTests: XCTestCase {
+final class NavigationGraphPlanTests: XCTestCase {
 
     // MARK: - Test Helpers
 
@@ -134,101 +134,6 @@ final class NavigationGraphScoutPlanTests: XCTestCase {
             "Privacy should be unvisited on root after backtrack")
         XCTAssertTrue(unvisited.contains { $0.text == "Settings" },
             "Settings should be unvisited on root after backtrack")
-    }
-
-    // MARK: - Scout Phase Support
-
-    func testScoutResultRecordAndRetrieval() {
-        let graph = NavigationGraph()
-        graph.start(
-            rootElements: makeElements(["Settings", "General"]), icons: noIcons(),
-            hints: [], screenshot: "img", screenType: .settings
-        )
-        let fp = graph.currentFingerprint
-
-        graph.recordScoutResult(fingerprint: fp, elementText: "General", result: .navigated)
-        graph.recordScoutResult(fingerprint: fp, elementText: "Settings", result: .noChange)
-
-        let results = graph.scoutResults(for: fp)
-        XCTAssertEqual(results["General"], .navigated)
-        XCTAssertEqual(results["Settings"], .noChange)
-    }
-
-    func testTraversalPhaseDefaultsToScout() {
-        let graph = NavigationGraph()
-        graph.start(
-            rootElements: makeElements(["Settings"]), icons: noIcons(),
-            hints: [], screenshot: "img", screenType: .settings
-        )
-
-        XCTAssertEqual(graph.traversalPhase(for: graph.currentFingerprint), .scout)
-    }
-
-    func testSetTraversalPhase() {
-        let graph = NavigationGraph()
-        graph.start(
-            rootElements: makeElements(["Settings"]), icons: noIcons(),
-            hints: [], screenshot: "img", screenType: .settings
-        )
-        let fp = graph.currentFingerprint
-
-        graph.setTraversalPhase(for: fp, phase: .dive)
-        XCTAssertEqual(graph.traversalPhase(for: fp), .dive)
-
-        graph.setTraversalPhase(for: fp, phase: .exhausted)
-        XCTAssertEqual(graph.traversalPhase(for: fp), .exhausted)
-    }
-
-    func testScoutResultsIndependentPerScreen() {
-        let graph = NavigationGraph()
-        graph.start(
-            rootElements: makeElements(["Settings", "General"]), icons: noIcons(),
-            hints: [], screenshot: "img0", screenType: .settings
-        )
-        let rootFP = graph.currentFingerprint
-
-        // Navigate to a new screen
-        _ = graph.recordTransition(
-            elements: makeElements(["About", "Version"]),
-            icons: noIcons(), hints: [], screenshot: "img1",
-            actionType: "tap", elementText: "General", screenType: .detail
-        )
-        let childFP = graph.currentFingerprint
-
-        // Record scout results on different screens
-        graph.recordScoutResult(fingerprint: rootFP, elementText: "General", result: .navigated)
-        graph.recordScoutResult(fingerprint: childFP, elementText: "About", result: .noChange)
-
-        // Verify independence
-        let rootResults = graph.scoutResults(for: rootFP)
-        let childResults = graph.scoutResults(for: childFP)
-        XCTAssertEqual(rootResults.count, 1)
-        XCTAssertEqual(childResults.count, 1)
-        XCTAssertEqual(rootResults["General"], .navigated)
-        XCTAssertEqual(childResults["About"], .noChange)
-    }
-
-    func testScoutDataClearedOnRestart() {
-        let graph = NavigationGraph()
-        graph.start(
-            rootElements: makeElements(["Settings"]), icons: noIcons(),
-            hints: [], screenshot: "img", screenType: .settings
-        )
-        let fp = graph.currentFingerprint
-
-        graph.recordScoutResult(fingerprint: fp, elementText: "Settings", result: .navigated)
-        graph.setTraversalPhase(for: fp, phase: .dive)
-
-        // Restart graph
-        graph.start(
-            rootElements: makeElements(["Photos"]), icons: noIcons(),
-            hints: [], screenshot: "img2", screenType: .tabRoot
-        )
-        let newFP = graph.currentFingerprint
-
-        // Scout data from previous session should be cleared
-        XCTAssertTrue(graph.scoutResults(for: fp).isEmpty)
-        XCTAssertEqual(graph.traversalPhase(for: newFP), .scout)
     }
 
     // MARK: - Screen Plan Support

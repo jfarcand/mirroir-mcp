@@ -61,7 +61,7 @@ enum TapVerification: Sendable {
 
 /// Verifies the outcome of forward taps during exploration.
 /// Pure transformation: analyzes before/after screen state to classify tap results.
-/// Used by both BFS and DFS explorers after every forward tap.
+/// Used by the BFS explorer after forward taps.
 enum PostActionVerifier {
 
     /// Classify the result of a forward tap by comparing before/after screen state.

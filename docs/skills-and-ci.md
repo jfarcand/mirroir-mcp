@@ -145,7 +145,6 @@ This calls `generate_skill(action: "explore", app_name: "Clock", goal: "start a 
 | `max_screens` | 30 | Maximum screens to visit |
 | `max_time` | 300 | Maximum seconds before stopping |
 | `strategy` | auto | `"mobile"` (default), `"social"` (Reddit, Instagram, TikTok), or `"desktop"` (macOS windows) |
-| `explorer` | `bfs` | Exploration algorithm: `"bfs"` (breadth-first, default) or `"dfs"` (depth-first) |
 | `skip_calibration` | false | Skip component detection during calibration. Scrolling still runs. Useful with AI vision describers that produce clean semantic elements |
 | `seed` | random | Integer seed for deterministic exploration ordering. Same seed produces identical tap sequences |
 | `fresh` | true | Discard persisted navigation graph and explore from scratch. Set `false` for incremental exploration |

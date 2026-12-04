@@ -27,7 +27,7 @@ FakeMirroring is **not a mock** — it is a real macOS app exercising real macOS
 
 FakeMirroring is not a static screen renderer. At startup it scans the configured skills directory for `APP.md` files and loads every one that declares a `## Simulator` block into an `AppPack`. The `AppRegistry` holds all loaded packs, tracks which is foreground, and brokers Spotlight launches and force-quits — so the same binary can simulate Settings, Safari, or any other app whose APP.md ships a simulator spec. App Switcher renders launched-but-not-quit packs as cards.
 
-A `## Simulator` block in APP.md is parsed by `SimulatorSpecParser` into a typed `SimulatorSpec` — a declarative scene graph of every screen, element, and obstacle the simulator reproduces. Tapping an element follows the scene's navigation edges, so DFS/BFS exploration tests drive a realistic multi-screen app, not a fixed home grid. There is no legacy hardcoded scenario layer (no `Scenarios.swift`, `FakeScenario` enum, or `NavigationMap`); behaviour comes entirely from APP.md.
+A `## Simulator` block in APP.md is parsed by `SimulatorSpecParser` into a typed `SimulatorSpec` — a declarative scene graph of every screen, element, and obstacle the simulator reproduces. Tapping an element follows the scene's navigation edges, so BFS exploration tests drive a realistic multi-screen app, not a fixed home grid. There is no legacy hardcoded scenario layer (no `Scenarios.swift`, `FakeScenario` enum, or `NavigationMap`); behaviour comes entirely from APP.md.
 
 **Ref:** `Sources/FakeMirroring/AppRegistry.swift`, `Sources/FakeMirroring/AppPack.swift`, `Sources/HelperLib/SimulatorSpec.swift`, `Sources/HelperLib/SimulatorSpecParser.swift`
 
@@ -104,7 +104,7 @@ All require FakeMirroring to be running. The filter runs the entire `Integration
 | Suite | What It Validates |
 |-------|-------------------|
 | `FakeMirroringIntegrationTests` | Process discovery, AX window access, screencapture, OCR, orientation, menu traversal (smoke tests, below) |
-| `BFSExplorationIntegrationTests`, `DFSExplorerIntegrationTests` | BFS and DFS exploration drive the simulator's scene graph and backtrack correctly |
+| `BFSExplorationIntegrationTests` | BFS exploration drives the simulator's scene graph and backtracks correctly |
 | `GenerateSkillIntegrationTests` | `generate_skill` explore loop produces SKILL.md output against a loaded AppPack |
 | `ComponentE2ETests` | Component classification and calibration against rendered scenes |
 | `CompiledSkillIntegrationTests`, `CompiledTapFlowTests`, `ReplayReliabilityTests` | Compiled-skill replay, OCR-verified tap, and reliability |

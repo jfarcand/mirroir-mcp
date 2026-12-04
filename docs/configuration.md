@@ -121,7 +121,7 @@ Reaching public mode through a [relay](relay.md). Each has a `serve` flag of the
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| `explorationMaxDepth` | `6` | Maximum BFS/DFS depth before forcing backtrack |
+| `explorationMaxDepth` | `6` | Maximum BFS depth: screens at this depth or deeper are not queued |
 | `explorationMaxScreens` | `30` | Maximum distinct screens before stopping exploration |
 | `explorationMaxTimeSeconds` | `300` | Maximum wall-clock seconds before stopping exploration |
 | `componentDetection` | `"llm_first_screen"` | Component detection mode: `"heuristic"`, `"llm_first_screen"`, `"llm_every_screen"`, `"llm_fallback"` |

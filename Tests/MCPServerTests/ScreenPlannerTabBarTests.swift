@@ -42,7 +42,6 @@ extension ScreenPlannerTests {
         let plan = ScreenPlanner.buildComponentPlan(
             components: components,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -102,7 +101,6 @@ extension ScreenPlannerTests {
         let plan = ScreenPlanner.buildComponentPlan(
             components: [component],
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -158,38 +156,12 @@ extension ScreenPlannerTests {
         let plan = ScreenPlanner.buildComponentPlan(
             components: [component],
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
         XCTAssertEqual(plan.count, 1)
         XCTAssertFalse(plan[0].isBreadthNavigation,
             "Non-breadth component should not have isBreadthNavigation set")
-    }
-
-    func testBuildComponentPlanRespectsScoutResults() {
-        let elements = [
-            TapPoint(text: "Works", tapX: 100, tapY: 300, confidence: 0.9),
-            TapPoint(text: ">", tapX: 370, tapY: 300, confidence: 0.9),
-            TapPoint(text: "Broken", tapX: 100, tapY: 400, confidence: 0.9),
-            TapPoint(text: ">", tapX: 370, tapY: 400, confidence: 0.9),
-        ]
-
-        let classified = ElementClassifier.classify(elements, screenHeight: screenHeight)
-        let components = ComponentDetector.detect(
-            classified: classified,
-            definitions: ComponentCatalog.definitions,
-            screenHeight: screenHeight
-        )
-        let plan = ScreenPlanner.buildComponentPlan(
-            components: components,
-            visitedElements: [],
-            scoutResults: ["Broken": .noChange, "Works": .navigated],
-            screenHeight: screenHeight
-        )
-
-        XCTAssertEqual(plan[0].point.text, "Works",
-            "Scout-confirmed navigation should rank first")
     }
 
     func testNonExplorableComponentsExcludedFromPlan() {
@@ -209,7 +181,6 @@ extension ScreenPlannerTests {
         let plan = ScreenPlanner.buildComponentPlan(
             components: components,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -276,7 +247,6 @@ extension ScreenPlannerTests {
         let plan = ScreenPlanner.buildComponentPlan(
             components: [component],
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: 890
         )
 
