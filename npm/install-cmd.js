@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // ABOUTME: Interactive one-command installer for mirroir-mcp.
-// ABOUTME: Builds from source if in a checkout, then configures the MCP client.
+// ABOUTME: Builds from source if in a checkout, asks the keyboard layout, installs agent profiles, configures the client.
 
 const { execSync } = require("child_process");
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const readline = require("readline");
 
@@ -43,7 +44,7 @@ function ask(question) {
 }
 
 async function configureMcpClient() {
-  console.log("[1/1] Configure MCP client");
+  console.log("Configure MCP client");
   console.log("");
   console.log("  1) Claude Code");
   console.log("  2) Cursor");
@@ -256,6 +257,43 @@ function configureCodex() {
   installSkill();
 }
 
+// --- Post-install steps (the same ones mirroir.sh runs) ---
+
+// The keyboard layout question needs a terminal to answer it; without one
+// (CI, a piped install) typing stays US QWERTY until `mirroir configure`.
+function configureKeyboard() {
+  console.log("Configure keyboard layout");
+  if (!process.stdin.isTTY) {
+    console.log("  No terminal to answer the keyboard layout question: skipped.");
+    console.log("  Typing uses US QWERTY until you run: npx -y mirroir-mcp configure");
+    return;
+  }
+  const nativeBin = path.join(BIN_DIR, "mirroir-mcp-native");
+  try {
+    execSync(`"${nativeBin}" configure`, { stdio: "inherit" });
+  } catch (configureErr) {
+    console.log("  Keyboard layout not saved. Run: npx -y mirroir-mcp configure");
+  }
+}
+
+// Copies the shipped agent profiles to ~/.mirroir-mcp/agents, keeping any
+// profile the user already has there.
+function installAgentProfiles() {
+  console.log("Install agent profiles");
+  const source = path.join(__dirname, "agents");
+  const dest = path.join(os.homedir(), ".mirroir-mcp", "agents");
+  fs.mkdirSync(dest, { recursive: true });
+  for (const name of fs.readdirSync(source).filter((f) => f.endsWith(".yaml"))) {
+    const target = path.join(dest, name);
+    if (fs.existsSync(target)) {
+      console.log(`  Skipped (user-customized): ${target}`);
+    } else {
+      fs.copyFileSync(path.join(source, name), target);
+      console.log(`  Installed: ${target}`);
+    }
+  }
+}
+
 // --- Main ---
 
 async function main() {
@@ -269,6 +307,8 @@ async function main() {
     buildFromSource();
   }
 
+  configureKeyboard();
+  installAgentProfiles();
   await configureMcpClient();
 
   console.log("");
