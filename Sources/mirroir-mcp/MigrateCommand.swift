@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: CLI command `mirroir migrate` that converts YAML skills to SKILL.md format.
-// ABOUTME: Transforms structured YAML steps into natural-language markdown for AI execution.
+// ABOUTME: Writes the steps as prose for an AI and keeps them verbatim in a `## Replay` block for the CLI.
 
 import Foundation
 
@@ -116,7 +116,7 @@ enum MigrateCommand {
     /// Convert YAML skill content to SKILL.md format.
     static func convertYAMLToSkillMd(content: String, filePath: String) -> String {
         let lines = content.components(separatedBy: .newlines)
-        let header = extractHeaderFields(from: lines)
+        let header = SkillParser.parseYAMLHeader(content: content)
         let comments = extractComments(from: lines)
         let steps = MigrateStepParser.extractRawSteps(from: lines)
 
@@ -160,87 +160,17 @@ enum MigrateCommand {
         if !steps.isEmpty {
             parts.append("## Steps")
             parts.append("")
-            let convertedSteps = MigrateStepFormatter.convertSteps(steps, startNumber: 1, indent: 0)
+            let convertedSteps = StepProseFormatter.convertSteps(steps, startNumber: 1, indent: 0)
             parts.append(contentsOf: convertedSteps)
         }
 
+        // The YAML steps themselves, for the CLI to replay without an AI.
+        if let replay = SkillMdReplay.section(yamlSkill: content) {
+            parts.append("")
+            parts.append(contentsOf: replay)
+        }
+
         return parts.joined(separator: "\n") + "\n"
-    }
-
-    // MARK: - Header Extraction
-
-    /// Raw header fields from a YAML skill file.
-    struct HeaderFields {
-        var name: String = ""
-        var app: String = ""
-        var description: String = ""
-        var iosMin: String = ""
-        var locale: String = ""
-        var tags: [String] = []
-    }
-
-    /// Extract all header fields from YAML lines (everything before `steps:`).
-    static func extractHeaderFields(from lines: [String]) -> HeaderFields {
-        var header = HeaderFields()
-        var collectingDescription = false
-
-        for line in lines {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-
-            if trimmed == "steps:" || trimmed == "targets:" { break }
-
-            if collectingDescription {
-                if line.hasPrefix(" ") || line.hasPrefix("\t") {
-                    let continuation = trimmed
-                    if !continuation.isEmpty {
-                        if header.description.isEmpty {
-                            header.description = continuation
-                        } else {
-                            header.description += " " + continuation
-                        }
-                    }
-                    continue
-                } else {
-                    collectingDescription = false
-                }
-            }
-
-            if trimmed.hasPrefix("name:") {
-                header.name = MirroirMCP.extractYAMLValue(from: trimmed, key: "name")
-            } else if trimmed.hasPrefix("app:") {
-                header.app = MirroirMCP.extractYAMLValue(from: trimmed, key: "app")
-            } else if trimmed.hasPrefix("description:") {
-                let value = MirroirMCP.extractYAMLValue(from: trimmed, key: "description")
-                if value == ">" || value == "|" || value == ">-" || value == "|-" {
-                    collectingDescription = true
-                    header.description = ""
-                } else {
-                    header.description = value
-                }
-            } else if trimmed.hasPrefix("ios_min:") {
-                header.iosMin = MirroirMCP.extractYAMLValue(from: trimmed, key: "ios_min")
-            } else if trimmed.hasPrefix("locale:") {
-                header.locale = MirroirMCP.extractYAMLValue(from: trimmed, key: "locale")
-            } else if trimmed.hasPrefix("tags:") {
-                let value = MirroirMCP.extractYAMLValue(from: trimmed, key: "tags")
-                header.tags = parseInlineTags(value)
-            }
-        }
-
-        return header
-    }
-
-    /// Parse a YAML inline array of tags like `["tag1", "tag2"]`.
-    private static func parseInlineTags(_ raw: String) -> [String] {
-        var value = raw.trimmingCharacters(in: .whitespaces)
-        if value.hasPrefix("[") && value.hasSuffix("]") {
-            value = String(value.dropFirst().dropLast())
-        }
-        return value.components(separatedBy: ",").compactMap { item in
-            let trimmed = item.trimmingCharacters(in: .whitespaces)
-            guard !trimmed.isEmpty else { return nil }
-            return SkillParser.stripQuotes(trimmed)
-        }
     }
 
     // MARK: - Comment Extraction
@@ -352,7 +282,9 @@ enum MigrateCommand {
         """
         Usage: mirroir-mcp migrate [options] <file.yaml> [file2.yaml ...]
 
-        Convert YAML skill files to SKILL.md format (YAML front matter + markdown).
+        Convert YAML skill files to SKILL.md format: front matter, the steps as
+        prose under ## Steps for an AI, and the YAML steps themselves under
+        ## Replay for `mirroir-mcp test` to replay without one.
 
         Arguments:
           <file.yaml>             One or more YAML files to convert

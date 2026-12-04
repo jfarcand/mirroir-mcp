@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Tests the navigation model a recipe declares, and that a scroll limit below one is ignored.
+// ABOUTME: Tests the navigation model and front matter a recipe declares; a scroll limit below one is ignored.
 // ABOUTME: The calibration loop runs over that limit, so a recipe cannot make its range invalid.
 
 import XCTest
@@ -50,6 +50,23 @@ final class RecipeLoaderNavigationTests: XCTestCase {
         let parsed = try XCTUnwrap(RecipeParser.parse(content: recipe(limit: "2")))
         XCTAssertEqual(parsed.navigationModel.calibrationScrollLimit, 2)
         XCTAssertEqual(parsed.navigationModel.type, "infinite-scroll")
+    }
+
+    func testFrontMatterCommentsFollowYamlRules() throws {
+        let content = """
+        ---
+        # a comment line is not a key
+        name: commented-feed   # inline comment
+        platform: ios
+        ---
+
+        ## Description
+
+        A feed whose front matter carries comments.
+        """
+        let parsed = try XCTUnwrap(RecipeParser.parse(content: content))
+        XCTAssertEqual(parsed.name, "commented-feed")
+        XCTAssertEqual(parsed.platform, "ios")
     }
 
     func testALimitBelowOneIsIgnored() throws {

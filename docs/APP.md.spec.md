@@ -102,6 +102,8 @@ Per-tab description. Body is injected into the generated skill's context.
 
 Comments follow YAML: a line starting with `#` is skipped, and a `#` after whitespace outside quotes ends the value, so `version: 1   # schema major` reads as `1`. A `#` inside a word (`C#`) or inside quotes is kept.
 
+The front matter is one container for both readers: the explorer reads its flat top-level keys, and mirroir-run reads its `drift_defaults:` map from the same block (an APP.md with no `---` front matter is read from its first fenced `yaml` block instead). Indented lines belong to the nested map above them, so the explorer skips them.
+
 | Field | Type | Required | Behavior |
 |---|---|---|---|
 | `app` | string | ✅ yes | Display name. Matching is diacritics-insensitive + case-insensitive. |
@@ -248,14 +250,8 @@ The `spotlight_name` and `icon` front-matter fields (above) feed the same `Simul
    1. `<cwd>/.mirroir-mcp/skills/patterns/apps/**/APP.md`
    2. `~/.mirroir-mcp/skills/patterns/apps/**/APP.md`
    3. `<cwd>/../mirroir-skills/patterns/apps/**/APP.md`
-   4. `<cwd>/.mirroir-mcp/skills/apps/**/APP.md` *(legacy fallback)*
-   5. `~/.mirroir-mcp/skills/apps/**/APP.md` *(legacy fallback)*
-   6. `<cwd>/../mirroir-skills/apps/**/APP.md` *(legacy fallback)*
-   7. `<cwd>/.mirroir-mcp/skills/**/APP.md` *(legacy fallback)*
-   8. `~/.mirroir-mcp/skills/**/APP.md` *(legacy fallback)*
-   9. `<cwd>/../mirroir-skills/**/APP.md` *(legacy fallback)*
 
-   When `MIRROIR_SKILLS` names a checkout, it is searched ahead of the others in each tier.
+   When `MIRROIR_SKILLS` names a checkout, it is searched ahead of the others.
 3. Each file is parsed and its `app:` field matched against the requested app name (diacritics-insensitive, case-insensitive).
 4. Locale precedence:
    - If any APP.md's `locale:` matches `Locale.current.identifier` exactly (case-insensitive), **the first such match encountered during the walk wins and is returned immediately**.

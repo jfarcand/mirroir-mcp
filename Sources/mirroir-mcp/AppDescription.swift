@@ -233,14 +233,9 @@ enum AppDescriptionParser {
     private static func parseTabLayout(_ text: String) -> TabLayout? {
         var orientation: TabOrientation?
         var edge: TabEdge?
-        for rawLine in text.components(separatedBy: .newlines) {
-            var line = rawLine.trimmingCharacters(in: .whitespaces)
-            if line.hasPrefix("- ") { line = String(line.dropFirst(2)) }
-            guard let colon = line.firstIndex(of: ":") else { continue }
-            let key = String(line[..<colon]).trimmingCharacters(in: .whitespaces).lowercased()
-            let value = String(line[line.index(after: colon)...])
-                .trimmingCharacters(in: .whitespaces).lowercased()
-            switch key {
+        for (rawKey, rawValue) in MarkdownList.keyValuePairs(in: text) {
+            let value = rawValue.lowercased()
+            switch rawKey.lowercased() {
             case "orientation":
                 orientation = TabOrientation(rawValue: value)
             case "edge":
@@ -302,31 +297,14 @@ enum AppDescriptionParser {
 
     /// Parse a simple bulleted list into strings.
     private static func parseList(_ text: String) -> [String] {
-        text.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { $0.hasPrefix("- ") }
-            .map { line in
-                String(line.dropFirst(2))
-                    .trimmingCharacters(in: .whitespaces)
-                    .trimmingCharacters(in: CharacterSet(charactersIn: "\"'\u{201C}\u{201D}"))
-            }
+        MarkdownList.bullets(in: text)
+            .map { $0.trimmingCharacters(in: CharacterSet(charactersIn: "\"'\u{201C}\u{201D}")) }
             .filter { !$0.isEmpty }
     }
 
     /// Parse credentials as key: value pairs.
     private static func parseCredentials(_ text: String) -> [String: String] {
-        var creds: [String: String] = [:]
-        for line in text.components(separatedBy: .newlines) {
-            var stripped = line.trimmingCharacters(in: .whitespaces)
-            if stripped.hasPrefix("- ") { stripped = String(stripped.dropFirst(2)) }
-            guard let colonIdx = stripped.firstIndex(of: ":") else { continue }
-            let key = String(stripped[..<colonIdx]).trimmingCharacters(in: .whitespaces)
-            let value = String(stripped[stripped.index(after: colonIdx)...])
-                .trimmingCharacters(in: .whitespaces)
-            guard !key.isEmpty else { continue }
-            creds[key] = value
-        }
-        return creds
+        MarkdownList.keyValues(in: text)
     }
 
     /// Extract tab names. Three patterns accepted, in priority order:

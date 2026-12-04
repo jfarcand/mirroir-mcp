@@ -33,11 +33,11 @@ enum RunnerSkillResolution: Equatable {
 /// Resolves skill names for the CLI runners over the copies MCP resolution weighs
 /// (`MirroirMCP.exactSkillCopies`, `MirroirMCP.basenameSkillGroups`).
 ///
-/// For each skill the runner takes the copy MCP resolution picks, or, when that one
-/// cannot run, the nearest YAML copy (`SkillFileLoader.runnerChoice`); a name given with
-/// its extension gets no fallback. A skill whose copies are all never-compiled SKILL.md
-/// files is not a CLI skill yet and neither runs nor hides another of its name. Any
-/// other skill that cannot run is reported, never swapped for a different skill that
+/// For each skill the runner takes the copy MCP resolution picks, the file `get_skill`
+/// and `save_compiled` use for that name, when `accept` takes it. A skill whose copies
+/// all have nothing to replay from (`SkillFileLoader.hasNoReplaySource`) is not a CLI
+/// skill and neither runs nor hides another of its name. Any other skill that cannot
+/// run is reported, never swapped for a different copy or a different skill that
 /// shares its basename, whose result would be reported as this one's.
 enum RunnerSkillResolver {
 
@@ -46,14 +46,12 @@ enum RunnerSkillResolver {
         dirs: [String],
         accept: (String) -> Bool = SkillFileLoader.isReplayable
     ) -> RunnerSkillResolution {
-        let yamlFallback = !(name.hasSuffix(".yaml") || name.hasSuffix(".md"))
-
         let exact = MirroirMCP.exactSkillCopies(name: name, dirs: dirs)
-        if let choice = SkillFileLoader.runnerChoice(exact, accept: accept, yamlFallback: yamlFallback) {
-            return .run(choice)
+        if let first = exact.first, accept(first) {
+            return .run(first)
         }
         // The file reported is the one MCP resolution picks, never a farther copy.
-        if let first = exact.first, !exact.allSatisfy(SkillFileLoader.isNeverCompiledSkillMd) {
+        if let first = exact.first, !exact.allSatisfy(SkillFileLoader.hasNoReplaySource) {
             return .unusable(first)
         }
 
@@ -62,11 +60,10 @@ enum RunnerSkillResolver {
         var counted: [String] = []
         var neverCompiled: [String] = []
         for group in MirroirMCP.basenameSkillGroups(name: name, dirs: dirs, sameExtensionOnly: true) {
-            if let choice = SkillFileLoader.runnerChoice(
-                group.paths, accept: accept, yamlFallback: yamlFallback) {
-                runnable.append(choice)
+            if let first = group.paths.first, accept(first) {
+                runnable.append(first)
             } else if let first = group.paths.first,
-                      !group.paths.allSatisfy(SkillFileLoader.isNeverCompiledSkillMd) {
+                      !group.paths.allSatisfy(SkillFileLoader.hasNoReplaySource) {
                 blocked.append(first)
             } else {
                 neverCompiled.append(contentsOf: group.paths)

@@ -29,17 +29,13 @@ enum RecipeLoader {
     }
 
     /// Search paths for screen pattern .recipe.md files, in resolution order.
-    /// New `patterns/screens/` paths first; legacy `recipes/ios/` as fallback.
     static func searchPaths() -> [String] {
         let checkouts = PermissionPolicy.skillsCheckouts
         return [
             PermissionPolicy.localConfigDir + "/recipes",
             PermissionPolicy.globalConfigDir + "/recipes",
         ]
-            // New structure: patterns/screens/
             + checkouts.map { $0 + "/patterns/screens" }
-            // Legacy fallback: recipes/ios/
-            + checkouts.map { $0 + "/recipes/ios" }
     }
 
     // MARK: - Private
@@ -87,7 +83,9 @@ enum RecipeParser {
 
     /// Parse a .recipe.md file's content into a ScreenRecipe.
     static func parse(content: String) -> ScreenRecipe? {
-        let (frontMatter, sections) = extractFrontMatterAndSections(content: content)
+        let extracted = AppMdSectioning.extract(content: content)
+        let frontMatter = extracted.frontMatter
+        let sections = extracted.sections
 
         guard let name = frontMatter["name"] else { return nil }
         let platform = frontMatter["platform"] ?? "ios"
@@ -96,11 +94,11 @@ enum RecipeParser {
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !description.isEmpty else { return nil }
 
-        let required = parseComponentList(sections["Required Components"] ?? "")
-        let supporting = parseComponentList(sections["Supporting Components"] ?? "")
-        let forbidden = parseComponentList(sections["Forbidden Components"] ?? "")
+        let required = MarkdownList.bullets(in: sections["Required Components"] ?? "")
+        let supporting = MarkdownList.bullets(in: sections["Supporting Components"] ?? "")
+        let forbidden = MarkdownList.bullets(in: sections["Forbidden Components"] ?? "")
         let navModel = parseNavigationModel(sections["Navigation Model"] ?? "")
-        let hints = parseHints(sections["Exploration Hints"] ?? "")
+        let hints = MarkdownList.bullets(in: sections["Exploration Hints"] ?? "")
 
         return ScreenRecipe(
             name: name,
@@ -116,83 +114,9 @@ enum RecipeParser {
 
     // MARK: - Private Parsing Helpers
 
-    /// Extract YAML front matter and markdown sections from content.
-    private static func extractFrontMatterAndSections(
-        content: String
-    ) -> ([String: String], [String: String]) {
-        var frontMatter: [String: String] = [:]
-        var sections: [String: String] = [:]
-        var currentSection: String?
-        var currentBody: [String] = []
-        var inFrontMatter = false
-        var frontMatterDone = false
-
-        for line in content.components(separatedBy: .newlines) {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-
-            if trimmed == "---" {
-                if !frontMatterDone && !inFrontMatter {
-                    inFrontMatter = true
-                    continue
-                } else if inFrontMatter {
-                    inFrontMatter = false
-                    frontMatterDone = true
-                    continue
-                }
-            }
-
-            if inFrontMatter {
-                let parts = trimmed.split(separator: ":", maxSplits: 1)
-                if parts.count == 2 {
-                    let key = parts[0].trimmingCharacters(in: .whitespaces)
-                    let value = parts[1].trimmingCharacters(in: .whitespaces)
-                    frontMatter[key] = value
-                }
-                continue
-            }
-
-            if trimmed.hasPrefix("## ") {
-                if let section = currentSection {
-                    sections[section] = currentBody.joined(separator: "\n")
-                }
-                currentSection = String(trimmed.dropFirst(3))
-                currentBody = []
-            } else if trimmed.hasPrefix("# ") {
-                // H1 title — skip
-            } else {
-                currentBody.append(line)
-            }
-        }
-
-        if let section = currentSection {
-            sections[section] = currentBody.joined(separator: "\n")
-        }
-
-        return (frontMatter, sections)
-    }
-
-    /// Parse a bulleted list of component names.
-    private static func parseComponentList(_ text: String) -> [String] {
-        text.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { $0.hasPrefix("- ") }
-            .map { String($0.dropFirst(2)).trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
-    }
-
     /// Parse the Navigation Model section's key-value pairs.
     private static func parseNavigationModel(_ text: String) -> RecipeNavigationModel {
-        var kv: [String: String] = [:]
-        for line in text.components(separatedBy: .newlines) {
-            var stripped = line.trimmingCharacters(in: .whitespaces)
-            if stripped.hasPrefix("- ") { stripped = String(stripped.dropFirst(2)) }
-            guard let colonIdx = stripped.firstIndex(of: ":") else { continue }
-            let key = String(stripped[..<colonIdx]).trimmingCharacters(in: .whitespaces)
-            let value = String(stripped[stripped.index(after: colonIdx)...])
-                .trimmingCharacters(in: .whitespaces)
-            kv[key] = value
-        }
-
+        let kv = MarkdownList.keyValues(in: text)
         return RecipeNavigationModel(
             type: kv["type"] ?? "drill-down",
             backtrack: kv["backtrack"] ?? "tap-back-chevron",
@@ -201,14 +125,5 @@ enum RecipeParser {
             // A limit below one would make the calibration loop's range invalid.
             calibrationScrollLimit: kv["calibration_scroll_limit"].flatMap { Int($0) }.flatMap { $0 >= 1 ? $0 : nil }
         )
-    }
-
-    /// Parse exploration hints as a list of strings.
-    private static func parseHints(_ text: String) -> [String] {
-        text.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { $0.hasPrefix("- ") }
-            .map { String($0.dropFirst(2)).trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
     }
 }

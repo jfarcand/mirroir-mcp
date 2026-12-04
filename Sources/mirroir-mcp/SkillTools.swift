@@ -31,7 +31,7 @@ extension MirroirMCP {
             description: """
                 List all available test skills from both project-local and global \
                 config directories. Returns skill names and descriptions extracted \
-                from SKILL.md and YAML skills in <cwd>/.mirroir-mcp/skills/ and \
+                from SKILL.md skills in <cwd>/.mirroir-mcp/skills/ and \
                 ~/.mirroir-mcp/skills/. Only skills are listed: other Markdown \
                 (READMEs, APP.md, patterns) is left out. Project-local skills with the \
                 same filename override global ones.
@@ -45,7 +45,7 @@ extension MirroirMCP {
                 if skills.isEmpty {
                     return .text(
                         "No skills found.\n" +
-                        "Place .yaml or .md files in <cwd>/.mirroir-mcp/skills/ or " +
+                        "Place SKILL.md files in <cwd>/.mirroir-mcp/skills/ or " +
                         "~/.mirroir-mcp/skills/")
                 }
 
@@ -64,12 +64,12 @@ extension MirroirMCP {
         server.registerTool(MCPToolDefinition(
             name: "get_skill",
             description: """
-                Read a skill YAML file by name and return its contents with \
+                Read a SKILL.md by name and return its contents with \
                 ${VAR} placeholders resolved from environment variables (over \
                 `mirroir-mcp serve`, only from the defaults the skill writes). Looks in \
-                project-local directory first, then global. The AI interprets the \
-                YAML steps and executes them using existing MCP tools. \
-                Supports both YAML (.yaml) and SKILL.md (.md) formats.
+                project-local directory first, then global. The AI follows the \
+                `## Steps` prose using existing MCP tools; the `## Replay` block \
+                holds the same steps for `mirroir test`.
                 """,
             inputSchema: [
                 "type": .string("object"),
@@ -145,15 +145,13 @@ extension MirroirMCP {
         let source: String
     }
 
-    /// Recursively scan skill directories and return metadata for each skill file found.
-    /// Supports both .yaml and .md (SKILL.md) formats. Only files that are skills count
-    /// (`SkillFileClassifier`): READMEs, APP.md files and pattern data are left out. When
-    /// both formats exist with the same stem, or a YAML skill has the same name and app
-    /// as a SKILL.md, the .md file takes precedence. Project-local files override global
-    /// files with the same relative path.
+    /// Recursively scan skill directories and return metadata for each SKILL.md found.
+    /// Only files that are skills count (`SkillFileClassifier`): READMEs, APP.md files
+    /// and pattern data are left out. Project-local files override global files with
+    /// the same relative path.
     static func discoverSkills(in dirs: [String] = PermissionPolicy.skillDirs) -> [SkillInfo] {
         var seenStems = Set<String>()
-        var candidates: [(info: SkillInfo, identity: SkillFileClassifier.Identity, isMd: Bool)] = []
+        var skills: [SkillInfo] = []
 
         for dir in dirs {
             let source = dir.hasPrefix(PermissionPolicy.globalConfigDir) ? "global" : "local"
@@ -162,43 +160,20 @@ extension MirroirMCP {
                 if seenStems.contains(stem) { continue }
 
                 let filePath = dir + "/" + relPath
-                let isMd = relPath.hasSuffix(".md")
                 guard let content = try? String(contentsOfFile: filePath, encoding: .utf8),
-                      let identity = SkillFileClassifier.identity(content: content, isMarkdown: isMd)
+                      SkillFileClassifier.isSkill(content: content)
                 else { continue }
                 seenStems.insert(stem)
-
-                let info = extractSkillHeader(from: filePath, source: source)
-                candidates.append((info, identity, isMd))
+                skills.append(extractSkillHeader(from: filePath, source: source))
             }
         }
-
-        let markdownSkills = Set(candidates.filter(\.isMd).map(\.identity))
-        return candidates
-            .filter { $0.isMd || !markdownSkills.contains($0.identity) }
-            .map(\.info)
+        return skills
     }
 
-    /// Recursively find all skill files (.md and .yaml) under a directory.
-    /// Returns relative paths sorted with .md files before .yaml files for the same stem,
-    /// ensuring .md takes precedence during discovery.
+    /// Recursively find all skill files under a directory: a skills directory holds
+    /// SKILL.md skills only. Returns relative paths sorted.
     static func findSkillFiles(in baseDir: String) -> [String] {
-        // drift-defaults.yaml is the runner's threshold config, never a skill.
-        let results = findFiles(in: baseDir) {
-            ($0.hasSuffix(".yaml") || $0.hasSuffix(".md"))
-                && ($0 as NSString).lastPathComponent != DriftDefaultsSeeder.fileName
-        }
-
-        // Sort with .md before .yaml for the same stem, so .md wins during dedup
-        return results.sorted { a, b in
-            let stemA = skillStem(a)
-            let stemB = skillStem(b)
-            if stemA == stemB {
-                // .md comes first
-                return a.hasSuffix(".md")
-            }
-            return a < b
-        }
+        findFiles(in: baseDir) { $0.hasSuffix(".md") }
     }
 
     /// Recursively find all .yaml files under a directory, returning relative paths sorted.
@@ -233,17 +208,10 @@ extension MirroirMCP {
         return relPath
     }
 
-    /// Extract name and description from a skill file (YAML or SKILL.md).
-    /// For .md files, parses the YAML front matter. For .yaml files, looks for
-    /// `name:` and `description:` keys in the file header.
+    /// Extract name and description from a SKILL.md's front matter; the file name
+    /// stands in for a missing name.
     static func extractSkillHeader(from path: String, source: String) -> SkillInfo {
-        let filename = (path as NSString).lastPathComponent
-        let fallbackName: String
-        if filename.hasSuffix(".md") {
-            fallbackName = String(filename.dropLast(3))
-        } else {
-            fallbackName = filename.replacingOccurrences(of: ".yaml", with: "")
-        }
+        let fallbackName = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
 
         let content: String
         do {
@@ -253,13 +221,8 @@ extension MirroirMCP {
             return SkillInfo(name: fallbackName, description: "", source: source)
         }
 
-        if path.hasSuffix(".md") {
-            let header = SkillMdParser.parseHeader(content: content, fallbackName: fallbackName)
-            return SkillInfo(
-                name: header.name, description: header.description, source: source)
-        }
-
-        return extractSkillHeader(from: content, fallbackName: fallbackName, source: source)
+        let header = SkillMdParser.parseHeader(content: content, fallbackName: fallbackName)
+        return SkillInfo(name: header.name, description: header.description, source: source)
     }
 
     /// Parse skill header from YAML content string.
@@ -268,67 +231,20 @@ extension MirroirMCP {
         fallbackName: String,
         source: String
     ) -> SkillInfo {
-        var name = fallbackName
-        var description = ""
-
-        let lines = content.components(separatedBy: .newlines)
-        let headerLines = Array(lines.prefix(20))
-        var collectingDescription = false
-
-        for line in headerLines {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-
-            // If we're collecting block scalar continuation lines
-            if collectingDescription {
-                // Continuation lines must be indented (start with whitespace)
-                // and not be a new top-level key
-                if line.hasPrefix(" ") || line.hasPrefix("\t") {
-                    let continuation = trimmed
-                    if !continuation.isEmpty {
-                        if description.isEmpty {
-                            description = continuation
-                        } else {
-                            description += " " + continuation
-                        }
-                    }
-                    continue
-                } else {
-                    // No longer indented — stop collecting
-                    collectingDescription = false
-                }
-            }
-
-            if trimmed.hasPrefix("name:") {
-                name = extractYAMLValue(from: trimmed, key: "name")
-            } else if trimmed.hasPrefix("description:") {
-                let value = extractYAMLValue(from: trimmed, key: "description")
-                if value == ">" || value == "|" || value == ">-" || value == "|-" {
-                    // Block scalar indicator — collect continuation lines
-                    collectingDescription = true
-                    description = ""
-                } else {
-                    description = value
-                }
-            }
-        }
-
-        return SkillInfo(name: name, description: description, source: source)
+        let header = SkillParser.parseYAMLHeader(content: content)
+        return SkillInfo(
+            name: header.name.isEmpty ? fallbackName : header.name,
+            description: header.description, source: source)
     }
 
     /// Extract the value portion of a simple "key: value" YAML line, stripping quotes.
     static func extractYAMLValue(from line: String, key: String) -> String {
         let afterKey = line.dropFirst(key.count + 1) // drop "key:"
-        var value = afterKey.trimmingCharacters(in: .whitespaces)
-        // Strip surrounding quotes if present
-        if (value.hasPrefix("\"") && value.hasSuffix("\"")) ||
-           (value.hasPrefix("'") && value.hasSuffix("'")) {
-            value = String(value.dropFirst().dropLast())
-        }
-        return value
+        return SkillParser.stripQuotes(afterKey.trimmingCharacters(in: .whitespaces))
     }
 
-    /// Resolve a skill name to a file path, supporting both exact relative paths and basename lookup.
-    /// Supports both .yaml and .md extensions. When both exist, .md takes precedence.
+    /// Resolve a skill name to a SKILL.md path, supporting both exact relative paths and
+    /// basename lookup.
     /// Returns (resolvedPath, ambiguousMatches). If resolvedPath is non-nil, it's the unique match.
     /// If ambiguousMatches is non-empty, multiple files matched the basename.
     /// The CLI runners resolve with `RunnerSkillResolver`, over the same copies.
@@ -336,7 +252,7 @@ extension MirroirMCP {
         name: String,
         dirs: [String]
     ) -> (path: String?, ambiguous: [String]) {
-        // Phase 1: exact relative path, .md across dirs first, then .yaml
+        // Phase 1: exact relative path, nearer dir first
         if let exact = exactSkillCopies(name: name, dirs: dirs).first {
             return (exact, [])
         }
@@ -348,32 +264,24 @@ extension MirroirMCP {
         return (groups.first?.paths.first, [])
     }
 
-    /// The files an exact relative skill name points at, in the order resolution weighs
-    /// them: every .md (nearer directory first), then every .yaml. A name given with its
-    /// extension points at that file only. A name that leaves the skill directories
-    /// (`SkillNameContainment`) points at none.
+    /// The SKILL.md files an exact relative skill name points at, nearer directory
+    /// first; the name may carry its `.md` extension. A name that leaves the skill
+    /// directories (`SkillNameContainment`) points at none.
     static func exactSkillCopies(name: String, dirs: [String]) -> [String] {
         guard SkillNameContainment.staysInside(name) else { return [] }
-        let candidates: [String]
-        if name.hasSuffix(".yaml") || name.hasSuffix(".md") {
-            candidates = [name]
-        } else {
-            candidates = [name + ".md", name + ".yaml"]
-        }
-        return candidates.flatMap { candidate in
-            dirs.map { ($0, $0 + "/" + candidate) }
-                .filter { dir, path in
-                    FileManager.default.fileExists(atPath: path) && SkillNameContainment.isInside(path, dir)
-                }
-                .map(\.1)
-        }
+        let candidate = name.hasSuffix(".md") ? name : name + ".md"
+        return dirs.map { ($0, $0 + "/" + candidate) }
+            .filter { dir, path in
+                FileManager.default.fileExists(atPath: path) && SkillNameContainment.isInside(path, dir)
+            }
+            .map(\.1)
     }
 
     /// Every skill whose file name matches the basename of `name`, one entry per path
-    /// under the skill dir, each with its copies nearer directory first and .md before
-    /// .yaml within one: a project-local copy overrides a global one, as
-    /// `discoverSkills` lists them. With `sameExtensionOnly`, a name given with its
-    /// extension matches only files of that extension.
+    /// under the skill dir, each with its copies nearer directory first: a project-local
+    /// copy overrides a global one, as `discoverSkills` lists them. With
+    /// `sameExtensionOnly`, a name given with its extension matches only files of
+    /// that extension.
     static func basenameSkillGroups(
         name: String, dirs: [String], sameExtensionOnly: Bool
     ) -> [(relPath: String, paths: [String])] {

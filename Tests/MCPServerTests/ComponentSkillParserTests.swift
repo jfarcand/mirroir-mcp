@@ -54,7 +54,7 @@ final class ComponentSkillParserTests: XCTestCase {
 
             - clickable: true
             - click_target: first_navigation_element
-            - click_result: navigates
+            - click_result: pushes_screen
             - back_after_click: true
 
             ## Grouping
@@ -208,7 +208,7 @@ final class ComponentSkillParserTests: XCTestCase {
 
             - clickable: true
             - click_target: first_navigation_element
-            - click_result: navigates
+            - click_result: pushes_screen
             - back_after_click: true
 
             ## Grouping

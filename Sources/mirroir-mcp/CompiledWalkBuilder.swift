@@ -114,7 +114,11 @@ enum CompiledWalkBuilder {
             case .launch(let name), .resetApp(let name): app = name
             case .switchTarget(.ios(let name)): app = name
             case .switchTarget(.macos(let name)): app = name
-            default: app = nil
+            case .switchTarget, .tap, .type, .clearField, .pressKey, .swipe, .waitFor, .assertVisible,
+                 .assertNotVisible, .screenshot, .home, .openURL, .shake, .scrollTo, .setNetwork,
+                 .measure, .longPress, .drag, .scene, .condition, .repeatUntil, .expectChange,
+                 .skipped, .invalid:
+                app = nil
             }
             if let app, app != launchedApp {
                 throw WalkError.foreignPrologueApp(step: step.index, app: app, launchedApp: launchedApp)
@@ -145,7 +149,8 @@ enum CompiledWalkBuilder {
             return (step.typeKey, ([key] + modifiers).joined(separator: "+"))
         case .home:
             return ("press_home", nil)
-        default:
+        case .launch, .clearField, .shake, .resetApp, .setNetwork, .measure, .drag,
+             .switchTarget, .scene, .condition, .repeatUntil, .expectChange, .skipped, .invalid:
             return (step.typeKey, nil)
         }
     }

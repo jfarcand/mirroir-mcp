@@ -25,7 +25,7 @@ use tracing::info;
 use crate::error::{Result, RunnerError};
 use crate::oracle::error::OracleError;
 use crate::parser::drift_thresholds::{DriftMetric, DriftThresholds};
-use crate::parser::sample::extract_yaml_block;
+use crate::parser::sample::{extract_yaml_block, front_matter_block};
 use crate::parser::version::{self, ArtifactKind};
 
 /// Filename of the global drift threshold file, at every layer of the search.
@@ -245,6 +245,9 @@ pub fn load_app_defaults(path: &Path) -> Result<Option<DriftThresholds>> {
 
 /// Parse an `APP.md` body for its `drift_defaults:` block.
 ///
+/// The keys are read from the `---` front matter the explorer's APP.md files
+/// open with, or, for an APP.md without one, from its first fenced `yaml` block.
+///
 /// # Errors
 ///
 /// * [`OracleError::ThresholdsParse`] when the frontmatter can't be deserialized
@@ -252,7 +255,7 @@ pub fn load_app_defaults(path: &Path) -> Result<Option<DriftThresholds>> {
 /// * [`RunnerError::UnsupportedVersion`] when its `version:` major is unsupported.
 /// * [`RunnerError::UnknownFields`] for unknown keys inside `drift_defaults:`.
 pub fn parse_app_defaults(path: &Path, markdown: &str) -> Result<Option<DriftThresholds>> {
-    let Some(body) = extract_yaml_block(markdown) else {
+    let Some(body) = front_matter_block(markdown).or_else(|| extract_yaml_block(markdown)) else {
         return Ok(None);
     };
     let parsed: AppFrontmatter = version::from_yaml_str(

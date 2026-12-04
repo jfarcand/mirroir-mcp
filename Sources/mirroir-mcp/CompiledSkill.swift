@@ -197,7 +197,7 @@ enum CompiledSkillIO {
 
     /// The SKILL.md beside a YAML skill whose recorded steps fill the compiled file both
     /// share (`foo.md` and `foo.yaml` both map to `foo.compiled.json`), or nil. Compiling
-    /// the YAML would overwrite the only replayable copy of the SKILL.md's steps.
+    /// the YAML would overwrite the steps recorded for the SKILL.md.
     static func skillMdTwinOwningCompiledFile(for skillPath: String) -> String? {
         guard !skillPath.hasSuffix(".md") else { return nil }
         let twin = (skillPath as NSString).deletingPathExtension + ".md"

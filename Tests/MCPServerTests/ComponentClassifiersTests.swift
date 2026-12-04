@@ -25,7 +25,7 @@ final class ComponentClassifiersTests: XCTestCase {
     // MARK: - Helpers
 
     private let screenHeight: Double = 890
-    private let definitions = ComponentCatalog.definitions
+    private let definitions = ComponentLoader.loadAll()
 
     private func classifiedNav(
         _ text: String, x: Double = 200, y: Double = 400, hasChevron: Bool = false

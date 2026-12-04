@@ -275,7 +275,9 @@ enum InlineStepRunner {
         case .measure(_, let action, _, _), .condition(_, let action), .repeatUntil(_, _, let action),
              .expectChange(let action):
             return denial(for: action, policy: policy)
-        default:
+        case .tap, .type, .clearField, .pressKey, .swipe, .waitFor, .assertVisible, .assertNotVisible,
+             .screenshot, .home, .shake, .scrollTo, .longPress, .drag, .switchTarget, .scene,
+             .skipped, .invalid:
             break
         }
         return nil

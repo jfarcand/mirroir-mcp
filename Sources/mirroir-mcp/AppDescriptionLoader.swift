@@ -108,15 +108,10 @@ enum AppDescriptionLoader {
         return Lookup(description: bestMatch.map { resolveVariables(in: $0) }, refused: refused)
     }
 
-    /// Search paths for APP.md files, in resolution order.
-    /// New `patterns/apps/` paths first; legacy `apps/` as fallback.
+    /// Search paths for APP.md files, in resolution order: each skills
+    /// checkout's `patterns/apps/`.
     static func searchPaths() -> [String] {
-        let checkouts = PermissionPolicy.skillsCheckouts
-        // New structure (patterns/apps/), then the legacy fallback (apps/ and
-        // the checkout root).
-        return checkouts.map { $0 + "/patterns/apps" }
-            + checkouts.map { $0 + "/apps" }
-            + checkouts
+        PermissionPolicy.skillsCheckouts.map { $0 + "/patterns/apps" }
     }
 
     // MARK: - Private

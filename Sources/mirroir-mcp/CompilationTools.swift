@@ -267,15 +267,18 @@ extension MirroirMCP {
             return "a scene step is a model loop and is never compiled"
         case .condition(_, let action), .repeatUntil(_, _, let action), .expectChange(let action):
             return recordProblem(action).map { "its action: \($0)" }
-        default:
+        case .clearField, .home, .shake, .screenshot, .switchTarget:
             return nil
         }
     }
 
-    /// Derive compiled hints from the step type and observed data.
-    /// Returns nil for AI-only steps that cannot be compiled.
+    /// Derive compiled hints from the step type and observed data, as
+    /// `CompileCommand` does for a step it ran. Returns nil for an AI-only step
+    /// (no step kind, a free-text condition or repeat) or a scene, which cannot
+    /// be compiled.
     static func deriveHints(
         type: String,
+        label: String? = nil,
         tapX: Double?,
         tapY: Double?,
         matchStrategy: String?,
@@ -284,8 +287,9 @@ extension MirroirMCP {
         scrollDirection: String?,
         arrival: ScreenFingerprint? = nil
     ) -> StepHints? {
-        switch type {
-        case "tap":
+        guard let kind = SkillStepKind(typeKey: type) else { return nil }
+        switch kind {
+        case .tap:
             if let x = tapX, let y = tapY {
                 return .tap(
                     x: x, y: y,
@@ -295,29 +299,39 @@ extension MirroirMCP {
             // A sleep would report the step passed without tapping anything.
             return .passthrough()
 
-        case "wait_for":
+        case .waitFor:
             // Replayed live: polls the screen until the element shows or its timeout
             // passes. A recorded delay would pass without looking.
             return .passthrough()
 
-        case "assert_visible", "assert_not_visible":
+        case .assertVisible, .assertNotVisible:
             return .assertion(delayMs: elapsedMs ?? 500)
 
-        case "scroll_to":
+        case .scrollTo:
             let count = scrollCount ?? 1
             let direction = scrollDirection ?? ScrollDirection.down.rawValue
             return .scrollSequence(count: count, direction: direction)
 
-        case "launch", "type", SkillParser.clearFieldKey, "press_key", "swipe", "home", "open_url",
-             "shake", "reset_app", "set_network", "screenshot", "target", "switch_target",
-             "long_press", "drag":
+        case .launch, .type, .clearField, .pressKey, .swipe, .home, .openURL, .shake,
+             .resetApp, .setNetwork, .screenshot, .switchTarget, .longPress, .drag:
             return .passthrough()
 
-        case "measure":
+        case .measure:
             // Replayed live: a sleep would pass without running the action or the check.
             return .passthrough()
 
-        default:
+        case .condition, .repeatUntil:
+            // A one-line check runs live, deciding at replay time whether its action
+            // runs; a free-text condition or repeat is AI-only.
+            return SkillParser.parseStep(key: type, rawValue: label ?? "").kind == nil
+                ? nil : .passthrough()
+
+        case .expectChange:
+            // Replayed live: whether the action changed the screen is decided at replay time.
+            return .passthrough()
+
+        case .scene:
+            // A scene is a model loop: never compiled.
             return nil
         }
     }

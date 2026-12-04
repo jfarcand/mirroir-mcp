@@ -114,7 +114,10 @@ extension SkillStep {
         case .waitFor(_, let timeout): return timeout != nil
         case .longPress(_, let durationMs): return durationMs != nil
         case .drag, .switchTarget, .measure, .condition, .repeatUntil, .expectChange: return true
-        default: return false
+        case .launch, .tap, .type, .clearField, .pressKey, .swipe, .assertVisible, .assertNotVisible,
+             .screenshot, .home, .openURL, .shake, .scrollTo, .resetApp, .setNetwork, .scene,
+             .skipped, .invalid:
+            return false
         }
     }
 

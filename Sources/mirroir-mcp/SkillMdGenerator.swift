@@ -124,13 +124,13 @@ enum SkillMdGenerator {
         // Steps heading
         lines.append("## Steps")
 
-        // Step counter and landmark dedup tracker
-        var stepNum = 1
+        // The steps in order, as YAML type key and value: written as numbered prose
+        // under ## Steps and as the ## Replay block the CLI runs.
+        var steps: [(key: String, value: String)] = []
         var emittedLandmarks = Set<String>()
 
         // Step 1: always launch the app
-        lines.append("\(stepNum). Launch **\(appName)**")
-        stepNum += 1
+        steps.append(("launch", appName))
 
         // Infinite-scroll archetypes have ephemeral feed content: only stable
         // anchors qualify as wait landmarks, otherwise the wait step is omitted.
@@ -153,9 +153,8 @@ enum SkillMdGenerator {
             }
 
             // Generate action step based on actionType
-            if let step = ActionStepFormatter.format(actionType: screen.actionType, arrivedVia: stepLabel) {
-                lines.append("\(stepNum). \(step)")
-                stepNum += 1
+            if let step = ActionStepFormatter.step(actionType: screen.actionType, arrivedVia: stepLabel) {
+                steps.append(step)
             }
 
             // Pick a landmark element for wait_for, skipping already-emitted landmarks.
@@ -169,13 +168,23 @@ enum SkillMdGenerator {
             ) {
                 if !emittedLandmarks.contains(landmark) {
                     emittedLandmarks.insert(landmark)
-                    lines.append("\(stepNum). Wait for \"\(landmark)\" to appear")
-                    stepNum += 1
+                    steps.append(("wait_for", landmark))
                 }
             }
         }
 
+        for (offset, step) in steps.enumerated() {
+            lines.append("\(offset + 1). \(StepProseFormatter.formatSimpleStep(key: step.key, value: step.value))")
+        }
         lines.append("")
+
+        // A step that cannot be written back as the YAML step grammar leaves the
+        // skill with no ## Replay block: it then replays once compiled.
+        if let replay = SkillMdReplay.section(
+            steps: steps.map { SkillParser.parseStep(key: $0.key, rawValue: $0.value) }) {
+            lines.append(contentsOf: replay)
+            lines.append("")
+        }
         return lines.joined(separator: "\n")
     }
 

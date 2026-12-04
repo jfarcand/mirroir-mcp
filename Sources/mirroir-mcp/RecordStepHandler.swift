@@ -81,7 +81,7 @@ enum RecordStepHandler {
         case .failure(let refusal): return .error(refusal.reason)
         }
         let hints = MirroirMCP.deriveHints(
-            type: stepType, tapX: tapX, tapY: tapY,
+            type: stepType, label: label, tapX: tapX, tapY: tapY,
             matchStrategy: matchStrategy,
             elapsedMs: elapsedMs, scrollCount: scrollCount,
             scrollDirection: scrollDirection, arrival: arrival)

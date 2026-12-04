@@ -13,13 +13,14 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Formats parsed YAML steps into natural-language markdown for SKILL.md output.
-// ABOUTME: Converts RawStep trees into numbered step lists with proper indentation.
+// ABOUTME: The one writer of SKILL.md step prose: a step's type and value become a numbered sentence.
+// ABOUTME: Used by `migrate`, run_steps drafts and generate_skill's explored walks.
 
 import Foundation
 
-/// Formats `RawStep` values into numbered markdown lines for SKILL.md output.
-enum MigrateStepFormatter {
+/// Formats steps into the natural-language markdown a SKILL.md's `## Steps` holds.
+/// `RawStep` trees become numbered lists; one step becomes one sentence.
+enum StepProseFormatter {
 
     /// Convert a list of RawSteps to numbered markdown lines.
     static func convertSteps(_ steps: [RawStep], startNumber: Int, indent: Int) -> [String] {
@@ -56,54 +57,58 @@ enum MigrateStepFormatter {
         return lines
     }
 
-    /// Format a simple step into natural-language markdown.
+    /// Format a simple step into natural-language markdown. A step kind with
+    /// no sentence of its own, and a type that is no step kind, is kept as written.
     static func formatSimpleStep(key: String, value: String) -> String {
-        switch key {
-        case "launch":
-            return "Launch **\(value)**"
-        case "tap":
-            return "Tap \"\(value)\""
-        case "type":
-            return "Type \"\(value)\""
-        case "wait_for":
-            return "Wait for \"\(value)\" to appear"
-        case "assert_visible":
-            return "Verify \"\(value)\" is visible"
-        case "assert_not_visible":
-            return "Verify \"\(value)\" is NOT visible"
-        case "screenshot":
-            return "Screenshot: \"\(value)\""
-        case "press_key":
-            return formatPressKey(value)
-        case "home":
-            return "Press Home"
-        case "open_url":
-            return "Open URL: \(value)"
-        case "shake":
-            return "Shake the device"
-        case SkillParser.clearFieldKey:
-            return "Clear the text field"
-        case "scroll_to":
-            return "Scroll until \"\(value)\" is visible"
-        case "reset_app":
-            return "Force-quit **\(value)**"
-        case "set_network":
-            return formatNetworkMode(value)
-        case "target":
-            return "Switch to target \"\(value)\""
-        case "remember":
-            return "Remember: \(value)"
-        case "measure":
-            return formatMeasure(value)
-        case "condition", "repeat":
-            return formatControlFlow(key: key, value: value)
-        default:
-            // Unknown step — preserve as-is
-            if value.isEmpty {
-                return key
-            }
-            return "\(key): \"\(value)\""
+        guard let kind = SkillStepKind(typeKey: key) else {
+            // AI-only notes read as prose; any other type is preserved as-is.
+            return key == "remember" ? "Remember: \(value)" : asWritten(key: key, value: value)
         }
+        switch kind {
+        case .launch:
+            return "Launch **\(value)**"
+        case .tap:
+            return "Tap \"\(value)\""
+        case .type:
+            return "Type \"\(value)\""
+        case .waitFor:
+            return "Wait for \"\(value)\" to appear"
+        case .assertVisible:
+            return "Verify \"\(value)\" is visible"
+        case .assertNotVisible:
+            return "Verify \"\(value)\" is NOT visible"
+        case .screenshot:
+            return "Screenshot: \"\(value)\""
+        case .pressKey:
+            return formatPressKey(value)
+        case .home:
+            return "Press Home"
+        case .openURL:
+            return "Open URL: \(value)"
+        case .shake:
+            return "Shake the device"
+        case .clearField:
+            return "Clear the text field"
+        case .scrollTo:
+            return "Scroll until \"\(value)\" is visible"
+        case .resetApp:
+            return "Force-quit **\(value)**"
+        case .setNetwork:
+            return formatNetworkMode(value)
+        case .switchTarget:
+            return "Switch to target \"\(value)\""
+        case .measure:
+            return formatMeasure(value)
+        case .condition, .repeatUntil:
+            return formatControlFlow(key: key, value: value)
+        case .swipe, .longPress, .drag, .scene, .expectChange:
+            return asWritten(key: key, value: value)
+        }
+    }
+
+    /// A step kept as written: `key: "value"`, or the bare key when it has no value.
+    private static func asWritten(key: String, value: String) -> String {
+        value.isEmpty ? key : "\(key): \"\(value)\""
     }
 
     /// Format a one-line condition or repeat (`visible "X" -> tap: X`) as one
@@ -122,7 +127,7 @@ enum MigrateStepFormatter {
         case .repeatUntil(let screenCheck, let maxIterations, let body):
             return "Repeat until \(check(screenCheck)) (max \(maxIterations)): \(action(body))"
         default:
-            return value.isEmpty ? key : "\(key): \"\(value)\""
+            return asWritten(key: key, value: value)
         }
     }
 

@@ -211,11 +211,12 @@ final class SkillToolsTests: XCTestCase {
     // MARK: - extractSkillHeader (from file)
 
     func testHeaderFromFile() {
-        let path = createFile("test.yaml", content: """
+        let path = createFile("test.md", content: """
+        ---
         name: File Test
         description: Read from disk
-        steps:
-          - launch: "App"
+        app: App
+        ---
         """)
         let info = MirroirMCP.extractSkillHeader(
             from: path, source: "local")
@@ -225,7 +226,7 @@ final class SkillToolsTests: XCTestCase {
 
     func testHeaderFromMissingFile() {
         let info = MirroirMCP.extractSkillHeader(
-            from: tmpDir + "/nonexistent.yaml", source: "local")
+            from: tmpDir + "/nonexistent.md", source: "local")
         XCTAssertEqual(info.name, "nonexistent")
         XCTAssertEqual(info.description, "")
     }
@@ -293,26 +294,26 @@ final class SkillToolsTests: XCTestCase {
     // MARK: - resolveSkill
 
     func testResolveExactPath() {
-        createFile("apps/slack/send-message.yaml", content: "name: Send")
+        createFile("apps/slack/send-message.md", content: "name: Send")
         let (path, ambiguous) = MirroirMCP.resolveSkill(
             name: "apps/slack/send-message", dirs: [tmpDir])
         XCTAssertNotNil(path)
-        XCTAssertTrue(path!.hasSuffix("apps/slack/send-message.yaml"))
+        XCTAssertTrue(path!.hasSuffix("apps/slack/send-message.md"))
         XCTAssertTrue(ambiguous.isEmpty)
     }
 
     func testResolveBasenameUnique() {
-        createFile("apps/slack/send-message.yaml", content: "name: Send")
+        createFile("apps/slack/send-message.md", content: "name: Send")
         let (path, ambiguous) = MirroirMCP.resolveSkill(
             name: "send-message", dirs: [tmpDir])
         XCTAssertNotNil(path)
-        XCTAssertTrue(path!.hasSuffix("send-message.yaml"))
+        XCTAssertTrue(path!.hasSuffix("send-message.md"))
         XCTAssertTrue(ambiguous.isEmpty)
     }
 
     func testResolveBasenameAmbiguous() {
-        createFile("apps/slack/send-message.yaml", content: "name: Slack Send")
-        createFile("apps/teams/send-message.yaml", content: "name: Teams Send")
+        createFile("apps/slack/send-message.md", content: "name: Slack Send")
+        createFile("apps/teams/send-message.md", content: "name: Teams Send")
         let (path, ambiguous) = MirroirMCP.resolveSkill(
             name: "send-message", dirs: [tmpDir])
         XCTAssertNil(path)
@@ -351,8 +352,8 @@ final class SkillToolsTests: XCTestCase {
             atPath: localDir, withIntermediateDirectories: true)
         try? FileManager.default.createDirectory(
             atPath: globalDir, withIntermediateDirectories: true)
-        createFile("local/test.yaml", content: "name: Local", baseDir: tmpDir)
-        createFile("global/test.yaml", content: "name: Global", baseDir: tmpDir)
+        createFile("local/test.md", content: "name: Local", baseDir: tmpDir)
+        createFile("global/test.md", content: "name: Global", baseDir: tmpDir)
 
         let (path, _) = MirroirMCP.resolveSkill(
             name: "test", dirs: [localDir, globalDir])
@@ -368,9 +369,9 @@ final class SkillToolsTests: XCTestCase {
         try? FileManager.default.createDirectory(
             atPath: globalDir, withIntermediateDirectories: true)
         // Same relative path in both dirs (e.g., marketplace cloned to both)
-        createFile("local/apps/settings/list-apps.yaml",
+        createFile("local/apps/settings/list-apps.md",
             content: "name: Local List", baseDir: tmpDir)
-        createFile("global/apps/settings/list-apps.yaml",
+        createFile("global/apps/settings/list-apps.md",
             content: "name: Global List", baseDir: tmpDir)
 
         let (path, ambiguous) = MirroirMCP.resolveSkill(
@@ -380,11 +381,10 @@ final class SkillToolsTests: XCTestCase {
         XCTAssertTrue(path!.contains("/local/"))
     }
 
-    func testResolveWithYamlExtension() {
+    func testResolveNeverPicksAYamlFile() {
         createFile("test.yaml", content: "name: Test")
-        let (path, _) = MirroirMCP.resolveSkill(
-            name: "test.yaml", dirs: [tmpDir])
-        XCTAssertNotNil(path)
+        XCTAssertNil(MirroirMCP.resolveSkill(name: "test", dirs: [tmpDir]).path)
+        XCTAssertNil(MirroirMCP.resolveSkill(name: "test.yaml", dirs: [tmpDir]).path)
     }
 
     // MARK: - skillStem

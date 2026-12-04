@@ -87,7 +87,6 @@ mirroir-mcp/
 │   │   │── # ── Component Detection ──
 │   │   ├── ComponentLoader.swift    # Discover and load .md component definitions
 │   │   ├── ComponentDetector.swift  # Group OCR elements into UI components
-│   │   ├── ComponentCatalog.swift   # Component definition library
 │   │   ├── ComponentScoring.swift   # Score definitions against OCR row properties
 │   │   ├── ComponentTester.swift    # Test components against live screen
 │   │   ├── ComponentSkillParser.swift # Parse component SKILL.md definitions

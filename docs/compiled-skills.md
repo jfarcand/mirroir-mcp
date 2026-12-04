@@ -1,6 +1,6 @@
 # Compiled Skills
 
-JIT compilation for UI automation. A compiled skill captures coordinates, timing, and scroll sequences during a learning run, so replay needs no AI and no element search beyond one check per step. Replay is never blind: a step that did not do what it says fails. A labeled tap checks its element by OCR before tapping, a tap recorded by coordinates alone must reach the screen it reached when recorded, `wait_for` polls the screen live, `scroll_to` requires its target on screen after the recorded swipes, and assertions re-run their OCR check. Compilation works with both YAML and SKILL.md skill formats.
+JIT compilation for UI automation. A compiled skill captures coordinates, timing, and scroll sequences during a learning run, so replay needs no AI and no element search beyond one check per step. Replay is never blind: a step that did not do what it says fails. A labeled tap checks its element by OCR before tapping, a tap recorded by coordinates alone must reach the screen it reached when recorded, `wait_for` polls the screen live, `scroll_to` requires its target on screen after the recorded swipes, and assertions re-run their OCR check. Compilation works for a SKILL.md and for a `.yaml` step file named by path.
 
 ## The Problem
 
@@ -15,7 +15,7 @@ Run the skill once against a real device. The compiler observes everything — w
 On subsequent runs, the test runner detects the compiled file and replays the skill using cached data, with no AI. Every step is still checked against the screen: a labeled tap or `scroll_to` makes one OCR read to verify its element, assertions re-run OCR, and `wait_for` and every `passthrough` step run live.
 
 ```
-Source:     apps/settings/check-about.md (or .yaml)
+Source:     apps/settings/check-about.md
 Compiled:   apps/settings/check-about.compiled.json
 ```
 
@@ -205,14 +205,14 @@ When a compiled file is stale, the test runner prints a warning and runs the ski
 mirroir compile apps/settings/check-about
 ```
 
-A SKILL.md is the exception. Its compiled file holds the only replayable copy of its steps, so:
+A SKILL.md replays its compiled file's steps while that file is fresh, and its `## Replay` block's steps otherwise:
 
-- edited since it was compiled, or compiled by an older format version, it is **refused** rather than run with full OCR, and `mirroir compile` cannot recompile it either: run it again through an MCP client;
+- edited since it was compiled, or compiled by an older format version, it runs the steps of its `## Replay` block live, and `mirroir compile <name>` recompiles it from them; with no block it is **refused**: run it again through an MCP client;
 - a window-size change still falls back to full OCR, replaying the recorded steps live.
 
 ## Where Compiled Files Live
 
-Compiled `.json` files live alongside their source skill files (`.md` or `.yaml`). For skills in the [mirroir-skills](https://github.com/jfarcand/mirroir-skills) repository:
+Compiled `.json` files live alongside their source skill files. For skills in the [mirroir-skills](https://github.com/jfarcand/mirroir-skills) repository:
 
 ```
 mirroir-skills/
@@ -292,7 +292,7 @@ mirroir test can now replay without AI, verifying each step
 | `Sources/mirroir-mcp/CompiledSkill.swift` | Data model: `CompiledSkill`, `CompiledStep`, `StepHints`, file I/O, SHA-256 |
 | `Sources/mirroir-mcp/RecordingDescriber.swift` | Decorator that caches OCR results during CLI compilation |
 | `Sources/mirroir-mcp/CompileCommand.swift` | CLI `compile` subcommand orchestration |
-| `Sources/mirroir-mcp/SkillFileLoader.swift` | Loads a skill for `test`/`compile`: YAML from its steps, SKILL.md from its `.compiled.json` |
+| `Sources/mirroir-mcp/SkillFileLoader.swift` | Loads a skill for `test`/`compile`: a SKILL.md from its fresh `.compiled.json`, else its `## Replay` block (`SkillMdReplay`); a `.yaml` file from its steps |
 | `Sources/mirroir-mcp/CompiledStepExecutor.swift` | Replays compiled steps from their hints, verifying each on the live screen |
 | `Tests/MCPServerTests/CompilationToolsTests.swift` | AI-driven compilation session, hint derivation, I/O tests |
 | `Tests/TestRunnerTests/CompiledSkillTests.swift` | JSON round-trip, staleness, path derivation tests |
@@ -305,7 +305,7 @@ mirroir test can now replay without AI, verifying each step
 
 **Why a companion file, not inline annotations?** The source skill stays clean and readable. Compiled data is a build artifact, not source. Keeping them separate means you can gitignore compiled files if you prefer, or commit them for reproducible CI runs.
 
-**Why two compilation paths?** AI-driven compilation eliminates a separate learning run — the first AI execution of a skill IS the compilation. The CLI path (`mirroir compile`) exists for environments where AI is unavailable or when you want to compile without an MCP client. It compiles a YAML skill from its steps; a SKILL.md's body is prose for an AI, so the CLI runners (`mirroir test` and `mirroir compile`) take a SKILL.md's steps from its existing `.compiled.json`, rebuilding each from its recorded type and label. That makes `record_step`'s `label` the step's value (the app to launch, the text to type, the key to press), and the first compile of a SKILL.md always the AI-driven one. A SKILL.md with no compiled file, or one edited since, is refused with that instruction.
+**Why two compilation paths?** AI-driven compilation eliminates a separate learning run — the first AI execution of a skill IS the compilation. The CLI path (`mirroir compile`) exists for environments where AI is unavailable or when you want to compile without an MCP client. A SKILL.md's body is prose for an AI, so the CLI runners (`mirroir test` and `mirroir compile`) take a SKILL.md's steps from its fresh `.compiled.json`, rebuilding each from its recorded type and label, else from its `## Replay` block. That makes `record_step`'s `label` the step's value (the app to launch, the text to type, the key to press). A SKILL.md with neither is refused, naming the missing block.
 
 **Why does `mirroir test` never rewrite a compiled file?** A test run that re-recorded its own baseline whenever the screen changed would accept every change it was meant to catch, and the change would never reach the report or the exit code. Hard staleness (`stale`) means the source skill, window dimensions, or format version changed — the cached coordinates are no longer trustworthy and the safe move is a full-OCR run. Recompiling is an explicit act: `mirroir compile`, or an AI that records the steps again when `get_skill` answers `[Compiled: stale]`.
 

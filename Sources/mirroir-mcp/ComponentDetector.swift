@@ -108,7 +108,7 @@ enum ComponentDetector {
         let classifiedByKey = buildClassifiedIndex(classified)
         let classifiedRows: [[ClassifiedElement]] = rows.map { row in
             row.compactMap { point in
-                classifiedByKey[elementKey(point)]
+                classifiedByKey[ElementClassifier.elementKey(point)]
             }
         }
 
@@ -408,7 +408,7 @@ enum ComponentDetector {
     }
 
     /// Select the best tap target within a component's elements based on the click target rule.
-    private static func selectTapTarget(
+    static func selectTapTarget(
         elements: [ClassifiedElement],
         rule: ClickTargetRule,
         clickable: Bool
@@ -466,18 +466,13 @@ enum ComponentDetector {
     }
 
     /// Build an index of classified elements keyed by position-based key.
-    private static func buildClassifiedIndex(
+    static func buildClassifiedIndex(
         _ classified: [ClassifiedElement]
     ) -> [String: ClassifiedElement] {
         var index: [String: ClassifiedElement] = [:]
         for element in classified {
-            index[elementKey(element.point)] = element
+            index[ElementClassifier.elementKey(element.point)] = element
         }
         return index
-    }
-
-    /// Position-based key for an element (matches ElementClassifier convention).
-    private static func elementKey(_ point: TapPoint) -> String {
-        "\(point.text)@\(Int(point.tapX)),\(Int(point.tapY))"
     }
 }

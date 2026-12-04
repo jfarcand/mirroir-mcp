@@ -39,7 +39,7 @@ final class ActionStepFormatterTests: XCTestCase {
 
     func testPressKeyActionType() {
         let step = ActionStepFormatter.format(actionType: "press_key", arrivedVia: "return")
-        XCTAssertEqual(step, "Press **return**")
+        XCTAssertEqual(step, "Press **Return**")
     }
 
     func testScrollToActionType() {
@@ -68,10 +68,18 @@ final class ActionStepFormatterTests: XCTestCase {
         XCTAssertNil(step, "Empty arrivedVia should produce no action step")
     }
 
-    func testUnknownActionTypeDefaultsToTap() {
+    func testUnknownActionTypeIsKeptAsWritten() {
         let step = ActionStepFormatter.format(actionType: "unknown_action", arrivedVia: "Button")
-        XCTAssertEqual(step, "Tap \"Button\"",
-            "Unknown actionType should default to tap")
+        XCTAssertEqual(step, "unknown_action: \"Button\"",
+            "An unknown actionType is never written as a tap it was not")
+    }
+
+    func testExploredAndMigratedStepsReadAlike() {
+        for (type, value) in [("tap", "General"), ("assert_not_visible", "Error"),
+                              ("press_key", "l+command"), ("scroll_to", "About")] {
+            XCTAssertEqual(ActionStepFormatter.format(actionType: type, arrivedVia: value),
+                           StepProseFormatter.formatSimpleStep(key: type, value: value), type)
+        }
     }
 
     // MARK: - New Step Types
@@ -93,7 +101,7 @@ final class ActionStepFormatterTests: XCTestCase {
 
     func testAssertNotVisibleActionType() {
         let step = ActionStepFormatter.format(actionType: "assert_not_visible", arrivedVia: "Error")
-        XCTAssertEqual(step, "Verify \"Error\" is not visible")
+        XCTAssertEqual(step, "Verify \"Error\" is NOT visible")
     }
 
     func testOpenURLActionType() {

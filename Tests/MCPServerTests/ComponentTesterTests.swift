@@ -242,7 +242,7 @@ final class ComponentTesterTests: XCTestCase {
             elementTexts: ["General", ">"]
         )
 
-        let reasons = ComponentTester.explainMismatch(
+        let reasons = ComponentScoring.failedConstraints(
             definition: tabBarDefinition, rowProps: rowProps
         )
 
@@ -270,7 +270,7 @@ final class ComponentTesterTests: XCTestCase {
             elementTexts: ["A", "B", "C", "D", "E", "F", "G", "H"]
         )
 
-        let reasons = ComponentTester.explainMismatch(
+        let reasons = ComponentScoring.failedConstraints(
             definition: tabBarDefinition, rowProps: rowProps
         )
 
@@ -344,7 +344,7 @@ final class ComponentTesterTests: XCTestCase {
             elementTexts: ["23", "Résumé"]
         )
 
-        let reasons = ComponentTester.explainMismatch(
+        let reasons = ComponentScoring.failedConstraints(
             definition: confDefinition, rowProps: rowProps
         )
 
