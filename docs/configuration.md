@@ -49,10 +49,6 @@ Env-var names are derived from the camelCase key by inserting `_` before every u
 | `pasteVerifyWindowChars` | `6` | Trailing OCR-readable characters of the entered line, ending with the pasted run, that must appear on screen to count a paste as delivered |
 | `networkChangeTimeoutUs` | `5000000` | Longest wait after `set_network` taps a tile or switch for it to read the asked state; it is read again every `toolSettlingDelayUs` until then. Wi-Fi's tile keeps showing the network a moment while it disconnects (microseconds) |
 | `clickHoldUs` | `50000` | Click hold duration in microseconds |
-| `doubleTapHoldUs` | `40000` | Hold duration per tap in a double-tap gesture (microseconds) |
-| `doubleTapGapUs` | `50000` | Gap between taps in a double-tap (microseconds) |
-| `dragModeHoldUs` | `150000` | Initial hold before drag movement for iOS drag recognition (microseconds) |
-| `focusSettleUs` | `200000` | Delay after focus click for keyboard focus to settle (microseconds) |
 | `deadKeyDelayUs` | `30000` | Delay between dead-key trigger and base character for accented input (microseconds) |
 | `windowGeometryRecheckUs` | `250000` | When a tap, swipe or drag point falls outside the window size just read, the window is read twice more, this long apart, before refusing: a window caught mid-animation (Mission Control, a hot corner, a move) reads at a passing size. The call goes ahead only when both reads agree and the point fits; reads that disagree are refused as a window being moved or resized (microseconds) |
 | `defaultDragDurationMs` | `1000` | Default drag gesture duration in milliseconds |

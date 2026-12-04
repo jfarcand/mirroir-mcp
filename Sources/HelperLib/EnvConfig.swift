@@ -53,22 +53,6 @@ public enum EnvConfig {
         readUInt32("clickHoldUs", default: TimingConstants.clickHoldUs)
     }
 
-    public static var doubleTapHoldUs: UInt32 {
-        readUInt32("doubleTapHoldUs", default: TimingConstants.doubleTapHoldUs)
-    }
-
-    public static var doubleTapGapUs: UInt32 {
-        readUInt32("doubleTapGapUs", default: TimingConstants.doubleTapGapUs)
-    }
-
-    public static var dragModeHoldUs: UInt32 {
-        readUInt32("dragModeHoldUs", default: TimingConstants.dragModeHoldUs)
-    }
-
-    public static var focusSettleUs: UInt32 {
-        readUInt32("focusSettleUs", default: TimingConstants.focusSettleUs)
-    }
-
     public static var keystrokeDelayUs: UInt32 {
         readUInt32("keystrokeDelayUs", default: TimingConstants.keystrokeDelayUs)
     }
@@ -185,10 +169,6 @@ public enum EnvConfig {
         readUInt32("launchConnectPollUs", default: TimingConstants.launchConnectPollUs)
     }
 
-    public static var postHeartbeatSettleUs: UInt32 {
-        readUInt32("postHeartbeatSettleUs", default: TimingConstants.postHeartbeatSettleUs)
-    }
-
     // MARK: - Listen
 
     public static var listenSilencePeak: Double {
@@ -210,18 +190,6 @@ public enum EnvConfig {
     }
 
     // MARK: - Non-Timing Constants
-
-    public static var dragInterpolationSteps: Int {
-        readInt("dragInterpolationSteps", default: TimingConstants.dragInterpolationSteps)
-    }
-
-    public static var swipeInterpolationSteps: Int {
-        readInt("swipeInterpolationSteps", default: TimingConstants.swipeInterpolationSteps)
-    }
-
-    public static var scrollPixelScale: Double {
-        readDouble("scrollPixelScale", default: TimingConstants.scrollPixelScale)
-    }
 
     // MARK: - Content Bounds Detection
 

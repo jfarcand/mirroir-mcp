@@ -27,10 +27,6 @@ extension EnvConfig {
             ("Cursor & Input", [
                 ("cursorSettleUs", "\(cursorSettleUs)"),
                 ("clickHoldUs", "\(clickHoldUs)"),
-                ("doubleTapHoldUs", "\(doubleTapHoldUs)"),
-                ("doubleTapGapUs", "\(doubleTapGapUs)"),
-                ("dragModeHoldUs", "\(dragModeHoldUs)"),
-                ("focusSettleUs", "\(focusSettleUs)"),
                 ("keystrokeDelayUs", "\(keystrokeDelayUs)"),
                 ("pasteboardSyncUs", "\(pasteboardSyncUs)"),
                 ("pasteVerifyTimeoutUs", "\(pasteVerifyTimeoutUs)"),
@@ -38,7 +34,6 @@ extension EnvConfig {
                 ("pasteVerifyWindowChars", "\(pasteVerifyWindowChars)"),
             ]),
             ("App Switching", [
-                ("statusBarTapY", "\(statusBarTapY)"),
                 ("spaceSwitchSettleUs", "\(spaceSwitchSettleUs)"),
                 ("windowGeometryRecheckUs", "\(windowGeometryRecheckUs)"),
                 ("activationConfirmTimeoutUs", "\(activationConfirmTimeoutUs)"),
@@ -58,7 +53,6 @@ extension EnvConfig {
                 ("resumeFromPausedUs", "\(resumeFromPausedUs)"),
                 ("launchConnectTimeoutUs", "\(launchConnectTimeoutUs)"),
                 ("launchConnectPollUs", "\(launchConnectPollUs)"),
-                ("postHeartbeatSettleUs", "\(postHeartbeatSettleUs)"),
             ]),
             ("Server Process", [
                 ("debugLogging", "\(debugLogging)"),
@@ -102,9 +96,6 @@ extension EnvConfig {
                 ("keyboardLayout", keyboardLayouts.joined(separator: ", ")),
             ]),
             ("Drag & Swipe", [
-                ("dragInterpolationSteps", "\(dragInterpolationSteps)"),
-                ("swipeInterpolationSteps", "\(swipeInterpolationSteps)"),
-                ("scrollPixelScale", "\(scrollPixelScale)"),
                 ("swipeDistanceFraction", "\(swipeDistanceFraction)"),
                 ("scrollSwipeFromYFraction", "\(scrollSwipeFromYFraction)"),
                 ("scrollSwipeToYFraction", "\(scrollSwipeToYFraction)"),
@@ -133,7 +124,6 @@ extension EnvConfig {
                 ("scrollDedupStrategy", scrollDedupStrategy),
                 ("scrollDedupLevenshteinMax", "\(scrollDedupLevenshteinMax)"),
                 ("scrollDedupProximityPt", "\(scrollDedupProximityPt)"),
-                ("scrollAnchorMinCount", "\(scrollAnchorMinCount)"),
             ]),
             ("Content Bounds", [
                 ("brightnessThreshold", "\(brightnessThreshold)"),
@@ -176,7 +166,6 @@ extension EnvConfig {
                 ("appSwitcherCardYFraction", "\(appSwitcherCardYFraction)"),
                 ("appSwitcherSwipeDistance", "\(appSwitcherSwipeDistance)"),
                 ("appSwitcherSwipeDurationMs", "\(appSwitcherSwipeDurationMs)"),
-                ("appSwitcherMaxSwipes", "\(appSwitcherMaxSwipes)"),
                 ("toolSettlingDelayUs", "\(toolSettlingDelayUs)"),
                 ("networkChangeTimeoutUs", "\(networkChangeTimeoutUs)"),
             ]),

@@ -79,10 +79,6 @@ extension EnvConfig {
         readInt("appLaunchRenderTimeoutMs", default: TimingConstants.appLaunchRenderTimeoutMs)
     }
 
-    public static var appSwitcherMaxSwipes: Int {
-        readInt("appSwitcherMaxSwipes", default: TimingConstants.appSwitcherMaxSwipes)
-    }
-
     public static var toolSettlingDelayUs: UInt32 {
         readUInt32("toolSettlingDelayUs", default: TimingConstants.toolSettlingDelayUs)
     }
@@ -92,13 +88,6 @@ extension EnvConfig {
     }
 
     // MARK: - Focus Recovery
-
-    /// Y coordinate in window-relative points for the status bar engagement tap.
-    /// After a macOS Space switch, a click at this position makes the window
-    /// the key window so scroll events are accepted.
-    public static var statusBarTapY: Double {
-        readDouble("statusBarTapY", default: TimingConstants.statusBarTapY)
-    }
 
     // MARK: - Swipe & Scroll Defaults
 
@@ -153,11 +142,6 @@ extension EnvConfig {
     public static var scrollUnchangedPositionTolerance: Double {
         readDouble("scrollUnchangedPositionTolerance",
                    default: TimingConstants.scrollUnchangedPositionTolerance)
-    }
-
-    /// Minimum anchor matches required for anchor-based scroll offset detection.
-    public static var scrollAnchorMinCount: Int {
-        readInt("scrollAnchorMinCount", default: TimingConstants.scrollAnchorMinCount)
     }
 
     // MARK: - Icon Detection

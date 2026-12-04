@@ -92,9 +92,6 @@ public enum TimingConstants {
     /// camera dialog can re-arm, so more than one click may be needed.
     public static let pausedDismissClickAttempts: Int = 3
 
-    /// Delay after heartbeat for server to process and settle (microseconds).
-    public static let postHeartbeatSettleUs: UInt32 = 100_000
-
     // MARK: - CGEvent Keyboard
 
     /// Delay between dead-key trigger and base character for compose sequences (microseconds).
@@ -102,17 +99,6 @@ public enum TimingConstants {
     public static let deadKeyDelayUs: UInt32 = 30_000
 
     // MARK: - Non-Timing Constants
-
-    /// Number of interpolation steps for drag gestures.
-    public static let dragInterpolationSteps: Int = 60
-
-    /// Number of interpolation steps for swipe scroll gestures.
-    public static let swipeInterpolationSteps: Int = 20
-
-    /// Scroll wheel pixel-to-tick divisor. Each scroll tick moves approximately
-    /// this many pixels in the content. Used to convert pixel distances to scroll
-    /// wheel units for swipe gestures.
-    public static let scrollPixelScale: Double = 8.0
 
     // MARK: - Content Bounds Detection
 
@@ -265,10 +251,6 @@ public enum TimingConstants {
     /// center; the settled layout is what the drag must target).
     public static let appSwitcherOpenSettleUs: UInt32 = 2_500_000
 
-    /// Maximum horizontal swipes to search for an app card in the App Switcher carousel.
-    /// Covers ~15 apps (3 visible per view × 5 swipes).
-    public static let appSwitcherMaxSwipes: Int = 5
-
     /// UI settling delay after App Switcher or network toggle operations (microseconds).
     public static let toolSettlingDelayUs: UInt32 = 500_000
 
@@ -278,12 +260,6 @@ public enum TimingConstants {
     public static let networkChangeTimeoutUs: UInt32 = 5_000_000
 
     // MARK: - Focus Recovery
-
-    /// Y coordinate in window-relative points for the status bar engagement tap.
-    /// After a macOS Space switch, scroll events require the window to be the
-    /// key window. A click at this Y engages the window; the iOS status bar
-    /// is a safe tap target (most apps scroll to top, no navigation changes).
-    public static let statusBarTapY: Double = 30.0
 
     // MARK: - Swipe & Scroll Defaults
 
@@ -341,10 +317,6 @@ public enum TimingConstants {
     /// and still count as the same text in the same place. OCR places a text
     /// within a point or two from one read to the next.
     public static let scrollUnchangedPositionTolerance: Double = 4
-
-    /// Minimum number of matching anchors required for anchor-based scroll offset.
-    /// When fewer anchors match, falls back to text-set deduplication.
-    public static let scrollAnchorMinCount: Int = 1
 
     // MARK: - AI Provider
 

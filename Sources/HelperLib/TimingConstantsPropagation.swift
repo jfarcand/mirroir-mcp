@@ -32,18 +32,6 @@ extension TimingConstants {
     /// on iPhone Mirroring are measured with.
     public static let clickHoldUs: UInt32 = 50_000
 
-    /// Hold duration per tap in a double-tap gesture (microseconds).
-    public static let doubleTapHoldUs: UInt32 = 40_000
-
-    /// Gap between the two taps in a double-tap gesture (microseconds).
-    public static let doubleTapGapUs: UInt32 = 50_000
-
-    /// Initial hold before drag movement to trigger iOS drag recognition (microseconds).
-    public static let dragModeHoldUs: UInt32 = 150_000
-
-    /// Delay after focus click for keyboard focus to settle (microseconds).
-    public static let focusSettleUs: UInt32 = 200_000
-
     /// Delay between individual keystrokes during typing (microseconds).
     public static let keystrokeDelayUs: UInt32 = 15_000
 
