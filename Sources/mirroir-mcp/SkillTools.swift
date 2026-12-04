@@ -64,12 +64,12 @@ extension MirroirMCP {
         server.registerTool(MCPToolDefinition(
             name: "get_skill",
             description: """
-                Read a skill YAML file by name and return its contents with \
+                Read a SKILL.md by name and return its contents with \
                 ${VAR} placeholders resolved from environment variables (over \
                 `mirroir-mcp serve`, only from the defaults the skill writes). Looks in \
-                project-local directory first, then global. The AI interprets the \
-                YAML steps and executes them using existing MCP tools. \
-                Supports both YAML (.yaml) and SKILL.md (.md) formats.
+                project-local directory first, then global. The AI follows the \
+                `## Steps` prose using existing MCP tools; the `## Replay` block \
+                holds the same steps for `mirroir test`.
                 """,
             inputSchema: [
                 "type": .string("object"),
@@ -213,17 +213,10 @@ extension MirroirMCP {
         return relPath
     }
 
-    /// Extract name and description from a SKILL.md, or a YAML step file.
-    /// For .md files, parses the YAML front matter. For .yaml files, looks for
-    /// `name:` and `description:` keys in the file header.
+    /// Extract name and description from a SKILL.md's front matter; the file name
+    /// stands in for a missing name.
     static func extractSkillHeader(from path: String, source: String) -> SkillInfo {
-        let filename = (path as NSString).lastPathComponent
-        let fallbackName: String
-        if filename.hasSuffix(".md") {
-            fallbackName = String(filename.dropLast(3))
-        } else {
-            fallbackName = filename.replacingOccurrences(of: ".yaml", with: "")
-        }
+        let fallbackName = ((path as NSString).lastPathComponent as NSString).deletingPathExtension
 
         let content: String
         do {
@@ -233,13 +226,8 @@ extension MirroirMCP {
             return SkillInfo(name: fallbackName, description: "", source: source)
         }
 
-        if path.hasSuffix(".md") {
-            let header = SkillMdParser.parseHeader(content: content, fallbackName: fallbackName)
-            return SkillInfo(
-                name: header.name, description: header.description, source: source)
-        }
-
-        return extractSkillHeader(from: content, fallbackName: fallbackName, source: source)
+        let header = SkillMdParser.parseHeader(content: content, fallbackName: fallbackName)
+        return SkillInfo(name: header.name, description: header.description, source: source)
     }
 
     /// Parse skill header from YAML content string.

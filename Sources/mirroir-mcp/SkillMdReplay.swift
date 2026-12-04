@@ -44,9 +44,25 @@ enum SkillMdReplay {
     /// `steps:` list of at least one step.
     static func block(in content: String) -> Block {
         let lines = content.components(separatedBy: .newlines)
-        guard let headingIndex = lines.firstIndex(where: {
-            $0.trimmingCharacters(in: .whitespaces) == heading
-        }) else { return .absent }
+        // A heading inside a fenced example (a document showing the format) is none.
+        // A fence closes on a line of at least as many backticks as opened it.
+        var openFence: Int?
+        var found: Int?
+        for (index, line) in lines.enumerated() {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            let ticks = trimmed.prefix { $0 == "`" }.count
+            if ticks >= 3 {
+                if let open = openFence {
+                    if ticks >= open, trimmed.count == ticks { openFence = nil }
+                } else {
+                    openFence = ticks
+                }
+            } else if openFence == nil, trimmed == heading {
+                found = index
+                break
+            }
+        }
+        guard let headingIndex = found else { return .absent }
 
         var body: [String]?
         for line in lines[(headingIndex + 1)...] {
@@ -66,13 +82,6 @@ enum SkillMdReplay {
         return body == nil
             ? .malformed("its \(heading) section holds no ```yaml block")
             : .malformed("its \(heading) ```yaml block is never closed")
-    }
-
-    /// The steps of `content`'s `## Replay` block, parsed by `SkillParser`;
-    /// nil when the block is absent or malformed.
-    static func steps(in content: String) -> [SkillStep]? {
-        guard case .yaml(let yaml) = block(in: content) else { return nil }
-        return SkillParser.parseSteps(from: yaml)
     }
 
     /// The `## Replay` section for `stepLines`, each one step written as the

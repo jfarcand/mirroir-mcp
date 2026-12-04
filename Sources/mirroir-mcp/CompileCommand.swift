@@ -36,8 +36,8 @@ enum CompileCommand {
     }
 
     /// The resolved skill files `mirroir compile` compiles: every file named by path or
-    /// skill name, and of the rest (found by discovery or a glob) only YAML skills whose
-    /// compiled file is not their SKILL.md twin's.
+    /// skill name, and of the rest (found by a glob) only YAML step files whose
+    /// compiled file is not the SKILL.md's of their stem.
     /// Each file left out is reported with its reason.
     static func filesToCompile(_ resolved: [String], named: Set<String>) -> [String] {
         resolved.filter { path in
@@ -443,7 +443,7 @@ enum CompileCommand {
         Produces .compiled.json files that `test` replays without AI, verifying each step.
 
         Arguments:
-          <skill>             Skill name or .yaml file path (multiple allowed)
+          <skill>             Skill name, SKILL.md or .yaml file path (multiple allowed)
 
         Options:
           --timeout <sec>     wait_for timeout in seconds (default: \(EnvConfig.waitForTimeoutSeconds))
@@ -452,7 +452,7 @@ enum CompileCommand {
         Examples:
           mirroir-mcp compile apps/settings/check-about
           mirroir-mcp compile check-about settings-wifi
-          mirroir-mcp compile apps/settings/*.yaml
+          mirroir-mcp compile Tests/Fixtures/skills/*.yaml
         """
     }
 }

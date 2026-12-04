@@ -213,7 +213,7 @@ extension TestRunner {
         var files: [String] = []
         var skippedMd = 0
         for stem in stems {
-            guard let path = nearest[stem] else { continue }
+            guard let path = nearest[stem], isSkillMd(path) else { continue }
             guard SkillFileLoader.isReplayable(filePath: path) else {
                 skippedMd += 1
                 continue
@@ -232,6 +232,14 @@ extension TestRunner {
         return files
     }
 
+    /// Whether `path` is a SKILL.md (`SkillFileClassifier`): a README or pattern
+    /// documenting a `## Replay` block is no skill to run.
+    private static func isSkillMd(_ path: String) -> Bool {
+        guard path.hasSuffix(".md"),
+              let content = try? String(contentsOfFile: path, encoding: .utf8) else { return false }
+        return SkillFileClassifier.isSkill(content: content)
+    }
+
     /// Expand a glob pattern to matching file paths.
     private static func expandGlob(_ pattern: String) -> [String] {
         var gt = glob_t()
@@ -246,7 +254,7 @@ extension TestRunner {
                 files.append(String(cString: path))
             }
         }
-        let skills = files.filter { $0.hasSuffix(".yaml") || $0.hasSuffix(".md") }
+        let skills = files.filter { $0.hasSuffix(".yaml") || isSkillMd($0) }
         let loadable = skills.filter { SkillFileLoader.isReplayable(filePath: $0) }
         let replayable = loadable.filter { path in
             guard let unreadable = SkillFileLoader.unreadableStep(filePath: path) else { return true }

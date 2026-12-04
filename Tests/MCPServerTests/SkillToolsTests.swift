@@ -211,11 +211,12 @@ final class SkillToolsTests: XCTestCase {
     // MARK: - extractSkillHeader (from file)
 
     func testHeaderFromFile() {
-        let path = createFile("test.yaml", content: """
+        let path = createFile("test.md", content: """
+        ---
         name: File Test
         description: Read from disk
-        steps:
-          - launch: "App"
+        app: App
+        ---
         """)
         let info = MirroirMCP.extractSkillHeader(
             from: path, source: "local")
@@ -225,7 +226,7 @@ final class SkillToolsTests: XCTestCase {
 
     func testHeaderFromMissingFile() {
         let info = MirroirMCP.extractSkillHeader(
-            from: tmpDir + "/nonexistent.yaml", source: "local")
+            from: tmpDir + "/nonexistent.md", source: "local")
         XCTAssertEqual(info.name, "nonexistent")
         XCTAssertEqual(info.description, "")
     }

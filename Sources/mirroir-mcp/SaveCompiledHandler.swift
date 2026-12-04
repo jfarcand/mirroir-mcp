@@ -98,7 +98,8 @@ enum SaveCompiledHandler {
             }
         }
 
-        // A YAML twin's compiled file holds a SKILL.md's only replayable steps.
+        // A YAML file's compiled file can be the one a SKILL.md of its stem (one
+        // `mirroir migrate` wrote beside it) holds its recorded steps in.
         // The session is kept so the AI can save under the right name.
         if let owner = CompiledSkillIO.skillMdTwinOwningCompiledFile(for: skillPath) {
             return .error("\(CompiledSkillIO.compiledPath(for: skillPath)) holds the "

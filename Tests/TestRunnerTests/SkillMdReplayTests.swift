@@ -19,6 +19,12 @@
 import XCTest
 @testable import mirroir_mcp
 
+/// The steps of `content`'s `## Replay` block; nil when it is absent or malformed.
+private func blockSteps(_ content: String) -> [SkillStep]? {
+    guard case .yaml(let yaml) = SkillMdReplay.block(in: content) else { return nil }
+    return SkillParser.parseSteps(from: yaml)
+}
+
 /// Steps as the YAML step lines they write back to: `SkillStep` is not Equatable.
 func replayLines(_ steps: [SkillStep]?) -> [String]? {
     steps?.map { $0.nestedText ?? $0.displayName }
@@ -48,14 +54,19 @@ final class SkillMdReplayTests: XCTestCase {
               - tap: "Not replayed"
             ```
             """
-        XCTAssertEqual(replayLines(SkillMdReplay.steps(in: content)), replayLines([
+        XCTAssertEqual(replayLines(blockSteps(content)), replayLines([
             .launch(appName: "Clock"), .tap(label: "Timer"), .type(text: "${TIMER_NAME}"), .home,
         ]))
     }
 
     func testAFileWithNoReplaySectionHasNoBlock() {
         XCTAssertEqual(SkillMdReplay.block(in: header), .absent)
-        XCTAssertNil(SkillMdReplay.steps(in: header))
+        XCTAssertNil(blockSteps(header))
+    }
+
+    func testAReplayHeadingInsideAFencedExampleIsNoBlock() {
+        let readme = "# Skills\n\n````markdown\n## Replay\n\n```yaml\nsteps:\n  - home\n```\n````\n"
+        XCTAssertEqual(SkillMdReplay.block(in: readme), .absent)
     }
 
     func testMalformedBlocksSayWhatIsWrong() {
@@ -82,7 +93,7 @@ final class SkillMdReplayTests: XCTestCase {
             return XCTFail("every step here can be written")
         }
         let content = header + "\n" + section.joined(separator: "\n") + "\n"
-        XCTAssertEqual(replayLines(SkillMdReplay.steps(in: content)), replayLines(steps))
+        XCTAssertEqual(replayLines(blockSteps(content)), replayLines(steps))
     }
 
     func testASectionIsNotWrittenForAStepWithNoKind() {
@@ -125,6 +136,15 @@ extension SkillFileLoaderTests {
 
         XCTAssertEqual(replayLines(try SkillFileLoader.load(filePath: path, substitutingEnv: false).steps),
                        ["launch: \"Example\"", "type: \"${MIRROIR_REPLAY_TEST_USER}\""])
+    }
+
+    /// A Markdown file that is no SKILL.md (no front matter naming `name` and `app`)
+    /// never runs implicitly, even when it shows a `## Replay` block.
+    func testAReadmeWithAReplayBlockIsNeitherDiscoveredNorGlobbed() throws {
+        _ = try write("README.md", "# Skills\n\n## Replay\n\n```yaml\nsteps:\n  - home\n```\n")
+
+        XCTAssertEqual(TestRunner.discoverAllSkillFiles(in: [tmpDir]), [])
+        XCTAssertThrowsError(try TestRunner.resolveSkillFiles([tmpDir + "/*"]))
     }
 
     func testAMalformedReplayBlockIsRefusedWithItsReason() throws {

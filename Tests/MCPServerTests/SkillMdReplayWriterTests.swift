@@ -20,6 +20,12 @@ import XCTest
 @testable import HelperLib
 @testable import mirroir_mcp
 
+/// The steps of `content`'s `## Replay` block; nil when it is absent or malformed.
+private func blockSteps(_ content: String) -> [SkillStep]? {
+    guard case .yaml(let yaml) = SkillMdReplay.block(in: content) else { return nil }
+    return SkillParser.parseSteps(from: yaml)
+}
+
 final class SkillMdReplayWriterTests: XCTestCase {
 
     private func lines(_ steps: [SkillStep]?) -> [String]? {
@@ -57,8 +63,8 @@ final class SkillMdReplayWriterTests: XCTestCase {
         XCTAssertTrue(md.contains("## Steps"), "the prose stays for an AI")
         XCTAssertTrue(md.contains("\n## Replay\n\n```yaml\nsteps:\n  # open the inbox first\n  - launch: \"Mail\"\n"))
         XCTAssertFalse(md.contains("  - iphone"), "the block stops where the steps do")
-        XCTAssertEqual(lines(SkillMdReplay.steps(in: md)), lines(SkillParser.parseSteps(from: yaml)))
-        XCTAssertEqual(SkillMdReplay.steps(in: md)?.count, 5)
+        XCTAssertEqual(lines(blockSteps(md)), lines(SkillParser.parseSteps(from: yaml)))
+        XCTAssertEqual(blockSteps(md)?.count, 5)
     }
 
     func testMigratingASkillWithNoStepsWritesNoReplayBlock() {
@@ -82,7 +88,7 @@ final class SkillMdReplayWriterTests: XCTestCase {
 
         XCTAssertTrue(md.contains("1. Launch **Settings**"))
         XCTAssertTrue(md.contains("3. Tap \"General\""))
-        XCTAssertEqual(lines(SkillMdReplay.steps(in: md)), [
+        XCTAssertEqual(lines(blockSteps(md)), [
             "launch: \"Settings\"", "wait_for: \"General\"", "tap: \"General\"", "wait_for: \"About\"",
         ])
     }
@@ -112,7 +118,7 @@ final class SkillMdReplayWriterTests: XCTestCase {
             return XCTFail("every writable step has a kind")
         }
         let md = "---\nname: All\napp: X\n---\n\n" + section.joined(separator: "\n") + "\n"
-        XCTAssertEqual(lines(SkillMdReplay.steps(in: md)), lines(writable))
+        XCTAssertEqual(lines(blockSteps(md)), lines(writable))
         XCTAssertEqual(Set(writable.compactMap(\.kind)).count, writable.count, "one step per kind")
     }
 }
