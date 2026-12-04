@@ -63,6 +63,10 @@ enum ModelDownloadManager {
         guard !remoteURL.isEmpty, let sourceURL = URL(string: remoteURL) else {
             return nil
         }
+        if let refusal = downloadRefusal(sourceURL) {
+            DebugLog.persist("YOLO", "Model not downloaded: \(refusal)")
+            return nil
+        }
 
         DebugLog.persist("YOLO", "Downloading model from \(remoteURL)...")
         ensureModelsDirectory()
@@ -85,6 +89,25 @@ enum ModelDownloadManager {
     }
 
     // MARK: - Internal Helpers
+
+    /// The model file kinds a download may be.
+    static let modelExtensions: Set<String> = ["mlmodel", "mlmodelc"]
+
+    /// Why `source` is not downloaded, or nil. Only https: the model runs on
+    /// every screen read, so it must not be swappable in transit. Its last path
+    /// component becomes the cached file's name, so it must be a model file's
+    /// name, never `..` or one that leaves the models directory.
+    static func downloadRefusal(_ source: URL) -> String? {
+        guard source.scheme?.lowercased() == "https" else {
+            return "\(source.absoluteString) is not an https URL"
+        }
+        let name = source.lastPathComponent
+        guard !name.hasPrefix("."), !name.contains("/"),
+              modelExtensions.contains((name as NSString).pathExtension.lowercased()) else {
+            return "\(source.absoluteString) does not name a .mlmodel or .mlmodelc file"
+        }
+        return nil
+    }
 
     /// Find an existing `.mlmodelc` directory in the models cache.
     static func findCachedModel(in directory: String) -> URL? {

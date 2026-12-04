@@ -62,7 +62,7 @@ grep -iE "YOLO|startup" ~/.mirroir-mcp/debug.log
 | Setting | Default | Description |
 |---------|---------|-------------|
 | `ocrBackend` | `"auto"` | `"auto"` merges Vision + YOLO when a model is present, Vision only otherwise. `"vision"` for Apple Vision OCR only, `"yolo"` for YOLO only (falls back to Vision if no model), `"both"` to always merge both |
-| `yoloModelURL` | `""` | URL to download a `.mlmodel` or `.mlmodelc` on first use (auto-compiles `.mlmodel`) |
+| `yoloModelURL` | `""` | https URL of a `.mlmodel` or `.mlmodelc` to download on first use (auto-compiles `.mlmodel`); any other URL is refused |
 | `yoloModelPath` | `""` | Local path to a pre-compiled `.mlmodelc` directory (overrides auto-detect and download) |
 | `yoloConfidenceThreshold` | `0.3` | Minimum confidence for detections (0.0–1.0). Lower catches more elements but increases false positives |
 

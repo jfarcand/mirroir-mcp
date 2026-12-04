@@ -112,4 +112,18 @@ struct ModelDownloadManagerTests {
         let result = ModelDownloadManager.compileModel(at: fakeModel)
         #expect(result == nil, "Should return nil for invalid model file")
     }
+
+    @Test("only an https URL naming a model file is downloaded", arguments: [
+        ("https://example.com/models/yolo.mlmodel", true),
+        ("HTTPS://example.com/yolo.mlmodelc", true),
+        ("http://example.com/yolo.mlmodel", false),
+        ("file:///tmp/yolo.mlmodel", false),
+        ("https://example.com/..", false),
+        ("https://example.com/.hidden.mlmodel", false),
+        ("https://example.com/yolo.zip", false),
+    ])
+    func downloadRefusal(url: String, allowed: Bool) throws {
+        let source = try #require(URL(string: url))
+        #expect((ModelDownloadManager.downloadRefusal(source) == nil) == allowed, "\(url)")
+    }
 }
