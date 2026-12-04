@@ -312,6 +312,39 @@ final class TouchSessionTests: XCTestCase {
         XCTAssertEqual(held.runs, 1)
     }
 
+    /// A hand-back that reads the session would wait forever on its lock if it
+    /// ran with the lock held.
+    func testTheHandbackRunsWithTheSessionUnlocked() {
+        for release in [{ (session: TouchSession) in _ = session.end() },
+                        { (session: TouchSession) in _ = session.cancel() }] {
+            let (session, _) = makeSession()
+            let readHeld = DispatchSemaphore(value: 0)
+            _ = session.begin(at: CGPoint(x: 10, y: 20), window: window, targetPID: nil, restorePoint: nil,
+                              afterRelease: { _ = session.isHeld; readHeld.signal() })
+            let finished = DispatchSemaphore(value: 0)
+            Thread { release(session); finished.signal() }.start()
+            XCTAssertEqual(finished.wait(timeout: .now() + 3), .success, "the release returned")
+            XCTAssertEqual(readHeld.wait(timeout: .now() + 3), .success, "the hand-back could read the session")
+        }
+    }
+
+    func testTheWatchdogRunsTheHandbackUnlocked() {
+        let (session, _) = makeSession(timeout: 0.2)
+        let readHeld = DispatchSemaphore(value: 0)
+        _ = session.begin(at: CGPoint(x: 10, y: 20), window: window, targetPID: nil, restorePoint: nil,
+                          afterRelease: { _ = session.isHeld; readHeld.signal() })
+        XCTAssertEqual(readHeld.wait(timeout: .now() + 3), .success)
+    }
+
+    func testAnExitReleaseLiftsTheContactAndHandsNothingBack() {
+        let (session, poster) = makeSession()
+        let handback = Handback()
+        _ = beginBorrowing(session, handback)
+        XCTAssertTrue(session.releaseIfHeld(reason: "server exit"))
+        XCTAssertTrue(poster.events.contains(.release(CGPoint(x: 110, y: 220))))
+        XCTAssertEqual(handback.runs, 0)
+    }
+
     func testMoveDurationOutsideBoundsIsRefusedWithoutPosting() {
         let (session, poster) = makeSession()
         _ = begin(session)
