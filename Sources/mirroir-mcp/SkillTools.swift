@@ -31,7 +31,7 @@ extension MirroirMCP {
             description: """
                 List all available test skills from both project-local and global \
                 config directories. Returns skill names and descriptions extracted \
-                from SKILL.md and YAML skills in <cwd>/.mirroir-mcp/skills/ and \
+                from SKILL.md skills in <cwd>/.mirroir-mcp/skills/ and \
                 ~/.mirroir-mcp/skills/. Only skills are listed: other Markdown \
                 (READMEs, APP.md, patterns) is left out. Project-local skills with the \
                 same filename override global ones.
@@ -45,7 +45,7 @@ extension MirroirMCP {
                 if skills.isEmpty {
                     return .text(
                         "No skills found.\n" +
-                        "Place .yaml or .md files in <cwd>/.mirroir-mcp/skills/ or " +
+                        "Place SKILL.md files in <cwd>/.mirroir-mcp/skills/ or " +
                         "~/.mirroir-mcp/skills/")
                 }
 
@@ -213,7 +213,7 @@ extension MirroirMCP {
         return relPath
     }
 
-    /// Extract name and description from a skill file (YAML or SKILL.md).
+    /// Extract name and description from a SKILL.md, or a YAML step file.
     /// For .md files, parses the YAML front matter. For .yaml files, looks for
     /// `name:` and `description:` keys in the file header.
     static func extractSkillHeader(from path: String, source: String) -> SkillInfo {
