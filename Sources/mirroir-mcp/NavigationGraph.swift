@@ -36,8 +36,6 @@ final class NavigationGraph: @unchecked Sendable {
     /// `tapCount`, `scrollCount`, `incrementScrollCount` methods to this
     /// collaborator.
     let perScreen = PerScreenExplorationState()
-    var scoutResultsMap: [String: [String: ScoutResult]] = [:]
-    var traversalPhases: [String: TraversalPhase] = [:]
     var screenPlans: [String: [RankedElement]] = [:]
     /// Viewpoints captured during calibration: ordered scroll positions with visible elements.
     var viewpointsMap: [String: [CalibrationScroller.Viewpoint]] = [:]
@@ -71,8 +69,6 @@ final class NavigationGraph: @unchecked Sendable {
         edges = []
         adjacency = [:]
         perScreen.reset()
-        scoutResultsMap = [:]
-        traversalPhases = [:]
         screenPlans = [:]
         viewpointsMap = [:]
         breadthLabels = []
@@ -304,36 +300,6 @@ final class NavigationGraph: @unchecked Sendable {
         defer { lock.unlock() }
         guard let node = nodes[fingerprint] else { return false }
         return node.elements.contains { !node.visitedElements.contains($0.text) }
-    }
-
-    // MARK: - Scout Phase Support
-
-    /// Record the result of scouting an element on a screen.
-    func recordScoutResult(fingerprint: String, elementText: String, result: ScoutResult) {
-        lock.lock()
-        defer { lock.unlock() }
-        scoutResultsMap[fingerprint, default: [:]][elementText] = result
-    }
-
-    /// Get all scout results for a screen.
-    func scoutResults(for fingerprint: String) -> [String: ScoutResult] {
-        lock.lock()
-        defer { lock.unlock() }
-        return scoutResultsMap[fingerprint, default: [:]]
-    }
-
-    /// Get the current traversal phase for a screen. Defaults to `.scout`.
-    func traversalPhase(for fingerprint: String) -> TraversalPhase {
-        lock.lock()
-        defer { lock.unlock() }
-        return traversalPhases[fingerprint, default: .scout]
-    }
-
-    /// Set the traversal phase for a screen.
-    func setTraversalPhase(for fingerprint: String, phase: TraversalPhase) {
-        lock.lock()
-        defer { lock.unlock() }
-        traversalPhases[fingerprint] = phase
     }
 
     // MARK: - Screen Plan Support

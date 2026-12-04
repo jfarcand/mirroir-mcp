@@ -41,7 +41,6 @@ extension ScreenPlannerTests {
         let plan = ScreenPlanner.buildComponentPlan(
             components: components,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -71,7 +70,6 @@ extension ScreenPlannerTests {
         let plan = ScreenPlanner.buildComponentPlan(
             components: components,
             visitedElements: ["General"],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -139,7 +137,6 @@ extension ScreenPlannerTests {
         let plan = ScreenPlanner.buildComponentPlan(
             components: [comp1, comp2],
             visitedElements: ["O Activité"],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -165,7 +162,6 @@ extension ScreenPlannerTests {
         let plan = ScreenPlanner.buildComponentPlan(
             components: components,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -187,7 +183,6 @@ extension ScreenPlannerTests {
         let plan = ScreenPlanner.buildPlan(
             classified: classified,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -207,7 +202,6 @@ extension ScreenPlannerTests {
         let plan = ScreenPlanner.buildPlan(
             classified: classified,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -233,7 +227,6 @@ extension ScreenPlannerTests {
         let plan = ScreenPlanner.buildComponentPlan(
             components: components,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 

@@ -98,7 +98,7 @@ extension BFSExplorer {
             DebugLog.log("bfs", "plan-path: LEGACY (0 component definitions)")
             plan = ScreenPlanner.buildPlan(
                 classified: classified, visitedElements: visitedElements,
-                scoutResults: [:], screenHeight: windowSize.height)
+                screenHeight: windowSize.height)
         } else {
             let rawComponents = classifier?.classify(
                 classified: classified, definitions: componentDefinitions,
@@ -113,7 +113,7 @@ extension BFSExplorer {
             DebugLog.log("bfs", "explorable: \(explorableCount)/\(components.count) components")
             plan = ScreenPlanner.buildComponentPlan(
                 components: components, visitedElements: visitedElements,
-                scoutResults: [:], screenHeight: windowSize.height)
+                screenHeight: windowSize.height)
         }
 
         // Tab-driven navigation: inject APP.md tab targets at the front of the
@@ -254,7 +254,7 @@ extension BFSExplorer {
         // to keep tab-driven navigation working for component-path apps (Instagram).
         let componentPlan = ScreenPlanner.buildComponentPlan(
             components: components, visitedElements: [],
-            scoutResults: [:], screenHeight: windowSize.height)
+            screenHeight: windowSize.height)
         // Globally-visited labels are passed as visited so a tab explored once
         // (breadth one-tap-global tracking) is never re-injected here either.
         let appDesc = session.currentAppDescription

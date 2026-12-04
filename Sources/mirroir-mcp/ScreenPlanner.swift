@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Builds ranked exploration plans per screen by scoring navigation elements.
-// ABOUTME: Scoring uses chevron context, label length, screen position, and scout results.
+// ABOUTME: Scoring uses chevron context, label length, screen position, and component exploration roles.
 
 import Foundation
 import HelperLib
@@ -58,10 +58,6 @@ enum ScreenPlanner {
     static let shortLabelWeight: Double = 2.0
     /// Bonus for elements positioned in the middle band of the screen (25%-75%).
     static let midScreenWeight: Double = 1.0
-    /// Bonus for elements that scouting confirmed navigate to a new screen.
-    static let scoutNavigatedWeight: Double = 5.0
-    /// Penalty for elements that scouting confirmed do NOT navigate.
-    static let scoutNoChangeWeight: Double = -10.0
     /// Penalty for elements with no chevron context (ambiguous fallback).
     static let fallbackPenalty: Double = -1.0
     /// Penalty for long labels (> 30 chars), which are more likely descriptive text.
@@ -83,19 +79,17 @@ enum ScreenPlanner {
     /// Build a ranked exploration plan for a screen.
     ///
     /// Scores each navigation-classified element using weighted signals: chevron context,
-    /// label length, vertical position, and scout results. Returns elements sorted by
+    /// label length and vertical position. Returns elements sorted by
     /// descending score, excluding those already visited.
     ///
     /// - Parameters:
     ///   - classified: All classified elements on the current screen.
     ///   - visitedElements: Element texts already tapped on this screen.
-    ///   - scoutResults: Map of element text to scout result (may be empty).
     ///   - screenHeight: Height of the target window for mid-screen calculation.
     /// - Returns: Ranked elements sorted by descending score, with visited elements excluded.
     static func buildPlan(
         classified: [ClassifiedElement],
         visitedElements: Set<String>,
-        scoutResults: [String: ScoutResult],
         screenHeight: Double
     ) -> [RankedElement] {
         classified
@@ -104,7 +98,6 @@ enum ScreenPlanner {
             .map { element in
                 let (score, reason) = computeScore(
                     element: element,
-                    scoutResults: scoutResults,
                     screenHeight: screenHeight
                 )
                 return RankedElement(point: element.point, score: score, reason: reason)
@@ -123,13 +116,11 @@ enum ScreenPlanner {
     /// - Parameters:
     ///   - components: Detected screen components with grouped elements.
     ///   - visitedElements: Element texts already tapped on this screen.
-    ///   - scoutResults: Map of element text to scout result (may be empty).
     ///   - screenHeight: Height of the target window for mid-screen calculation.
     /// - Returns: Ranked elements sorted by descending score, with visited elements excluded.
     static func buildComponentPlan(
         components: [ScreenComponent],
         visitedElements: Set<String>,
-        scoutResults: [String: ScoutResult],
         screenHeight: Double
     ) -> [RankedElement] {
         components
@@ -157,7 +148,6 @@ enum ScreenPlanner {
                 let (score, reason) = computeComponentScore(
                     component: component,
                     tapTarget: tapTarget,
-                    scoutResults: scoutResults,
                     screenHeight: screenHeight
                 )
                 return RankedElement(point: tapTarget, score: score, reason: reason,
@@ -175,7 +165,6 @@ enum ScreenPlanner {
     private static func computeComponentScore(
         component: ScreenComponent,
         tapTarget: TapPoint,
-        scoutResults: [String: ScoutResult],
         screenHeight: Double
     ) -> (Double, String) {
         var score: Double = 0
@@ -235,25 +224,12 @@ enum ScreenPlanner {
             reasons.append("mid +\(Int(midScreenWeight))")
         }
 
-        // Scout results
-        if let scoutResult = scoutResults[text] {
-            switch scoutResult {
-            case .navigated:
-                score += scoutNavigatedWeight
-                reasons.append("scout:nav +\(Int(scoutNavigatedWeight))")
-            case .noChange:
-                score += scoutNoChangeWeight
-                reasons.append("scout:none \(Int(scoutNoChangeWeight))")
-            }
-        }
-
         return (score, reasons.joined(separator: ", "))
     }
 
     /// Compute the exploration priority score for a single navigation element.
     private static func computeScore(
         element: ClassifiedElement,
-        scoutResults: [String: ScoutResult],
         screenHeight: Double
     ) -> (Double, String) {
         var score: Double = 0
@@ -288,18 +264,6 @@ enum ScreenPlanner {
         if y >= lowerBound && y <= upperBound {
             score += midScreenWeight
             reasons.append("mid +\(Int(midScreenWeight))")
-        }
-
-        // Scout results
-        if let scoutResult = scoutResults[text] {
-            switch scoutResult {
-            case .navigated:
-                score += scoutNavigatedWeight
-                reasons.append("scout:nav +\(Int(scoutNavigatedWeight))")
-            case .noChange:
-                score += scoutNoChangeWeight
-                reasons.append("scout:none \(Int(scoutNoChangeWeight))")
-            }
         }
 
         return (score, reasons.joined(separator: ", "))

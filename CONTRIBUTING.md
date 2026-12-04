@@ -83,7 +83,6 @@ mirroir-mcp/
 │   │   ├── ScreenPlanner.swift      # Plan next actions from OCR + components
 │   │   ├── PlanCoordinateResolver.swift # Resolve plan items to viewport coordinates
 │   │   ├── ExplorationGuide.swift   # AI-assisted exploration guidance
-│   │   ├── ScoutPhase.swift         # Scout phase for element classification
 │   │   │
 │   │   │── # ── Component Detection ──
 │   │   ├── ComponentLoader.swift    # Discover and load .md component definitions

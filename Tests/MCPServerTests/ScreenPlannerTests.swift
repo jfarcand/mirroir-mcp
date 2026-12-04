@@ -51,7 +51,6 @@ final class ScreenPlannerTests: XCTestCase {
         let plan = ScreenPlanner.buildPlan(
             classified: classified,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -74,7 +73,6 @@ final class ScreenPlannerTests: XCTestCase {
         let plan = ScreenPlanner.buildPlan(
             classified: classified,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -95,7 +93,6 @@ final class ScreenPlannerTests: XCTestCase {
         let plan = ScreenPlanner.buildPlan(
             classified: [topElement, midElement],
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -106,48 +103,6 @@ final class ScreenPlannerTests: XCTestCase {
             "Mid-screen element should have higher score")
     }
 
-    // MARK: - Scout Results
-
-    func testScoutNavigatedBoostsScore() {
-        let classified = [
-            navElement("About", y: 300, hasChevron: true),
-            navElement("General", y: 400, hasChevron: true),
-        ]
-
-        let plan = ScreenPlanner.buildPlan(
-            classified: classified,
-            visitedElements: [],
-            scoutResults: ["General": .navigated],
-            screenHeight: screenHeight
-        )
-
-        // Y-sorted: About (y=300) before General (y=400)
-        XCTAssertEqual(plan[0].point.text, "About")
-        // Scout-confirmed should have highest score
-        XCTAssertGreaterThan(plan[1].score, plan[0].score,
-            "Scout-confirmed navigation should have highest score")
-    }
-
-    func testScoutNoChangePenalizesScore() {
-        let classified = [
-            navElement("Broken Link", y: 300, hasChevron: true),
-            navElement("Working Link", y: 400, hasChevron: false),
-        ]
-
-        let plan = ScreenPlanner.buildPlan(
-            classified: classified,
-            visitedElements: [],
-            scoutResults: ["Broken Link": .noChange],
-            screenHeight: screenHeight
-        )
-
-        // Y-sorted: Broken Link (y=300) before Working Link (y=400)
-        XCTAssertEqual(plan[0].point.text, "Broken Link")
-        XCTAssertLessThan(plan[0].score, 0,
-            "Scout noChange element should have negative score")
-        XCTAssertGreaterThan(plan[1].score, plan[0].score,
-            "Working link should score higher than broken link")
-    }
 
     // MARK: - Visited Elements
 
@@ -161,7 +116,6 @@ final class ScreenPlannerTests: XCTestCase {
         let plan = ScreenPlanner.buildPlan(
             classified: classified,
             visitedElements: ["General", "About"],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -184,7 +138,6 @@ final class ScreenPlannerTests: XCTestCase {
         let plan = ScreenPlanner.buildPlan(
             classified: classified,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -203,7 +156,6 @@ final class ScreenPlannerTests: XCTestCase {
         let plan = ScreenPlanner.buildPlan(
             classified: classified,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -222,7 +174,6 @@ final class ScreenPlannerTests: XCTestCase {
         let plan = ScreenPlanner.buildPlan(
             classified: classified,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -243,7 +194,6 @@ final class ScreenPlannerTests: XCTestCase {
         let plan = ScreenPlanner.buildPlan(
             classified: classified,
             visitedElements: [],
-            scoutResults: ["High": .navigated],
             screenHeight: screenHeight
         )
 
@@ -271,7 +221,6 @@ final class ScreenPlannerTests: XCTestCase {
         let plan = ScreenPlanner.buildPlan(
             classified: classified,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -302,7 +251,6 @@ final class ScreenPlannerTests: XCTestCase {
         let plan = ScreenPlanner.buildComponentPlan(
             components: components,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -324,7 +272,6 @@ final class ScreenPlannerTests: XCTestCase {
         let plan = ScreenPlanner.buildPlan(
             classified: classified,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -353,7 +300,6 @@ final class ScreenPlannerTests: XCTestCase {
         let plan = ScreenPlanner.buildPlan(
             classified: classified,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
