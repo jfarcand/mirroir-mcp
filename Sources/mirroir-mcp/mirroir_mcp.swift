@@ -81,7 +81,7 @@ struct MirroirMCP {
     static func startServer(skipPermissions: Bool, transport: MCPTransport,
                             extensions: [String] = []) -> (server: MCPServer, registry: TargetRegistry) {
         DebugLog.start()
-        DebugLog.persist("startup", "version: \(GitVersion.commitHash)")
+        DebugLog.persist("startup", "version: \(MirroirVersion.current)")
         if DebugLog.enabled {
             DebugLog.persist("startup", "Debug logging enabled (--debug or MIRROIR_DEBUG)")
         }

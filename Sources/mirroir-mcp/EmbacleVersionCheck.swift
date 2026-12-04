@@ -34,7 +34,7 @@ enum EmbacleVersionCheck {
     private static let formula = "embacle-ffi"
 
     /// How long to wait on Homebrew before giving up and saying so.
-    private static let brewTimeoutSeconds = 15.0
+    private static let brewTimeoutSeconds = 15
 
     static func run() -> DoctorCheck {
         #if EMBACLE
@@ -102,32 +102,12 @@ enum EmbacleVersionCheck {
             return nil
         }
 
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: brewPath)
-        process.arguments = arguments
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-
-        do {
-            try process.run()
-        } catch {
-            return nil
-        }
-
         // `brew` occasionally blocks on its own updates; the check reports
         // "could not check" rather than holding up the whole doctor run.
-        let deadline = Date().addingTimeInterval(brewTimeoutSeconds)
-        while process.isRunning && Date() < deadline {
-            usleep(50_000)
-        }
-        if process.isRunning {
-            process.terminate()
-            return nil
-        }
-
-        let data = pipe.fileHandleForReading.readDataToEndOfFile()
-        guard process.terminationStatus == 0,
+        guard case .exited(let status, let data, _) = ChildProcess.run(
+            executable: URL(fileURLWithPath: brewPath), arguments: arguments,
+            timeoutSeconds: brewTimeoutSeconds),
+              status == 0,
               let output = String(data: data, encoding: .utf8) else { return nil }
         return output.trimmingCharacters(in: .whitespacesAndNewlines)
     }

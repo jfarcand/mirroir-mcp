@@ -143,24 +143,14 @@ final class ScreenCapture: Sendable {
         )
     }
 
+    /// How long `screencapture` may take before it is stopped.
+    private static let screencaptureTimeoutSeconds = 10
+
     /// Run screencapture with the given arguments and read the output file.
     private func runScreencapture(arguments: [String], outputPath: String) -> Data? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-        process.arguments = arguments
-
-        do {
-            try process.run()
-        } catch {
-            return nil
-        }
-
-        guard case .exited(let status) = process.waitWithTimeout(seconds: 10) else {
-            process.terminate()
-            return nil
-        }
-
-        guard status == 0 else { return nil }
+        guard case .exited(let status, _, _) = ChildProcess.run(
+            executable: URL(fileURLWithPath: "/usr/sbin/screencapture"), arguments: arguments,
+            timeoutSeconds: Self.screencaptureTimeoutSeconds), status == 0 else { return nil }
 
         let fileURL = URL(fileURLWithPath: outputPath)
         defer { try? FileManager.default.removeItem(at: fileURL) }

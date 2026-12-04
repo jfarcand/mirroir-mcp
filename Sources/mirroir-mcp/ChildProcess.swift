@@ -44,12 +44,14 @@ enum ChildProcess {
     }
 
     /// Run `executable` with `arguments`, write `input` to its stdin, and wait
-    /// up to `timeoutSeconds` (at least one) for it to exit.
+    /// up to `timeoutSeconds` (at least one) for it to exit. `environment`
+    /// replaces the inherited one when given.
     static func run(executable: URL, arguments: [String], input: Data = Data(),
-                    timeoutSeconds: Int) -> Outcome {
+                    environment: [String: String]? = nil, timeoutSeconds: Int) -> Outcome {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
+        if let environment { process.environment = environment }
         let stdinPipe = Pipe()
         let stdoutPipe = Pipe()
         let stderrPipe = Pipe()
