@@ -371,7 +371,7 @@ enum ElementClassifier {
 
     /// Generate a unique key for an element based on text and position.
     /// Needed because the same text may appear at different positions.
-    private static func elementKey(_ element: TapPoint) -> String {
+    static func elementKey(_ element: TapPoint) -> String {
         "\(element.text)@\(Int(element.tapX)),\(Int(element.tapY))"
     }
 

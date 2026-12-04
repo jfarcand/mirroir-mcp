@@ -60,7 +60,7 @@ extension ComponentTesterTests {
             elementTexts: ["Distance", "12,4km"]
         )
 
-        let reasons = ComponentTester.explainMismatch(
+        let reasons = ComponentScoring.failedConstraints(
             definition: definition, rowProps: rowProps
         )
 
@@ -104,7 +104,7 @@ extension ComponentTesterTests {
             elementTexts: ["Distance", "12,4km"]
         )
 
-        let reasons = ComponentTester.explainMismatch(
+        let reasons = ComponentScoring.failedConstraints(
             definition: definition, rowProps: rowProps
         )
 
@@ -171,11 +171,42 @@ extension ComponentTesterTests {
             elementTexts: ["Résumé", "Partage"]
         )
 
-        let reasons = ComponentTester.explainMismatch(
+        let reasons = ComponentScoring.failedConstraints(
             definition: patternDefinition, rowProps: rowProps
         )
 
         XCTAssertTrue(reasons.contains { $0.contains("text_pattern") },
             "Mismatch reasons should include text_pattern explanation")
+        XCTAssertNil(ComponentScoring.scoreMatch(definition: patternDefinition, rowProps: rowProps))
+    }
+
+    func testInvalidTextPatternConstrainsNeitherScoreNorExplanation() {
+        let rules = ComponentMatchRules(
+            rowHasChevron: nil, chevronMode: nil, minElements: 1, maxElements: 6,
+            maxRowHeightPt: 60, hasNumericValue: nil, hasLongText: nil,
+            hasDismissButton: nil, zone: .tabBar,
+            minConfidence: nil, excludeNumericOnly: nil, textPattern: "[unclosed"
+        )
+        let definition = ComponentDefinition(
+            name: "invalid-pattern", platform: "ios", description: "", visualPattern: [],
+            matchRules: rules,
+            interaction: ComponentInteraction(
+                clickable: false, clickTarget: .none, clickResult: .none,
+                backAfterClick: false, labelRule: .tapTarget),
+            exploration: ComponentExploration(explorable: false, role: .info, priority: .normal),
+            grouping: ComponentGrouping(
+                absorbsSameRow: true, absorbsBelowWithinPt: 0, absorbCondition: .any,
+                splitMode: .none)
+        )
+        let rowProps = ComponentDetector.RowProperties(
+            elementCount: 2, hasChevron: false, hasNumericValue: false,
+            rowHeight: 5, topY: 845, bottomY: 850, zone: .tabBar,
+            hasStateIndicator: false, hasLongText: false, hasDismissButton: false,
+            averageConfidence: 0.9, numericOnlyCount: 0,
+            elementTexts: ["Home", "Search"]
+        )
+
+        XCTAssertEqual(ComponentScoring.failedConstraints(definition: definition, rowProps: rowProps), [])
+        XCTAssertNotNil(ComponentScoring.scoreMatch(definition: definition, rowProps: rowProps))
     }
 }
