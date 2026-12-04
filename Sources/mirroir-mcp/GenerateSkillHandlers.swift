@@ -377,7 +377,7 @@ extension MirroirMCP {
 
         let goal = args["goal"]?.asString() ?? ""
         let fresh = args["fresh"]?.asBool() ?? true
-        let seed = args["seed"]?.asInt().map { UInt64($0) }
+        let seed = args["seed"]?.asUInt64()
         let skipCalibration = args["skip_calibration"]?.asBool() ?? false
         let explorerChoice = args["explorer"]?.asString() ?? "bfs"
         let emit = args["emit"]?.asBool() ?? false

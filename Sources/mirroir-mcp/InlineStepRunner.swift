@@ -243,8 +243,9 @@ enum InlineStepRunner {
     /// The name failure screenshots are filed under.
     static let runName = "run_steps"
 
-    /// Why `policy` refuses `step`, or nil when it may run.
-    private static func denial(for step: SkillStep, policy: PermissionPolicy) -> String? {
+    /// Why `policy` refuses `step`, or nil when it may run. A tool that does on
+    /// its own what a step does (`measure`, `reset_app`) asks the same question.
+    static func denial(for step: SkillStep, policy: PermissionPolicy) -> String? {
         if case .denied(let reason) = policy.checkTool(toolName(of: step)) { return reason }
         switch step {
         case .launch(let app), .resetApp(let app):

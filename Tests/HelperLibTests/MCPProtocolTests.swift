@@ -194,6 +194,22 @@ struct JSONValueTests {
         #expect(JSONValue.number(.infinity).asInt() == nil)
         #expect(JSONValue.number(.nan).asInt() == nil)
     }
+
+    @Test("asUInt64 reads a number of zero or more")
+    func asUInt64ReadsNonNegativeNumbers() {
+        #expect(JSONValue.number(0).asUInt64() == 0)
+        #expect(JSONValue.number(42.9).asUInt64() == 42)
+        #expect(JSONValue.string("42").asUInt64() == nil)
+    }
+
+    @Test("asUInt64 returns nil instead of trapping on a negative or unrepresentable number")
+    func asUInt64RejectsNegativeAndUnrepresentable() {
+        #expect(JSONValue.number(-1).asUInt64() == nil)
+        #expect(JSONValue.number(-1e20).asUInt64() == nil)
+        #expect(JSONValue.number(1e20).asUInt64() == nil)
+        #expect(JSONValue.number(.infinity).asUInt64() == nil)
+        #expect(JSONValue.number(.nan).asUInt64() == nil)
+    }
 }
 
 @Suite("JSONRPCRequest")

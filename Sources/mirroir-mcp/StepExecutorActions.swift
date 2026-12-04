@@ -171,6 +171,13 @@ extension StepExecutor {
                          startTime: CFAbsoluteTime) -> StepResult {
         let step = SkillStep.measure(name: name, action: action,
                                          until: until, maxSeconds: maxSeconds)
+        // A length no wait can have fails the step before its action runs.
+        let timeout = maxSeconds ?? Double(config.waitForTimeoutSeconds)
+        guard let maxPolls = MeasureBudget.polls(forSeconds: timeout) else {
+            return StepResult(step: step, status: .failed,
+                              message: MeasureBudget.refusal(seconds: timeout),
+                              durationSeconds: elapsed(startTime))
+        }
 
         // Execute the nested action
         let actionResult = execute(step: action, stepIndex: stepIndex,
@@ -183,10 +190,8 @@ extension StepExecutor {
 
         // Start measuring
         let measureStart = CFAbsoluteTimeGetCurrent()
-        let timeout = maxSeconds ?? Double(config.waitForTimeoutSeconds)
         let pollIntervalUs: useconds_t = EnvConfig.measurePollIntervalUs
 
-        let maxPolls = Int(timeout * 2)  // 2 polls per second
         for _ in 0..<maxPolls {
             if let describeResult = describer.describe(),
                ElementMatcher.isVisible(label: until, in: describeResult.elements) {

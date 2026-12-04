@@ -22,7 +22,8 @@ import HelperLib
 extension MirroirMCP {
     static func registerMeasureTools(
         server: MCPServer,
-        registry: TargetRegistry
+        registry: TargetRegistry,
+        policy: PermissionPolicy
     ) {
         // measure — time how long it takes for a label to appear after an action
         server.registerTool(MCPToolDefinition(
@@ -74,27 +75,44 @@ extension MirroirMCP {
 
                 let maxSeconds = args["max_seconds"]?.asNumber()
                 let name = args["name"]?.asString() ?? "measure"
+                // A length no wait can have is refused before the action is sent.
+                let timeout = maxSeconds ?? EnvConfig.defaultMeasureTimeoutSeconds
+                guard let maxPolls = MeasureBudget.polls(forSeconds: timeout) else {
+                    return .error(MeasureBudget.refusal(seconds: timeout) + " No input was sent.")
+                }
+
+                // The action is read once: what it names is what the policy
+                // checks and what runs.
+                let action: MeasureAction
+                switch MeasureAction.parse(actionStr) {
+                case .success(let parsed): action = parsed
+                case .failure(let refusal): return .error("Action failed: \(refusal.message)")
+                }
+                // The action needs the permission the same step needs in
+                // run_steps, and a launch must be of an app this policy lets open.
+                let step = SkillStep.measure(name: name, action: action.step, until: until, maxSeconds: maxSeconds)
+                if let denial = InlineStepRunner.denial(for: step, policy: policy) {
+                    return .error(denial)
+                }
 
                 // `launch:` goes through iPhone Spotlight: on a target without
                 // it, the action is refused the way launch_app itself is.
-                if actionStr.trimmingCharacters(in: .whitespaces).hasPrefix(launchActionPrefix),
+                if case .launch = action,
                    let refusal = registry.refusal(of: .launchApp, on: ctx.profile, named: ctx.name) {
                     return .error(refusal)
                 }
 
-                // Parse and execute the action
-                let actionError = executeAction(actionStr, bridge: bridge,
-                                                 input: input, describer: describer)
+                // Execute the action
+                let actionError = executeAction(action, bridge: bridge, input: input,
+                                                 describer: describer, policy: policy)
                 if let error = actionError {
                     return .error("Action failed: \(error)")
                 }
 
                 // Start measuring
                 let measureStart = CFAbsoluteTimeGetCurrent()
-                let timeout = maxSeconds ?? EnvConfig.defaultMeasureTimeoutSeconds
                 let pollIntervalUs: useconds_t = EnvConfig.measurePollIntervalUs
 
-                let maxPolls = Int(timeout * 2)
                 for poll in 0..<maxPolls {
                     if context.call.isCancelled {
                         return .error("\(name): \(StepExecutor.cancelledMessage)")
@@ -122,45 +140,80 @@ extension MirroirMCP {
         ))
     }
 
-    /// How a `measure` action that launches an app starts.
-    static let launchActionPrefix = "launch:"
+    /// Why a `measure` action names nothing this tool runs.
+    struct MeasureActionRefusal: Error, Equatable {
+        let message: String
+    }
 
-    /// Parse an action string like "tap:Label" or "launch:AppName" and execute it.
-    private static func executeAction(
-        _ actionStr: String,
-        bridge: any WindowBridging,
-        input: any InputProviding,
-        describer: any ScreenDescribing
-    ) -> String? {
-        guard let colonIdx = actionStr.firstIndex(of: ":") else {
-            return "Invalid action format: '\(actionStr)'. Use 'tap:Label' or 'launch:AppName'."
+    /// What a `measure` call does before it starts waiting.
+    enum MeasureAction {
+        case tap(label: String)
+        case launch(appName: String)
+        case pressKey(keyName: String)
+
+        /// Read an action string like "tap:Label", "launch:AppName" or "press_key:return".
+        static func parse(_ actionStr: String) -> Result<MeasureAction, MeasureActionRefusal> {
+            guard let colonIdx = actionStr.firstIndex(of: ":") else {
+                return .failure(MeasureActionRefusal(
+                    message: "Invalid action format: '\(actionStr)'. Use 'tap:Label' or 'launch:AppName'."))
+            }
+
+            let actionType = String(actionStr[actionStr.startIndex..<colonIdx])
+                .trimmingCharacters(in: .whitespaces)
+            let actionValue = String(actionStr[actionStr.index(after: colonIdx)...])
+                .trimmingCharacters(in: .whitespaces)
+
+            switch actionType {
+            case "tap": return .success(.tap(label: actionValue))
+            case "launch": return .success(.launch(appName: actionValue))
+            case "press_key": return .success(.pressKey(keyName: actionValue))
+            default:
+                return .failure(MeasureActionRefusal(
+                    message: "Unknown action type: '\(actionType)'. Use tap, launch, or press_key."))
+            }
         }
 
-        let actionType = String(actionStr[actionStr.startIndex..<colonIdx])
-            .trimmingCharacters(in: .whitespaces)
-        let actionValue = String(actionStr[actionStr.index(after: colonIdx)...])
-            .trimmingCharacters(in: .whitespaces)
+        /// The skill step that does the same thing: the one the permission
+        /// policy is asked about (`InlineStepRunner.denial`).
+        var step: SkillStep {
+            switch self {
+            case .tap(let label): return .tap(label: label)
+            case .launch(let appName): return .launch(appName: appName)
+            case .pressKey(let keyName): return .pressKey(keyName: keyName, modifiers: [])
+            }
+        }
+    }
 
-        switch actionType {
-        case "tap":
+    /// Run `action`. A tap that lands on the icon of an app `policy` blocks is
+    /// refused before any input is sent (`BlockedAppTapGuard`).
+    private static func executeAction(
+        _ action: MeasureAction,
+        bridge: any WindowBridging,
+        input: any InputProviding,
+        describer: any ScreenDescribing,
+        policy: PermissionPolicy
+    ) -> String? {
+        switch action {
+        case .tap(let label):
+            if let refusal = BlockedAppTapGuard.refusal(
+                target: .label(label), bridge: bridge, describer: describer, policy: policy) {
+                return refusal
+            }
             guard let describeResult = describer.describe() else {
                 return "Failed to capture screen for OCR"
             }
-            guard let match = ElementMatcher.findMatch(label: actionValue,
+            guard let match = ElementMatcher.findMatch(label: label,
                                                          in: describeResult.elements) else {
-                return "Element '\(actionValue)' not found on screen"
+                return "Element '\(label)' not found on screen"
             }
             return input.tap(x: match.element.tapX, y: match.element.tapY)
 
-        case "launch":
-            return input.launchApp(name: actionValue)
+        case .launch(let appName):
+            return input.launchApp(name: appName)
 
-        case "press_key":
-            let result = input.pressKey(keyName: actionValue, modifiers: [])
+        case .pressKey(let keyName):
+            let result = input.pressKey(keyName: keyName, modifiers: [])
             return result.success ? nil : (result.error ?? "Failed to press key")
-
-        default:
-            return "Unknown action type: '\(actionType)'. Use tap, launch, or press_key."
         }
     }
 }

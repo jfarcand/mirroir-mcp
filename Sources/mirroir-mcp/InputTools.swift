@@ -137,7 +137,9 @@ extension MirroirMCP {
                     input.swipe(fromX: fromX, fromY: fromY, toX: toX, toY: toY,
                                 durationMs: duration, cursorMode: cursorMode)
                 }
-                let reply = "Swiped from (\(Int(fromX)),\(Int(fromY))) to (\(Int(toX)),\(Int(toY)))"
+                // Formatted, not converted: `Int(_:)` traps on a value no integer holds.
+                let reply = "Swiped from (\(ScreenshotGeometry.whole(fromX)),\(ScreenshotGeometry.whole(fromY))) "
+                    + "to (\(ScreenshotGeometry.whole(toX)),\(ScreenshotGeometry.whole(toY)))"
                 // The viewer's next frame shows what its swipe did: no reads, no second swipe.
                 if ViewerCallScope.current != nil, expectation == nil {
                     if let error = send() { return .error(error) }

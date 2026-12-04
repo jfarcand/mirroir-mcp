@@ -418,8 +418,10 @@ extension MirroirMCP {
 
     /// The files an exact relative skill name points at, in the order resolution weighs
     /// them: every .md (nearer directory first), then every .yaml. A name given with its
-    /// extension points at that file only.
+    /// extension points at that file only. A name that leaves the skill directories
+    /// (`SkillNameContainment`) points at none.
     static func exactSkillCopies(name: String, dirs: [String]) -> [String] {
+        guard SkillNameContainment.staysInside(name) else { return [] }
         let candidates: [String]
         if name.hasSuffix(".yaml") || name.hasSuffix(".md") {
             candidates = [name]

@@ -166,6 +166,13 @@ extension JSONValue {
         return Int(exactly: n.rounded(.towardZero))
     }
 
+    /// The number as an unsigned integer, truncated toward zero, or nil when
+    /// it is not a number, is negative, or has no `UInt64` value. Never traps:
+    /// `UInt64(_:)` does on a negative `Int`.
+    public func asUInt64() -> UInt64? {
+        asInt().flatMap { UInt64(exactly: $0) }
+    }
+
     public func asStringArray() -> [String]? {
         guard case .array(let items) = self else { return nil }
         return items.compactMap { $0.asString() }
