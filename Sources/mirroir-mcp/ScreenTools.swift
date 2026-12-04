@@ -240,9 +240,10 @@ extension MirroirMCP {
                 // Full-page scroll mode: collect all elements across viewports
                 if scrollEnabled {
                     let input = ctx.input
-                    let maxScrolls = args["max_scrolls"]?.asInt() ?? EnvConfig.defaultScrollMaxAttempts
-                    guard maxScrolls >= 1 else {
-                        return .error("max_scrolls must be at least 1, got \(maxScrolls)")
+                    let maxScrolls: Int
+                    switch ScrollingRead.scrolls(args["max_scrolls"]?.asInt()) {
+                    case .success(let count): maxScrolls = count
+                    case .failure(let refusal): return .error(refusal.message)
                     }
                     let anchor: CGPoint?
                     switch ScrollAnchorArgument.parse(args["at"], bridge: bridge) {

@@ -92,14 +92,7 @@ extension MirroirMCP {
                     return .error("Target '\(ctx.name)' is not running")
                 }
 
-                // Resume if paused
-                let state = bridge.getState()
-                if state == .paused {
-                    if let menuBridge = bridge as? (any MenuActionCapable) {
-                        _ = ResumeOverlayEscape.resume(menuBridge, tag: "get_components")
-                        usleep(EnvConfig.resumeFromPausedUs)
-                    }
-                }
+                // Read-only: a paused session is read as it is, never resumed.
 
                 // Collect OCR elements: single viewport or full-page scroll
                 let elements: [TapPoint]

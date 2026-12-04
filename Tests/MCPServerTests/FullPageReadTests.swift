@@ -130,8 +130,11 @@ final class FullPageReadTests: XCTestCase {
 
     // MARK: - describe_screen
 
-    private func describeScreen(_ args: [String: JSONValue]) -> (text: String, isError: Bool) {
-        let server = MCPServer(policy: PermissionPolicy(skipPermissions: true, config: nil), transport: .stdio)
+    private func describeScreen(
+        _ args: [String: JSONValue],
+        policy: PermissionPolicy = PermissionPolicy(skipPermissions: true, config: nil)
+    ) -> (text: String, isError: Bool) {
+        let server = MCPServer(policy: policy, transport: .stdio)
         let registry = makeTestRegistry(bridge: bridge, input: input, describer: describer)
         MirroirMCP.registerScreenTools(server: server, registry: registry)
         let request = JSONRPCRequest(
@@ -165,11 +168,50 @@ final class FullPageReadTests: XCTestCase {
         describer.describeResult = screen("Row 1")
         let zero = describeScreen(["scroll": .bool(true), "max_scrolls": .number(0)])
         XCTAssertTrue(zero.isError)
-        XCTAssertTrue(zero.text.contains("max_scrolls must be at least 1"), zero.text)
+        XCTAssertTrue(zero.text.contains("max_scrolls must be between 1 and \(ScrollingRead.maxScrolls)"), zero.text)
+        let many = describeScreen(["scroll": .bool(true), "max_scrolls": .number(Double(ScrollingRead.maxScrolls + 1))])
+        XCTAssertTrue(many.isError, "more swipes than one call may send")
         let outside = describeScreen(["scroll": .bool(true), "at": .array([.number(5000), .number(10)])])
         XCTAssertTrue(outside.isError)
         XCTAssertTrue(outside.text.contains("at must be [x, y] inside the"), outside.text)
         XCTAssertTrue(input.swipeCalls.isEmpty)
+    }
+
+    // MARK: - A read that scrolls is checked as a swipe
+
+    func testAScrollingReadNeedsTheSwipePermission() {
+        describer.describeResult = screen("Row 1")
+        let readOnly = PermissionPolicy(skipPermissions: false, config: nil)
+        let refused = describeScreen(["scroll": .bool(true)], policy: readOnly)
+        XCTAssertTrue(refused.isError)
+        XCTAssertTrue(refused.text.contains("'swipe'"), refused.text)
+        XCTAssertTrue(input.swipeCalls.isEmpty)
+        XCTAssertFalse(describeScreen(["omit_screenshot": .bool(true)], policy: readOnly).isError,
+                       "a read that does not scroll needs no permission")
+        let allowed = PermissionPolicy(skipPermissions: false, config: PermissionConfig(allow: ["swipe"]))
+        describer.describeResults = [screen("Row 1"), screen("Row 1")]
+        XCTAssertFalse(describeScreen(["scroll": .bool(true), "omit_screenshot": .bool(true)],
+                                      policy: allowed).isError)
+    }
+
+    func testAPausedServerRefusesAScrollingRead() throws {
+        describer.describeResult = screen("Row 1")
+        _ = try OwnerPause.pause(reason: "dinner")
+        defer { _ = try? OwnerPause.resume() }
+        let refused = describeScreen(["scroll": .bool(true)])
+        XCTAssertTrue(refused.isError)
+        XCTAssertTrue(refused.text.contains("owner paused"), refused.text)
+        XCTAssertTrue(input.swipeCalls.isEmpty)
+        XCTAssertFalse(describeScreen(["omit_screenshot": .bool(true)]).isError, "a plain read still works")
+    }
+
+    func testOnlyAScrollingReadIsCheckedAsASwipe() {
+        XCTAssertEqual(ScrollingRead.checkedTool("describe_screen", arguments: ["scroll": .bool(true)]), "swipe")
+        XCTAssertEqual(ScrollingRead.checkedTool("calibrate_component", arguments: ["scroll": .bool(true)]), "swipe")
+        XCTAssertEqual(ScrollingRead.checkedTool("describe_screen", arguments: ["scroll": .bool(false)]),
+                       "describe_screen")
+        XCTAssertEqual(ScrollingRead.checkedTool("describe_screen", arguments: [:]), "describe_screen")
+        XCTAssertEqual(ScrollingRead.checkedTool("tap", arguments: ["scroll": .bool(true)]), "tap")
     }
 
     func testScrollArgumentsWithoutScrollAreRefusedNotDropped() {

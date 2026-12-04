@@ -388,8 +388,11 @@ final class MCPServer: Sendable {
             )
         }
 
-        let decision = policy.checkTool(toolName)
-        DebugLog.log("permission", "checkTool(\(toolName))=\(decision)")
+        let arguments = request.params?.getArguments() ?? [:]
+        // A read that scrolls sends swipes: it passes the checks a swipe passes.
+        let checkedTool = ScrollingRead.checkedTool(toolName, arguments: arguments)
+        let decision = policy.checkTool(checkedTool)
+        DebugLog.log("permission", "checkTool(\(checkedTool))=\(decision)")
         if case .denied(let reason) = decision {
             let content: JSONValue = .array([
                 MCPContent.text(reason).toJSON()
@@ -403,7 +406,7 @@ final class MCPServer: Sendable {
 
         // The owner's pause covers every phone this server drives, a remote one included.
         if let refusal = OwnerPause.refusal(
-            tool: toolName, arguments: request.params?.getArguments() ?? [:], state: OwnerPause.current()) {
+            tool: checkedTool, arguments: arguments, state: OwnerPause.current()) {
             DebugLog.log("permission", "owner pause refused \(toolName)")
             let result = completeResult([
                 "content": .array([MCPContent.text(refusal).toJSON()]),
@@ -411,7 +414,6 @@ final class MCPServer: Sendable {
             ], modern: modern)
             return JSONRPCResponse(id: request.id, result: result, error: nil)
         }
-        let arguments = request.params?.getArguments() ?? [:]
         // A call aimed at another Mac's serve goes there once this Mac's policy allowed it.
         // That server reads its own screen for its own driving check.
         if let route = remoteRoute.withLock({ $0 }), let remote = route(toolName, arguments) {
@@ -426,7 +428,7 @@ final class MCPServer: Sendable {
             return JSONRPCResponse(id: request.id, result: completeResult(fields, modern: modern), error: nil)
         }
         let reader = screenReader.withLock { $0 }
-        if let refusal = DrivingGuard.refusal(tool: toolName, policy: policy, read: { reader?(arguments) }) {
+        if let refusal = DrivingGuard.refusal(tool: checkedTool, policy: policy, read: { reader?(arguments) }) {
             DebugLog.log("permission", "driving refused \(toolName)")
             let result = completeResult([
                 "content": .array([MCPContent.text(refusal).toJSON()]),

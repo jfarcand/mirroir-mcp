@@ -13,7 +13,7 @@ mirroir can act only through a live iPhone Mirroring session, and four things en
 - **Lock the Mac's screen.** Mirroring stops with it.
 - **End the server.** Quit the MCP client that started it; for the `serve` agent described below, `launchctl bootout gui/$(id -u)/dev.mirroir.serve`.
 
-To stop the agent without ending the session, run `mirroir pause` (optionally `--reason "…"`): every input tool is refused until `mirroir resume`, while screen reads keep working. See [CLI](cli.md#pause-and-resume).
+To stop the agent without ending the session, run `mirroir pause` (optionally `--reason "…"`): every input tool is refused until `mirroir resume`, while screen reads keep working. A read that scrolls (`describe_screen` or `calibrate_component` with `scroll: true`) sends swipes, so it is refused too, and it needs the `swipe` permission and passes driving mode's check like a swipe. See [CLI](cli.md#pause-and-resume).
 
 By default nothing runs in the background: the server lives and dies with the MCP client that started it. The one exception is the `serve` agent, which you install yourself and which keeps running until you remove it.
 

@@ -80,7 +80,11 @@ extension MirroirMCP {
                 guard let direction = ScrollDirection(rawValue: directionName.lowercased()) else {
                     return .error("Unknown direction: \(directionName). Use \(ScrollDirection.names).")
                 }
-                let maxScrolls = args["max_scrolls"]?.asInt() ?? EnvConfig.defaultScrollMaxAttempts
+                let maxScrolls: Int
+                switch ScrollingRead.scrolls(args["max_scrolls"]?.asInt()) {
+                case .success(let count): maxScrolls = count
+                case .failure(let refusal): return .error(refusal.message)
+                }
 
                 let anchor: CGPoint?
                 switch ScrollAnchorArgument.parse(args["at"], bridge: bridge) {
