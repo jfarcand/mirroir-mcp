@@ -257,7 +257,7 @@ enum SpotlightDetector {
     }
 
     private static func normalize(_ text: String) -> String {
-        String(text.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
+        AppNameKey.key(text)
     }
 
     /// Poll until Spotlight is dismissed, returning the first clean screen result.

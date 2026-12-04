@@ -345,17 +345,16 @@ public struct PermissionPolicy: Sendable {
 
     /// Check whether an app is allowed to be launched.
     public func checkAppLaunch(_ appName: String) -> PermissionDecision {
-        let name = appName.lowercased()
-
-        if let blockedApps = config?.blockedApps,
-           blockedApps.contains(where: { $0.lowercased() == name }) {
+        // Compared as the launchers match names, so no spelling of a listed app
+        // they would still open slips past the lists.
+        if let blockedApps = config?.blockedApps, AppNameKey.contains(blockedApps, appName) {
             return .denied(reason:
                 "App '\(appName)' is blocked by permissions config. " +
                 "Remove it from blockedApps in \(Self.configPath) to allow launching it. "
                 + AgentInstruction.userDecides)
         }
 
-        if let driving, !(driving.allowedApps ?? []).contains(where: { $0.lowercased() == name }) {
+        if let driving, !AppNameKey.contains(driving.allowedApps ?? [], appName) {
             let allowed = (driving.allowedApps ?? []).joined(separator: ", ")
             return .denied(reason:
                 "App '\(appName)' does not open while driving: driving mode is on, and only "

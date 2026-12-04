@@ -430,4 +430,21 @@ struct PermissionCaseTests {
             Issue.record("blockedApps should be case-insensitive for WALLET")
         }
     }
+
+    @Test("a blocked app's other spellings are blocked too", arguments: [
+        "Wallet ", "Wället", "\u{2068}Wallet\u{2069}", "Wal-let", "W A L L E T",
+    ])
+    func appBlockSpellings(spelling: String) {
+        let policy = PermissionPolicy(skipPermissions: false, config: PermissionConfig(blockedApps: ["Wallet"]))
+        guard case .denied = policy.checkAppLaunch(spelling) else {
+            Issue.record("'\(spelling)' opens Wallet, so it must be blocked")
+            return
+        }
+    }
+
+    @Test("another app is not blocked by a blocked app's name")
+    func appBlockOtherApp() {
+        let policy = PermissionPolicy(skipPermissions: false, config: PermissionConfig(blockedApps: ["Wallet"]))
+        #expect(policy.checkAppLaunch("Wallpaper") == .allowed)
+    }
 }
