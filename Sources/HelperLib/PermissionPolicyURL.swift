@@ -23,13 +23,28 @@ extension PermissionPolicy {
     /// The URL schemes Safari opens as pages, staying in Safari.
     public static let webSchemes: Set<String> = ["http", "https"]
 
+    /// The scheme `text` starts with, lowercased, read by its grammar (RFC 3986:
+    /// a letter, then letters, digits, "+", "-" or ".", then ":"), or nil. Read
+    /// by hand, not by a URL parser: a deep link a parser refuses (a space in
+    /// its query) still opens its app from Safari's address bar.
+    static func scheme(of text: String) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let colon = trimmed.firstIndex(of: ":") else { return nil }
+        let candidate = trimmed[..<colon]
+        guard let first = candidate.unicodeScalars.first, CharacterSet.letters.contains(first),
+              candidate.unicodeScalars.allSatisfy({ $0.isASCII && (CharacterSet.alphanumerics.contains($0)
+                  || "+-.".unicodeScalars.contains($0)) }) else { return nil }
+        return candidate.lowercased()
+    }
+
     /// Whether `url` may be opened. Without `blockedApps` or driving mode any
     /// URL may. With either, only a web page: any other scheme is a deep link
     /// that hands the phone to an app, which cannot be named here to check.
+    /// Text with no scheme stays in Safari, which reads it as an address or a
+    /// search.
     public func checkURLOpen(_ url: String) -> PermissionDecision {
-        guard restrictsApps,
-              let scheme = URLComponents(string: url.trimmingCharacters(in: .whitespaces))?.scheme?.lowercased(),
-              !Self.webSchemes.contains(scheme) else { return .allowed }
+        guard restrictsApps else { return .allowed }
+        guard let scheme = Self.scheme(of: url), !Self.webSchemes.contains(scheme) else { return .allowed }
         return .denied(reason:
             "'\(url)' is a link that opens an app, not a web page. While blockedApps or driving mode is set, "
             + "open_url opens only http and https URLs: the app a link opens cannot be checked against those "

@@ -458,6 +458,17 @@ struct PermissionCaseTests {
             return
         }
         #expect(reason.contains("launch_app"))
+        // A deep link a URL parser refuses still opens its app from Safari.
+        for link in ["venmo://pay?note=a b", " Venmo://x", "venmo:pay"] {
+            guard case .denied = restricted.checkURLOpen(link) else {
+                Issue.record("'\(link)' is a deep link, so it is refused")
+                continue
+            }
+        }
+        // No scheme: Safari reads it as an address or a search, and stays open.
+        for text in ["example.com/path", "what time is it", "%zz"] {
+            #expect(restricted.checkURLOpen(text) == .allowed, "\(text)")
+        }
     }
 
     @Test("any URL opens when no app is restricted")

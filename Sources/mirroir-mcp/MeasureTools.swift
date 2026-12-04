@@ -187,8 +187,9 @@ extension MirroirMCP {
         }
     }
 
-    /// Run `action`. A tap that lands on the icon of an app `policy` blocks is
-    /// refused before any input is sent (`BlockedAppTapGuard`).
+    /// Run `action`. A tap that lands on the icon of an app `policy` blocks, or
+    /// a Return on a blocked Spotlight top hit, is refused before any input is
+    /// sent (`BlockedAppTapGuard`).
     private static func executeAction(
         _ action: MeasureAction,
         bridge: any WindowBridging,
@@ -215,6 +216,10 @@ extension MirroirMCP {
             return input.launchApp(name: appName)
 
         case .pressKey(let keyName):
+            if let refusal = BlockedAppTapGuard.returnRefusal(
+                pressesReturn: BlockedAppTapGuard.pressesReturn(key: keyName), describer: describer, policy: policy) {
+                return refusal
+            }
             let result = input.pressKey(keyName: keyName, modifiers: [])
             return result.success ? nil : (result.error ?? "Failed to press key")
         }
