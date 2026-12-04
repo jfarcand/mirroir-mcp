@@ -273,63 +273,16 @@ extension MirroirMCP {
         fallbackName: String,
         source: String
     ) -> SkillInfo {
-        var name = fallbackName
-        var description = ""
-
-        let lines = content.components(separatedBy: .newlines)
-        let headerLines = Array(lines.prefix(20))
-        var collectingDescription = false
-
-        for line in headerLines {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-
-            // If we're collecting block scalar continuation lines
-            if collectingDescription {
-                // Continuation lines must be indented (start with whitespace)
-                // and not be a new top-level key
-                if line.hasPrefix(" ") || line.hasPrefix("\t") {
-                    let continuation = trimmed
-                    if !continuation.isEmpty {
-                        if description.isEmpty {
-                            description = continuation
-                        } else {
-                            description += " " + continuation
-                        }
-                    }
-                    continue
-                } else {
-                    // No longer indented — stop collecting
-                    collectingDescription = false
-                }
-            }
-
-            if trimmed.hasPrefix("name:") {
-                name = extractYAMLValue(from: trimmed, key: "name")
-            } else if trimmed.hasPrefix("description:") {
-                let value = extractYAMLValue(from: trimmed, key: "description")
-                if value == ">" || value == "|" || value == ">-" || value == "|-" {
-                    // Block scalar indicator — collect continuation lines
-                    collectingDescription = true
-                    description = ""
-                } else {
-                    description = value
-                }
-            }
-        }
-
-        return SkillInfo(name: name, description: description, source: source)
+        let header = SkillParser.parseYAMLHeader(content: content)
+        return SkillInfo(
+            name: header.name.isEmpty ? fallbackName : header.name,
+            description: header.description, source: source)
     }
 
     /// Extract the value portion of a simple "key: value" YAML line, stripping quotes.
     static func extractYAMLValue(from line: String, key: String) -> String {
         let afterKey = line.dropFirst(key.count + 1) // drop "key:"
-        var value = afterKey.trimmingCharacters(in: .whitespaces)
-        // Strip surrounding quotes if present
-        if (value.hasPrefix("\"") && value.hasSuffix("\"")) ||
-           (value.hasPrefix("'") && value.hasSuffix("'")) {
-            value = String(value.dropFirst().dropLast())
-        }
-        return value
+        return SkillParser.stripQuotes(afterKey.trimmingCharacters(in: .whitespaces))
     }
 
     /// Resolve a skill name to a file path, supporting both exact relative paths and basename lookup.

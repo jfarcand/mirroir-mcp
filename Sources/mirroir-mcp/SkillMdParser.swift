@@ -171,32 +171,10 @@ enum SkillMdParser {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("\(key):") {
                 let value = MirroirMCP.extractYAMLValue(from: trimmed, key: key)
-                return parseInlineArray(value)
+                return SkillParser.parseInlineArray(value)
             }
         }
         return []
-    }
-
-    /// Parse a YAML inline array string like `["a", "b", "c"]` into a Swift array.
-    private static func parseInlineArray(_ raw: String) -> [String] {
-        var value = raw.trimmingCharacters(in: .whitespaces)
-        // Strip surrounding brackets
-        if value.hasPrefix("[") && value.hasSuffix("]") {
-            value = String(value.dropFirst().dropLast())
-        } else {
-            return value.isEmpty ? [] : [value]
-        }
-
-        return value.components(separatedBy: ",").compactMap { item in
-            let trimmed = item.trimmingCharacters(in: .whitespaces)
-            guard !trimmed.isEmpty else { return nil }
-            // Strip quotes
-            if (trimmed.hasPrefix("\"") && trimmed.hasSuffix("\"")) ||
-               (trimmed.hasPrefix("'") && trimmed.hasSuffix("'")) {
-                return String(trimmed.dropFirst().dropLast())
-            }
-            return trimmed
-        }
     }
 
     /// Extract the first paragraph from a markdown body as a description.
