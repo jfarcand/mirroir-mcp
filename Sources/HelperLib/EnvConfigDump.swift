@@ -117,6 +117,7 @@ extension EnvConfig {
             ]),
             ("YOLO", [
                 ("yoloModelURL", yoloModelURL.isEmpty ? "(none)" : yoloModelURL),
+                ("yoloModelSHA256", yoloModelSHA256.isEmpty ? "(none)" : yoloModelSHA256),
                 ("yoloModelPath", yoloModelPath.isEmpty ? "(none)" : yoloModelPath),
                 ("yoloConfidenceThreshold", "\(yoloConfidenceThreshold)"),
             ]),

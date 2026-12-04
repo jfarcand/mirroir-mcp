@@ -396,6 +396,10 @@ public enum TimingConstants {
     /// URL to download a YOLO .mlmodel or .mlmodelc from on first use.
     public static let yoloModelURL: String = ""
 
+    /// Expected SHA-256 (64 hex digits) of the file at `yoloModelURL`. No default:
+    /// a download is refused until the digest is pinned.
+    public static let yoloModelSHA256: String = ""
+
     /// Local filesystem path to a pre-compiled .mlmodelc directory. Overrides download.
     public static let yoloModelPath: String = ""
 

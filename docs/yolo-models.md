@@ -63,6 +63,7 @@ grep -iE "YOLO|startup" ~/.mirroir-mcp/debug.log
 |---------|---------|-------------|
 | `ocrBackend` | `"auto"` | `"auto"` merges Vision + YOLO when a model is present, Vision only otherwise. `"vision"` for Apple Vision OCR only, `"yolo"` for YOLO only (falls back to Vision if no model), `"both"` to always merge both |
 | `yoloModelURL` | `""` | https URL of a `.mlmodel` or `.mlmodelc` to download on first use (auto-compiles `.mlmodel`); any other URL is refused |
+| `yoloModelSHA256` | `""` | SHA-256 of the file at `yoloModelURL` (`shasum -a 256 yolo.mlmodel`). Required: without it nothing is downloaded, and a file with another digest is deleted, not used |
 | `yoloModelPath` | `""` | Local path to a pre-compiled `.mlmodelc` directory (overrides auto-detect and download) |
 | `yoloConfidenceThreshold` | `0.3` | Minimum confidence for detections (0.0–1.0). Lower catches more elements but increases false positives |
 
@@ -74,7 +75,7 @@ When YOLO is enabled (`"auto"`, `"yolo"`, or `"both"`), `ModelDownloadManager.re
 
 1. `yoloModelPath` — an explicit local path, if set. A set path that does not exist resolves to no model; steps 2 and 3 are not tried.
 2. A cached `.mlmodelc` in `~/.mirroir-mcp/models/` — e.g. one produced by the [Convert to CoreML](#convert-to-coreml) steps above.
-3. `yoloModelURL` — downloaded, compiled if needed, and cached for subsequent runs.
+3. `yoloModelURL` — downloaded, checked against `yoloModelSHA256`, compiled if needed, and cached for subsequent runs.
 
 If none resolve, the recognizer falls back to Apple Vision OCR only.
 

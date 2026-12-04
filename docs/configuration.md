@@ -35,6 +35,7 @@ Env-var names are derived from the camelCase key by inserting `_` before every u
 | `ocrLanguages` | your Mac's languages, then `en-US` | BCP-47 language codes for `VNRecognizeTextRequest.recognitionLanguages`. Unset, OCR reads your Mac's preferred languages plus English, so a Korean or Japanese Mac reads Korean or Japanese screens. Set it when the phone's language differs from the Mac's (e.g. `["ja-JP","en-US"]`). Codes are matched to the ones Vision lists (`fr` reads as `fr-FR`). Also configurable via `MIRROIR_OCR_LANGUAGES` env var (comma-separated) |
 | `describeScreenOmitScreenshot` | `false` | Omit the screenshot image from `describe_screen` responses to save context window space in long automation sessions |
 | `yoloModelURL` | `""` | URL to download a YOLO `.mlmodel` on first use |
+| `yoloModelSHA256` | `""` | SHA-256 the downloaded model must have; required for a download |
 | `yoloModelPath` | `""` | Local path to a pre-compiled `.mlmodelc` directory (overrides download) |
 | `yoloConfidenceThreshold` | `0.3` | Minimum confidence for YOLO element detections (0.0–1.0) |
 

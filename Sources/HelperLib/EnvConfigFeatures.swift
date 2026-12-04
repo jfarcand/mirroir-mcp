@@ -323,6 +323,12 @@ extension EnvConfig {
                    default: TimingConstants.yoloModelURL)
     }
 
+    /// Expected SHA-256 of the file `yoloModelURL` names; a download needs it.
+    public static var yoloModelSHA256: String {
+        readString("yoloModelSHA256", envVar: "MIRROIR_YOLO_MODEL_SHA256",
+                   default: TimingConstants.yoloModelSHA256)
+    }
+
     /// Local filesystem path to a pre-compiled .mlmodelc directory.
     public static var yoloModelPath: String {
         readString("yoloModelPath", envVar: "MIRROIR_YOLO_MODEL_PATH",
