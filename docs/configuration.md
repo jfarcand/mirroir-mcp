@@ -154,7 +154,7 @@ Env-var names are derived from the camelCase key by inserting `_` before every u
 | `commandTimeoutSeconds` | `60` | Timeout for command-based AI agent processes |
 | `defaultAIMaxTokens` | `1024` | Maximum tokens for AI model responses |
 | `anthropicMaxTokens` | `16000` | Maximum tokens for the built-in Anthropic agents (and Anthropic YAML profiles without `max_tokens`). Higher than `defaultAIMaxTokens` so a Claude model that thinks before it answers is not cut off |
-| `anthropicEffort` | `"low"` | `output_config.effort` sent on Anthropic diagnosis calls (`low`, `medium`, `high`, `xhigh`, `max`, case-insensitive); controls how much the model thinks. Any other value falls back to `low` and prints one warning on stderr |
+| `anthropicEffort` | `"low"` | Validated (`low`, `medium`, `high`, `xhigh`, `max`, case-insensitive; any other value falls back to `low` with one warning on stderr) but sent on no request: diagnosis calls go to the chat-completions endpoint, which has no effort field |
 | `visionMaxTokens` | `8192` | Maximum tokens for vision chat-completion responses. Higher than `defaultAIMaxTokens` because home screens with 20+ elements need more output room |
 
 ## System Prompts
