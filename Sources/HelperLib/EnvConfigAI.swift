@@ -76,22 +76,6 @@ extension EnvConfig {
         readInt("anthropicMaxTokens", default: TimingConstants.anthropicMaxTokens)
     }
 
-    /// `output_config.effort` for Anthropic diagnosis calls. An unknown value falls
-    /// back to `TimingConstants.anthropicEffort` with one warning on stderr.
-    public static var anthropicEffort: AnthropicEffort {
-        anthropicEffort(settings: settings, env: env, warner: .shared)
-    }
-
-    /// `anthropicEffort` read from the given settings and environment, warning through
-    /// `warner`. The property passes the process-wide sources and the shared warner.
-    static func anthropicEffort(
-        settings: [String: Any], env: [String: String], warner: OnceWarner
-    ) -> AnthropicEffort {
-        AnthropicEffort.resolve(
-            readString("anthropicEffort", default: "", settings: settings, env: env),
-            warn: warner.warn)
-    }
-
     public static var visionMaxTokens: Int {
         readInt("visionMaxTokens", default: TimingConstants.visionMaxTokens)
     }

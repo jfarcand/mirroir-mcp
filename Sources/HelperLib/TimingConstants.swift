@@ -358,10 +358,6 @@ public enum TimingConstants {
     /// answers is not cut off: thinking tokens count toward max_tokens.
     public static let anthropicMaxTokens: Int = 16000
 
-    /// `output_config.effort` for Anthropic diagnosis calls. A diagnosis is a short
-    /// structured answer, so `.low` keeps the thinking — and with it latency and cost — short.
-    public static let anthropicEffort: AnthropicEffort = .low
-
     /// Default max tokens for vision screen description responses.
     /// Higher than defaultAIMaxTokens because home screens with 20+ elements
     /// produce JSON arrays that easily exceed 4096 tokens.
