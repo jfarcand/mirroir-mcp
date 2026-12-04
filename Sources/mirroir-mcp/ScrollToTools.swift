@@ -52,6 +52,7 @@ extension MirroirMCP {
                     ]),
                     "at": .object([
                         "type": .string("array"),
+                        "items": .object(["type": .string("number")]),
                         "description": .string(
                             "Point [x, y] in window points to scroll at, for a list inside the "
                             + "screen (a carousel, a sheet). Default: the window centre."),

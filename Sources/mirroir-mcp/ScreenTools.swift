@@ -73,6 +73,7 @@ extension MirroirMCP {
                     ]),
                     "region": .object([
                         "type": .string("array"),
+                        "items": .object(["type": .string("number")]),
                         "description": .string(
                             "Optional crop rectangle [x, y, width, height] in window points "
                             + "(same 0,0 = top-left space as tap coordinates). Returns only "
@@ -177,6 +178,7 @@ extension MirroirMCP {
                     ]),
                     "at": .object([
                         "type": .string("array"),
+                        "items": .object(["type": .string("number")]),
                         "description": .string(
                             "With scroll: true, the point [x, y] in window points to scroll at, for a list inside the "
                             + "screen (a carousel, a sheet). Default: the page."),

@@ -65,12 +65,14 @@ extension MirroirMCP {
                     "index": indexSchema,
                     "image_size": .object([
                         "type": .string("array"),
+                        "items": .object(["type": .string("number")]),
                         "description": .string(
                             "Give this when x and y were read off a screenshot: [width, height] "
                             + "of that image as you see it. x and y are then converted to window points."),
                     ]),
                     "image_region": .object([
                         "type": .string("array"),
+                        "items": .object(["type": .string("number")]),
                         "description": .string(
                             "With image_size: the region [x, y, width, height] in window points "
                             + "that screenshot was taken with. Omit for a full-frame screenshot."),
