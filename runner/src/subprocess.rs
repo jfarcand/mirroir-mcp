@@ -103,7 +103,12 @@ impl GroupChild {
     /// The [`io::Error`] killing or reaping the direct child returns.
     pub async fn kill(&mut self) -> io::Result<()> {
         #[cfg(unix)]
-        self.signal(Signal::SIGKILL);
+        {
+            self.signal(Signal::SIGKILL);
+            // The group is gone: once its last member is reaped the kernel may
+            // give its id to another group, which a later drop must not signal.
+            self.pgid = None;
+        }
         self.child.kill().await
     }
 
@@ -127,8 +132,11 @@ impl GroupChild {
 
 impl Drop for GroupChild {
     fn drop(&mut self) {
+        // A group already killed has no id left to signal.
         #[cfg(unix)]
-        self.signal(Signal::SIGKILL);
+        if self.pgid.is_some() {
+            self.signal(Signal::SIGKILL);
+        }
     }
 }
 
