@@ -183,6 +183,16 @@ final class InstallAgentCommandTests: XCTestCase {
         }
     }
 
+    /// An empty value is no value, for install-agent and for serve alike.
+    func testAnEmptyOptionValueIsMissing() {
+        XCTAssertThrowsError(try InstallAgentCommand.parseArguments(["--port", ""])) {
+            XCTAssertEqual($0 as? CLIArgumentError, .missingValue(flag: "--port"))
+        }
+        XCTAssertThrowsError(try ServeCommand.parseArguments(["--token-file", ""])) {
+            XCTAssertEqual($0 as? CLIArgumentError, .missingValue(flag: "--token-file"))
+        }
+    }
+
     func testPublicFlagsAreJudgedAsServeJudgesThemAndPassedThrough() throws {
         let config = try InstallAgentCommand.parseArguments(
             ["--public-url", "https://phone.example.com", "--public-port", "8443", "--tls-key", "/k/privkey.pem"])
