@@ -24,17 +24,8 @@ import HelperLib
 /// Prioritizes unvisited navigation targets and avoids destructive actions.
 enum MobileAppStrategy: ExplorationStrategy {
 
-    /// Text patterns indicating modal dismiss buttons.
-    static let modalDismissPatterns: Set<String> = [
-        "close", "done", "cancel", "dismiss", "ok",
-    ]
-
     /// Minimum number of rows to classify a screen as a list.
     static let listRowThreshold = 4
-
-    /// Y threshold below which elements are considered in the tab bar zone.
-    /// Tab bars occupy roughly the bottom 12% of the screen.
-    static let tabBarZoneFraction: Double = 0.88
 
     // MARK: - ExplorationStrategy
 
@@ -48,10 +39,8 @@ enum MobileAppStrategy: ExplorationStrategy {
             || hints.contains { $0.hasPrefix(NavigationHintDetector.tabBarHintPrefix) }
 
         // Modal detection: "Close", "Done", "Cancel" in top area
-        let topElements = elements.filter { $0.tapY < LandmarkPicker.headerZoneRange.upperBound }
-        let hasModalDismiss = topElements.contains { el in
-            modalDismissPatterns.contains(el.text.lowercased())
-        }
+        let topElements = elements.filter { $0.tapY < StructuralFingerprint.headerZoneRange.upperBound }
+        let hasModalDismiss = topElements.contains { ElementClassifier.isDismissLabel($0.text) }
 
         if hasModalDismiss { return .modal }
         if hasTabBar && !hasBackChevron { return .tabRoot }
@@ -156,7 +145,7 @@ enum MobileAppStrategy: ExplorationStrategy {
     /// Detect if the screen has a tab bar based on icon/element clustering at the bottom.
     private static func detectTabBar(elements: [TapPoint]) -> Bool {
         guard let maxY = elements.map(\.tapY).max() else { return false }
-        let tabBarY = maxY * tabBarZoneFraction
+        let tabBarY = maxY * NavigationHintDetector.tabBarZoneFraction
 
         // Count short labels near the bottom — tab bar items are typically 1-2 words
         let bottomLabels = elements.filter {
@@ -170,6 +159,6 @@ enum MobileAppStrategy: ExplorationStrategy {
     /// Estimate the Y position where the tab bar starts.
     private static func estimateTabBarY(elements: [TapPoint]) -> Double {
         guard let maxY = elements.map(\.tapY).max() else { return 800 }
-        return maxY * tabBarZoneFraction
+        return maxY * NavigationHintDetector.tabBarZoneFraction
     }
 }

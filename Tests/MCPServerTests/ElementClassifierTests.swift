@@ -468,4 +468,19 @@ final class ElementClassifierTests: XCTestCase {
                 "Single-word lines should not be treated as paragraph fragments")
         }
     }
+
+    // MARK: - Dismiss Labels
+
+    func testIsDismissLabelIgnoresCaseAndSurroundingSpaces() {
+        for label in ["Close", "close", " Done ", "CANCEL", "Dismiss", "OK", "Fermer", "annuler", "Terminé",
+                      "X", "x", "✕", "×", "xmark"] {
+            XCTAssertTrue(ElementClassifier.isDismissLabel(label), "\"\(label)\" should be a dismiss label")
+        }
+    }
+
+    func testIsDismissLabelRejectsOtherText() {
+        for label in ["Closet", "Done editing", "Settings", "", "Xbox"] {
+            XCTAssertFalse(ElementClassifier.isDismissLabel(label), "\"\(label)\" is not a dismiss label")
+        }
+    }
 }

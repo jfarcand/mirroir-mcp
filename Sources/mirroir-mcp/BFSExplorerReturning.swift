@@ -68,7 +68,7 @@ extension BFSExplorer {
                         handled = true
                     } else {
                         // For tabs, find the source screen's tab element
-                        let tabBarZone = windowSize.height * EdgeClassifier.tabBarZoneFraction
+                        let tabBarZone = windowSize.height * NavigationHintDetector.tabBarZoneFraction
                         if let tabElement = sourceNode.elements.first(where: { $0.tapY >= tabBarZone }) {
                             _ = input.tap(x: tabElement.tapX, y: tabElement.tapY)
                             usleep(EnvConfig.stepSettlingDelayMs * 1000)

@@ -70,6 +70,20 @@ enum ElementClassifier {
         "x", "X", "✕", "×", "✖", "xmark",
     ]
 
+    /// Words that label a modal or dialog dismiss button, lowercased. The French
+    /// entries cover apps localized in French, such as iOS Health (Santé).
+    static let dismissWords: Set<String> = [
+        "close", "done", "cancel", "dismiss", "ok",
+        "fermer", "annuler", "terminé",
+    ]
+
+    /// Whether `text` labels a modal dismiss button: a dismiss word or a dismiss
+    /// character, ignoring case and surrounding whitespace.
+    static func isDismissLabel(_ text: String) -> Bool {
+        let label = text.trimmingCharacters(in: .whitespaces).lowercased()
+        return dismissWords.contains(label) || dismissCharacters.contains(label)
+    }
+
     /// Standalone info words that are not navigation targets.
     static let infoWords: Set<String> = [
         "on", "off", "none", "auto", "connected", "enabled", "disabled",

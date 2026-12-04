@@ -33,11 +33,6 @@ enum DesktopAppStrategy: ExplorationStrategy {
     /// Minimum number of content elements to classify as a list.
     static let listMinElements = 4
 
-    /// Text patterns for modal dismiss buttons.
-    static let modalDismissPatterns: Set<String> = [
-        "ok", "cancel", "close", "done", "dismiss",
-    ]
-
     /// Desktop-specific destructive action patterns to skip.
     static let desktopSkipPatterns: [String] = [
         "Quit", "Force Quit", "Format", "Uninstall",
@@ -51,9 +46,7 @@ enum DesktopAppStrategy: ExplorationStrategy {
         let navigable = ExplorationGuide.filterNavigableElements(elements)
 
         // Dialog detection: modal dismiss buttons + few elements
-        let hasModalDismiss = navigable.contains { el in
-            modalDismissPatterns.contains(el.text.lowercased())
-        }
+        let hasModalDismiss = navigable.contains { ElementClassifier.isDismissLabel($0.text) }
         if hasModalDismiss && navigable.count <= 8 {
             return .modal
         }
