@@ -93,7 +93,7 @@ enum TargetSelector: Equatable, Sendable {
         switch self {
         case .ios:
             let phones = registry.allTargets.filter {
-                $0.targetType == IPhoneMirroringTarget.configTypeName
+                $0.profile.name == IPhoneMirroringTarget.profile.name
             }
             guard let phone = phones.first else {
                 return .failure(.noIPhoneTarget(configured: registry.allTargetNames))
@@ -103,7 +103,7 @@ enum TargetSelector: Equatable, Sendable {
             guard let target = registry.resolve(name) else {
                 return .failure(.unknownTarget(name: name, configured: registry.allTargetNames))
             }
-            guard target.targetType != IPhoneMirroringTarget.configTypeName else {
+            guard target.profile.name != IPhoneMirroringTarget.profile.name else {
                 return .failure(.nameIsTheIPhone(name: name))
             }
             return .success(target)
