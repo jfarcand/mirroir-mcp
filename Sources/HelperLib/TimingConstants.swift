@@ -432,7 +432,7 @@ public enum TimingConstants {
 
     // MARK: - Exploration Budget
 
-    /// Maximum DFS depth before forcing backtrack.
+    /// Maximum navigation depth from the root screen.
     public static let explorationMaxDepth: Int = 6
 
     /// Maximum distinct screens before stopping exploration.

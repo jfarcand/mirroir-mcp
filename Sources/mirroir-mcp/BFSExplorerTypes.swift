@@ -13,10 +13,28 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Value types used by BFSExplorer: frontier screens, path segments, and phase state.
+// ABOUTME: Value types used by BFSExplorer: step results, frontier screens, path segments, and phase state.
 // ABOUTME: Extracted from BFSExplorer to keep file sizes within the 500-line limit.
 
 import Foundation
+
+/// Result of a single exploration step.
+enum ExploreStepResult: Sendable {
+    /// Exploration continues — an action was performed and a new/revisited screen was reached.
+    case `continue`(description: String)
+    /// Backtracked from one screen to another after exhausting elements.
+    case backtracked(from: String, to: String)
+    /// Exploration paused due to a budget constraint or external condition.
+    case paused(reason: String)
+    /// Exploration is complete — all reachable screens have been visited.
+    case finished(bundle: SkillBundle)
+    /// Stuck on a self-re-arming screen that cannot be dismissed in-app (e.g. the
+    /// Instagram Story camera, whose "camera not available" dialog re-pops faster
+    /// than it can be cleared). The explore loop recovers by force-quitting and
+    /// cold-relaunching the app to root; the explorer has already reset its own
+    /// position to root before returning this.
+    case trapped(reason: String)
+}
 
 /// A screen in the BFS frontier queue waiting to be explored.
 struct FrontierScreen: Sendable {

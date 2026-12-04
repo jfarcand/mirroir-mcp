@@ -77,8 +77,8 @@ protocol ComponentClassifying: Sendable {
     ) -> [ScreenComponent]?
 }
 
-/// Common interface for app exploration algorithms (BFS, DFS).
-/// Both explorers follow the Session Accumulator pattern: `markStarted()` begins the
+/// Interface the explore loop drives an app explorer through (`BFSExplorer`).
+/// The explorer follows the Session Accumulator pattern: `markStarted()` begins the
 /// lifecycle, `step()` advances one action, and `generateBundle()` produces the final output.
 protocol Exploring: AnyObject, Sendable {
     /// Perform one exploration step using the given strategy.
@@ -364,7 +364,5 @@ protocol ExplorationAdvising: Sendable {
 // MARK: - Conformances
 
 extension BFSExplorer: Exploring {}
-
-extension DFSExplorer: Exploring {}
 
 extension NavigationGraph: NavigationGraphing {}

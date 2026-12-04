@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Tests for action counter reset after scroll in BFS and DFS explorers.
+// ABOUTME: Tests for action counter reset after scroll in the BFS explorer.
 // ABOUTME: Verifies that scrolling resets the per-screen action counter and the scroll budget holds.
 
 import XCTest
@@ -133,91 +133,10 @@ final class BFSExplorerScrollTests: XCTestCase {
         XCTAssertEqual(scrollResults.count, 1, "Should have exactly one scroll step")
     }
 
-    // MARK: - DFS: Action Counter Reset After Scroll
-
-    /// Same test for DFS: after exhausting actions, scroll finds new elements,
-    /// counter resets, and the explorer taps the new element instead of backtracking.
-    func testDFSResetsActionCounterAfterScroll() {
-        let session = ExplorationSession()
-        session.start(appName: "TestApp", goal: "test")
-
-        let rootElements = makeElements(["Settings", "General"])
-        session.capture(
-            elements: rootElements, hints: [], icons: [],
-            actionType: nil, arrivedVia: nil, screenshotBase64: "img0"
-        )
-
-        let budget = ExplorationBudget(
-            maxDepth: 6, maxScreens: 30, maxTimeSeconds: 300,
-            maxActionsPerScreen: 1, scrollLimit: 1,
-            skipPatterns: ExplorationBudget.default.skipPatterns
-        )
-
-        let explorer = DFSExplorer(session: session, budget: budget)
-        explorer.markStarted()
-
-        let rootScreen = ScreenDescriber.DescribeResult(
-            elements: rootElements, screenshotBase64: "img0"
-        )
-
-        // Step 1: tap "Settings" → duplicate (no navigation)
-        let describer1 = MockExplorerDescriber(screens: [
-            rootScreen,  // dismissAlertIfPresent OCR
-            rootScreen,  // performTap: after-tap OCR
-        ])
-        let input = MockExplorerInput()
-
-        let step1 = explorer.step(
-            describer: describer1, input: input, strategy: MobileAppStrategy.self
-        )
-        guard case .continue = step1 else {
-            return XCTFail("Expected .continue for step 1, got \(step1)")
-        }
-
-        // Now actionsOnCurrentScreen=1 (at limit). Next step should scroll.
-        // Scroll reveals a new element "About"
-        let scrolledElements = makeElements(["Settings", "General", "About"])
-        let scrolledScreen = ScreenDescriber.DescribeResult(
-            elements: scrolledElements, screenshotBase64: "img0_scrolled"
-        )
-
-        let describer2 = MockExplorerDescriber(screens: [
-            rootScreen,      // dismissAlertIfPresent OCR (sees Settings, General — both visited/at limit)
-            scrolledScreen,  // performScrollIfAvailable: after-scroll OCR → finds "About"
-        ])
-
-        let step2 = explorer.step(
-            describer: describer2, input: input, strategy: MobileAppStrategy.self
-        )
-        guard case .continue(let d2) = step2 else {
-            return XCTFail("Expected .continue for step 2 (scroll), got \(step2)")
-        }
-        XCTAssertTrue(d2.contains("Scrolled"), "Should scroll. Got: \(d2)")
-
-        // Step 3: counter is reset, should tap "About" (the new element)
-        let aboutScreen = makeScreen(["About Version"], img: "imgAbout")
-        let describer3 = MockExplorerDescriber(screens: [
-            scrolledScreen,  // dismissAlertIfPresent OCR
-            aboutScreen,     // performTap: after-tap OCR → new screen
-        ])
-
-        let step3 = explorer.step(
-            describer: describer3, input: input, strategy: MobileAppStrategy.self
-        )
-        guard case .continue(let d3) = step3 else {
-            return XCTFail("Expected .continue for step 3, got \(step3)")
-        }
-        XCTAssertTrue(d3.contains("new screen") || d3.contains("Tapped"),
-            "Should tap a new element after scroll reset. Got: \(d3)")
-
-        // Verify scroll happened
-        XCTAssertEqual(input.swipes.count, 1, "Should have scrolled exactly once")
-    }
-
     // MARK: - Scroll Budget Still Enforced
 
-    /// Even with action counter reset, the scroll count still increments
-    /// and respects scrollLimit. After 3 scrolls, no more scrolls happen.
+    /// Every runtime scroll counts against `scrollLimit`, even when each one
+    /// reveals new elements: after two scrolls (scrollLimit=2) no third swipe is sent.
     func testScrollBudgetStillEnforced() {
         let session = ExplorationSession()
         session.start(appName: "TestApp", goal: "test")
@@ -233,104 +152,29 @@ final class BFSExplorerScrollTests: XCTestCase {
             maxActionsPerScreen: 1, scrollLimit: 2,
             skipPatterns: ExplorationBudget.default.skipPatterns
         )
-
-        let explorer = DFSExplorer(session: session, budget: budget)
+        let explorer = BFSExplorer(session: session, budget: budget)
         explorer.markStarted()
+        let rootFP = session.currentGraph.currentFingerprint
 
-        let graph = session.currentGraph
-
-        // Pre-visit the only element so the explorer immediately tries to scroll
-        graph.markElementVisited(
-            fingerprint: graph.currentFingerprint, elementText: "ItemA"
-        )
-
-        let rootScreen = ScreenDescriber.DescribeResult(
-            elements: rootElements, screenshotBase64: "img0"
-        )
         // Each scroll discovers one new element
-        let scroll1Elements = makeElements(["ItemA", "ItemB"])
-        let scroll1Screen = ScreenDescriber.DescribeResult(
-            elements: scroll1Elements, screenshotBase64: "img_s1"
-        )
-        let scroll2Elements = makeElements(["ItemA", "ItemB", "ItemC"])
-        let scroll2Screen = ScreenDescriber.DescribeResult(
-            elements: scroll2Elements, screenshotBase64: "img_s2"
-        )
-
+        let describer = MockExplorerDescriber(screens: [
+            makeScreen(["ItemA", "ItemB"], img: "img_s1"),
+            makeScreen(["ItemA", "ItemB", "ItemC"], img: "img_s2"),
+            makeScreen(["ItemA", "ItemB", "ItemC", "ItemD"], img: "img_s3"),
+        ])
         let input = MockExplorerInput()
 
-        // Step 1: all visited → scroll #1 → finds ItemB
-        let describer1 = MockExplorerDescriber(screens: [
-            rootScreen,    // dismissAlertIfPresent OCR
-            scroll1Screen, // after-scroll OCR → novel
-        ])
-        let step1 = explorer.step(
-            describer: describer1, input: input, strategy: MobileAppStrategy.self
-        )
-        guard case .continue(let d1) = step1 else {
-            return XCTFail("Expected .continue for scroll 1, got \(step1)")
-        }
-        XCTAssertTrue(d1.contains("Scrolled"), "Should scroll #1. Got: \(d1)")
+        let first = explorer.performScrollIfAvailable(
+            currentFP: rootFP, input: input, describer: describer)
+        let second = explorer.performScrollIfAvailable(
+            currentFP: rootFP, input: input, describer: describer)
+        let third = explorer.performScrollIfAvailable(
+            currentFP: rootFP, input: input, describer: describer)
 
-        // Step 2: tap ItemB → duplicate
-        let describer2 = MockExplorerDescriber(screens: [
-            scroll1Screen, // dismissAlertIfPresent
-            scroll1Screen, // after-tap → duplicate
-        ])
-        let step2 = explorer.step(
-            describer: describer2, input: input, strategy: MobileAppStrategy.self
-        )
-        guard case .continue = step2 else {
-            return XCTFail("Expected .continue for tap, got \(step2)")
-        }
-
-        // Step 3: all visited again → scroll #2 → finds ItemC
-        graph.markElementVisited(
-            fingerprint: graph.currentFingerprint, elementText: "ItemB"
-        )
-        let describer3 = MockExplorerDescriber(screens: [
-            scroll1Screen, // dismissAlertIfPresent
-            scroll2Screen, // after-scroll OCR → novel
-        ])
-        let step3 = explorer.step(
-            describer: describer3, input: input, strategy: MobileAppStrategy.self
-        )
-        guard case .continue(let d3) = step3 else {
-            return XCTFail("Expected .continue for scroll 2, got \(step3)")
-        }
-        XCTAssertTrue(d3.contains("Scrolled"), "Should scroll #2. Got: \(d3)")
-
-        // Step 4: tap ItemC → duplicate
-        let describer4 = MockExplorerDescriber(screens: [
-            scroll2Screen,
-            scroll2Screen,
-        ])
-        let step4 = explorer.step(
-            describer: describer4, input: input, strategy: MobileAppStrategy.self
-        )
-        guard case .continue = step4 else {
-            return XCTFail("Expected .continue for tap, got \(step4)")
-        }
-
-        // Step 5: all visited, scroll budget (2) exhausted → should finish (root, no backtrack)
-        graph.markElementVisited(
-            fingerprint: graph.currentFingerprint, elementText: "ItemC"
-        )
-        let describer5 = MockExplorerDescriber(screens: [
-            scroll2Screen,
-        ])
-        let step5 = explorer.step(
-            describer: describer5, input: input, strategy: MobileAppStrategy.self
-        )
-        if case .finished = step5 {
-            // Expected: scroll budget exhausted, at root, nothing left
-        } else {
-            XCTFail("Expected .finished after scroll budget exhausted, got \(step5)")
-        }
-
-        // Verify exactly 2 scrolls happened (not more)
+        XCTAssertNotNil(first, "Scroll #1 reveals ItemB")
+        XCTAssertNotNil(second, "Scroll #2 reveals ItemC")
+        XCTAssertNil(third, "scrollLimit=2 refuses a third scroll")
         XCTAssertEqual(input.swipes.count, 2,
             "Should have scrolled exactly twice (scrollLimit=2)")
     }
-
 }

@@ -388,7 +388,6 @@ extension MirroirMCP {
         let fresh = args["fresh"]?.asBool() ?? true
         let seed = args["seed"]?.asUInt64()
         let skipCalibration = args["skip_calibration"]?.asBool() ?? false
-        let explorerChoice = args["explorer"]?.asString() ?? "bfs"
         let emit = args["emit"]?.asBool() ?? false
         let outputDir = args["output_dir"]?.asString()
         let explicitStrategy = args["strategy"]?.asString()
@@ -422,49 +421,39 @@ extension MirroirMCP {
             screenshotBase64: firstResult.screenshotBase64
         )
 
-        // Create explorer (BFS or DFS) and run exploration loop
+        // Create the explorer and run the exploration loop
         let windowSize = ctx.bridge.getWindowInfo()?.size ?? CGSize(width: 410, height: 890)
-        let explorer: any Exploring
-        if explorerChoice == "dfs" {
-            explorer = DFSExplorer(
-                session: session, budget: budget, windowSize: windowSize,
-                backtracker: ctx.backtracker,
-                profile: ctx.profile,
-                bridge: ctx.bridge
-            )
-        } else {
-            let componentDefinitions = ComponentLoader.loadAll()
-            let recipeDefinitions = RecipeLoader.loadAll()
+        let componentDefinitions = ComponentLoader.loadAll()
+        let recipeDefinitions = RecipeLoader.loadAll()
 
-            // APP.md archetype: look up recipe by name and pre-set on session.
-            // This bypasses auto-detection — the developer's declaration wins.
-            if let archetypeName = appDesc?.archetype,
-               let recipe = recipeDefinitions.first(where: { $0.name == archetypeName }) {
-                let match = RecipeMatch(recipe: recipe, score: 100.0, reason: "APP.md archetype")
-                session.setRecipeMatch(match)
-                let refined = RecipeMatcher.strategyFromRecipe(recipe, fallback: strategyChoice)
-                session.setStrategy(refined.rawValue)
-                DebugLog.log("explore", "archetype from APP.md: '\(archetypeName)' " +
-                    "(nav=\(recipe.navigationModel.type), strategy=\(refined.rawValue))")
-            }
-            let detectionMode = ComponentDetectionMode(rawValue: EnvConfig.componentDetection) ?? .llmFirstScreen
-            let classifier = detectionMode.buildClassifier(
-                server: server, agentConfig: AIAgentRegistry.resolveConfigured())
-            let advisor: any ExplorationAdvising = AIAgentRegistry.embeddedAgentModel()
-                .map { VisionExplorationAdvisor(model: $0) } ?? HeuristicExplorationAdvisor()
-            explorer = BFSExplorer(
-                session: session, budget: budget, windowSize: windowSize,
-                componentDefinitions: componentDefinitions,
-                classifier: classifier,
-                bridge: ctx.bridge,
-                seed: seed,
-                skipCalibration: skipCalibration,
-                advisor: advisor,
-                recipes: recipeDefinitions,
-                backtracker: ctx.backtracker,
-                profile: ctx.profile
-            )
+        // APP.md archetype: look up recipe by name and pre-set on session.
+        // This bypasses auto-detection — the developer's declaration wins.
+        if let archetypeName = appDesc?.archetype,
+           let recipe = recipeDefinitions.first(where: { $0.name == archetypeName }) {
+            let match = RecipeMatch(recipe: recipe, score: 100.0, reason: "APP.md archetype")
+            session.setRecipeMatch(match)
+            let refined = RecipeMatcher.strategyFromRecipe(recipe, fallback: strategyChoice)
+            session.setStrategy(refined.rawValue)
+            DebugLog.log("explore", "archetype from APP.md: '\(archetypeName)' " +
+                "(nav=\(recipe.navigationModel.type), strategy=\(refined.rawValue))")
         }
+        let detectionMode = ComponentDetectionMode(rawValue: EnvConfig.componentDetection) ?? .llmFirstScreen
+        let classifier = detectionMode.buildClassifier(
+            server: server, agentConfig: AIAgentRegistry.resolveConfigured())
+        let advisor: any ExplorationAdvising = AIAgentRegistry.embeddedAgentModel()
+            .map { VisionExplorationAdvisor(model: $0) } ?? HeuristicExplorationAdvisor()
+        let explorer = BFSExplorer(
+            session: session, budget: budget, windowSize: windowSize,
+            componentDefinitions: componentDefinitions,
+            classifier: classifier,
+            bridge: ctx.bridge,
+            seed: seed,
+            skipCalibration: skipCalibration,
+            advisor: advisor,
+            recipes: recipeDefinitions,
+            backtracker: ctx.backtracker,
+            profile: ctx.profile
+        )
         explorer.markStarted()
 
         let result = ExplorationLoopRunner.run(
@@ -476,7 +465,7 @@ extension MirroirMCP {
             outputDir: outputDir,
             call: call,
             initialLines: [
-                "Autonomous \(explorerChoice.uppercased()) exploration started for '\(appName)'.",
+                "Autonomous BFS exploration started for '\(appName)'.",
                 "Budget: depth=\(maxDepth), screens=\(maxScreens), time=\(maxTime)s",
             ]
         )

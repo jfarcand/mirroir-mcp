@@ -14,12 +14,12 @@
  * the License.
  */
 // ABOUTME: Shared utility functions for app exploration: alert dismissal, back button navigation, app context verification.
-// ABOUTME: Used by BFSExplorer and DFSExplorer for common operations independent of traversal strategy.
+// ABOUTME: Used by BFSExplorer and the exploration helpers for operations independent of the traversal.
 
 import Foundation
 import HelperLib
 
-/// Shared utilities for app exploration, independent of traversal strategy (BFS/DFS).
+/// Shared utilities for app exploration, independent of the traversal order.
 /// Pure transformation: all static methods, no stored state.
 enum ExplorerUtilities {
 

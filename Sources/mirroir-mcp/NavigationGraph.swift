@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Directed graph of app screens (nodes) and navigation actions (edges) for DFS exploration.
+// ABOUTME: Directed graph of app screens (nodes) and navigation actions (edges) for app exploration.
 // ABOUTME: Thread-safe session accumulator tracking visited elements, screen types, and transitions.
 
 import Foundation

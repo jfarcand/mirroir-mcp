@@ -172,7 +172,7 @@ Both `→` and `->` are accepted as separators. Common action prefixes (`tap `, 
 
 When `obstacle_mode: auto` (default), the explorer checks these rules after each OCR pass and taps the action before continuing. `obstacle_mode: hint` surfaces rules as AI context without acting; `off` disables the mechanism.
 
-**Explorer caveat:** only the **BFS explorer** honors these app-specific obstacle rules — `BFSExplorerExploring` passes `obstacles: appObstacles` into `ExplorerUtilities.dismissAlertIfPresent`. The **DFS explorer** calls `dismissAlertIfPresent` without obstacle rules, so it dismisses generic system alerts only and ignores `## Obstacles`.
+The explorer honors these app-specific obstacle rules: `BFSExplorerExploring` passes `obstacles: appObstacles` into `ExplorerUtilities.dismissAlertIfPresent`.
 
 ### `## Skip` (optional)
 

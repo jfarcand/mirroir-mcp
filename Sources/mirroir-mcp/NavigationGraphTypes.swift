@@ -55,7 +55,7 @@ struct ScreenNode: Sendable {
     let icons: [IconDetector.DetectedIcon]
     /// Navigation hints (back button detected, etc.).
     let hints: [String]
-    /// DFS depth at which this screen was first discovered.
+    /// Navigation depth at which this screen was first discovered.
     let depth: Int
     /// Classified screen type.
     let screenType: ScreenType

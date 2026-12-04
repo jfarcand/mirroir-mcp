@@ -13,8 +13,8 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Shared test doubles for DFSExplorer tests: mock describer, mock input, and element factory.
-// ABOUTME: These are used across multiple DFSExplorer test files.
+// ABOUTME: Shared test doubles for explorer tests: mock describer, mock input, and element factory.
+// ABOUTME: These are used across the BFSExplorer and exploration test files.
 
 import AppKit
 import XCTest

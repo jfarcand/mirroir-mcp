@@ -26,7 +26,7 @@ body:
       options:
         - Input (tap, swipe, type, etc.)
         - Screen intelligence (OCR, vision, describe_screen)
-        - Exploration (generate_skill, BFS/DFS)
+        - Exploration (generate_skill)
         - Skills (SKILL.md, test runner, compiled skills)
         - CLI (doctor, record, compile, configure)
         - Security (permissions, blocked apps)

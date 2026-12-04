@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Budget constraints for autonomous app exploration (depth, screens, time, actions).
-// ABOUTME: Prevents runaway exploration by enforcing configurable limits on DFS traversal.
+// ABOUTME: Prevents runaway exploration by enforcing configurable limits on the traversal.
 
 import Foundation
 import HelperLib
@@ -24,7 +24,7 @@ import HelperLib
 /// elapsed time, and per-screen action count.
 struct ExplorationBudget: Sendable {
 
-    /// Maximum DFS depth before forcing backtrack.
+    /// Maximum navigation depth from the root screen.
     let maxDepth: Int
 
     /// Maximum distinct screens before stopping exploration.
@@ -144,7 +144,7 @@ struct ExplorationBudget: Sendable {
     /// Check if the exploration budget is exhausted based on current state.
     ///
     /// - Parameters:
-    ///   - depth: Current DFS depth.
+    ///   - depth: Current navigation depth.
     ///   - screenCount: Number of distinct screens visited so far.
     ///   - elapsedSeconds: Wall-clock seconds since exploration started.
     /// - Returns: `true` if any budget limit has been reached.

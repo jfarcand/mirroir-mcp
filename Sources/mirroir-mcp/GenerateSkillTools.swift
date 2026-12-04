@@ -34,7 +34,7 @@ extension MirroirMCP {
                 (1) action="start" \u{2014} launch app + OCR. \
                 (2) Navigate with tap/swipe/type_text, then action="capture" per screen. \
                 (3) action="finish" \u{2014} emit SKILL.md. \
-                Use action="explore" for autonomous exploration (BFS default, or DFS). \
+                Use action="explore" for autonomous breadth-first exploration. \
                 Set fresh=true to discard persisted graph and explore from scratch. \
                 WARNING: Exploration steals Mac keyboard focus (global HID events). \
                 SECURITY: May navigate into sensitive screens. Do not run unattended.
@@ -48,7 +48,7 @@ extension MirroirMCP {
                             "Session action: \"start\" to launch app and begin, " +
                             "\"capture\" to OCR current screen and append, " +
                             "\"finish\" to generate SKILL.md from all captures, " +
-                            "\"explore\" for autonomous exploration (BFS or DFS)."),
+                            "\"explore\" for autonomous breadth-first exploration."),
                         "enum": .array([
                             .string("start"),
                             .string("capture"),
@@ -133,16 +133,6 @@ extension MirroirMCP {
                             "Skip component detection and validation during calibration. " +
                             "Full-page scrolling still runs to discover below-fold elements. " +
                             "Useful with vision describers that produce clean semantic elements. Default: false."),
-                    ]),
-                    "explorer": .object([
-                        "type": .string("string"),
-                        "description": .string(
-                            "Exploration algorithm: \"bfs\" (breadth-first, default) " +
-                            "or \"dfs\" (depth-first)."),
-                        "enum": .array([
-                            .string("bfs"),
-                            .string("dfs"),
-                        ]),
                     ]),
                     "emit": .object([
                         "type": .string("boolean"),
