@@ -186,7 +186,8 @@ final class ViewerInputBridge: @unchecked Sendable {
         case .pasteboard(let text):
             guard caller.permits(Self.pasteTool) else {
                 report(ViewerToolResult(
-                    text: "The viewer's copied text was not passed on: \(Self.pasteTool) is not allowed in permissions.json.",
+                    text: "The viewer's copied text was not passed on: \(Self.pasteTool) is not allowed now "
+                        + "(permissions.json, or the owner's pause).",
                     isError: true))
                 return
             }

@@ -73,10 +73,10 @@ protocol ViewerToolCalling: Sendable {
     /// call, without taking the Mac's front or pointer. `admit` works as for `call`.
     func resume(admit: @escaping @Sendable () -> Bool) -> ViewerToolResult
 
-    /// Whether the permission policy allows `tool`. The viewer's clipboard
-    /// runs no tool call, so it asks here: text pasted into the page goes to
-    /// the phone as `type_text` would, text the phone copied is read as
-    /// `read_clipboard` would.
+    /// Whether a call to `tool` would pass the permission policy and the
+    /// owner's pause. The viewer's clipboard runs no tool call, so it asks
+    /// here: text pasted into the page goes to the phone as `type_text` would,
+    /// text the phone copied is read as `read_clipboard` would.
     func permits(_ tool: String) -> Bool
 }
 

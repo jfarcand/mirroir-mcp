@@ -161,7 +161,7 @@ final class ViewerInputTests: XCTestCase {
         bridge.waitUntilIdle()
         XCTAssertNil(pasteboard.string(), "nothing reaches the pasteboard")
         XCTAssertEqual(refusals.values.count, 1)
-        XCTAssertTrue(refusals.values.first?.contains("type_text is not allowed") == true)
+        XCTAssertTrue(refusals.values.first?.contains("type_text is not allowed now") == true)
     }
 
     func testInputQueuedOrWaitingWhenAnAgentCallBeginsIsNotRun() {

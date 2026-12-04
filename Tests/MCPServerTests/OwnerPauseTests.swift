@@ -172,6 +172,19 @@ final class OwnerPauseTests: XCTestCase {
         XCTAssertEqual(input.tapCalls.count, 1)
     }
 
+    /// read_clipboard presses Cmd+C on the phone, so a pause stops it, and the
+    /// viewer's clipboard, which is judged as those two calls, stops with it.
+    func testThePausedServerStopsTheViewersClipboardBothWays() throws {
+        let server = server(input: StubInput(), describer: StubDescriber())
+        XCTAssertTrue(server.permits(ViewerInputBridge.pasteTool))
+        _ = try OwnerPause.pause(reason: nil)
+        XCTAssertFalse(server.permits(ViewerInputBridge.pasteTool))
+        XCTAssertFalse(server.permits(ViewerHub.copyTool))
+        XCTAssertTrue(try OwnerPause.resume())
+        XCTAssertTrue(server.permits(ViewerInputBridge.pasteTool))
+        XCTAssertTrue(server.permits(ViewerHub.copyTool))
+    }
+
     func testAPauseStopsAStepRun() throws {
         let input = StubInput()
         let describer = StubDescriber()

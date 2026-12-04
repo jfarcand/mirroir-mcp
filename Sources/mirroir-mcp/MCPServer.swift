@@ -145,10 +145,12 @@ final class MCPServer: Sendable {
 
     /// Serve one request. `call` carries a tool call's cancellation and
     /// progress from the transport that received it.
-    /// Whether the permission policy allows `tool`, for input that reaches the
-    /// phone without a tool call (the viewer's clipboard).
+    /// Whether a call to `tool` would pass the policy and the owner's pause,
+    /// for text that reaches the phone without a tool call (the viewer's
+    /// clipboard). Driving mode is not asked: it reads the phone's screen
+    /// before input, and a pasteboard write sends the phone no input.
     func permits(_ tool: String) -> Bool {
-        policy.checkTool(tool) == .allowed
+        policy.checkTool(tool) == .allowed && OwnerPause.refusal(tool: tool, state: OwnerPause.current()) == nil
     }
 
     func handleRequest(_ request: JSONRPCRequest, call: MCPCallControl = MCPCallControl()) -> JSONRPCResponse? {
