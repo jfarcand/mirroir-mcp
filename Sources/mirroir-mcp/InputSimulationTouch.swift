@@ -54,7 +54,7 @@ extension InputSimulation {
         }
         DebugLog.log("touch", "begin relative=(\(x),\(y)) window=(\(Int(info.position.x)),\(Int(info.position.y)))")
         return touchSession.begin(at: CGPoint(x: x, y: y), window: info,
-                                  targetPID: cursorFreePID, restorePoint: saveCursor(),
+                                  targetPID: nil, restorePoint: saveCursor(),
                                   afterRelease: { handback.finish(targetPID: pid) })
     }
 

@@ -60,7 +60,7 @@ extension InputSimulation {
 
         let steps = GesturePlanner.steps(for: request.gesture, durationMs: request.durationMs)
         let delivered = GesturePlayback.play(steps, at: centre, senderID: senderID,
-                                             targetPID: cursorFreePID, poster: gestureDevice.poster)
+                                             targetPID: nil, poster: gestureDevice.poster)
         DebugLog.log(tool, "CGEvent=\(delivered ? "OK" : "FAILED")")
         return delivered ? nil : "CGEvent \(tool) failed"
     }

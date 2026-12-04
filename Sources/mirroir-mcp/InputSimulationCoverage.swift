@@ -27,11 +27,7 @@ extension InputSimulation {
     /// not a window in front of it. Waits while a notification banner is over
     /// the point; a banner elsewhere on the display does not hold the click.
     /// Returns nil when the point is clear, or the refusal to report.
-    ///
-    /// A cursor-free post goes to the target process directly, so no window can
-    /// intercept it and the check is skipped.
     func checkPointCoverage(tag: String, info: WindowInfo, x: Double, y: Double) -> String? {
-        guard cursorFreePID == nil else { return nil }
         let point = CGPoint(x: info.position.x + CGFloat(x), y: info.position.y + CGFloat(y))
         let pollUs = max(EnvConfig.processPollUs, 1)
         var waited: UInt32 = 0

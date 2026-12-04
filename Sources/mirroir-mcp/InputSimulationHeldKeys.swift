@@ -65,7 +65,7 @@ extension InputSimulation {
         DebugLog.log(tool, "keys=\(request.keys.map(\.name).joined(separator: "+")) "
             + "duration=\(request.durationMs)ms drag=\(request.drag.map { "\($0.button)" } ?? "none")")
         let plan = HeldKeysPlanner.plan(for: request, dragPath: dragPath)
-        let outcome = HeldInputPlayback.play(plan, targetPID: cursorFreePID, poster: heldInputPoster,
+        let outcome = HeldInputPlayback.play(plan, targetPID: nil, poster: heldInputPoster,
                                              targetFocused: { bridge.isFrontmost() })
         DebugLog.log(tool, "outcome=\(outcome)")
         switch outcome {

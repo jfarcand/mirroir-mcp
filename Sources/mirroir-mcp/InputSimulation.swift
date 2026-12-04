@@ -105,13 +105,6 @@ final class InputSimulation: Sendable {
         bridge.findProcess()?.processIdentifier
     }
 
-    /// When non-nil, mouse events are posted directly to this PID without
-    /// moving the system cursor. Only works for regular macOS apps, not
-    /// iPhone Mirroring. Enabled by the MIRROIR_CURSOR_FREE env var.
-    var cursorFreePID: pid_t? {
-        EnvConfig.cursorFreeInput ? targetPID : nil
-    }
-
     init(bridge: any WindowBridging, cursorMode: CursorMode = .direct,
          keyboardLayouts override: KeyboardLayoutSet? = nil,
          layoutAnswers: KeyboardLayoutAnswers? = nil,
@@ -332,7 +325,7 @@ final class InputSimulation: Sendable {
             window: { poster, point, info in
                 poster.click(at: point, holdUs: CGEventInput.clickHoldUs, in: info)
             },
-            event: { CGEventInput.click(at: $0, targetPID: cursorFreePID) })
+            event: { CGEventInput.click(at: $0) })
     }
 
     /// Long press at a position relative to the target window.
@@ -345,7 +338,7 @@ final class InputSimulation: Sendable {
             window: { poster, point, info in
                 poster.click(at: point, holdUs: UInt32(CGEventInput.safeDurationMs(durationMs)) * 1000, in: info)
             },
-            event: { CGEventInput.longPress(at: $0, durationMs: durationMs, targetPID: cursorFreePID) })
+            event: { CGEventInput.longPress(at: $0, durationMs: durationMs) })
     }
 
     /// Double-tap at a position relative to the target window.
@@ -357,7 +350,7 @@ final class InputSimulation: Sendable {
             window: { poster, point, info in
                 poster.doubleClick(at: point, gapUs: CGEventInput.clickHoldUs, in: info)
             },
-            event: { CGEventInput.doubleTap(at: $0, targetPID: cursorFreePID) })
+            event: { CGEventInput.doubleTap(at: $0) })
     }
 
     /// One pointing gesture at window point (`x`, `y`): posted to the window
@@ -423,8 +416,7 @@ final class InputSimulation: Sendable {
         let result = CGEventInput.drag(
             from: CGPoint(x: startX, y: startY),
             to: CGPoint(x: endX, y: endY),
-            durationMs: durationMs,
-            targetPID: cursorFreePID
+            durationMs: durationMs
         )
         DebugLog.log("drag", "CGEvent=\(result ? "OK" : "FAILED")")
         guard result else { return "CGEvent drag failed" }

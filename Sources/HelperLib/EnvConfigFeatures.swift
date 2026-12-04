@@ -446,16 +446,6 @@ extension EnvConfig {
                    default: "com.apple.notificationcenterui")
     }
 
-    /// Post mouse events directly to the target PID via `postToPid` instead
-    /// of global HID posting. Works for regular macOS apps (e.g. FakeMirroring)
-    /// but NOT for iPhone Mirroring — per-process injection does not register
-    /// taps; only global HID events (`event.post(tap: .cghidEventTap)`) work,
-    /// and those inherently move the system cursor. Enables local integration
-    /// tests without cursor interference.
-    public static var cursorFreeInput: Bool {
-        readBool("cursorFreeInput", envVar: "MIRROIR_CURSOR_FREE", default: false)
-    }
-
     /// launch_app on iPhone Mirroring opens the app from Mac Spotlight's
     /// "<name>.app — From iPhone" row first (macOS 27), and searches the
     /// iPhone's own Spotlight only when that row is not there. Off by default:
