@@ -198,6 +198,35 @@ final class MCPServerStdioTests: XCTestCase {
         XCTAssertNotNil(connection.waitFor { self.id($0) == 1 }, "requests already received still run")
     }
 
+    func testTheServerReturnsWhenTheClientStopsReading() {
+        let input = Pipe()
+        let output = Pipe()
+        try? output.fileHandleForReading.close()
+        let finished = DispatchSemaphore(value: 0)
+        let server = makeServer()
+        Thread {
+            server.run(input: input.fileHandleForReading, output: output.fileHandleForWriting)
+            finished.signal()
+        }.start()
+        input.fileHandleForWriting.write(Data((#"{"jsonrpc":"2.0","id":1,"method":"ping"}"# + "\n").utf8))
+        XCTAssertEqual(finished.wait(timeout: .now() + 10), .success,
+                       "a reply nobody can read ends the server instead of aborting it")
+        try? input.fileHandleForWriting.close()
+    }
+
+    func testAFailedWriteClosesTheSessionOnce() {
+        let output = Pipe()
+        try? output.fileHandleForReading.close()
+        let closings = OSAllocatedUnfairLock(initialState: 0)
+        let session = StdioSession(output: output.fileHandleForWriting, onClosed: { closings.withLock { $0 += 1 } })
+        let waiter = session.expect(.number(7))
+        session.write(Data("{}".utf8))
+        session.write(Data("{}".utf8))
+        XCTAssertTrue(session.isClosed)
+        XCTAssertEqual(closings.withLock { $0 }, 1)
+        XCTAssertNil(waiter.wait(), "a wait for the client's answer ends when the client is gone")
+    }
+
     func testAParseErrorDoesNotOvertakeAnEarlierRequest() {
         let connection = Connection(server: makeServer())
         connection.send(#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#)

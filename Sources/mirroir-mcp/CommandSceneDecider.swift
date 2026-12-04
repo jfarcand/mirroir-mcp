@@ -47,65 +47,18 @@ struct CommandSceneDecider: SceneDeciding {
     }
 
     func decide(input: Data, timeoutSeconds: Int) -> SceneDecisionOutcome {
-        let process = Process()
-        if program.contains("/") {
-            process.executableURL = URL(fileURLWithPath: program)
-            process.arguments = Array(argv.dropFirst())
-        } else {
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            process.arguments = argv
-        }
-        let stdinPipe = Pipe()
-        let stdoutPipe = Pipe()
-        let stderrPipe = Pipe()
-        process.standardInput = stdinPipe
-        process.standardOutput = stdoutPipe
-        process.standardError = stderrPipe
-        // Set before launch: a program that exits at once must still signal.
-        let exited = DispatchSemaphore(value: 0)
-        process.terminationHandler = { _ in exited.signal() }
-        do {
-            try process.run()
-        } catch {
-            return .failed("cannot start \(program): \(error.localizedDescription)")
-        }
-
-        // Drain both pipes while the program runs, so a chatty one cannot block on a full pipe.
-        let output = PipeCollector(stdoutPipe.fileHandleForReading)
-        let errors = PipeCollector(stderrPipe.fileHandleForReading)
-        // A picker that exits without reading stdin closes the pipe: the write
-        // then fails (SIGPIPE is ignored process-wide), and its exit status decides.
-        try? stdinPipe.fileHandleForWriting.write(contentsOf: input)
-        try? stdinPipe.fileHandleForWriting.close()
-
-        if exited.wait(timeout: .now() + .seconds(max(1, timeoutSeconds))) == .timedOut {
-            process.terminate()
+        let (executable, arguments) = ChildProcess.invocation(of: program, arguments: Array(argv.dropFirst()))
+        switch ChildProcess.run(executable: executable, arguments: arguments, input: input,
+                                timeoutSeconds: timeoutSeconds) {
+        case .cannotStart(let reason):
+            return .failed("cannot start \(program): \(reason)")
+        case .timedOut:
             return .timedOut
+        case .exited(let status, let stdout, let stderr):
+            guard status == 0 else {
+                return .failed("\(program) exited \(status): \(String(decoding: stderr, as: UTF8.self).prefix(200))")
+            }
+            return .answered(String(decoding: stdout, as: UTF8.self))
         }
-        let stdout = String(decoding: output.finish(), as: UTF8.self)
-        guard process.terminationStatus == 0 else {
-            let stderr = String(decoding: errors.finish(), as: UTF8.self)
-            return .failed("\(program) exited \(process.terminationStatus): \(stderr.prefix(200))")
-        }
-        return .answered(stdout)
-    }
-}
-
-/// Reads a pipe to its end on a background queue.
-private final class PipeCollector: @unchecked Sendable {
-    private var data = Data()
-    private let done = DispatchSemaphore(value: 0)
-
-    init(_ handle: FileHandle) {
-        DispatchQueue.global().async { [self] in
-            data = handle.readDataToEndOfFile()
-            done.signal()
-        }
-    }
-
-    /// The pipe's whole content, once its writer has closed it.
-    func finish() -> Data {
-        done.wait()
-        return data
     }
 }

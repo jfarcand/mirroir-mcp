@@ -71,7 +71,7 @@ enum RecognizeTextCommand {
         do {
             let lines = try AppleVisionTextRecognizer().inProcessLines(in: image)
             let data = try JSONEncoder().encode(lines)
-            FileHandle.standardOutput.write(data)
+            try FileHandle.standardOutput.write(contentsOf: data)
             return 0
         } catch {
             fputs("Error: \(error)\n", stderr)

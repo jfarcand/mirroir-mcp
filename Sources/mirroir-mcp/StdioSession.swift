@@ -28,20 +28,52 @@ import HelperLib
 /// with its id, which the reader delivers.
 final class StdioSession: @unchecked Sendable {
     private let lock = NSLock()
+    /// Guards the output alone, so a client that stops reading blocks only writers,
+    /// never the reader thread's cancels and answers.
+    private let writeLock = NSLock()
     private let output: FileHandle
+    private let onClosed: @Sendable () -> Void
+    private var closed = false
     private var calls: [RequestID: MCPCallControl] = [:]
     private var waiters: [RequestID: Waiter] = [:]
 
-    init(output: FileHandle) {
+    /// - Parameters:
+    ///   - output: where messages are written, one per line.
+    ///   - onClosed: run once when a write fails because the client is gone,
+    ///     so the server stops instead of running requests nobody can read.
+    init(output: FileHandle, onClosed: @escaping @Sendable () -> Void = {}) {
         self.output = output
+        self.onClosed = onClosed
+        // A write to a closed pipe then fails with EPIPE instead of raising SIGPIPE,
+        // whatever the process does with that signal.
+        _ = fcntl(output.fileDescriptor, F_SETNOSIGPIPE, 1)
     }
 
     // MARK: - Writing
 
-    /// Write one JSON message as a line.
+    /// Whether a write failed: the client closed its end of the connection.
+    var isClosed: Bool {
+        writeLock.withLock { closed }
+    }
+
+    /// Write one JSON message as a line. A write the client can no longer
+    /// read (its end of the pipe is closed) closes the session instead of
+    /// raising: the server must live on to release a held input.
     func write(_ data: Data) {
-        lock.withLock {
-            output.write(data + Data("\n".utf8))
+        let failed = writeLock.withLock { () -> Bool in
+            guard !closed else { return false }
+            do {
+                try output.write(contentsOf: data + Data("\n".utf8))
+                return false
+            } catch {
+                DebugLog.persist("MCPServer", "The client stopped reading stdout: \(error)")
+                closed = true
+                return true
+            }
+        }
+        if failed {
+            failWaiters()
+            onClosed()
         }
     }
 
