@@ -46,6 +46,18 @@ pub enum ApiTarget {
     Ollama,
 }
 
+impl ApiTarget {
+    /// The path this protocol's endpoint has under a profile's `base_url`.
+    #[must_use]
+    pub const fn path(self) -> &'static str {
+        match self {
+            Self::OpenAi => "/v1/chat/completions",
+            Self::Anthropic => "/v1/messages",
+            Self::Ollama => "/api/chat",
+        }
+    }
+}
+
 /// A chat model the judge can ask for a score.
 pub trait LlmClient {
     /// Send `system` and `user` and return the model's reply text.

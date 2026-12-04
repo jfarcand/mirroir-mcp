@@ -10,9 +10,9 @@ them); the scoring call itself is `runner/src/oracle/judge.rs`. CI uses
 
 | Name | Base URL | `api_target` | Model | API key env | Timeout |
 |---|---|---|---|---|---|
-| `fast-ci` | `https://api.openai.com/v1/chat/completions` | `openai` | `gpt-4o-mini` | `OPENAI_API_KEY` | 30 s |
-| `byte-stable` | `http://127.0.0.1:11434/api/chat` | `ollama` | `qwen2.5:0.5b` | *(none — local)* | 60 s |
-| `cheap-local` | `http://127.0.0.1:11434/api/chat` | `ollama` | `qwen2.5:0.5b` | *(none — local)* | 30 s |
+| `fast-ci` | `https://api.openai.com` | `openai` | `gpt-4o-mini` | `OPENAI_API_KEY` | 30 s |
+| `byte-stable` | `http://127.0.0.1:11434` | `ollama` | `qwen2.5:0.5b` | *(none — local)* | 60 s |
+| `cheap-local` | `http://127.0.0.1:11434` | `ollama` | `qwen2.5:0.5b` | *(none — local)* | 30 s |
 
 CI (`runner-e2e` lane) installs Ollama, starts the daemon, pulls
 `qwen2.5:0.5b`, and points scenarios at the `byte-stable` profile. The
@@ -22,7 +22,9 @@ it is not exercised by CI to keep runs free of remote-LLM dependencies.
 ## Wire format
 
 A profile's `api_target` picks the client (`runner/src/oracle/llm_client.rs`,
-one `LlmClient` trait):
+one `LlmClient` trait) and the endpoint's path. `base_url` is the provider's
+host without a path, as in mirroir-mcp's agent profiles; the request goes to
+`base_url` followed by the path below:
 
 | `api_target` | Endpoint | Auth | Request |
 |---|---|---|---|
@@ -37,7 +39,7 @@ A home profile reaching Anthropic directly:
 version: 1
 profiles:
   - name: claude-judge
-    base_url: https://api.anthropic.com/v1/messages
+    base_url: https://api.anthropic.com
     api_target: anthropic
     model: claude-haiku-5-5
     api_key_env: ANTHROPIC_API_KEY
@@ -86,7 +88,7 @@ A `profiles.yaml` entry may name its own, relative to that file, with its pin:
 version: 1
 profiles:
   - name: byte-stable
-    base_url: http://127.0.0.1:11434/api/chat
+    base_url: http://127.0.0.1:11434
     api_target: ollama
     model: qwen2.5:0.5b
     system_prompt: strict.md
@@ -142,7 +144,7 @@ own is an `oracles/profiles.yaml` overlay:
 1. Create `~/.mirroir/oracles/profiles.yaml` with a required `version: 1`
    and a `profiles:` list (versioning rules:
    [scenario-grammar.md](scenario-grammar.md#versioning)).
-2. Add an entry with `name`, `base_url`, `model`, `api_key_env`
+2. Add an entry with `name`, `base_url` (the host, without a path), `model`, `api_key_env`
    (omit for local providers), and optionally `timeout_s` (default 30 s).
 3. Scenarios reference the new name via `judge.profile: <name>`.
 
@@ -150,7 +152,7 @@ own is an `oracles/profiles.yaml` overlay:
 version: 1
 profiles:
   - name: my-judge
-    base_url: https://example.test/v1/chat/completions
+    base_url: https://example.test
     model: my-model
     api_key_env: MY_KEY
     timeout_s: 45
