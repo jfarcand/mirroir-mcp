@@ -250,8 +250,9 @@ enum InlineStepRunner {
         switch step {
         case .launch(let app), .resetApp(let app):
             if case .denied(let reason) = policy.checkAppLaunch(app) { return reason }
-        case .openURL:
+        case .openURL(let url):
             if case .denied(let reason) = policy.checkAppLaunch(InputSimulation.openURLAppName) { return reason }
+            if case .denied(let reason) = policy.checkURLOpen(url) { return reason }
         case .setNetwork:
             if case .denied(let reason) = policy.checkAppLaunch(NetworkToggle.settingsAppName) { return reason }
         case .measure(_, let action, _, _), .condition(_, let action), .repeatUntil(_, _, let action),

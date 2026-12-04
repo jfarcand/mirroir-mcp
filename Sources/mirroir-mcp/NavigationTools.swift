@@ -88,7 +88,7 @@ extension MirroirMCP {
                 Open a URL in Safari on the mirrored iPhone. \
                 Launches Safari, selects the address bar, types the URL, \
                 and navigates to it. Works with any URL including http, https, \
-                and deep links.
+                and deep links; while blockedApps or driving mode is set, only http and https.
                 """,
             inputSchema: [
                 "type": .string("object"),
@@ -112,6 +112,9 @@ extension MirroirMCP {
                     return .error("Missing required parameter: url (string)")
                 }
                 if case .denied(let reason) = policy.checkAppLaunch(InputSimulation.openURLAppName) {
+                    return .error(reason)
+                }
+                if case .denied(let reason) = policy.checkURLOpen(url) {
                     return .error(reason)
                 }
 

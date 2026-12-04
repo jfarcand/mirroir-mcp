@@ -447,4 +447,22 @@ struct PermissionCaseTests {
         let policy = PermissionPolicy(skipPermissions: false, config: PermissionConfig(blockedApps: ["Wallet"]))
         #expect(policy.checkAppLaunch("Wallpaper") == .allowed)
     }
+
+    @Test("a deep link is refused while apps are restricted, a web page is not")
+    func urlOpenWhileRestricted() {
+        let restricted = PermissionPolicy(skipPermissions: false, config: PermissionConfig(blockedApps: ["Venmo"]))
+        #expect(restricted.checkURLOpen("https://example.com") == .allowed)
+        #expect(restricted.checkURLOpen("HTTP://example.com") == .allowed)
+        guard case .denied(let reason) = restricted.checkURLOpen("venmo://paycharge?amount=5") else {
+            Issue.record("a deep link opens an app the lists cannot name")
+            return
+        }
+        #expect(reason.contains("launch_app"))
+    }
+
+    @Test("any URL opens when no app is restricted")
+    func urlOpenUnrestricted() {
+        let open = PermissionPolicy(skipPermissions: false, config: PermissionConfig(blockedApps: []))
+        #expect(open.checkURLOpen("venmo://paycharge") == .allowed)
+    }
 }

@@ -88,7 +88,7 @@ Beyond the `allow` whitelist, the config supports:
 - **`deny`** — a blocklist that overrides `allow`. A tool in `deny` is refused even if it is also in `allow` (or if `allow` is `"*"`).
 - **`perApp`** — per-app `allow`/`deny` rules layered on top of the global lists during exploration of a named app. A per-app `deny` blocks a globally-allowed tool; a per-app `allow` opens a globally-denied tool. Useful for locking down typing or URL opening while exploring a sensitive app.
 - **`skipElements`** — element text patterns the explorer must never tap (case-insensitive containment).
-- **`blockedApps`** — app names `launch_app` refuses to open.
+- **`blockedApps`** — app names mirroir refuses to open, by any route it can check: `launch_app` (including the app Spotlight's top hit would open), `reset_app`, `measure`, `run_steps`, a tap on the app's labelled icon, and `open_url` deep links. See [permissions.md](permissions.md) for the full list and what is not covered.
 
 To bypass all permission gating, pass `--dangerously-skip-permissions` (alias `--yolo`) on the command line; this exposes every tool regardless of config.
 
