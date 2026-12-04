@@ -14,12 +14,12 @@
  * the License.
  */
 // ABOUTME: Maps action type and arrivedVia pairs to markdown step text for SKILL.md.
-// ABOUTME: Pure formatting function with no side effects.
+// ABOUTME: Pure formatting; the step sentence itself comes from StepProseFormatter.
 
 import HelperLib
 
-/// Formats an exploration action into a markdown step string.
-/// Maps action types (tap, swipe, type, etc.) to their display format.
+/// Formats an exploration action into a markdown step string: cleans the
+/// label, then writes the step's prose with `StepProseFormatter`.
 enum ActionStepFormatter {
 
     /// Text cleanup rules loaded from `text-cleanup.md` in the skills repo.
@@ -97,15 +97,12 @@ enum ActionStepFormatter {
             guard let rawVia = arrivedVia, !rawVia.isEmpty else { return nil }
             let via = cleanLabel(rawVia)
             guard !via.isEmpty else { return nil }
-            return "Tap \"\(via)\""
+            return StepProseFormatter.formatSimpleStep(key: "tap", value: via)
         }
 
         // Self-sufficient actions that produce a step without arrivedVia
-        switch actionType {
-        case "press_home":
-            return "Press Home"
-        default:
-            break
+        if actionType == "press_home" {
+            return StepProseFormatter.formatSimpleStep(key: "home", value: "")
         }
 
         // All remaining actions require arrivedVia
@@ -113,31 +110,6 @@ enum ActionStepFormatter {
         let arrivedVia = cleanLabel(rawVia)
         guard !arrivedVia.isEmpty else { return nil }
 
-        switch actionType {
-        case "tap":
-            return "Tap \"\(arrivedVia)\""
-        case "swipe":
-            return "swipe: \"\(arrivedVia)\""
-        case "type":
-            return "Type \"\(arrivedVia)\""
-        case "press_key":
-            return "Press **\(arrivedVia)**"
-        case "scroll_to":
-            return "Scroll until \"\(arrivedVia)\" is visible"
-        case "long_press":
-            return "long_press: \"\(arrivedVia)\""
-        case "remember":
-            return "Remember: \(arrivedVia)"
-        case "screenshot":
-            return "Screenshot: \"\(arrivedVia)\""
-        case "assert_visible":
-            return "Verify \"\(arrivedVia)\" is visible"
-        case "assert_not_visible":
-            return "Verify \"\(arrivedVia)\" is not visible"
-        case "open_url":
-            return "Open URL: \(arrivedVia)"
-        default:
-            return "Tap \"\(arrivedVia)\""
-        }
+        return StepProseFormatter.formatSimpleStep(key: actionType, value: arrivedVia)
     }
 }

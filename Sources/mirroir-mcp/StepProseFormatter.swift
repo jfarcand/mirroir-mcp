@@ -13,13 +13,14 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Formats parsed YAML steps into natural-language markdown for SKILL.md output.
-// ABOUTME: Converts RawStep trees into numbered step lists with proper indentation.
+// ABOUTME: The one writer of SKILL.md step prose: a step's type and value become a numbered sentence.
+// ABOUTME: Used by `migrate`, run_steps drafts and generate_skill's explored walks.
 
 import Foundation
 
-/// Formats `RawStep` values into numbered markdown lines for SKILL.md output.
-enum MigrateStepFormatter {
+/// Formats steps into the natural-language markdown a SKILL.md's `## Steps` holds.
+/// `RawStep` trees become numbered lists; one step becomes one sentence.
+enum StepProseFormatter {
 
     /// Convert a list of RawSteps to numbered markdown lines.
     static func convertSteps(_ steps: [RawStep], startNumber: Int, indent: Int) -> [String] {

@@ -114,11 +114,11 @@ final class TaskDraft: @unchecked Sendable {
         if !apps.isEmpty { lines.append("app: \(apps.joined(separator: ", "))") }
         lines += ["---", "", task, "", "## Steps", ""]
         let raw = steps.map { RawStep.simple(key: $0.typeKey, value: rawValue(of: $0)) }
-        lines += MigrateStepFormatter.convertSteps(raw, startNumber: 1, indent: 0)
+        lines += StepProseFormatter.convertSteps(raw, startNumber: 1, indent: 0)
         return lines.joined(separator: "\n") + "\n"
     }
 
-    /// The value `MigrateStepFormatter` reads for `step`: its plain value, or
+    /// The value `StepProseFormatter` reads for `step`: its plain value, or
     /// the structured value it replays with.
     private static func rawValue(of step: SkillStep) -> String {
         step.hasStructuredReplayValue ? (step.replayValue ?? "") : (step.plainValue ?? "")

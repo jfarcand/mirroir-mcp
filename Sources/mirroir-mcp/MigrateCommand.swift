@@ -160,7 +160,7 @@ enum MigrateCommand {
         if !steps.isEmpty {
             parts.append("## Steps")
             parts.append("")
-            let convertedSteps = MigrateStepFormatter.convertSteps(steps, startNumber: 1, indent: 0)
+            let convertedSteps = StepProseFormatter.convertSteps(steps, startNumber: 1, indent: 0)
             parts.append(contentsOf: convertedSteps)
         }
 
