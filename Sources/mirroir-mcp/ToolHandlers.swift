@@ -41,7 +41,7 @@ extension MirroirMCP {
                                 policy: policy)
         registerInfoTools(server: server, registry: registry, updateNotice: UpdateCheck.liveNotice,
                           inputGrants: InputGrantCheck.live,
-                          makeTextRecognizer: { buildTextRecognizer() })
+                          makeTextRecognizer: { TargetAssembly.textRecognizer() })
         // get_skill marks the start screen of the skill save_compiled then saves.
         let compilationSession = CompilationSession()
         registerSkillTools(server: server, registry: registry, session: compilationSession)

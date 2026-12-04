@@ -111,7 +111,7 @@ enum CompileCommand {
 
         let capture = ScreenCapture(bridge: bridge)
         let realDescriber = ScreenDescriber(
-            bridge: bridge, capture: capture, textRecognizer: MirroirMCP.buildTextRecognizer())
+            bridge: bridge, capture: capture, textRecognizer: TargetAssembly.textRecognizer())
         let input = FocusObservingInput(
             wrapping: IPhoneMirroringTarget.input(bridge: bridge, pasteVerifier: realDescriber, launchPolicy: nil),
             bridge: bridge)
@@ -129,7 +129,7 @@ enum CompileCommand {
             bridge: bridge, input: input,
             describer: recordingDescriber, capture: capture,
             config: executorConfig,
-            registry: MirroirMCP.buildTargetRegistry(launchPolicy: nil)
+            registry: TargetAssembly.registry(launchPolicy: nil)
         )
 
         let windowWidth = device.windowWidth

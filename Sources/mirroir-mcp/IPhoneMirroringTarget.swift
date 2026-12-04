@@ -97,7 +97,7 @@ enum IPhoneMirroringTarget {
     static func build(config: TargetConfig?, name: String = "iphone", launchPolicy: PermissionPolicy?) -> TargetContext {
         let bridge = MirroringBridge(targetName: name, bundleID: config?.bundleID)
         let capture = ScreenCapture(bridge: bridge)
-        let describers = MirroirMCP.buildDescribers(
+        let describers = TargetAssembly.describers(
             bridge: bridge, capture: capture,
             isMobile: profile.coordinateSystem == .mobile
         )

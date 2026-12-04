@@ -161,7 +161,7 @@ enum RecordCommand {
 
         let capture = ScreenCapture(bridge: bridge)
         let describer = ScreenDescriber(
-            bridge: bridge, capture: capture, textRecognizer: MirroirMCP.buildTextRecognizer())
+            bridge: bridge, capture: capture, textRecognizer: TargetAssembly.textRecognizer())
         guard startApp(appName, bridge: bridge, describer: describer, capture: capture) else {
             return nil
         }

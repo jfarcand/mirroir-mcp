@@ -4,7 +4,7 @@ All settings live in `settings.json` — project-local (`.mirroir-mcp/settings.j
 
 ```json
 {
-  "screenDescriberMode": "auto",
+  "screenDescriberMode": "ocr",
   "agent": "embacle",
   "visionImageWidth": 500,
   "ocrBackend": "auto",
@@ -23,12 +23,12 @@ Env-var names are derived from the camelCase key by inserting `_` before every u
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| `screenDescriberMode` | `"auto"` | `"auto"` and `"ocr"` use local OCR + YOLO. `"vision"` uses AI vision through the configured `agent` (`embacle` when none is set) |
+| `screenDescriberMode` | `"ocr"` | `"ocr"` uses local OCR + YOLO. `"vision"` uses AI vision through the configured `agent` (`embacle` when none is set) |
 | `agent` | `""` | AI agent name for vision mode and diagnosis (e.g. `"embacle"`, `"embacle:claude"`) |
 | `agentTransport` | `"auto"` | Agent transport: `"auto"` runs an `embacle` agent whose model is a bare Copilot model id on the embedded Rust FFI when it is linked, HTTP otherwise. A `runner:model` embacle model (e.g. `embacle:claude` → `claude:sonnet`), a bare embacle-server runner name (`claude`, `copilot`, `gemini`, …, meaning that runner's default model) and every Anthropic, OpenAI and Ollama agent always use HTTP. `"http"` forces HTTP for everything |
 | `visionImageWidth` | `500` | Target image width in pixels for vision API calls (screenshots are resized before sending) |
 | `visionModel` | `""` | Override the model name sent in vision chat completion requests. Empty = the agent's own model. The value also decides the transport under the `agentTransport` rule |
-| `ocrBackend` | `"auto"` | OCR backend: `"auto"`, `"vision"` (text only), `"yolo"` (icons only), or `"both"` |
+| `ocrBackend` | `"auto"` | OCR backend: `"auto"` (Vision + YOLO when a model is installed), `"vision"` (text only) or `"yolo"` (icons only). Another value is logged and read as the default |
 | `ocrRecognitionLevel` | `"accurate"` | Apple Vision OCR quality: `"accurate"` or `"fast"` |
 | `ocrLanguageCorrection` | `true` | Enable language correction during OCR text recognition |
 | `ocrMinImageWidth` | `600` | Minimum screenshot pixel width before OCR. Images narrower than this are upscaled before text recognition to improve detection on small zoom modes |

@@ -58,7 +58,7 @@ enum MacOSAppTarget {
             windowTitleContains: config?.windowTitleContains
         )
         let capture = ScreenCapture(bridge: bridge)
-        let describers = MirroirMCP.buildDescribers(
+        let describers = TargetAssembly.describers(
             bridge: bridge, capture: capture,
             isMobile: profile.coordinateSystem == .mobile
         )

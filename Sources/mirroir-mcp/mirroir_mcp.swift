@@ -136,7 +136,7 @@ struct MirroirMCP {
             DebugLog.persist("startup", "Agent transport: HTTP")
         }
 
-        let registry = buildTargetRegistry(launchPolicy: policy)
+        let registry = TargetAssembly.registry(launchPolicy: policy)
         let server = MCPServer(policy: policy, transport: transport, extensions: extensions)
 
         // Log active targets
@@ -162,7 +162,7 @@ struct MirroirMCP {
     /// knows while it runs, so `serve` can hold agent calls off its loop.
     @discardableResult
     static func warmUpTextRecognition(
-        using makeRecognizer: @escaping @Sendable () -> any TextRecognizing = { buildTextRecognizer() },
+        using makeRecognizer: @escaping @Sendable () -> any TextRecognizing = { TargetAssembly.textRecognizer() },
         report: @escaping @Sendable (String) -> Void = { DebugLog.persist("startup", $0) },
         tracker: TextRecognitionWarmUp = .shared
     ) -> Thread {
@@ -181,188 +181,4 @@ struct MirroirMCP {
         warmUp.start()
         return warmUp
     }
-
-    /// Build a TargetRegistry from targets.json or fall back to a single iPhone
-    /// target. `launchPolicy` is what `launch_app` checks the app it opens
-    /// against; nil for the CLI's own replays, which apply no policy.
-    static func buildTargetRegistry(launchPolicy: PermissionPolicy?) -> TargetRegistry {
-        if let file = TargetConfigLoader.load(), !file.targets.isEmpty {
-            return buildMultiTargetRegistry(configs: file.targets,
-                                            defaultName: file.defaultTarget, launchPolicy: launchPolicy)
-        }
-
-        // Single-target fallback: no config file → default iPhone-Mirroring target.
-        let ctx = IPhoneMirroringTarget.build(config: nil, launchPolicy: launchPolicy)
-        return TargetRegistry(targets: ["iphone": ctx], defaultName: "iphone")
-    }
-
-    /// Build a TargetRegistry from multiple target configurations. Dispatches
-    /// each entry to its self-contained target module via `TargetKind`.
-    private static func buildMultiTargetRegistry(
-        configs: [String: TargetConfig],
-        defaultName: String?,
-        launchPolicy: PermissionPolicy?
-    ) -> TargetRegistry {
-        var targets = [String: TargetContext]()
-        var remotes = [String: RemoteTarget]()
-
-        for (name, config) in configs {
-            if config.type == RemoteTarget.configTypeName {
-                switch RemoteTarget.make(config: config, name: name) {
-                case .success(let remote):
-                    remotes[name] = remote
-                case .failure(let error):
-                    let message = "target '\(name)' is skipped: \(error.message)"
-                    DebugLog.persist("TargetRegistry", message)
-                    fputs("mirroir-mcp: \(message)\n", stderr)
-                }
-                continue
-            }
-            guard let ctx = TargetKind.build(config: config, name: name, launchPolicy: launchPolicy) else {
-                let message = TargetKind.unknownTypeMessage(type: config.type, name: name)
-                DebugLog.persist("TargetRegistry", message)
-                fputs("mirroir-mcp: \(message)\n", stderr)
-                continue
-            }
-            targets[name] = ctx
-        }
-
-        // Remote targets need a local one beside them: the default iPhone.
-        if targets.isEmpty {
-            targets["iphone"] = IPhoneMirroringTarget.build(config: nil, launchPolicy: launchPolicy)
-        }
-
-        // Resolve default: use specified default if it exists, otherwise first alphabetical.
-        let sortedNames = targets.keys.sorted()
-        let resolvedDefault: String
-        if let specified = defaultName, targets[specified] != nil {
-            resolvedDefault = specified
-        } else {
-            if let specified = defaultName, remotes[specified] == nil {
-                DebugLog.log("TargetRegistry",
-                    "Configured default '\(specified)' not found in targets \(sortedNames), "
-                    + "falling back to '\(sortedNames.first ?? "")'")
-            }
-            resolvedDefault = sortedNames.first!  // Safe: configs was checked !isEmpty above
-        }
-        let registry = TargetRegistry(targets: targets, defaultName: resolvedDefault, remotes: remotes)
-        if let specified = defaultName, remotes[specified] != nil {
-            _ = registry.switchActive(to: specified)
-        }
-        return registry
-    }
-
-    /// Build the appropriate TextRecognizing backend based on configuration.
-    ///
-    /// - `"auto"` (default): Use both backends if a YOLO model is installed, vision only otherwise
-    /// - `"vision"`: Apple Vision OCR only
-    /// - `"yolo"`: YOLO CoreML element detection only (falls back to Vision if model unavailable)
-    /// - `"both"`: Merge results from both backends
-    static func buildTextRecognizer() -> any TextRecognizing {
-        let backend = EnvConfig.ocrBackend
-
-        switch backend {
-        case "auto":
-            if let modelURL = ModelDownloadManager.resolveModelURL() {
-                DebugLog.persist("startup",
-                    "OCR: auto-detected YOLO model, using Vision + YOLO")
-                return CompositeTextRecognizer(backends: [
-                    AppleVisionTextRecognizer(),
-                    CoreMLElementDetector(
-                        modelURL: modelURL,
-                        confidenceThreshold: EnvConfig.yoloConfidenceThreshold
-                    ),
-                ])
-            }
-            DebugLog.persist("startup",
-                "OCR: no YOLO model found, using Vision OCR only. "
-                + "Install a .mlmodelc in \(ModelDownloadManager.modelsDirectory) "
-                + "or set yoloModelPath to enable element detection.")
-            return AppleVisionTextRecognizer()
-
-        case "yolo":
-            guard let modelURL = ModelDownloadManager.resolveModelURL() else {
-                DebugLog.persist("startup", "YOLO model unavailable, falling back to Vision OCR")
-                return AppleVisionTextRecognizer()
-            }
-            return CoreMLElementDetector(
-                modelURL: modelURL,
-                confidenceThreshold: EnvConfig.yoloConfidenceThreshold
-            )
-
-        case "both":
-            var backends: [any TextRecognizing] = [AppleVisionTextRecognizer()]
-            if let modelURL = ModelDownloadManager.resolveModelURL() {
-                backends.append(CoreMLElementDetector(
-                    modelURL: modelURL,
-                    confidenceThreshold: EnvConfig.yoloConfidenceThreshold
-                ))
-            } else {
-                DebugLog.persist("startup", "YOLO model unavailable, using Vision OCR only")
-            }
-            if backends.count == 1 {
-                return backends[0]
-            }
-            return CompositeTextRecognizer(backends: backends)
-
-        default:
-            return AppleVisionTextRecognizer()
-        }
-    }
-
-    /// The two describers a target carries: the one `describe_screen` answers
-    /// with, and the local OCR one server-internal checks use.
-    struct TargetDescribers {
-        /// Client-facing describer: vision when configured, otherwise `ocr`.
-        let describer: any ScreenDescribing
-        /// Local OCR describer, the same instance as `describer` when vision is off.
-        let ocr: any ScreenDescribing
-    }
-
-    /// Build a target's describers based on configuration.
-    /// "auto" (default) resolves to "ocr" for reliable coordinate accuracy.
-    /// "vision" uses VisionScreenDescriber (AI vision model via configured agent)
-    /// for the client-facing describer only; the `ocr` describer stays local.
-    /// "ocr" forces local Vision OCR + YOLO regardless of embacle availability.
-    static func buildDescribers(
-        bridge: any WindowBridging,
-        capture: any ScreenCapturing,
-        isMobile: Bool
-    ) -> TargetDescribers {
-        let ocr = ScreenDescriber(
-            bridge: bridge, capture: capture,
-            textRecognizer: buildTextRecognizer(), isMobile: isMobile
-        )
-        let mode = EnvConfig.screenDescriberMode
-        let useVision: Bool
-        switch mode {
-        case "vision":
-            useVision = true
-        case "auto":
-            // Default to OCR — the vision path has known Y-coordinate bias
-            // where bottom-of-screen elements are placed too high. Users who
-            // want vision can set screenDescriberMode to "vision" explicitly.
-            useVision = false
-        default:
-            useVision = false
-        }
-
-        if useVision {
-            let agentName = EnvConfig.agent.isEmpty ? "embacle" : EnvConfig.agent
-            if let agentConfig = AIAgentRegistry.resolve(name: agentName) {
-                let resolvedFrom = "vision"
-                DebugLog.persist("startup",
-                    "Screen describer: \(resolvedFrom) (agent=\(agentName))")
-                let vision = VisionScreenDescriber(
-                    bridge: bridge, capture: capture,
-                    localDescriber: ocr, agentConfig: agentConfig
-                )
-                return TargetDescribers(describer: vision, ocr: ocr)
-            }
-            DebugLog.persist("startup",
-                "Screen describer: vision requested but agent '\(EnvConfig.agent.isEmpty ? "embacle" : EnvConfig.agent)' not found, falling back to OCR")
-        }
-        return TargetDescribers(describer: ocr, ocr: ocr)
-    }
 }
-

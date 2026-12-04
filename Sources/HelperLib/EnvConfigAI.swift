@@ -122,16 +122,15 @@ extension EnvConfig {
 
     // MARK: - Screen Describer
 
-    /// Screen describer mode: "auto" (default), "ocr", or "vision".
-    /// "auto" resolves to "ocr": the vision path places bottom-of-screen
-    /// elements too high (a known Y-coordinate bias), so vision is opt-in —
-    /// set "vision" explicitly.
+    /// Screen describer mode: "ocr" (default) or "vision".
+    /// "ocr" is local Vision OCR + YOLO whether or not embacle is available:
+    /// the vision path places bottom-of-screen elements too high (a known
+    /// Y-coordinate bias), so vision is opt-in.
     /// "vision" uses an AI vision model (via configured agent) to describe screens
     /// instead of local OCR + YOLO. Requires a configured agent (e.g. embacle).
-    /// "ocr" forces local Vision OCR + YOLO regardless of embacle availability.
     public static var screenDescriberMode: String {
         readString("screenDescriberMode", envVar: "MIRROIR_SCREEN_DESCRIBER_MODE",
-                   default: "auto")
+                   default: "ocr")
     }
 
     /// Override the model name sent in vision chat completion requests.
