@@ -87,7 +87,9 @@ enum RecipeParser {
 
     /// Parse a .recipe.md file's content into a ScreenRecipe.
     static func parse(content: String) -> ScreenRecipe? {
-        let (frontMatter, sections) = extractFrontMatterAndSections(content: content)
+        let extracted = AppMdSectioning.extract(content: content)
+        let frontMatter = extracted.frontMatter
+        let sections = extracted.sections
 
         guard let name = frontMatter["name"] else { return nil }
         let platform = frontMatter["platform"] ?? "ios"
@@ -115,61 +117,6 @@ enum RecipeParser {
     }
 
     // MARK: - Private Parsing Helpers
-
-    /// Extract YAML front matter and markdown sections from content.
-    private static func extractFrontMatterAndSections(
-        content: String
-    ) -> ([String: String], [String: String]) {
-        var frontMatter: [String: String] = [:]
-        var sections: [String: String] = [:]
-        var currentSection: String?
-        var currentBody: [String] = []
-        var inFrontMatter = false
-        var frontMatterDone = false
-
-        for line in content.components(separatedBy: .newlines) {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-
-            if trimmed == "---" {
-                if !frontMatterDone && !inFrontMatter {
-                    inFrontMatter = true
-                    continue
-                } else if inFrontMatter {
-                    inFrontMatter = false
-                    frontMatterDone = true
-                    continue
-                }
-            }
-
-            if inFrontMatter {
-                let parts = trimmed.split(separator: ":", maxSplits: 1)
-                if parts.count == 2 {
-                    let key = parts[0].trimmingCharacters(in: .whitespaces)
-                    let value = parts[1].trimmingCharacters(in: .whitespaces)
-                    frontMatter[key] = value
-                }
-                continue
-            }
-
-            if trimmed.hasPrefix("## ") {
-                if let section = currentSection {
-                    sections[section] = currentBody.joined(separator: "\n")
-                }
-                currentSection = String(trimmed.dropFirst(3))
-                currentBody = []
-            } else if trimmed.hasPrefix("# ") {
-                // H1 title — skip
-            } else {
-                currentBody.append(line)
-            }
-        }
-
-        if let section = currentSection {
-            sections[section] = currentBody.joined(separator: "\n")
-        }
-
-        return (frontMatter, sections)
-    }
 
     /// Parse a bulleted list of component names.
     private static func parseComponentList(_ text: String) -> [String] {
