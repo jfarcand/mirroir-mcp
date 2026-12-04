@@ -85,9 +85,9 @@ extension ComponentSkillParserTests {
             "parseValidated should reject unknown zone values")
     }
 
-    func testParseValidatedAcceptsLegacyClickResultAlias() {
-        // 'navigates' / 'toggles' are legacy synonyms for ClickResult
-        // (mapped via ClickResult.init(legacy:)). They must still validate.
+    func testParseValidatedRejectsRetiredClickResultNames() {
+        // 'navigates' / 'toggles' are not ClickResult values: a pattern names
+        // pushes_screen or mutates_in_place.
         let content = """
             ---
             name: legacy-click
@@ -104,8 +104,8 @@ extension ComponentSkillParserTests {
         let result = ComponentSkillParser.parseValidated(
             content: content, fallbackName: "legacy")
 
-        XCTAssertNotNil(result,
-            "Legacy click_result alias 'navigates' should still validate")
+        XCTAssertNil(result,
+            "click_result 'navigates' is not a ClickResult value")
     }
 
     func testParseValidatedAcceptsValidKeys() {

@@ -32,20 +32,16 @@ enum ComponentLoader {
         loadFromDisk()
     }
 
-    /// Search paths for element pattern .md files, in resolution order.
-    /// New `patterns/elements/` paths are checked first; legacy `components/ios/` paths
-    /// are kept as fallback for repos that haven't restructured yet.
+    /// Search paths for element pattern .md files, in resolution order:
+    /// project-local and global overrides, then each skills checkout's `patterns/elements/`.
     static func searchPaths() -> [URL] {
         let cwd = FileManager.default.currentDirectoryPath
         let home = ("~" as NSString).expandingTildeInPath
         let configDir = PermissionPolicy.configDirName
 
         let checkouts = PermissionPolicy.skillsCheckouts
-        // Project-local overrides, then the new structure (patterns/elements/),
-        // then the legacy fallback (components/ios/ and components/custom/).
         let paths = [cwd + "/" + configDir + "/components", home + "/" + configDir + "/components"]
             + checkouts.map { $0 + "/patterns/elements" }
-            + checkouts.flatMap { [$0 + "/components/ios", $0 + "/components/custom"] }
         return paths.map { URL(fileURLWithPath: $0) }
     }
 

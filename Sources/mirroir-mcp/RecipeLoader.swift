@@ -29,17 +29,13 @@ enum RecipeLoader {
     }
 
     /// Search paths for screen pattern .recipe.md files, in resolution order.
-    /// New `patterns/screens/` paths first; legacy `recipes/ios/` as fallback.
     static func searchPaths() -> [String] {
         let checkouts = PermissionPolicy.skillsCheckouts
         return [
             PermissionPolicy.localConfigDir + "/recipes",
             PermissionPolicy.globalConfigDir + "/recipes",
         ]
-            // New structure: patterns/screens/
             + checkouts.map { $0 + "/patterns/screens" }
-            // Legacy fallback: recipes/ios/
-            + checkouts.map { $0 + "/recipes/ios" }
     }
 
     // MARK: - Private

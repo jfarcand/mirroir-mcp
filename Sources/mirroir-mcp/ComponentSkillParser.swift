@@ -84,11 +84,7 @@ enum ComponentSkillParser {
             ("Match Rules", "zone", { ScreenZone(rawValue: $0) != nil }),
             ("Match Rules", "chevron_mode", { ChevronMode(rawValue: $0) != nil }),
             ("Interaction", "click_target", { ClickTargetRule(rawValue: $0) != nil }),
-            ("Interaction", "click_result", { value in
-                // ClickResult accepts the new enum values plus legacy aliases.
-                ClickResult(rawValue: value) != nil
-                    || value == "navigates" || value == "toggles"
-            }),
+            ("Interaction", "click_result", { ClickResult(rawValue: $0) != nil }),
             ("Interaction", "label_rule", { LabelRule(rawValue: $0) != nil }),
             ("Exploration", "role", { ExplorationRole(rawValue: $0) != nil }),
             ("Exploration", "priority", { ExplorationPriority(rawValue: $0) != nil }),
@@ -201,7 +197,7 @@ enum ComponentSkillParser {
         return ComponentInteraction(
             clickable: parseBool(kv["clickable"]) ?? false,
             clickTarget: ClickTargetRule(rawValue: kv["click_target"] ?? "none") ?? .none,
-            clickResult: ClickResult(legacy: kv["click_result"] ?? "none"),
+            clickResult: ClickResult(rawValue: kv["click_result"] ?? "none") ?? .none,
             backAfterClick: parseBool(kv["back_after_click"]) ?? false,
             labelRule: LabelRule(rawValue: kv["label_rule"] ?? "tap_target") ?? .tapTarget
         )
