@@ -198,19 +198,11 @@ extension WindowListHelper {
     static func geometryFromAXElement(_ window: AXUIElement) -> (position: CGPoint, size: CGSize)? {
         var posValue: CFTypeRef?
         AXUIElementCopyAttributeValue(window, kAXPositionAttribute as CFString, &posValue)
-        var position = CGPoint.zero
-        if let pv = posValue, CFGetTypeID(pv) == AXValueGetTypeID() {
-            AXValueGetValue(unsafeDowncast(pv, to: AXValue.self), .cgPoint, &position)
-        }
+        let position = posValue.flatMap(AXGeometry.point) ?? .zero
 
         var sizeValue: CFTypeRef?
         AXUIElementCopyAttributeValue(window, kAXSizeAttribute as CFString, &sizeValue)
-        var size = CGSize.zero
-        if let sv = sizeValue, CFGetTypeID(sv) == AXValueGetTypeID() {
-            AXValueGetValue(unsafeDowncast(sv, to: AXValue.self), .cgSize, &size)
-        }
-
-        guard size.width > 0 && size.height > 0 else { return nil }
+        guard let size = sizeValue.flatMap(AXGeometry.size), size.width > 0 && size.height > 0 else { return nil }
         return (position, size)
     }
 }

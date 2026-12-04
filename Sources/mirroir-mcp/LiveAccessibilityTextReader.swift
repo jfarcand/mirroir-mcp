@@ -141,28 +141,12 @@ struct LiveAccessibilityTextReader: AccessibilityTextReading {
         read.text = [list[2], list[3], list[4]].lazy
             .compactMap { ($0 as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) }
             .first { !$0.isEmpty }
-        if let position = point(list[5]), let size = size(list[6]) {
+        if let position = AXGeometry.point(list[5]), let size = AXGeometry.size(list[6]) {
             read.frame = CGRect(
                 x: position.x - windowOrigin.x, y: position.y - windowOrigin.y,
                 width: size.width, height: size.height)
         }
         read.children = list[7] as? [AXUIElement] ?? []
         return read
-    }
-
-    private static func point(_ value: Any) -> CGPoint? {
-        guard CFGetTypeID(value as CFTypeRef) == AXValueGetTypeID() else { return nil }
-        var point = CGPoint.zero
-        // Safe cast: the CFTypeID check above confirms the type.
-        return AXValueGetValue(unsafeDowncast(value as AnyObject, to: AXValue.self), .cgPoint, &point)
-            ? point : nil
-    }
-
-    private static func size(_ value: Any) -> CGSize? {
-        guard CFGetTypeID(value as CFTypeRef) == AXValueGetTypeID() else { return nil }
-        var size = CGSize.zero
-        // Safe cast: the CFTypeID check above confirms the type.
-        return AXValueGetValue(unsafeDowncast(value as AnyObject, to: AXValue.self), .cgSize, &size)
-            ? size : nil
     }
 }
