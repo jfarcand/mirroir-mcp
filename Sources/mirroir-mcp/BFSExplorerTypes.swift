@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Value types used by BFSExplorer: step results, frontier screens, path segments, and phase state.
-// ABOUTME: Extracted from BFSExplorer to keep file sizes within the 500-line limit.
+// ABOUTME: The explorer's state between calls lives in these; BFSExplorer reads and updates them under its lock.
 
 import Foundation
 

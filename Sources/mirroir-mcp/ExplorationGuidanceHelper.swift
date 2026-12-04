@@ -20,7 +20,6 @@ import Foundation
 import HelperLib
 
 /// Helpers for generating exploration guidance and formatting screen descriptions.
-/// Extracted from GenerateSkillTools to keep that file under the 500-line limit.
 enum ExplorationGuidanceHelper {
 
     /// Generate exploration guidance, preferring strategy-based analysis when the graph is populated.

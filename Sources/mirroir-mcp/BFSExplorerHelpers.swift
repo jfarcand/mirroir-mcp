@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Helper methods for BFSExplorer: calibration pipeline, plan resolution, scroll support.
-// ABOUTME: Split from BFSExplorer.swift to stay under the 500-line limit.
+// ABOUTME: Calibration finds a screen's components and orders its taps; context escape returns to the explored app.
 
 import Foundation
 import HelperLib

@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Scores component definitions against row properties for best-match selection.
-// ABOUTME: Extracted from ComponentDetector to keep file sizes under 500 lines.
+// ABOUTME: Each constraint a definition sets either holds for the row or is named as failed.
 
 import Foundation
 

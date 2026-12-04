@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: BFSExplorer `.returning` phase — edge-type-aware backtracking toward root.
-// ABOUTME: Extracted from BFSBacktrackVerifier.swift to stay under the 500-line limit.
+// ABOUTME: A modal is dismissed, a tab returns to the root tab, an external edge goes Home; otherwise it taps back.
 
 import Foundation
 import HelperLib

@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Keyboard input, shake, and app-level operations for InputSimulation.
-// ABOUTME: Split from InputSimulation.swift to stay under the 500-line limit.
+// ABOUTME: Types through the iPhone's keyboard layout, pastes what has no key, and opens URLs in Safari.
 
 import AppKit
 import Carbon

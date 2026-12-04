@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Post-processing absorption for ScreenComponent rows — merges tightly stacked rows into single units.
-// ABOUTME: Extracted from ComponentDetector.swift to stay under the 500-line limit.
+// ABOUTME: A definition's absorption rule decides which row below it joins it, so one card is one component.
 
 import Foundation
 import HelperLib

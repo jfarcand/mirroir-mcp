@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Formats exploration results (skill bundles, stats, reports) for MCP tool output.
-// ABOUTME: Extracted from GenerateSkillTools.swift to keep files under the 500-line limit.
+// ABOUTME: Each generated skill under its own heading, the screen and action counts, then the explorer's report.
 
 import Foundation
 
