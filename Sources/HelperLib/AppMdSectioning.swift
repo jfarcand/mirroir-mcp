@@ -32,7 +32,9 @@ public enum AppMdSectioning {
     ///
     /// Front matter follows YAML comment rules: a line starting with `#` is a
     /// comment, and a `#` preceded by whitespace outside quotes ends the value —
-    /// `version: 1   # schema major` reads as `1`.
+    /// `version: 1   # schema major` reads as `1`. An indented line belongs to
+    /// the nested map of the key above it (the runner's `drift_defaults:`), so
+    /// it is not a key of its own.
     public static func extract(content: String) -> Result {
         var frontMatter: [String: String] = [:]
         var sections: [String: String] = [:]
@@ -56,7 +58,7 @@ public enum AppMdSectioning {
             }
 
             if inFrontMatter {
-                if trimmed.hasPrefix("#") { continue }
+                if trimmed.hasPrefix("#") || line.first?.isWhitespace == true { continue }
                 let parts = trimmed.split(separator: ":", maxSplits: 1)
                 if parts.count == 2 {
                     let key = parts[0].trimmingCharacters(in: .whitespaces)

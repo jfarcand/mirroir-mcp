@@ -46,6 +46,20 @@ final class AppMdSectioningTests: XCTestCase {
         XCTAssertEqual(frontMatter("app: \"Notes #1\" # quoted")["app"], "\"Notes #1\"")
     }
 
+    /// An APP.md front matter carrying the runner's nested `drift_defaults:`
+    /// map: its children are not explorer keys and never shadow one.
+    func testANestedMapIsNotReadAsTopLevelKeys() {
+        let fields = frontMatter("""
+        version: 1
+        app: Health
+        drift_defaults:
+          fingerprint_similarity: { min: 0.6 }
+          app: nested
+        obstacle_mode: auto
+        """)
+        XCTAssertEqual(fields, ["version": "1", "app": "Health", "obstacle_mode": "auto"])
+    }
+
     func testAValueThatIsOnlyACommentIsEmpty() {
         XCTAssertEqual(frontMatter("locale: # none")["locale"], "")
     }

@@ -290,6 +290,19 @@ fn an_app_md_shares_its_root_but_checks_drift_defaults() -> TestResult {
 }
 
 #[test]
+fn an_app_md_front_matter_carries_drift_defaults_beside_the_explorer_keys() -> TestResult {
+    let explorer_app_md = "---\nversion: 1\napp: Health\nicon: health.png\nspotlight_name: Santé\n\
+        obstacle_mode: auto\ndrift_defaults:\n  fingerprint_similarity: { min: 0.6 }\n---\n\n\
+        # Health\n\n## Tabs\n\n- Summary\n\n```yaml\nversion: 1\n```\n";
+    let layer = parse_app_defaults(Path::new("APP.md"), explorer_app_md)?
+        .ok_or("drift_defaults dropped")?;
+    assert_eq!(layer.get(DriftMetric::FingerprintSimilarity), Some(0.6));
+    let without = "---\nversion: 1\napp: Health\n---\n# Health\n";
+    assert!(parse_app_defaults(Path::new("APP.md"), without)?.is_none());
+    Ok(())
+}
+
+#[test]
 fn an_app_md_and_a_profiles_file_require_a_version() {
     assert!(parse_app_defaults(Path::new("APP.md"), &fenced("app: x\n")).is_err());
     assert!(load_profiles("profiles: []\n").is_err());

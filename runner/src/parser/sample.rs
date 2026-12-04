@@ -154,6 +154,28 @@ pub fn extract_yaml_block(markdown: &str) -> Option<String> {
     fenced_yaml_span(markdown).map(|span| markdown[span].to_owned())
 }
 
+/// The YAML front matter of a markdown document: the lines between a `---`
+/// that opens the document (its first non-blank line) and the next `---`
+/// line. `None` when the document does not open with `---` or the block is
+/// never closed. A `---` rule further down is a markdown rule, not front matter.
+#[must_use]
+pub fn front_matter_block(markdown: &str) -> Option<String> {
+    let mut lines = markdown
+        .split_inclusive('\n')
+        .skip_while(|line| line.trim().is_empty());
+    if lines.next()?.trim() != "---" {
+        return None;
+    }
+    let mut body = String::new();
+    for line in lines {
+        if line.trim() == "---" {
+            return Some(body);
+        }
+        body.push_str(line);
+    }
+    None
+}
+
 /// Read, `${VAR}`-substitute, and type a `SAMPLE.md` manifest, gating on its
 /// `version` field.
 ///
@@ -239,6 +261,21 @@ mod tests {
         let body = extract_yaml_block(md).ok_or("expected a yaml block")?;
         assert_eq!(body, "version: 1\r\n");
         Ok(())
+    }
+
+    #[test]
+    fn front_matter_block_returns_the_lines_between_the_opening_rules() -> TestResult {
+        let md = "\n---\nversion: 1\napp: Health\n---\n\n# Health\n\n---\n";
+        let body = front_matter_block(md).ok_or("expected front matter")?;
+        assert_eq!(body, "version: 1\napp: Health\n");
+        Ok(())
+    }
+
+    #[test]
+    fn front_matter_block_needs_an_opening_and_a_closing_rule() {
+        assert!(front_matter_block("# Title\n---\nversion: 1\n---\n").is_none());
+        assert!(front_matter_block("---\nversion: 1\n").is_none());
+        assert!(front_matter_block("```yaml\nversion: 1\n```\n").is_none());
     }
 
     #[test]
