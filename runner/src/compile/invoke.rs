@@ -257,6 +257,7 @@ pub fn which_in(path: &OsStr, name: &str) -> Option<PathBuf> {
     None
 }
 
-#[cfg(test)]
+// Unix only: the tests plant `#!/bin/sh` stand-ins for the binaries they drive.
+#[cfg(all(test, unix))]
 #[path = "invoke_tests.rs"]
 mod tests;

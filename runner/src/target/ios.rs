@@ -326,6 +326,7 @@ impl MirroirMcpRunner {
     }
 }
 
-#[cfg(test)]
+// Unix only: the tests plant `#!/bin/sh` stand-ins for the binaries they drive.
+#[cfg(all(test, unix))]
 #[path = "ios_tests.rs"]
 mod tests;

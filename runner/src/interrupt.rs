@@ -13,17 +13,18 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: The signals that stop a run — Ctrl-C (SIGINT) and SIGTERM — and the future that resolves
+// ABOUTME: The signals that stop a run — Ctrl-C, and SIGTERM or its Windows console events — and the future that resolves
 // ABOUTME: when one arrives, so `main` drops the run (and every subprocess group it holds) instead of dying.
 
 use std::fmt;
 use std::io;
 
-#[cfg(unix)]
 use tokio::select;
 use tokio::signal::ctrl_c;
 #[cfg(unix)]
 use tokio::signal::unix::{SignalKind, signal};
+#[cfg(windows)]
+use tokio::signal::windows;
 
 /// Base of the shell convention for a process stopped by a signal: it exits
 /// `128 + <signal number>`, so Ctrl-C reads as 130 and SIGTERM as 143.
@@ -34,7 +35,8 @@ const EXIT_SIGNAL_BASE: u8 = 128;
 pub enum InterruptSignal {
     /// `SIGINT`: Ctrl-C at a terminal.
     Interrupt,
-    /// `SIGTERM`: a CI runner cancelling the job, or `kill <pid>`.
+    /// `SIGTERM`: a CI runner cancelling the job, or `kill <pid>`. On Windows,
+    /// Ctrl-Break, or the console closing or the session ending.
     Terminate,
 }
 
@@ -79,9 +81,19 @@ pub async fn next_interrupt() -> io::Result<InterruptSignal> {
             _ = terminate.recv() => Ok(InterruptSignal::Terminate),
         }
     }
-    #[cfg(not(unix))]
+    // Windows has no SIGTERM: a console that is closed or a session that ends
+    // is the request to stop, and Ctrl-Break the one a job runner sends.
+    #[cfg(windows)]
     {
-        ctrl_c().await.map(|()| InterruptSignal::Interrupt)
+        let mut ctrl_break = windows::ctrl_break()?;
+        let mut ctrl_close = windows::ctrl_close()?;
+        let mut ctrl_shutdown = windows::ctrl_shutdown()?;
+        select! {
+            interrupted = ctrl_c() => interrupted.map(|()| InterruptSignal::Interrupt),
+            _ = ctrl_break.recv() => Ok(InterruptSignal::Terminate),
+            _ = ctrl_close.recv() => Ok(InterruptSignal::Terminate),
+            _ = ctrl_shutdown.recv() => Ok(InterruptSignal::Terminate),
+        }
     }
 }
 

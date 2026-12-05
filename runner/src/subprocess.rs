@@ -133,6 +133,8 @@ impl GroupChild {
         if let Some(id) = self.tree {
             signal_group(&self.label, id, Signal::SIGTERM);
         }
+        #[cfg(windows)]
+        debug!(label = %self.label, "no graceful stop for a console tree; the kill that follows ends it");
     }
 
     /// Kill the whole tree, then the direct child, and reap it.
