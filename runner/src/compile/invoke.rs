@@ -82,7 +82,7 @@ impl PlaywrightRunner {
 
     /// Override the binary used as `npx`. Test-only — production callers go
     /// through [`Self::from_env`] / [`Self::from_path`].
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub fn with_npx(npx: PathBuf) -> Self {
         Self {
             npx,
@@ -91,7 +91,7 @@ impl PlaywrightRunner {
     }
 
     /// Shrink the launch allowance, so a test can watch the deadline fire.
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub const fn with_launch_allowance(mut self, allowance: Duration) -> Self {
         self.launch_allowance = allowance;
         self
