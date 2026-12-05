@@ -73,8 +73,11 @@ extension MirroirMCP {
                 "required": .array([.string("action")]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err ?? .error("Target could not be resolved") }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
 
                 let command: TouchCommand
                 switch parseTouchCommand(args) {

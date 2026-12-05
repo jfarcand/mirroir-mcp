@@ -113,16 +113,17 @@ final class ComponentLoaderTests: XCTestCase {
         let paths = ComponentLoader.searchPaths()
         let pathStrings = paths.map { $0.path }
 
-        XCTAssertTrue(pathStrings.contains { $0.contains("mirroir-skills/components") },
-            "Should include mirroir-skills/components in search paths")
+        XCTAssertTrue(pathStrings.contains { $0.contains("mirroir-skills/patterns/elements") },
+            "Should include mirroir-skills/patterns/elements in search paths")
     }
 
-    func testSearchPathsIncludeConfigDirSkillsRepo() {
-        let paths = ComponentLoader.searchPaths()
-        let pathStrings = paths.map { $0.path }
+    func testSearchPathsHoldNoRetiredComponentFolders() {
+        let pathStrings = ComponentLoader.searchPaths().map { $0.path }
 
-        XCTAssertTrue(pathStrings.contains { $0.contains(".mirroir-mcp/skills/components/ios") },
-            "Should include .mirroir-mcp/skills/components/ios for CI environments")
+        XCTAssertFalse(pathStrings.contains { $0.hasSuffix("/components/ios") || $0.hasSuffix("/components/custom") },
+            "components/ios and components/custom are not pattern folders")
+        XCTAssertFalse(RecipeLoader.searchPaths().contains { $0.hasSuffix("/recipes/ios") })
+        XCTAssertTrue(AppDescriptionLoader.searchPaths().allSatisfy { $0.hasSuffix("/patterns/apps") })
     }
 
     func testSearchPathsIncludeHomePatternsElements() {

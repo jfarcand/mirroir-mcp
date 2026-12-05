@@ -46,8 +46,8 @@ fn render(yaml: &str) -> StdResult<String, String> {
         }
         match segment {
             Segment::Hook(i) => write!(out, "hook {i}"),
-            Segment::Block { kind, range } => {
-                write!(out, "{kind} {}..{}", range.start, range.end)
+            Segment::Block { surface, range } => {
+                write!(out, "{surface} {}..{}", range.start, range.end)
             }
         }
         .map_err(|e| e.to_string())?;

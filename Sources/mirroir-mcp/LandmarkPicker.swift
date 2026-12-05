@@ -31,8 +31,6 @@ enum LandmarkPicker {
     static let landmarkMinConfidence: Float = 0.5
     /// Elements with tapY below this threshold are considered status bar and skipped.
     static let statusBarMaxY: Double = 80
-    /// Preferred Y range for title/header zone landmarks.
-    static let headerZoneRange: ClosedRange<Double> = 100...250
     /// Regex matching status bar time patterns like "12:25", "9:41", "12:251".
     static let timePattern = try! NSRegularExpression(pattern: #"^\d{1,2}:\d{2,3}$"#)
     /// Regex matching bare short numbers (battery %, signal strength).
@@ -114,7 +112,8 @@ enum LandmarkPicker {
 
         // Tier 1: Structural candidates in header zone (100-250pt Y) — most stable
         let structuralHeader = candidates.filter {
-            headerZoneRange.contains($0.tapY) && StructuralFingerprint.passesStructuralFilter($0)
+            StructuralFingerprint.headerZoneRange.contains($0.tapY)
+                && StructuralFingerprint.passesStructuralFilter($0)
         }
         if let best = structuralHeader.sorted(by: { $0.tapY < $1.tapY }).first {
             return best.text
@@ -127,7 +126,7 @@ enum LandmarkPicker {
         }
 
         // Tier 3: Fallback to topmost qualifying element (original behavior)
-        let headerCandidates = candidates.filter { headerZoneRange.contains($0.tapY) }
+        let headerCandidates = candidates.filter { StructuralFingerprint.headerZoneRange.contains($0.tapY) }
         if let best = headerCandidates.sorted(by: { $0.tapY < $1.tapY }).first {
             return best.text
         }

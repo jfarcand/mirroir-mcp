@@ -13,13 +13,13 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Shared utility functions for app exploration: alert dismissal, back button navigation, app context verification.
-// ABOUTME: Used by BFSExplorer and DFSExplorer for common operations independent of traversal strategy.
+// ABOUTME: Shared utility functions for app exploration: alert dismissal, back navigation, scroll swipes, Home, app context.
+// ABOUTME: Used by BFSExplorer and the exploration helpers for operations independent of the traversal.
 
 import Foundation
 import HelperLib
 
-/// Shared utilities for app exploration, independent of traversal strategy (BFS/DFS).
+/// Shared utilities for app exploration, independent of the traversal order.
 /// Pure transformation: all static methods, no stored state.
 enum ExplorerUtilities {
 
@@ -191,29 +191,62 @@ enum ExplorerUtilities {
         return (windowSize.width * fallback.xFraction, windowSize.height * fallback.yFraction, false)
     }
 
-    // MARK: - Combined Navigate Back
+    // MARK: - Scrolling
 
-    /// Tap back and OCR the resulting screen. Combines tapBackButton + dismissAlertIfPresent.
+    /// Fractions of the window height between which a scroll-back swipe runs:
+    /// a full-height gesture, because iOS scroll physics do not reverse N
+    /// symmetric swipes exactly, and iOS clamps at the top, so overshooting is safe.
+    static let scrollBackFromYFraction: Double = 0.10
+    static let scrollBackToYFraction: Double = 0.85
+
+    /// Scroll the content down one step: swipe up at the window's configured
+    /// swipe positions (`scrollSwipeFromYFraction` → `scrollSwipeToYFraction`,
+    /// whose midpoint must sit in the upper content area for iPhone Mirroring
+    /// to accept the scroll), then wait for the screen to settle.
     ///
-    /// - Parameters:
-    ///   - currentElements: Elements from the current screen (for back button detection).
-    ///   - input: Input provider for tap actions.
-    ///   - describer: Screen describer for OCR.
-    ///   - windowSize: Window size for fallback position calculation.
-    ///   - fallback: Canonical back-button position used when OCR misses the chevron.
-    /// - Returns: OCR result of the screen after tapping back, or nil if OCR fails.
-    static func navigateBack(
-        currentElements: [TapPoint],
-        input: InputProviding,
-        describer: ScreenDescribing,
-        windowSize: CGSize,
-        fallback: BackButtonFallback = defaultBackButtonFallback
-    ) -> ScreenDescriber.DescribeResult? {
-        tapBackButton(
-            elements: currentElements, input: input,
-            windowSize: windowSize, fallback: fallback
-        )
-        return dismissAlertIfPresent(describer: describer, input: input)
+    /// - Returns: The swipe's start and end Y, for logging.
+    @discardableResult
+    static func scrollDown(input: InputProviding, windowSize: CGSize) -> (fromY: Double, toY: Double) {
+        let centerX = windowSize.width / 2
+        let fromY = windowSize.height * EnvConfig.scrollSwipeFromYFraction
+        let toY = windowSize.height * EnvConfig.scrollSwipeToYFraction
+        _ = input.swipe(fromX: centerX, fromY: fromY, toX: centerX, toY: toY,
+                        durationMs: EnvConfig.defaultSwipeDurationMs)
+        usleep(EnvConfig.stepSettlingDelayMs * 1000)
+        return (fromY, toY)
+    }
+
+    /// Scroll the content back toward its top with `swipes` full-height swipes
+    /// down, waiting for the screen to settle after each.
+    static func scrollBackUp(input: InputProviding, windowSize: CGSize, swipes: Int) {
+        let centerX = windowSize.width / 2
+        let fromY = windowSize.height * scrollBackFromYFraction
+        let toY = windowSize.height * scrollBackToYFraction
+        for _ in 0..<max(swipes, 0) {
+            _ = input.swipe(fromX: centerX, fromY: fromY, toX: centerX, toY: toY,
+                            durationMs: EnvConfig.defaultSwipeDurationMs)
+            usleep(EnvConfig.stepSettlingDelayMs * 1000)
+        }
+    }
+
+    // MARK: - Home
+
+    /// Press Home with iPhone Mirroring's Home Screen command, which confirms
+    /// the screen left and presses again while Spotlight or the old screen
+    /// shows (`MirroringMenuCommand.pressHome`). Without a window bridge there
+    /// is no command to press: nothing is sent and the press reports failed.
+    static func pressHome(
+        bridge: (any WindowBridging)?, input: InputProviding, describer: ScreenDescribing
+    ) -> MirroringMenuCommand.HomePress {
+        guard let bridge else {
+            DebugLog.log("explore", "Home not pressed: no window bridge")
+            return .failed("No window bridge to press Home on")
+        }
+        let outcome = MirroringMenuCommand.pressHome(bridge: bridge, input: input, describer: describer)
+        if case .failed(let reason) = outcome {
+            DebugLog.log("explore", "Home press failed: \(reason)")
+        }
+        return outcome
     }
 
     // MARK: - App Context Verification

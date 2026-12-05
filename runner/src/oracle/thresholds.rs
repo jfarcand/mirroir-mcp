@@ -16,7 +16,6 @@
 // ABOUTME: Drift threshold hierarchy — scenario `drift:` → APP.md `drift_defaults:` → drift-defaults.yaml.
 // ABOUTME: Fail-closed: a metric no layer declares is an error, never a built-in default value.
 
-use std::fmt;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -25,132 +24,12 @@ use tracing::info;
 
 use crate::error::{Result, RunnerError};
 use crate::oracle::error::OracleError;
-use crate::parser::sample::extract_yaml_block;
+use crate::parser::drift_thresholds::{DriftMetric, DriftThresholds};
+use crate::parser::sample::{extract_yaml_block, front_matter_block};
 use crate::parser::version::{self, ArtifactKind};
 
 /// Filename of the global drift threshold file, at every layer of the search.
 pub const DRIFT_DEFAULTS_FILE: &str = "drift-defaults.yaml";
-
-/// The drift metrics the runner compares against a last-green baseline.
-///
-/// Every metric is resolved through the same three-layer hierarchy and every
-/// one of them is fail-closed: see [`DriftPolicy::resolve`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum DriftMetric {
-    /// Jaccard similarity of the response's token-set fingerprint. A floor:
-    /// an observation *below* the resolved value is drift.
-    FingerprintSimilarity,
-    /// Absolute change in the judge's score against the same baseline. A
-    /// ceiling on `|current - baseline|`.
-    JudgeScoreSwing,
-    /// Normalized Levenshtein distance of the response text. A ceiling.
-    ResponseLevenshteinPct,
-    /// Fractional increase of a `measure:` latency over its baseline. A
-    /// ceiling on `(current - baseline) / baseline`.
-    StepLatencyPctIncrease,
-    /// Fractional increase of a passing `scene:` step's total tokens over its
-    /// last green run with the same model. A ceiling.
-    SceneTokensPctIncrease,
-    /// Fractional increase of the frames a passing `scene:` step took to see
-    /// its success predicate, against the same model. A ceiling.
-    SceneFramesPctIncrease,
-}
-
-impl DriftMetric {
-    /// The metric's key, spelled exactly as the YAML layers spell it.
-    #[must_use]
-    pub const fn key(self) -> &'static str {
-        match self {
-            Self::FingerprintSimilarity => "fingerprint_similarity",
-            Self::JudgeScoreSwing => "judge_score_swing",
-            Self::ResponseLevenshteinPct => "response_levenshtein_pct",
-            Self::StepLatencyPctIncrease => "step_latency_pct_increase",
-            Self::SceneTokensPctIncrease => "scene_tokens_pct_increase",
-            Self::SceneFramesPctIncrease => "scene_frames_pct_increase",
-        }
-    }
-
-    /// Every metric, for exhaustive reporting and tests.
-    #[must_use]
-    pub const fn all() -> [Self; 6] {
-        [
-            Self::FingerprintSimilarity,
-            Self::JudgeScoreSwing,
-            Self::ResponseLevenshteinPct,
-            Self::StepLatencyPctIncrease,
-            Self::SceneTokensPctIncrease,
-            Self::SceneFramesPctIncrease,
-        ]
-    }
-}
-
-impl fmt::Display for DriftMetric {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.key())
-    }
-}
-
-/// A floor threshold — observations below `min` are drift.
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
-pub struct MinThreshold {
-    /// Lowest acceptable observation.
-    pub min: f64,
-}
-
-/// A ceiling threshold — observations above `max` are drift.
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
-pub struct MaxThreshold {
-    /// Highest acceptable observation.
-    pub max: f64,
-}
-
-/// A ceiling on absolute change — swings above `max_delta` are drift.
-#[derive(Debug, Clone, Copy, Deserialize, PartialEq)]
-pub struct MaxDeltaThreshold {
-    /// Highest acceptable absolute change from the baseline.
-    pub max_delta: f64,
-}
-
-/// One layer of the drift threshold hierarchy.
-///
-/// Every field is optional: a layer declares only the metrics it wants to own
-/// and leaves the rest to the layer below it.
-#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq)]
-pub struct DriftThresholds {
-    /// `fingerprint_similarity: { min: … }`.
-    #[serde(default)]
-    pub fingerprint_similarity: Option<MinThreshold>,
-    /// `judge_score_swing: { max_delta: … }`.
-    #[serde(default)]
-    pub judge_score_swing: Option<MaxDeltaThreshold>,
-    /// `response_levenshtein_pct: { max: … }`.
-    #[serde(default)]
-    pub response_levenshtein_pct: Option<MaxThreshold>,
-    /// `step_latency_pct_increase: { max: … }`.
-    #[serde(default)]
-    pub step_latency_pct_increase: Option<MaxThreshold>,
-    /// `scene_tokens_pct_increase: { max: … }`.
-    #[serde(default)]
-    pub scene_tokens_pct_increase: Option<MaxThreshold>,
-    /// `scene_frames_pct_increase: { max: … }`.
-    #[serde(default)]
-    pub scene_frames_pct_increase: Option<MaxThreshold>,
-}
-
-impl DriftThresholds {
-    /// This layer's value for `metric`, if it declares one.
-    #[must_use]
-    pub fn get(&self, metric: DriftMetric) -> Option<f64> {
-        match metric {
-            DriftMetric::FingerprintSimilarity => self.fingerprint_similarity.map(|t| t.min),
-            DriftMetric::JudgeScoreSwing => self.judge_score_swing.map(|t| t.max_delta),
-            DriftMetric::ResponseLevenshteinPct => self.response_levenshtein_pct.map(|t| t.max),
-            DriftMetric::StepLatencyPctIncrease => self.step_latency_pct_increase.map(|t| t.max),
-            DriftMetric::SceneTokensPctIncrease => self.scene_tokens_pct_increase.map(|t| t.max),
-            DriftMetric::SceneFramesPctIncrease => self.scene_frames_pct_increase.map(|t| t.max),
-        }
-    }
-}
 
 /// Top-level shape of an `APP.md` frontmatter block, read for its `version:`
 /// gate and its `drift_defaults:` key. Every other key an APP.md carries —
@@ -175,26 +54,15 @@ struct AppFrontmatter {
 /// an argument rather than a layer, because it is per-step and not per-scenario.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct DriftPolicy {
-    scenario: DriftThresholds,
-    app: DriftThresholds,
-    global: DriftThresholds,
+    /// The scenario's own `drift_thresholds:` — the most specific layer.
+    pub scenario: DriftThresholds,
+    /// The sample's APP.md `drift_defaults:`.
+    pub app: DriftThresholds,
+    /// The `drift-defaults.yaml` the search found.
+    pub global: DriftThresholds,
 }
 
 impl DriftPolicy {
-    /// Assemble the policy from its three layers.
-    #[must_use]
-    pub fn new(
-        scenario: Option<DriftThresholds>,
-        app: Option<DriftThresholds>,
-        global: Option<DriftThresholds>,
-    ) -> Self {
-        Self {
-            scenario: scenario.unwrap_or_default(),
-            app: app.unwrap_or_default(),
-            global: global.unwrap_or_default(),
-        }
-    }
-
     /// The metrics some layer declares — the ones a comparison can resolve.
     /// Anything absent from this list fails closed at [`Self::resolve`] the
     /// moment a comparison needs it.
@@ -271,8 +139,8 @@ impl ThresholdSearch<'_> {
 ///
 /// * [`OracleError::ThresholdsMissing`] when no `drift-defaults.yaml` candidate
 ///   exists; the error lists every path searched.
-/// * [`OracleError::ThresholdsParse`] when a file that exists cannot be read or
-///   deserialized.
+/// * [`OracleError::ThresholdsRead`] when a file that exists cannot be read.
+/// * [`OracleError::ThresholdsParse`] when it cannot be deserialized.
 ///
 /// A metric that no layer declares still fails closed at
 /// [`DriftPolicy::resolve`].
@@ -303,7 +171,11 @@ pub fn load_policy(
     let global = load_drift_defaults(found)?;
     sources.push(found.clone());
 
-    let policy = DriftPolicy::new(scenario, app, Some(global));
+    let policy = DriftPolicy {
+        scenario: scenario.unwrap_or_default(),
+        app: app.unwrap_or_default(),
+        global,
+    };
     info!(
         sources = ?sources,
         declared = ?policy.declared_metrics(),
@@ -316,11 +188,12 @@ pub fn load_policy(
 ///
 /// # Errors
 ///
-/// [`OracleError::ThresholdsParse`] when the file can't be read or parsed.
+/// * [`OracleError::ThresholdsRead`] when the file can't be read.
+/// * [`OracleError::ThresholdsParse`] when it can't be parsed.
 pub fn load_drift_defaults(path: &Path) -> Result<DriftThresholds> {
-    let raw = fs::read_to_string(path).map_err(|source| OracleError::ThresholdsParse {
+    let raw = fs::read_to_string(path).map_err(|source| OracleError::ThresholdsRead {
         path: path.to_path_buf(),
-        reason: source.to_string(),
+        source,
     })?;
     parse_drift_defaults(path, &raw)
 }
@@ -339,14 +212,14 @@ pub fn parse_drift_defaults(path: &Path, raw: &str) -> Result<DriftThresholds> {
         ArtifactKind::DriftDefaults,
         &path.display().to_string(),
         raw,
-        |source| thresholds_parse(path, &source),
+        |source| thresholds_parse(path, source),
     )
 }
 
-fn thresholds_parse(path: &Path, source: &serde_norway::Error) -> RunnerError {
+fn thresholds_parse(path: &Path, source: serde_norway::Error) -> RunnerError {
     OracleError::ThresholdsParse {
         path: path.to_path_buf(),
-        reason: source.to_string(),
+        source,
     }
     .into()
 }
@@ -357,20 +230,23 @@ fn thresholds_parse(path: &Path, source: &serde_norway::Error) -> RunnerError {
 ///
 /// # Errors
 ///
-/// [`OracleError::ThresholdsParse`] when the file exists but can't be read or
-/// its frontmatter can't be deserialized.
+/// * [`OracleError::ThresholdsRead`] when the file exists but can't be read.
+/// * [`OracleError::ThresholdsParse`] when its frontmatter can't be deserialized.
 pub fn load_app_defaults(path: &Path) -> Result<Option<DriftThresholds>> {
     if !path.is_file() {
         return Ok(None);
     }
-    let raw = fs::read_to_string(path).map_err(|source| OracleError::ThresholdsParse {
+    let raw = fs::read_to_string(path).map_err(|source| OracleError::ThresholdsRead {
         path: path.to_path_buf(),
-        reason: source.to_string(),
+        source,
     })?;
     parse_app_defaults(path, &raw)
 }
 
 /// Parse an `APP.md` body for its `drift_defaults:` block.
+///
+/// The keys are read from the `---` front matter the explorer's APP.md files
+/// open with, or, for an APP.md without one, from its first fenced `yaml` block.
 ///
 /// # Errors
 ///
@@ -379,14 +255,14 @@ pub fn load_app_defaults(path: &Path) -> Result<Option<DriftThresholds>> {
 /// * [`RunnerError::UnsupportedVersion`] when its `version:` major is unsupported.
 /// * [`RunnerError::UnknownFields`] for unknown keys inside `drift_defaults:`.
 pub fn parse_app_defaults(path: &Path, markdown: &str) -> Result<Option<DriftThresholds>> {
-    let Some(body) = extract_yaml_block(markdown) else {
+    let Some(body) = front_matter_block(markdown).or_else(|| extract_yaml_block(markdown)) else {
         return Ok(None);
     };
     let parsed: AppFrontmatter = version::from_yaml_str(
         ArtifactKind::AppMd,
         &path.display().to_string(),
         &body,
-        |source| thresholds_parse(path, &source),
+        |source| thresholds_parse(path, source),
     )?;
     Ok(parsed.drift_defaults)
 }
@@ -438,6 +314,33 @@ mod tests {
             ));
         }
         Ok(())
+    }
+
+    /// A file that cannot be read and a file that does not parse are two
+    /// errors, each keeping its cause.
+    #[test]
+    fn read_and_parse_failures_are_distinct() -> TestResult {
+        let dir = tempdir().map_err(|e| e.to_string())?;
+        let unreadable = dir.path().join(DRIFT_DEFAULTS_FILE);
+        fs::create_dir_all(&unreadable).map_err(|e| e.to_string())?;
+        if !matches!(
+            load_drift_defaults(&unreadable),
+            Err(RunnerError::Oracle(OracleError::ThresholdsRead { .. }))
+        ) {
+            return Err("a directory in place of the file is not a ThresholdsRead".to_owned());
+        }
+        let malformed = dir.path().join("malformed.yaml");
+        fs::write(&malformed, "version: 1\nfingerprint_similarity: [\n")
+            .map_err(|e| e.to_string())?;
+        match load_drift_defaults(&malformed) {
+            Err(RunnerError::Oracle(OracleError::ThresholdsParse { source, .. })) => {
+                if source.location().is_none() {
+                    return Err("the parse error lost its location".to_owned());
+                }
+                Ok(())
+            }
+            other => Err(format!("expected ThresholdsParse, got {other:?}")),
+        }
     }
 
     #[test]

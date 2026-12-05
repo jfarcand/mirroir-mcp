@@ -69,11 +69,15 @@ impl RunnerError {
         }
     }
 
-    /// The process exit code for this failure: [`EXIT_INCONCLUSIVE`] when
+    /// The process exit code for this failure: `128 + <signal number>` for
+    /// [`RunnerError::Interrupted`] (130 for Ctrl-C, 143 for `SIGTERM`, as a
+    /// shell reports a process the signal killed), [`EXIT_INCONCLUSIVE`] when
     /// [`Self::is_inconclusive`], [`EXIT_FAIL`] for everything else.
     #[must_use]
     pub const fn exit_code(&self) -> u8 {
-        if self.is_inconclusive() {
+        if let Self::Interrupted { signal } = self {
+            signal.exit_code()
+        } else if self.is_inconclusive() {
             EXIT_INCONCLUSIVE
         } else {
             EXIT_FAIL

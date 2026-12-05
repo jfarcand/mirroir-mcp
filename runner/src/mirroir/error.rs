@@ -42,16 +42,42 @@ pub enum MirroirError {
         reason: String,
     },
 
-    /// A plan entry declares more than one archetype. Cross-archetype
-    /// composition is on the roadmap but not implemented in v1.
+    /// A plan entry declares more than one archetype. An entry composes
+    /// exactly one archetype into its `.build/<name>/` sample; one that names
+    /// several is refused rather than composed from the first.
     #[error(
-        "plan entry `{entry_name}` declares {count} archetypes; v1 supports exactly one (cross-archetype composition is planned)"
+        "plan entry `{entry_name}` declares {count} archetypes; a plan entry composes exactly one"
     )]
     CompositionUnsupported {
         /// `name` field of the offending plan entry.
         entry_name: String,
         /// Number of archetypes declared.
         count: usize,
+    },
+
+    /// Two plan entries share a name. The name is the entry's
+    /// `.mirroir/.build/<name>/` directory, so the second would overwrite the
+    /// first's composed sample.
+    #[error("plan entry name `{entry_name}` is declared twice; entry names must be unique")]
+    DuplicatePlanEntry {
+        /// The repeated name.
+        entry_name: String,
+    },
+
+    /// A plan entry's name, or one of its flows, is not a single path
+    /// component. Both become file names under `.mirroir/.build/`, so a `/`,
+    /// a `\`, `.`, `..` or an empty value would write outside the entry's
+    /// directory.
+    #[error(
+        "plan entry `{entry_name}`: {field} `{value}` must be one path component (no `/`, `\\`, `.` or `..`)"
+    )]
+    UnsafePlanEntryPath {
+        /// The entry the value belongs to.
+        entry_name: String,
+        /// `name` or `flows`.
+        field: &'static str,
+        /// The refused value.
+        value: String,
     },
 
     /// A plan entry has both `archetypes:` and `local:` set, or neither.
@@ -102,16 +128,28 @@ pub enum MirroirError {
         total: usize,
     },
 
-    /// The composed `.build/<sample>/` could not be built for the named sample.
-    #[error("compose failed for sample `{sample}`: {context}")]
-    ComposeFailed {
+    /// An archetype plan entry reached composition without the archetype
+    /// its reference resolved to.
+    #[error("compose failed for sample `{sample}`: its archetype was not resolved")]
+    ArchetypeUnresolved {
         /// Plan entry name being composed.
         sample: String,
-        /// Human-readable description of the compose step that failed.
-        context: String,
-        /// Underlying I/O error from the compose subprocess (file write, etc.).
-        #[source]
-        source: io::Error,
+    },
+
+    /// A plan entry's `flows:` names a flow its archetype has no scenario for.
+    #[error(
+        "compose failed for sample `{sample}`: flow `{flow}` is not provided by archetype `{archetype}` ({} missing)",
+        path.display()
+    )]
+    FlowNotProvided {
+        /// Plan entry name being composed.
+        sample: String,
+        /// The flow the entry names.
+        flow: String,
+        /// The archetype's manifest name.
+        archetype: String,
+        /// The scenario file the flow would live at.
+        path: PathBuf,
     },
 
     /// The lockfile drifted from `mirroir.yaml` and the run mode is `--locked`.
@@ -199,6 +237,39 @@ pub enum MirroirError {
         installed: String,
         /// The commit `pack install` fetched.
         incoming: String,
+    },
+
+    /// `git` could not be started.
+    #[error("cannot run `git {args}` in {cwd}")]
+    GitSpawn {
+        /// The arguments, space-joined.
+        args: String,
+        /// The directory git was run in.
+        cwd: PathBuf,
+        /// Why the spawn failed.
+        #[source]
+        source: io::Error,
+    },
+
+    /// `git` ran and failed: a non-zero exit, a signal, or no exit within
+    /// its deadline (it was then killed with its process group).
+    #[error("`git {args}` in {cwd} ended with {outcome}: {stderr}")]
+    GitFailed {
+        /// The arguments, space-joined.
+        args: String,
+        /// The directory git was run in.
+        cwd: PathBuf,
+        /// How it ended: `exit code 128`, a signal, or the missed deadline.
+        outcome: String,
+        /// What git printed on stderr, trimmed.
+        stderr: String,
+    },
+
+    /// A directory that should be the root of a git checkout has no `.git`.
+    #[error("{dir} is not a git checkout root")]
+    NotACheckout {
+        /// The directory.
+        dir: PathBuf,
     },
 
     /// `HOME` environment variable is not set; can't locate `~/.mirroir/`.

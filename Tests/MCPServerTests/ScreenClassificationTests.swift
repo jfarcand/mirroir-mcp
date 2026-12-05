@@ -22,7 +22,7 @@ import XCTest
 
 final class ScreenClassificationTests: XCTestCase {
 
-    private let definitions = ComponentCatalog.definitions
+    private let definitions = ComponentLoader.loadAll()
 
     private func screen() -> ScreenClassification.CapturedScreen {
         ScreenClassification.CapturedScreen(

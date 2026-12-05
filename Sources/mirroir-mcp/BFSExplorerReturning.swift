@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: BFSExplorer `.returning` phase — edge-type-aware backtracking toward root.
-// ABOUTME: Extracted from BFSBacktrackVerifier.swift to stay under the 500-line limit.
+// ABOUTME: A modal is dismissed, a tab returns to the root tab, an external edge goes Home; otherwise it taps back.
 
 import Foundation
 import HelperLib
@@ -68,7 +68,7 @@ extension BFSExplorer {
                         handled = true
                     } else {
                         // For tabs, find the source screen's tab element
-                        let tabBarZone = windowSize.height * EdgeClassifier.tabBarZoneFraction
+                        let tabBarZone = windowSize.height * NavigationHintDetector.tabBarZoneFraction
                         if let tabElement = sourceNode.elements.first(where: { $0.tapY >= tabBarZone }) {
                             _ = input.tap(x: tabElement.tapX, y: tabElement.tapY)
                             usleep(EnvConfig.stepSettlingDelayMs * 1000)
@@ -80,9 +80,13 @@ extension BFSExplorer {
                 // Toggle doesn't need backtrack action, just proceed
                 handled = true
             case .external, .dead:
-                _ = input.pressKey(keyName: "h", modifiers: ["command", "shift"])
-                usleep(EnvConfig.stepSettlingDelayMs * 1000)
-                handled = true
+                // Leave for the Home Screen. A Home press that failed falls to tap-back.
+                let home = ExplorerUtilities.pressHome(bridge: bridge, input: input, describer: describer)
+                if case .failed = home {
+                    handled = false
+                } else {
+                    handled = true
+                }
             case .push, .same:
                 break
             }

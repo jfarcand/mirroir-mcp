@@ -20,25 +20,15 @@ use std::path::Path;
 
 use crate::error::Result;
 use crate::mirroir::error::MirroirError;
-use crate::parser::mirroir::{DefaultScenarioSet, Plan, PlanEntry};
-use crate::replay::ScenarioSet;
+use crate::parser::mirroir::{Plan, PlanEntry};
+use crate::parser::scenario_set::{ScenarioSet, populated_tiers};
 
 /// Resolve the effective scenario set. An explicit CLI `--scenarios` choice
 /// always wins; when the user did not pass one (`None`), the config's
 /// `default_set` is honored, falling back to `MustPass`.
 #[must_use]
-pub const fn select_set(
-    config_default: Option<DefaultScenarioSet>,
-    cli: Option<ScenarioSet>,
-) -> ScenarioSet {
-    if let Some(set) = cli {
-        return set;
-    }
-    match config_default {
-        Some(DefaultScenarioSet::MustPass) | None => ScenarioSet::MustPass,
-        Some(DefaultScenarioSet::NiceToPass) => ScenarioSet::NiceToPass,
-        Some(DefaultScenarioSet::All) => ScenarioSet::All,
-    }
+pub fn select_set(config_default: Option<ScenarioSet>, cli: Option<ScenarioSet>) -> ScenarioSet {
+    cli.or(config_default).unwrap_or(ScenarioSet::MustPass)
 }
 
 /// The plan entries `selected` leaves out of the run entirely.
@@ -89,17 +79,10 @@ pub fn ensure_selection_runs_something(
         }
         .into());
     }
-    let mut populated: Vec<&str> = Vec::with_capacity(2);
-    if !plan.must_pass.is_empty() {
-        populated.push("must_pass");
-    }
-    if !plan.nice_to_pass.is_empty() {
-        populated.push("nice_to_pass");
-    }
     Err(MirroirError::SelectionMatchedNothing {
         selected: selected.label().to_owned(),
         total,
-        populated: populated.join(", "),
+        populated: populated_tiers(!plan.must_pass.is_empty(), !plan.nice_to_pass.is_empty()),
     }
     .into())
 }
@@ -110,8 +93,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use super::{
-        DefaultScenarioSet, Plan, ScenarioSet, ensure_selection_runs_something, select_set,
-        set_filtered_entries,
+        Plan, ScenarioSet, ensure_selection_runs_something, select_set, set_filtered_entries,
     };
     use crate::error::RunnerError;
     use crate::mirroir::error::MirroirError;
@@ -129,7 +111,6 @@ mod tests {
                 command: "true".to_owned(),
                 cwd: None,
                 env: HashMap::new(),
-                timeout_s: None,
                 boot_once: true,
                 boot_ready_port: None,
                 boot_ready_timeout_s: None,
@@ -144,18 +125,18 @@ mod tests {
 
     #[test]
     fn explicit_cli_choice_wins_over_config_default() {
-        let resolved = select_set(Some(DefaultScenarioSet::MustPass), Some(ScenarioSet::All));
+        let resolved = select_set(Some(ScenarioSet::MustPass), Some(ScenarioSet::All));
         assert!(matches!(resolved, ScenarioSet::All));
     }
 
     #[test]
     fn config_default_honored_when_cli_absent() {
         assert!(matches!(
-            select_set(Some(DefaultScenarioSet::All), None),
+            select_set(Some(ScenarioSet::All), None),
             ScenarioSet::All
         ));
         assert!(matches!(
-            select_set(Some(DefaultScenarioSet::NiceToPass), None),
+            select_set(Some(ScenarioSet::NiceToPass), None),
             ScenarioSet::NiceToPass
         ));
     }

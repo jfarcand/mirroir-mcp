@@ -255,3 +255,25 @@ fn piped_output_carries_no_escape_codes() -> Result<(), String> {
     }
     Ok(())
 }
+
+/// Logs go to stderr, so stdout stays free for a command's result: a refused
+/// scenario's error and the startup line never reach stdout.
+#[test]
+fn logs_are_written_to_stderr_not_stdout() -> Result<(), String> {
+    let sandbox = Sandbox::new()?;
+    let scenario = sandbox.scenario("bad.yaml", "version: 1\nname: [unclosed\n")?;
+    let run = sandbox.run(&["--validate", &scenario])?;
+    if !run.is_failure() || !run.stdout.is_empty() {
+        return Err(format!(
+            "expected a failure with an empty stdout, got {:?}\nstdout: {}",
+            run.code, run.stdout
+        ));
+    }
+    if !run.stderr.contains("mirroir-run failed") || !run.stderr.contains("error.sources") {
+        return Err(format!(
+            "stderr does not carry the failure and its cause:\n{}",
+            run.stderr
+        ));
+    }
+    Ok(())
+}

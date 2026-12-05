@@ -21,10 +21,6 @@ import Darwin
 import Foundation
 import HelperLib
 
-/// Global reference to the recording run loop, used by the SIGINT handler
-/// (C function pointers cannot capture local variables).
-nonisolated(unsafe) var recordingRunLoop: CFRunLoop?
-
 /// Configuration parsed from `record` subcommand arguments.
 struct RecordConfig: Equatable {
     /// Where the walk comes from.
@@ -152,7 +148,7 @@ enum RecordCommand {
         let bridge = MirroringBridge()
 
         // A paused session is freed first, the way every MCP input tool does.
-        if let refusal = IPhoneMirroringTarget.input(bridge: bridge).ensureConnected(tag: "record") {
+        if let refusal = IPhoneMirroringTarget.input(bridge: bridge, launchPolicy: nil).ensureConnected(tag: "record") {
             fputs("Error: \(refusal)\n", stderr)
             fputs("Start iPhone Mirroring and connect your device before recording.\n", stderr)
             return nil
@@ -165,7 +161,7 @@ enum RecordCommand {
 
         let capture = ScreenCapture(bridge: bridge)
         let describer = ScreenDescriber(
-            bridge: bridge, capture: capture, textRecognizer: MirroirMCP.buildTextRecognizer())
+            bridge: bridge, capture: capture, textRecognizer: TargetAssembly.textRecognizer())
         guard startApp(appName, bridge: bridge, describer: describer, capture: capture) else {
             return nil
         }
@@ -182,18 +178,8 @@ enum RecordCommand {
             return nil
         }
 
-        // Install SIGINT handler to stop the run loop gracefully.
-        // Store the run loop reference in a global so the C callback can access it
-        // (C function pointers cannot capture context).
-        recordingRunLoop = CFRunLoopGetCurrent()
-        signal(SIGINT) { _ in
-            if let rl = recordingRunLoop {
-                CFRunLoopStop(rl)
-            }
-        }
-
         // Run the event loop until Ctrl+C
-        CFRunLoopRun()
+        SignalStoppedRunLoop.run(stoppedBy: SIGINT)
 
         fputs("\n", stderr)
         let (steps, finalScreen) = recorder.stop()
@@ -221,7 +207,7 @@ enum RecordCommand {
         let executor = StepExecutor(
             bridge: bridge,
             input: FocusObservingInput(
-                wrapping: IPhoneMirroringTarget.input(bridge: bridge, pasteVerifier: describer),
+                wrapping: IPhoneMirroringTarget.input(bridge: bridge, pasteVerifier: describer, launchPolicy: nil),
                 bridge: bridge),
             describer: describer, capture: capture,
             config: .default)
@@ -252,11 +238,7 @@ enum RecordCommand {
 
         var i = 0
         func value(for flag: String) throws -> String {
-            i += 1
-            guard i < args.count, !args[i].isEmpty else {
-                throw CLIArgumentError.missingValue(flag: flag)
-            }
-            return args[i]
+            try CLIArguments.value(after: flag, in: args, at: &i)
         }
 
         while i < args.count {

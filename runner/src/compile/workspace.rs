@@ -21,6 +21,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use tokio::fs;
+#[cfg(unix)]
+use tokio::fs::symlink as symlink_dir;
+#[cfg(windows)]
+use tokio::fs::symlink_dir;
 use tracing::debug;
 
 use crate::compile::error::PlaywrightError;
@@ -196,21 +200,13 @@ async fn link_playwright_home(workspace_root: &Path) -> Result<()> {
         return Ok(());
     }
     let dst = workspace_root.join("node_modules");
-    #[cfg(unix)]
-    {
-        fs::symlink(&src, &dst)
-            .await
-            .map_err(|source| PlaywrightError::Workspace {
-                context: format!("symlink {} → {}", src.display(), dst.display()),
-                source,
-            })?;
-        debug!(src = %src.display(), dst = %dst.display(), "linked playwright home");
-    }
-    #[cfg(not(unix))]
-    {
-        // Non-unix platforms aren't a target right now; left as a no-op.
-        let _ = (src, dst);
-    }
+    symlink_dir(&src, &dst)
+        .await
+        .map_err(|source| PlaywrightError::Workspace {
+            context: format!("symlink {} → {}", src.display(), dst.display()),
+            source,
+        })?;
+    debug!(src = %src.display(), dst = %dst.display(), "linked playwright home");
     Ok(())
 }
 

@@ -7,9 +7,9 @@ All 45 tools exposed by the MCP server. Mutating tools require [permission](perm
 | Tool | Parameters | Description |
 |------|-----------|-------------|
 | `screenshot` | `settle_ms`?, `scale`?, `region`? | Capture the iPhone screen as a PNG, with a line stating its pixel size, the window points it shows, and the pixels-per-point factor |
-| `describe_screen` | `scroll`?, `max_scrolls`?, `at`?, `omit_screenshot`?, `query`?, `text_only`?, `settle_ms`? | Analyze the screen and return UI elements with tap coordinates plus a grid-overlaid screenshot. Uses local OCR or AI vision depending on `screenDescriberMode`. `scroll: true` does a full-page scroll to capture all elements, up to `max_scrolls` scrolls, at the point `at` for a list inside the screen, and says why it stopped. `omit_screenshot: true` returns text only (no image). `query` lists only elements whose text contains it (case- and accent-insensitive; icons omitted), and `text_only: true` drops the coordinates, so reading one value costs a line or two. `settle_ms` sets how long to wait for the screen to stop changing first. |
+| `describe_screen` | `scroll`?, `max_scrolls`?, `at`?, `omit_screenshot`?, `query`?, `text_only`?, `settle_ms`? | Analyze the screen and return UI elements with tap coordinates plus a grid-overlaid screenshot. Uses local OCR or AI vision depending on `screenDescriberMode`. `scroll: true` does a full-page scroll to capture all elements, up to `max_scrolls` scrolls (at most 50), at the point `at` for a list inside the screen, and says why it stopped. `omit_screenshot: true` returns text only (no image). `query` lists only elements whose text contains it (case- and accent-insensitive; icons omitted), and `text_only: true` drops the coordinates, so reading one value costs a line or two. `settle_ms` sets how long to wait for the screen to stop changing first. |
 | `listen` | `seconds`?, `language`? | Hear what the phone plays, as text: records the sound iPhone Mirroring plays for up to `seconds` (1 to 60, default 10; it stops early when nothing plays from the start or once the sound has ended) and transcribes it on the Mac in `language` (BCP-47, default the Mac's). Read-only; needs macOS 26. See [Listening](#listening). |
-| `start_recording` | `output_path`? | Start video recording of the mirrored screen |
+| `start_recording` | `file_name`?, `max_seconds`? | Start video recording of the mirrored screen into mirroir's recordings folder; stops by itself after `max_seconds` (at most 600) |
 | `stop_recording` | — | Stop recording and return the .mov file path. A recording that already ended on its own (display sleep can end it) still returns its file, with a note that the video stops early; `start_recording` refuses to start another until that file is collected |
 | `tap` | `text`? and `index`?, or `x`, `y`; `image_size`?, `image_region`?, `cursor_mode`?, `expect`? or `expect_change`?, `expect_timeout`? | Tap visible text found by OCR (`text`; a miss lists the text on screen; `index` picks the second or later match in reading order when the text shows more than once), or tap at coordinates relative to the mirroring window. With `image_size`, `x` and `y` are a position in a screenshot and are converted to window points See [Expectations](#expectations). |
 | `double_tap` | `x`, `y`, `cursor_mode`? | Two rapid taps for zoom/text selection |
@@ -24,29 +24,29 @@ All 45 tools exposed by the MCP server. Mutating tools require [permission](perm
 | `press_key` | `key`, `modifiers`?, `expect`? or `expect_change`?, `expect_timeout`? | Send a special key (return, escape, tab, delete, space, arrows) with optional modifiers (command, shift, option, control). See [Expectations](#expectations). |
 | `shake` | — | Trigger shake gesture (Ctrl+Cmd+Z) for undo/dev menus |
 | `launch_app` | `name` | Open app by name via Spotlight search. With `macSpotlightLaunch` on (off by default; macOS 27), it first sets the name in the Mac's own Spotlight (through Accessibility, not typed) and clicks the row that reads exactly `<name>.app — From iPhone`, then confirms the iPhone screen changed; the click goes only where Spotlight's window is front-most, and the pointer goes back where it was. A Mac app with the same name (e.g. Spotify.app, or a Chrome web app) hides that row, and Apple's own apps have none, so those go through the iPhone's Spotlight, as does any launch the Mac step cannot confirm; a Mac panel that would not close stops the launch with nothing typed. In the iPhone's Spotlight it opens the top result only when it is an app (tapping its tile, or Return when no tile is read), so a missing app fails instead of opening a web or App Store result. When Spotlight never shows the typed name (on iOS 26 it can take typing only once per iPhone Mirroring session), it closes Spotlight and taps the Home Screen icon labeled exactly `name` on the page Home shows (no page is turned); apps on other pages, in folders, the Dock or only the App Library are not found that way |
-| `open_url` | `url` | Open URL in Safari |
+| `open_url` | `url` | Open URL in Safari; while `blockedApps` or driving mode is set, only http and https |
 | `press_home` | — | Go to home screen. Like `press_app_switcher` and `spotlight`, it frees a paused session first and fails when the session is still paused, since iPhone Mirroring's menu answers without the iPhone receiving anything |
 | `press_app_switcher` | — | Open app switcher |
 | `press_back` | — | Navigate back by OCR-tapping the `<` back chevron, with a canonical-position fallback; on a macOS app target it presses Cmd+[. The reply names which was done and whether the screen changed; a press that left the screen unchanged is an error |
 | `spotlight` | — | Open Spotlight search |
-| `scroll_to` | `label`, `direction`?, `at`?, `max_scrolls`? | Scroll until a text element becomes visible via OCR; reports why it stopped when the text never shows |
+| `scroll_to` | `label`, `direction`?, `at`?, `max_scrolls`? | Scroll until a text element becomes visible via OCR (at most 50 scrolls); reports why it stopped when the text never shows |
 | `scroll_to_top` | `max_taps`? | Tap the status-bar clock (found by OCR; when a read misses it, the screen is read again, then the status bar alone enlarged; refused when none shows) until two taps in a row change nothing, so the list is at its top (default 5 taps). A screen that ignores status-bar taps reads as already at its top |
 | `read_clipboard` | `select_all`?, `timeout`? | Copy on the iPhone (Cmd+A first with `select_all`, then Cmd+C) and return the text Universal Clipboard brings to the Mac, exactly, with no OCR. Fails when nothing arrives from the phone, never returning what the Mac's clipboard held before. Overwrites both clipboards; needs Handoff on both devices ([troubleshooting](troubleshooting.md#common-issues)). iPhone targets only |
 | `reset_app` | `name` | Force-quit an app via the App Switcher |
 | `restart_mirroring` | `timeout`? | Quit iPhone Mirroring on the Mac, open it again and wait until it is connected (default 60 s). For input that stops landing. It ends the session, so ask the user first. An app that is not running is not opened; when it opens without connecting, the reply says what its window asks for |
-| `measure` | `action`, `until`, `max_seconds`?, `name`? | Time a screen transition after an action |
+| `measure` | `action`, `until`, `max_seconds`?, `name`? | Time a screen transition after an action (`tap:Label`, `launch:App` or `press_key:return`). The action also needs its own tool's permission: `tap`, `launch_app` or `press_key` |
 | `run_steps` | `steps`, `task`? | Run several proven steps in one call, in the [step grammar](#step-types) (`"tap: <text on screen>"`, `"tap: @324,113"` for a point, `"tap: Edit [2]"` for the second "Edit", `"type: calculator"`, `"wait_for: Get"`, `"home"`). Every step is checked against the permission policy before the first runs; the run stops at the first failure and the reply ends with the text on screen With `task` (a few words, one line, no double quotes), a run whose every step passed is added to that task, and the reply ends with a SKILL.md draft of every passing run given the same `task` since the server started, ready to save under `~/.mirroir-mcp/skills/`. A failed run is not added. The server keeps 20 tasks and 200 steps per task, in memory only. |
 | `set_network` | `mode` | Toggle network settings (airplane, Wi-Fi, cellular) via Control Center on iOS 27, else Settings |
 | `get_orientation` | — | Report portrait/landscape and window dimensions |
 | `status` | — | Connection state, window geometry, and device readiness |
 | `check_health` | — | Comprehensive setup diagnostic: mirroring, screen capture, text recognition, and the Accessibility and event-posting grants input needs |
-| `list_skills` | — | List available skills (SKILL.md and YAML) from project-local and global config dirs. A file is listed when it names `name` and `app` (a SKILL.md in its front matter; a YAML skill with steps too), so READMEs, `APP.md` files and patterns in the same tree are not; a YAML skill with the same name and app as a SKILL.md is listed once, as the SKILL.md |
-| `get_skill` | `name` | Read a skill file (SKILL.md or YAML) with ${VAR} env substitution. Appends compilation status. |
-| `generate_skill` | `action`, `app_name`?, `goal`?, `goals`?, `arrived_via`?, `action_type`?, `max_depth`?, `max_screens`?, `max_time`?, `strategy`?, `fresh`?, `seed`?, `skip_calibration`?, `explorer`?, `emit`?, `output_dir`? | Generate a SKILL.md by exploring an app. Session-based: start → capture → finish. `action: "explore"` runs autonomous exploration — `explorer: "bfs"` (default) or `"dfs"`. `fresh: false` resumes a persisted navigation graph; `seed` makes exploration ordering deterministic. `emit: true` (on `finish` / `explore`) also writes a runnable iOS leg into the consumer repo's `.mirroir/apps/<app>/` — see [Web and iOS in one scenario](web-and-ios.md); `output_dir` names the repo root when the server is not running from it. `save_compiled` and `mirroir record` write the same tree. |
+| `list_skills` | — | List available SKILL.md skills from project-local and global config dirs. A file is listed when its front matter names `name` and `app`, so READMEs, `APP.md` files and patterns in the same tree are not, nor is any `.yaml` file |
+| `get_skill` | `name` | Read a SKILL.md with ${VAR} env substitution. Appends compilation status. The name must stay inside the skill folders. Over `mirroir-mcp serve` only the skill's own `${VAR:-default}` values are filled, never this Mac's environment. |
+| `generate_skill` | `action`, `app_name`?, `goal`?, `goals`?, `arrived_via`?, `action_type`?, `max_depth`?, `max_screens`?, `max_time`?, `strategy`?, `fresh`?, `seed`?, `skip_calibration`?, `emit`?, `output_dir`? | Generate a SKILL.md by exploring an app. Session-based: start → capture → finish. `action: "explore"` runs autonomous breadth-first exploration. `fresh: false` resumes a persisted navigation graph; `seed` makes exploration ordering deterministic. `emit: true` (on `finish` / `explore`) also writes a runnable iOS leg into the consumer repo's `.mirroir/apps/<app>/` — see [Web and iOS in one scenario](web-and-ios.md); `output_dir` names the repo root when the server is not running from it; over `mirroir-mcp serve` it must already hold a `.mirroir/` directory. `save_compiled` and `mirroir record` write the same tree. |
 | `list_targets` | — | List all configured automation targets with status, window size, and the tools each one lacks |
 | `switch_target` | `target` | Switch active target for subsequent tool calls |
 | `classify_screen` | `target`? | Group the current screen's OCR elements into UI components with an AI model: each component, its definition, and the elements it covers. Read-only |
-| `calibrate_component` | `component_path`, `target`?, `scroll`? | Test a component definition (.md) against the current screen and return a diagnostic report |
+| `calibrate_component` | `component_path`, `target`?, `scroll`? | Test a component definition (.md) against the current screen and return a diagnostic report; never resumes a paused session. Over `mirroir-mcp serve` the file must be inside the component folders |
 | `record_step` | `step_index`, `type`, `label`?, `tap_x`?, `tap_y`?, `match_strategy`?, `elapsed_ms`?, `scroll_count`?, `scroll_direction`? | Record a compiled step during AI-driven skill execution; a tap with coordinates and no label also records the screen it led to, which replay must reach, and is refused when that screen is the one before the tap |
 | `get_notes` | `topic`? | Read the notes an agent saved in earlier sessions about an app; without `topic`, list the topics that have notes |
 | `save_note` | `topic`, `note`, `replaces`? | Save one short dated note for future sessions under a topic, usually the app's name |
@@ -177,7 +177,7 @@ This is the most environment-dependent tool: it relies on the Control Center and
 
 ## Skills
 
-Skills are files that describe multi-step test flows as intents, not scripts. They can be written in **SKILL.md** format (YAML front matter + markdown body — the recommended format) or **YAML** format (legacy). The server provides two readonly tools for skill discovery and reading — the AI is the execution engine that interprets steps and calls existing MCP tools.
+Skills are files that describe multi-step test flows as intents, not scripts. A skill is a **SKILL.md**: YAML front matter, prose steps an AI follows, and a `## Replay` block of the same steps that `mirroir test` runs without one. The server provides two readonly tools for skill discovery and reading — the AI is the execution engine that interprets steps and calls existing MCP tools.
 
 ### Why AI Execution?
 
@@ -192,13 +192,13 @@ Steps like `tap: "Email"` don't specify coordinates — the AI calls `describe_s
 
 Patterns (`patterns/elements`, `patterns/screens`, `patterns/apps`, `drift-defaults.yaml`) are read from the mirroir-skills checkout: `$MIRROIR_SKILLS` when set (`mirroir-run` sets it on every `mirroir-mcp test` it starts), then the two directories above, then a `mirroir-skills` checkout beside the working directory. Emitting a `.mirroir/` scenario refuses to run when none of them holds `patterns/elements/text-cleanup.md`: its landmarks are cleaned with those rules.
 
-Both directories are scanned recursively, so you can organize skills into subdirectories (e.g. `apps/slack/send-message.md`). Project-local skills with the same relative path override global ones. When both a `.md` and `.yaml` file exist with the same stem name, the `.md` file takes precedence.
+Both directories are scanned recursively, so you can organize skills into subdirectories (e.g. `apps/slack/send-message.md`). Project-local skills with the same relative path override global ones. The directories hold SKILL.md skills only: a `.yaml` file there is no skill.
 
-### SKILL.md Format (Recommended)
+### SKILL.md Format
 
-SKILL.md uses YAML front matter for metadata and a markdown body with natural-language steps. This is what AI agents natively understand — no YAML step syntax to learn.
+SKILL.md uses YAML front matter for metadata and a markdown body with natural-language steps, which is what AI agents natively understand. Its `## Replay` section holds one fenced `yaml` block, `steps:` and the step list, for the CLI: `mirroir test` replays a fresh `.compiled.json` when there is one, else this block, and refuses a SKILL.md with neither, naming the missing block.
 
-```markdown
+````markdown
 ---
 version: 1
 name: Login Flow
@@ -217,9 +217,22 @@ Test the login screen with valid credentials.
 5. Tap "Sign In"
 6. Verify "Welcome" is visible
 7. Screenshot: "final_state"
-```
 
-Convert existing YAML skills with `mirroir migrate`:
+## Replay
+
+```yaml
+steps:
+  - launch: "Expo Go"
+  - wait_for: "Email"
+  - tap: "Email"
+  - type: "${TEST_EMAIL}"
+  - tap: "Sign In"
+  - assert_visible: "Welcome"
+  - screenshot: "final_state"
+```
+````
+
+Convert YAML skills with `mirroir migrate`, which writes the prose and a `## Replay` block holding the YAML steps verbatim:
 
 ```bash
 mirroir migrate skill.yaml                            # convert a single file
@@ -228,7 +241,9 @@ mirroir migrate --output-dir ./converted/ skill.yaml  # write .md files to alter
 mirroir migrate --dry-run skill.yaml                  # preview without writing
 ```
 
-### YAML Format (Legacy)
+### Step Files
+
+A `.yaml` step file runs when `mirroir test` is given its path (CI fixtures, the `ios` block `mirroir-run` hands over), in the same step grammar:
 
 ```yaml
 name: Login Flow
@@ -321,7 +336,7 @@ See [Patterns & Skills](components.md) for element patterns, screen recipes, APP
 
 ### Variable Substitution
 
-`${VAR}` placeholders are resolved from environment variables when `get_skill` reads the file (both SKILL.md and YAML formats). Use `${VAR:-default}` to provide a fallback value when the variable is unset. Unresolved variables without defaults are left as-is so the AI can flag them.
+`${VAR}` placeholders are resolved from environment variables when `get_skill` reads the file (the prose steps and the `## Replay` block alike). Use `${VAR:-default}` to provide a fallback value when the variable is unset. Unresolved variables without defaults are left as-is so the AI can flag them.
 
 ```yaml
 - type: "${RECIPIENT:-Phil Tremblay}"   # uses env var, falls back to "Phil Tremblay"

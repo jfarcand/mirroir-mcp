@@ -78,13 +78,13 @@ enum AIAgentRegistry {
         "claude-haiku-5-5": anthropicAgent(model: "claude-haiku-5-5"),
         "gpt-5.3": AgentConfig(
             name: "gpt-5.3", mode: .api, provider: .openai,
-            model: "gpt-5.3", apiKeyEnvVar: "OPENAI_API_KEY",
-            baseURL: "https://api.openai.com", systemPrompt: nil,
+            model: ProviderType.openai.defaultModel, apiKeyEnvVar: "OPENAI_API_KEY",
+            baseURL: ProviderType.openai.defaultBaseURL, systemPrompt: nil,
             maxTokens: EnvConfig.defaultAIMaxTokens, command: nil, args: nil),
         "embacle": AgentConfig(
             name: "embacle", mode: .api, provider: .embacle,
             model: defaultAgentModel, apiKeyEnvVar: nil,
-            baseURL: "http://localhost:3000", systemPrompt: nil,
+            baseURL: ProviderType.embacle.defaultBaseURL, systemPrompt: nil,
             maxTokens: EnvConfig.defaultAIMaxTokens, command: nil, args: nil),
         // `claude:sonnet` selects embacle-server's Claude Code runner, which
         // passes `sonnet` to `claude --model` (the runner's accepted aliases
@@ -94,16 +94,16 @@ enum AIAgentRegistry {
         "embacle:claude": AgentConfig(
             name: "embacle:claude", mode: .api, provider: .embacle,
             model: "claude:sonnet", apiKeyEnvVar: nil,
-            baseURL: "http://localhost:3000", systemPrompt: nil,
+            baseURL: ProviderType.embacle.defaultBaseURL, systemPrompt: nil,
             maxTokens: EnvConfig.defaultAIMaxTokens, command: nil, args: nil),
     ]
 
-    /// A built-in Anthropic agent named after the Messages API model id it sends.
+    /// A built-in Anthropic agent named after the model id it sends.
     private static func anthropicAgent(model: String) -> AgentConfig {
         AgentConfig(
             name: model, mode: .api, provider: .anthropic,
             model: model, apiKeyEnvVar: "ANTHROPIC_API_KEY",
-            baseURL: "https://api.anthropic.com", systemPrompt: nil,
+            baseURL: ProviderType.anthropic.defaultBaseURL, systemPrompt: nil,
             maxTokens: EnvConfig.anthropicMaxTokens, command: nil, args: nil)
     }
 
@@ -151,7 +151,7 @@ enum AIAgentRegistry {
             return AgentConfig(
                 name: name, mode: .api, provider: .ollama,
                 model: modelName, apiKeyEnvVar: nil,
-                baseURL: "http://localhost:11434", systemPrompt: nil,
+                baseURL: ProviderType.ollama.defaultBaseURL, systemPrompt: nil,
                 maxTokens: EnvConfig.defaultAIMaxTokens, command: nil, args: nil)
         }
 
@@ -272,16 +272,7 @@ enum AIAgentRegistry {
                 systemPrompt: config.systemPrompt)
         case .api:
             guard let provider = config.provider else { return nil }
-            switch provider {
-            case .anthropic:
-                return AnthropicProvider(config: config)
-            case .openai:
-                return OpenAIProvider(config: config)
-            case .ollama:
-                return OllamaProvider(config: config)
-            case .embacle:
-                return EmbacleProvider(config: config)
-            }
+            return ChatCompletionProvider(config: config, provider: provider)
         }
     }
 }
@@ -297,8 +288,8 @@ let defaultAgentBaseURL = "http://localhost:3000"
 /// obeys.
 let defaultAgentModel = "claude-sonnet-5.5"
 
-/// Messages API model id of the built-in Anthropic agent of the same name, and the
-/// model `AnthropicProvider` sends when an Anthropic profile names none.
+/// Model id of the built-in Anthropic agent of the same name, and the model an
+/// Anthropic profile asks for when it names none.
 let defaultAnthropicModel = "claude-opus-5-5"
 
 /// Pull the assistant text out of an OpenAI-compatible chat completions body.

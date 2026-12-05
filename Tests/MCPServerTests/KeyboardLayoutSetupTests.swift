@@ -54,4 +54,45 @@ final class KeyboardLayoutSetupTests: XCTestCase {
     func testAnUnknownNameIsReported() {
         XCTAssertEqual(KeyboardLayoutSet.unknownNames(["Klingon", "Canadian-CSA"]), ["Klingon"])
     }
+
+    // MARK: - Saving
+
+    private func settingsFile(_ content: String?) throws -> String {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("configure-\(UUID().uuidString)").path
+        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(atPath: directory) }
+        let path = directory + "/settings.json"
+        if let content { try content.write(toFile: path, atomically: true, encoding: .utf8) }
+        return path
+    }
+
+    func testSavingKeepsTheOtherSettings() throws {
+        let path = try settingsFile(#"{"skipPermissions": true}"#)
+        XCTAssertTrue(ConfigureCommand.saveKeyboardLayout("Canadian-CSA", settingsPath: path))
+        let saved = try EnvConfig.loadSettingsFile(atPath: path)
+        XCTAssertEqual(saved["keyboardLayout"] as? String, "Canadian-CSA")
+        XCTAssertEqual(saved["skipPermissions"] as? Bool, true)
+    }
+
+    func testAnUnparseableFileIsLeftUnchanged() throws {
+        let broken = #"{"skipPermissions": true // hand edit"#
+        let path = try settingsFile(broken)
+        XCTAssertFalse(ConfigureCommand.saveKeyboardLayout("Canadian-CSA", settingsPath: path))
+        XCTAssertEqual(try String(contentsOfFile: path, encoding: .utf8), broken)
+    }
+
+    func testAFileThatIsNotAnObjectIsLeftUnchanged() throws {
+        let path = try settingsFile("[1, 2]")
+        XCTAssertFalse(ConfigureCommand.saveKeyboardLayout("US", settingsPath: path))
+        XCTAssertThrowsError(try EnvConfig.loadSettingsFile(atPath: path)) {
+            XCTAssertEqual($0 as? SettingsFileError, .notAnObject(path))
+        }
+    }
+
+    func testAMissingFileIsCreated() throws {
+        let path = try settingsFile(nil)
+        XCTAssertTrue(ConfigureCommand.saveKeyboardLayout("US", settingsPath: path))
+        XCTAssertEqual(try EnvConfig.loadSettingsFile(atPath: path)["keyboardLayout"] as? String, "")
+    }
 }

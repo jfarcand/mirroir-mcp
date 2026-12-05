@@ -111,11 +111,6 @@ enum InlineStepRunner {
     static func run(_ steps: [SkillStep], executor: StepExecutor, policy: PermissionPolicy) -> Report {
         let call = executor.call
         let reads = executor.describer as? RecordingDescriber
-        // The actions a condition or repeat runs pass the checks a top-level step does.
-        executor.actionGuard = { action in
-            drivingStop(action, executor: executor, policy: policy)
-                ?? blockedTap(action, executor: executor, policy: policy)
-        }
         var results: [StepResult] = []
         var tapRead: (label: String, elements: [TapPoint])?
         var pointBefore: [Int: (label: String, elements: [TapPoint])] = [:]
@@ -140,9 +135,7 @@ enum InlineStepRunner {
                let before = executor.ocrDescriber.describe(settleTimeoutUs: 0) {
                 pointBefore[index] = (pointName(point), before.elements)
             }
-            let result = drivingStop(step, executor: executor, policy: policy)
-                ?? blockedTap(step, executor: executor, policy: policy)
-                ?? executor.execute(step: step, stepIndex: index, skillName: runName)
+            let result = runStep(step, index: index, executor: executor, policy: policy)
             results.append(result)
             tapRead = nil
             if case .tap(let label) = step, result.status == .passed {
@@ -161,6 +154,21 @@ enum InlineStepRunner {
             report.unchangedTap = tapRead.label
         }
         return report
+    }
+
+    /// Run one step on `executor` behind the checks every step of a run
+    /// passes: driving mode first, then the blocked-app check. The actions a
+    /// condition, repeat or measure runs pass the same checks.
+    static func runStep(
+        _ step: SkillStep, index: Int, executor: StepExecutor, policy: PermissionPolicy
+    ) -> StepResult {
+        executor.actionGuard = { action in
+            drivingStop(action, executor: executor, policy: policy)
+                ?? blockedTap(action, executor: executor, policy: policy)
+        }
+        return drivingStop(step, executor: executor, policy: policy)
+            ?? blockedTap(step, executor: executor, policy: policy)
+            ?? executor.execute(step: step, stepIndex: index, skillName: runName)
     }
 
     /// What the reply says when the screen read the same before and after a
@@ -197,18 +205,27 @@ enum InlineStepRunner {
     }
 
     /// A failed result for a tap or long press that lands on the icon of an
-    /// app `policy` blocks (`BlockedAppTapGuard`); nil for any other step.
+    /// app `policy` blocks, or a key or typed text whose Return would open a
+    /// blocked Spotlight top hit (`BlockedAppTapGuard`); nil for any other step.
     private static func blockedTap(
         _ step: SkillStep, executor: StepExecutor, policy: PermissionPolicy
     ) -> StepResult? {
-        let label: String
+        let refusal: String?
         switch step {
-        case .tap(let text), .longPress(let text, _): label = text
+        case .tap(let text), .longPress(let text, _):
+            refusal = BlockedAppTapGuard.refusal(
+                target: .label(text), bridge: executor.bridge, describer: executor.describer, policy: policy)
+        case .pressKey(let key, _):
+            refusal = BlockedAppTapGuard.returnRefusal(
+                pressesReturn: BlockedAppTapGuard.pressesReturn(key: key), bridge: executor.bridge,
+                describer: executor.describer, policy: policy)
+        case .type(let text):
+            refusal = BlockedAppTapGuard.returnRefusal(
+                pressesReturn: BlockedAppTapGuard.typesReturn(text), bridge: executor.bridge,
+                describer: executor.describer, policy: policy)
         default: return nil
         }
-        guard let refusal = BlockedAppTapGuard.refusal(
-            target: .label(label), bridge: executor.bridge, describer: executor.describer,
-            policy: policy) else { return nil }
+        guard let refusal else { return nil }
         return StepResult(step: step, status: .failed, message: refusal, durationSeconds: 0)
     }
 
@@ -221,9 +238,11 @@ enum InlineStepRunner {
     }
 
     /// The executor for a run on `ctx`: the target's own input and OCR, with
-    /// failure screenshots kept out of the server's working directory.
+    /// failure screenshots kept out of the server's working directory. Steps
+    /// find their text through `describer`, the target's own by default.
     static func executor(
-        for ctx: TargetContext, registry: TargetRegistry, call: MCPCallControl = MCPCallControl()
+        for ctx: TargetContext, registry: TargetRegistry, call: MCPCallControl = MCPCallControl(),
+        describer: (any ScreenDescribing)? = nil
     ) -> StepExecutor {
         let defaults = StepExecutorConfig.default
         let config = StepExecutorConfig(
@@ -233,7 +252,7 @@ enum InlineStepRunner {
             dryRun: false)
         // Recorded so a final text tap can be compared with the read it was found in.
         let executor = StepExecutor(bridge: ctx.bridge, input: ctx.input,
-                                    describer: RecordingDescriber(wrapping: ctx.describer), capture: ctx.capture,
+                                    describer: RecordingDescriber(wrapping: describer ?? ctx.describer), capture: ctx.capture,
                                     config: config, registry: registry,
                                     ocrDescriber: ctx.ocrDescriber, profile: ctx.profile)
         executor.call = call
@@ -243,20 +262,24 @@ enum InlineStepRunner {
     /// The name failure screenshots are filed under.
     static let runName = "run_steps"
 
-    /// Why `policy` refuses `step`, or nil when it may run.
-    private static func denial(for step: SkillStep, policy: PermissionPolicy) -> String? {
+    /// Why `policy` refuses `step`, or nil when it may run. A tool that does on
+    /// its own what a step does (`measure`, `reset_app`) asks the same question.
+    static func denial(for step: SkillStep, policy: PermissionPolicy) -> String? {
         if case .denied(let reason) = policy.checkTool(toolName(of: step)) { return reason }
         switch step {
         case .launch(let app), .resetApp(let app):
             if case .denied(let reason) = policy.checkAppLaunch(app) { return reason }
-        case .openURL:
+        case .openURL(let url):
             if case .denied(let reason) = policy.checkAppLaunch(InputSimulation.openURLAppName) { return reason }
+            if case .denied(let reason) = policy.checkURLOpen(url) { return reason }
         case .setNetwork:
             if case .denied(let reason) = policy.checkAppLaunch(NetworkToggle.settingsAppName) { return reason }
         case .measure(_, let action, _, _), .condition(_, let action), .repeatUntil(_, _, let action),
              .expectChange(let action):
             return denial(for: action, policy: policy)
-        default:
+        case .tap, .type, .clearField, .pressKey, .swipe, .waitFor, .assertVisible, .assertNotVisible,
+             .screenshot, .home, .shake, .scrollTo, .longPress, .drag, .switchTarget, .scene,
+             .skipped, .invalid:
             break
         }
         return nil
@@ -269,7 +292,9 @@ enum InlineStepRunner {
         case .launch: return "launch_app"
         case .tap: return "tap"
         case .type, .clearField: return "type_text"
-        case .pressKey: return "press_key"
+        case .pressKey(let key, let modifiers):
+            // Cmd+1/2/3 is Home, App Switcher or Spotlight, and needs that tool.
+            return MirroringShortcutKeys.equivalentTool(key: key, modifiers: modifiers) ?? "press_key"
         case .swipe: return "swipe"
         case .waitFor, .assertVisible, .assertNotVisible: return "describe_screen"
         case .screenshot: return "screenshot"

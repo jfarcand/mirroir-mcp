@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: System-boundary protocols for input: taps, swipes and keys, the pointer, held input, window-addressed
-// ABOUTME: events, the pasteboard, gestures and touch contacts.
+// ABOUTME: events, the pasteboard, gestures, touch contacts and the Mac's app launcher.
 
 import AppKit
 import CoreGraphics
@@ -222,3 +222,8 @@ extension InputProviding {
 // MARK: - Conformances
 
 extension InputSimulation: InputProviding {}
+
+/// Opens an iPhone app through Mac Spotlight's "<name>.app — From iPhone" row.
+protocol MacAppLaunching: Sendable {
+    func open(appNamed name: String) -> MacSpotlightOutcome
+}

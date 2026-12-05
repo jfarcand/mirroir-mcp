@@ -159,7 +159,7 @@ final class CompiledReplayVerificationTests: XCTestCase {
 
     /// The hints `record_step` compiles a wait_for into, after it took 900ms to show.
     private func compiledWaitForHints() throws -> StepHints {
-        let hints = try XCTUnwrap(MirroirMCP.deriveHints(
+        let hints = try XCTUnwrap(RecordedStepRules.deriveHints(
             type: "wait_for", tapX: nil, tapY: nil,
             matchStrategy: nil, elapsedMs: 900, scrollCount: nil, scrollDirection: nil))
         XCTAssertEqual(hints.compiledAction, .passthrough)

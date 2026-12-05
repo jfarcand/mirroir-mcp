@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Defaults for the live phone viewer: frame stream, H.264 encoder, ports, the VNC password brake, and input gestures.
-// ABOUTME: Split from TimingConstants.swift to stay under the 500-line limit.
+// ABOUTME: The viewer* settings read these through EnvConfig.
 
 /// The live viewer's capture and video defaults. Settings keys of the same
 /// name (where one exists) are read through `EnvConfig`.

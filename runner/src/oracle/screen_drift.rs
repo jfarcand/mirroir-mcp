@@ -23,8 +23,9 @@ use tracing::info;
 use crate::error::Result;
 use crate::oracle::drift::jaccard_index;
 use crate::oracle::drift_log::{DriftFinding, ReferenceGap};
-use crate::oracle::thresholds::{DriftMetric, DriftPolicy};
+use crate::oracle::thresholds::DriftPolicy;
 use crate::parser::compiled::{CompiledSkill, DeviceInfo, ScreenFingerprint};
+use crate::parser::drift_thresholds::DriftMetric;
 
 /// The key `mirroir-mcp test` files the screen read before step 0 under.
 pub const START_SCREEN: &str = "start";
@@ -222,8 +223,8 @@ mod tests {
     use crate::compile::report_error::ReportEngine;
     use crate::error::RunnerError;
     use crate::oracle::error::OracleError;
-    use crate::oracle::thresholds::{DriftThresholds, MinThreshold};
     use crate::parser::compiled::sha256_hex;
+    use crate::parser::drift_thresholds::{DriftThresholds, MinThreshold, UnitRatio};
 
     type TestResult = StdResult<(), Box<dyn StdError>>;
 
@@ -233,15 +234,16 @@ mod tests {
     const MATCH: &str = include_str!("../../tests/fixtures/compiled/report-match.json");
     const DRIFT: &str = include_str!("../../tests/fixtures/compiled/report-drift.json");
 
-    fn policy(min: f64) -> DriftPolicy {
-        DriftPolicy::new(
-            None,
-            None,
-            Some(DriftThresholds {
-                fingerprint_similarity: Some(MinThreshold { min }),
+    fn policy(min: f64) -> StdResult<DriftPolicy, Box<dyn StdError>> {
+        Ok(DriftPolicy {
+            global: DriftThresholds {
+                fingerprint_similarity: Some(MinThreshold {
+                    min: UnitRatio::new(min)?,
+                }),
                 ..DriftThresholds::default()
-            }),
-        )
+            },
+            ..DriftPolicy::default()
+        })
     }
 
     fn reference() -> StdResult<CompiledSkill, Box<dyn StdError>> {
@@ -284,7 +286,7 @@ mod tests {
             observed_device: Some(&reference.device),
             block_start: 0,
         };
-        let findings = compare_screens(&policy(0.85), check)?;
+        let findings = compare_screens(&policy(0.85)?, check)?;
         assert!(findings.is_empty(), "{findings:?}");
         Ok(())
     }
@@ -301,7 +303,7 @@ mod tests {
             observed_device: Some(&reference.device),
             block_start: 0,
         };
-        let findings = compare_screens(&policy(0.85), check)?;
+        let findings = compare_screens(&policy(0.85)?, check)?;
         let [
             DriftFinding::Metric {
                 metric,
@@ -320,7 +322,7 @@ mod tests {
             detail.contains("missing \"Cupertino\"; new \"London\""),
             "{detail}"
         );
-        let at_the_floor = compare_screens(&policy(0.75), check)?;
+        let at_the_floor = compare_screens(&policy(0.75)?, check)?;
         assert!(at_the_floor.is_empty(), "{at_the_floor:?}");
         Ok(())
     }
@@ -338,7 +340,7 @@ mod tests {
             observed_device: Some(&reference.device),
             block_start: 4,
         };
-        let findings = compare_screens(&policy(0.85), check)?;
+        let findings = compare_screens(&policy(0.85)?, check)?;
         let labels: Vec<&str> = findings.iter().map(DriftFinding::metric_label).collect();
         assert_eq!(
             labels,
@@ -371,7 +373,7 @@ mod tests {
             observed_device: Some(&reference.device),
             block_start: 0,
         };
-        let findings = compare_screens(&policy(0.85), check)?;
+        let findings = compare_screens(&policy(0.85)?, check)?;
         assert!(findings.is_empty(), "{findings:?}");
 
         let mut unread = observed.clone();
@@ -381,7 +383,7 @@ mod tests {
             observed: &unread,
             ..check
         };
-        let without = compare_screens(&policy(0.85), check)?;
+        let without = compare_screens(&policy(0.85)?, check)?;
         assert!(without.is_empty(), "{without:?}");
         Ok(())
     }
@@ -407,7 +409,7 @@ mod tests {
                 observed_device: Some(&reference.device),
                 block_start: 0,
             };
-            let findings = compare_screens(&policy(0.85), check)?;
+            let findings = compare_screens(&policy(0.85)?, check)?;
             assert!(findings.is_empty(), "{kind}: {findings:?}");
         }
         Ok(())
@@ -450,7 +452,7 @@ mod tests {
             observed_device: Some(&landscape),
             block_start: 0,
         };
-        let findings = compare_screens(&policy(0.85), check)?;
+        let findings = compare_screens(&policy(0.85)?, check)?;
         let labels: Vec<&str> = findings.iter().map(DriftFinding::metric_label).collect();
         assert_eq!(labels, vec!["compiled_device_changed"]);
         let detail = findings.first().map_or_default(DriftFinding::detail);

@@ -62,8 +62,11 @@ extension MirroirMCP {
                 "required": .array([.string("key")]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let input = ctx.input
 
                 guard let keyName = args["key"]?.asString() else {
@@ -75,6 +78,12 @@ extension MirroirMCP {
                 switch ActionExpectation.parse(args, ctx: ctx) {
                 case .success(let parsed): expectation = parsed
                 case .failure(let refusal): return .error(refusal.message)
+                }
+
+                if let refusal = BlockedAppTapGuard.returnRefusal(
+                    pressesReturn: BlockedAppTapGuard.pressesReturn(key: keyName),
+                    bridge: ctx.bridge, describer: ctx.ocrDescriber, policy: policy) {
+                    return .error(refusal)
                 }
 
                 let result = input.pressKey(

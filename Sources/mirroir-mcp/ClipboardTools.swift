@@ -57,8 +57,11 @@ extension MirroirMCP {
                 ]),
             ],
             contextualHandler: { args, context in
-                let (ctx, err) = registry.resolveForTool(args, requiring: .readClipboard)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args, requiring: .readClipboard) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 var selectAll = false
                 if let value = args["select_all"] {
                     guard let flag = value.asBool() else { return .error("select_all must be true or false") }

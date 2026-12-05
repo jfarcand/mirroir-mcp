@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: System-boundary protocols for what the target shows and plays: screenshot capture, window images, the live
-// ABOUTME: frame stream and its video encoder, recording, an app's audio, speech-to-text, text recognition, describers.
+// ABOUTME: frame stream and its video encoder, recording, an app's audio, speech-to-text, text recognition, describers, the status bar.
 
 import AppKit
 import CoreGraphics
@@ -228,7 +228,7 @@ struct RecordingStop: Equatable, Sendable {
 
 /// Abstracts video recording of the mirroring window.
 protocol ScreenRecording: Sendable {
-    func startRecording(outputPath: String?) -> String?
+    func startRecording(fileName: String?, maxSeconds: Int) -> String?
     func stopRecording() -> RecordingStop
 }
 
@@ -383,3 +383,10 @@ extension CompositeTextRecognizer: TextRecognizing {}
 extension ScreenDescriber: ScreenDescribing {}
 
 extension VisionScreenDescriber: ScreenDescribing {}
+
+/// A describer that can read the status bar on its own, enlarged.
+protocol StatusBarReading: Sendable {
+    /// The text in the top `zoneFraction` of a fresh frame, read at `scale` times its size,
+    /// in window points. Nil when the frame could not be captured or read.
+    func readStatusBarEnlarged(zoneFraction: Double, scale: Int) -> [TapPoint]?
+}

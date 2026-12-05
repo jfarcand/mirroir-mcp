@@ -286,7 +286,7 @@ final class StubRecorder: ScreenRecording, @unchecked Sendable {
     var startResult: String?
     var stopResult = RecordingStop(filePath: "/tmp/test.mov", error: nil)
 
-    func startRecording(outputPath: String?) -> String? {
+    func startRecording(fileName: String?, maxSeconds: Int) -> String? {
         startResult
     }
 

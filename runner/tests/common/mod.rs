@@ -284,9 +284,13 @@ fn make_executable(path: &Path) -> Result<(), String> {
     fs::set_permissions(path, perms).map_err(|e| format!("chmod {}: {e}", path.display()))
 }
 
+/// A `#!/bin/sh` fixture cannot run where there is no `/bin/sh`.
 #[cfg(not(unix))]
-fn make_executable(_path: &Path) -> Result<(), String> {
-    Ok(())
+fn make_executable(path: &Path) -> Result<(), String> {
+    Err(format!(
+        "{}: a #!/bin/sh fixture runs only on unix",
+        path.display()
+    ))
 }
 
 /// Path to the `mirroir-run` binary Cargo built for this test run.

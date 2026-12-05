@@ -268,17 +268,6 @@ enum IconDetector {
         }
     }
 
-    /// Backward-compatible overload: callers that only have `windowWidth` (e.g.
-    /// older test fixtures, the bottom-tab-bar path) keep the horizontal
-    /// behavior they already depend on.
-    static func interpolateEvenSpacing(
-        detected: [DetectedIcon],
-        windowWidth: Double,
-        zone: EmptyZone
-    ) -> [DetectedIcon] {
-        interpolateAlongX(detected: detected, windowWidth: windowWidth)
-    }
-
     /// Extrapolate along the X axis. Expects detections that share approximately
     /// the same Y (horizontal row / tab bar).
     private static func interpolateAlongX(

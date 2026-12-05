@@ -39,7 +39,8 @@ import Foundation
 ///
 /// Lifecycle: `begin` → any number of `move` → `end` (or `cancel`, or the
 /// watchdog, or process exit). All state is guarded by `lock`, which is never
-/// held while a move's frames are posted, so an exit release never waits on one.
+/// held while a move's frames are posted, so an exit release never waits on one,
+/// nor while a release's `afterRelease` hand-back runs (it may send an Apple Event).
 final class TouchSession: @unchecked Sendable {
 
     /// Idle time after which the watchdog lifts a held contact.
@@ -116,6 +117,8 @@ final class TouchSession: @unchecked Sendable {
     private var contact: Contact?
     private var watchdog: DispatchSourceTimer?
     private var lastReleaseReason: String?
+    /// Hand-backs due from a release, run once `lock` is let go.
+    private var pendingAfterRelease: [@Sendable () -> Void] = []
     private var generation: UInt64 = 0
 
     init(poster: any TouchContactPosting,
@@ -151,17 +154,18 @@ final class TouchSession: @unchecked Sendable {
     func begin(at windowPoint: CGPoint, window: WindowInfo, targetPID: pid_t?,
                restorePoint: CGPoint?,
                afterRelease: (@Sendable () -> Void)? = nil) -> Result<TouchOutcome, TouchSessionError> {
+        defer { runPendingAfterRelease() }
         lock.lock()
         defer { lock.unlock() }
         if let held = contact {
-            afterRelease?()
+            if let afterRelease { pendingAfterRelease.append(afterRelease) }
             return .failure(.alreadyHeld(at: held.windowPoint))
         }
         let engaged = poster.engagePointer(targetPID: targetPID)
         let screenPoint = Contact.screenPoint(windowPoint, in: window)
         guard poster.press(at: screenPoint, targetPID: targetPID) else {
             poster.disengagePointer(engaged)
-            afterRelease?()
+            if let afterRelease { pendingAfterRelease.append(afterRelease) }
             return .failure(.eventPostFailed(action: "begin"))
         }
         generation += 1
@@ -188,6 +192,7 @@ final class TouchSession: @unchecked Sendable {
         if let durationError = Self.moveDurationError(durationMs) {
             return .failure(.rejected(durationError))
         }
+        defer { runPendingAfterRelease() }
         lock.lock()
         guard var held = contact else {
             defer { lock.unlock() }
@@ -234,6 +239,7 @@ final class TouchSession: @unchecked Sendable {
 
     /// Lift the held contact where it is.
     func end() -> Result<TouchOutcome, TouchSessionError> {
+        defer { runPendingAfterRelease() }
         lock.lock()
         defer { lock.unlock() }
         guard let held = contact else {
@@ -249,6 +255,7 @@ final class TouchSession: @unchecked Sendable {
     /// lifted where it is; with none, a button-up is still posted at the
     /// pointer so a button stuck by anything else gets released too.
     func cancel() -> Result<TouchOutcome, TouchSessionError> {
+        defer { runPendingAfterRelease() }
         lock.lock()
         defer { lock.unlock() }
         if let held = contact {
@@ -272,6 +279,9 @@ final class TouchSession: @unchecked Sendable {
         guard contact != nil else { return false }
         DebugLog.persist("touch", "releasing held touch: \(reason)")
         releaseLocked(reason: reason)
+        // The process is going away: the contact is lifted, and the front app is
+        // not handed back, which would send an Apple Event from a signal queue.
+        pendingAfterRelease = []
         return true
     }
 
@@ -279,7 +289,8 @@ final class TouchSession: @unchecked Sendable {
 
     /// Post the button-up for the held contact and return to idle: the
     /// watchdog stops and the pointer is restored whether or not the post
-    /// succeeded. Returns whether the button-up was posted.
+    /// succeeded. The contact's hand-back is left due, for its caller to run
+    /// once the lock is let go. Returns whether the button-up was posted.
     @discardableResult
     private func releaseLocked(reason: String?) -> Bool {
         guard let held = contact else { return true }
@@ -288,13 +299,23 @@ final class TouchSession: @unchecked Sendable {
         if let restorePoint = held.restorePoint {
             poster.warpPointer(to: restorePoint)
         }
-        held.afterRelease?()
+        if let afterRelease = held.afterRelease { pendingAfterRelease.append(afterRelease) }
         contact = nil
         lastReleaseReason = reason
         watchdog?.cancel()
         watchdog = nil
         DebugLog.log("touch", "released (\(reason ?? "caller")) posted=\(released)")
         return released
+    }
+
+    /// Run the hand-backs a release left due. Called with `lock` let go, so a
+    /// hand-back that blocks (an Apple Event) holds up no other caller.
+    private func runPendingAfterRelease() {
+        let due = lock.withLock { () -> [@Sendable () -> Void] in
+            defer { pendingAfterRelease = [] }
+            return pendingAfterRelease
+        }
+        due.forEach { $0() }
     }
 
     /// Fire the watchdog `interval` seconds from now, creating it on first use.
@@ -313,6 +334,7 @@ final class TouchSession: @unchecked Sendable {
     /// Lift the contact when it has been idle for the full timeout; otherwise
     /// re-arm for the idle time that remains.
     private func watchdogFired() {
+        defer { runPendingAfterRelease() }
         lock.lock()
         defer { lock.unlock() }
         guard let held = contact else { return }

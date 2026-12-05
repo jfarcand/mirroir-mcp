@@ -62,7 +62,7 @@ enum AppSwitcherDismissal {
         if let error = input.launchApp(name: appName) {
             return "Failed to launch '\(appName)': \(error)"
         }
-        usleep(EnvConfig.toolSettlingDelayUs)
+        usleep(EnvConfig.stepSettlingDelayMs * 1000)
 
         // 2. Capture foreground OCR — fingerprint for card matching. A cold
         // launch shows a near-textless splash screen first; a fingerprint taken
@@ -83,7 +83,7 @@ enum AppSwitcherDismissal {
             }
             DebugLog.log("reset_app",
                 "foreground OCR sparse (attempt \(attempt)) — waiting for app to render")
-            usleep(EnvConfig.toolSettlingDelayUs * 2)
+            usleep(EnvConfig.stepSettlingDelayMs * 2000)
         }
         guard let appOcr = foregroundOcr, !appOcr.elements.isEmpty else {
             return "Failed to capture foreground OCR for '\(appName)' — app never rendered content"
@@ -165,7 +165,7 @@ enum AppSwitcherDismissal {
         // once when Spotlight is detected; the second trigger reliably
         // reaches home.
         _ = menuBridge.triggerMenuAction(menu: "View", item: "Home Screen")
-        usleep(EnvConfig.toolSettlingDelayUs)
+        usleep(EnvConfig.stepSettlingDelayMs * 1000)
         if let postHomeOcr = describer.describe(),
            SpotlightDetector.isSpotlightVisible(elements: postHomeOcr.elements) {
             DebugLog.log("reset_app", "Home Screen menu landed on Spotlight, retrying once")

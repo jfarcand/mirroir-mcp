@@ -54,17 +54,43 @@ extension EnvConfig {
     /// Read one settings.json file; a missing or malformed file yields an
     /// empty dictionary (malformed files warn on stderr).
     static func readSettingsFile(atPath path: String) -> [String: Any] {
-        guard FileManager.default.fileExists(atPath: path) else { return [:] }
         do {
-            let data = try Data(contentsOf: URL(fileURLWithPath: path))
-            guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                fputs("Warning: settings.json at \(path) is not a JSON object\n", stderr)
-                return [:]
-            }
-            return json
+            return try loadSettingsFile(atPath: path)
         } catch {
-            fputs("Warning: Failed to parse settings.json at \(path): \(error.localizedDescription)\n", stderr)
+            fputs("Warning: settings.json at \(path) cannot be used: \(error)\n", stderr)
             return [:]
+        }
+    }
+
+    /// The global settings.json, the one `mirroir-mcp configure` writes.
+    public static var globalSettingsPath: String {
+        (PermissionPolicy.globalConfigDir as NSString).appendingPathComponent(settingsFileName)
+    }
+
+    /// Read one settings.json file: empty when it does not exist.
+    ///
+    /// - Throws: `SettingsFileError.notAnObject` when the file holds JSON that
+    ///   is not an object, or the read or JSON error when it cannot be read or
+    ///   parsed. A caller that rewrites the file must stop on these, or it
+    ///   would replace every setting the file held.
+    public static func loadSettingsFile(atPath path: String) throws -> [String: Any] {
+        guard FileManager.default.fileExists(atPath: path) else { return [:] }
+        let data = try Data(contentsOf: URL(fileURLWithPath: path))
+        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw SettingsFileError.notAnObject(path)
+        }
+        return json
+    }
+}
+
+/// Why a settings.json file cannot be used.
+public enum SettingsFileError: Error, Equatable, CustomStringConvertible {
+    /// The file parses, but not as a JSON object.
+    case notAnObject(String)
+
+    public var description: String {
+        switch self {
+        case .notAnObject(let path): return "\(path) is not a JSON object"
         }
     }
 }

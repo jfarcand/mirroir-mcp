@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Parses skill YAML files into structured SkillDefinition with typed steps.
-// ABOUTME: Uses regex-based parsing (no Yams dependency) reusing helpers from SkillTools.
+// ABOUTME: Uses regex-based parsing (no Yams dependency) with the SkillFrontMatter readers.
 
 import Foundation
 import HelperLib
@@ -201,7 +201,7 @@ enum SkillParser {
     /// Returns the parsed definition or throws on file read / parse errors.
     static func parse(filePath: String) throws -> SkillDefinition {
         let content = try String(contentsOfFile: filePath, encoding: .utf8)
-        let substituted = MirroirMCP.substituteEnvVars(in: content)
+        let substituted = EnvPlaceholders.substitute(in: content)
         return parse(content: substituted, filePath: filePath)
     }
 
@@ -209,7 +209,7 @@ enum SkillParser {
     static func parse(content: String, filePath: String = "<inline>") -> SkillDefinition {
         let fallbackName = (filePath as NSString).lastPathComponent
             .replacingOccurrences(of: ".yaml", with: "")
-        let header = MirroirMCP.extractSkillHeader(
+        let header = SkillFrontMatter.extractSkillHeader(
             from: content, fallbackName: fallbackName, source: "")
 
         let steps = parseSteps(from: content)
@@ -239,12 +239,15 @@ enum SkillParser {
 
     /// Extract the `kind:` header field (e.g. "game"), scanning the header
     /// prefix the same way name/description are read so it works for both
-    /// SKILL.md front matter and legacy YAML skills. Empty when absent.
+    /// SKILL.md front matter and YAML skills: a SKILL.md's front matter only, so a
+    /// `kind:` inside its `## Replay` steps is no header. Empty when absent.
     static func headerKind(from content: String) -> String {
-        for line in content.components(separatedBy: .newlines).prefix(20) {
+        let header = content.hasPrefix(SkillFileClassifier.frontMatterDelimiter)
+            ? SkillMdParser.extractFrontMatter(content: content) : content
+        for line in header.components(separatedBy: .newlines).prefix(20) {
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if trimmed.hasPrefix("kind:") {
-                return MirroirMCP.extractYAMLValue(from: trimmed, key: "kind")
+                return SkillFrontMatter.extractYAMLValue(from: trimmed, key: "kind")
             }
         }
         return ""

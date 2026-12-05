@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Feature-specific EnvConfig properties (execution, icons, OCR, AI, exploration, app identity).
-// ABOUTME: Split from EnvConfig.swift to stay under the 500-line limit.
+// ABOUTME: Each reads settings.json, then its MIRROIR_* variable, then the TimingConstants default.
 
 import Foundation
 
@@ -70,20 +70,13 @@ extension EnvConfig {
         readInt("appForegroundReadyMinElements", default: TimingConstants.appForegroundReadyMinElements)
     }
 
+    /// At least one: the foreground check always looks once.
     public static var appForegroundReadyRetries: Int {
-        readInt("appForegroundReadyRetries", default: TimingConstants.appForegroundReadyRetries)
+        readInt("appForegroundReadyRetries", default: TimingConstants.appForegroundReadyRetries, minimum: 1)
     }
 
     public static var appLaunchRenderTimeoutMs: Int {
         readInt("appLaunchRenderTimeoutMs", default: TimingConstants.appLaunchRenderTimeoutMs)
-    }
-
-    public static var appSwitcherMaxSwipes: Int {
-        readInt("appSwitcherMaxSwipes", default: TimingConstants.appSwitcherMaxSwipes)
-    }
-
-    public static var toolSettlingDelayUs: UInt32 {
-        readUInt32("toolSettlingDelayUs", default: TimingConstants.toolSettlingDelayUs)
     }
 
     public static var networkChangeTimeoutUs: UInt32 {
@@ -91,13 +84,6 @@ extension EnvConfig {
     }
 
     // MARK: - Focus Recovery
-
-    /// Y coordinate in window-relative points for the status bar engagement tap.
-    /// After a macOS Space switch, a click at this position makes the window
-    /// the key window so scroll events are accepted.
-    public static var statusBarTapY: Double {
-        readDouble("statusBarTapY", default: TimingConstants.statusBarTapY)
-    }
 
     // MARK: - Swipe & Scroll Defaults
 
@@ -152,11 +138,6 @@ extension EnvConfig {
     public static var scrollUnchangedPositionTolerance: Double {
         readDouble("scrollUnchangedPositionTolerance",
                    default: TimingConstants.scrollUnchangedPositionTolerance)
-    }
-
-    /// Minimum anchor matches required for anchor-based scroll offset detection.
-    public static var scrollAnchorMinCount: Int {
-        readInt("scrollAnchorMinCount", default: TimingConstants.scrollAnchorMinCount)
     }
 
     // MARK: - Icon Detection
@@ -338,6 +319,12 @@ extension EnvConfig {
                    default: TimingConstants.yoloModelURL)
     }
 
+    /// Expected SHA-256 of the file `yoloModelURL` names; a download needs it.
+    public static var yoloModelSHA256: String {
+        readString("yoloModelSHA256", envVar: "MIRROIR_YOLO_MODEL_SHA256",
+                   default: TimingConstants.yoloModelSHA256)
+    }
+
     /// Local filesystem path to a pre-compiled .mlmodelc directory.
     public static var yoloModelPath: String {
         readString("yoloModelPath", envVar: "MIRROIR_YOLO_MODEL_PATH",
@@ -457,16 +444,6 @@ extension EnvConfig {
     public static var notificationCenterBundleID: String {
         readString("notificationCenterBundleID", envVar: "MIRROIR_NOTIFICATION_CENTER_BUNDLE_ID",
                    default: "com.apple.notificationcenterui")
-    }
-
-    /// Post mouse events directly to the target PID via `postToPid` instead
-    /// of global HID posting. Works for regular macOS apps (e.g. FakeMirroring)
-    /// but NOT for iPhone Mirroring — per-process injection does not register
-    /// taps; only global HID events (`event.post(tap: .cghidEventTap)`) work,
-    /// and those inherently move the system cursor. Enables local integration
-    /// tests without cursor interference.
-    public static var cursorFreeInput: Bool {
-        readBool("cursorFreeInput", envVar: "MIRROIR_CURSOR_FREE", default: false)
     }
 
     /// launch_app on iPhone Mirroring opens the app from Mac Spotlight's

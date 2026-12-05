@@ -311,6 +311,29 @@ pub fn from_yaml_str<T: DeserializeOwned>(
     Ok(parsed)
 }
 
+/// Gate an already-parsed YAML document's version, then convert it into `T`.
+///
+/// The loaders that substitute `${VAR}` placeholders parse first, substitute
+/// the string leaves, and hand the result here.
+///
+/// # Errors
+///
+/// Same as [`from_yaml_str`].
+pub fn from_yaml_value<T: DeserializeOwned>(
+    kind: ArtifactKind,
+    path: &str,
+    value: serde_norway::Value,
+    on_parse: impl Fn(serde_norway::Error) -> RunnerError,
+) -> Result<T> {
+    let probe: Probe = serde_norway::from_value(value.clone()).map_err(&on_parse)?;
+    let policy = check(kind, path, probe.version)?;
+    let mut unknown = Vec::new();
+    let parsed =
+        serde_ignored::deserialize(value, |p| record(kind, &mut unknown, &p)).map_err(&on_parse)?;
+    report_unknown(kind, path, probe.version, policy, unknown)?;
+    Ok(parsed)
+}
+
 /// Probe a JSON body, gate its version, then parse it into `T`.
 ///
 /// # Errors

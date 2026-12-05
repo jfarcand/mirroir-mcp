@@ -1,6 +1,6 @@
 #!/bin/bash
 # ABOUTME: One-step installer for mirroir-mcp.
-# ABOUTME: Builds the MCP server binary, installs agent profiles, and verifies setup.
+# ABOUTME: Builds the MCP server binary, asks the keyboard layout, installs agent profiles and the skill, verifies setup.
 
 set -e
 
@@ -85,7 +85,13 @@ for f in agents/*.yaml; do
     fi
 done
 
-# --- Step 5: Verify setup ---
+# --- Step 5: Install the mirroir skill ---
+
+echo ""
+echo "=== Installing the mirroir skill ==="
+"$MCP_FULL_PATH" skill --install || echo "  Could not install the mirroir skill. Run: mirroir skill --install"
+
+# --- Step 6: Verify setup ---
 
 echo ""
 echo "=== Verifying setup ==="

@@ -158,12 +158,27 @@ extension JSONValue {
         return nil
     }
 
+    /// The numbers of an array of exactly `count` numbers, or nil when this
+    /// is not an array, has another length, or holds anything but numbers.
+    public func numbers(count: Int) -> [Double]? {
+        guard case .array(let items) = self, items.count == count else { return nil }
+        let numbers = items.compactMap { $0.asNumber() }
+        return numbers.count == count ? numbers : nil
+    }
+
     /// The number truncated toward zero, or nil when it is not a number or
     /// has no `Int` value (NaN, infinity, or outside `Int`'s range). Never
     /// traps, so a hostile argument becomes a missing one instead of a crash.
     public func asInt() -> Int? {
         guard case .number(let n) = self else { return nil }
         return Int(exactly: n.rounded(.towardZero))
+    }
+
+    /// The number as an unsigned integer, truncated toward zero, or nil when
+    /// it is not a number, is negative, or has no `UInt64` value. Never traps:
+    /// `UInt64(_:)` does on a negative `Int`.
+    public func asUInt64() -> UInt64? {
+        asInt().flatMap { UInt64(exactly: $0) }
     }
 
     public func asStringArray() -> [String]? {
@@ -281,13 +296,6 @@ public struct SamplingContentPart: Codable, Sendable {
         self.data = data
         self.mimeType = mimeType
     }
-}
-
-/// Response from a sampling/createMessage request.
-public struct SamplingResponse: Codable, Sendable {
-    public let model: String?
-    public let role: String
-    public let content: SamplingContentPart
 }
 
 // MARK: - MCP Tool Definition

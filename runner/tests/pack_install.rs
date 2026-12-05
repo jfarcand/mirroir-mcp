@@ -139,6 +139,54 @@ fn the_published_pack_installs_and_a_plan_composes_against_it() -> Result<(), St
             "the lockfile does not record the installed commit {commit}:\n{lock}"
         ));
     }
+
+    // A fresh tree is reused by the default (incremental) mode and rebuilt by
+    // `--recompose`: a file dropped into it survives the first, not the second.
+    let marker = sandbox.path().join(".mirroir/.build/console/marker");
+    fs::write(&marker, "kept").map_err(|e| format!("write marker: {e}"))?;
+    let reuse = sandbox.run_with_env(&["--config", &config, "--compose-only"], &env)?;
+    if reuse.code != Some(0) || !marker.is_file() {
+        return Err(format!(
+            "an up-to-date tree was not reused: exited {:?}\n{}",
+            reuse.code,
+            reuse.output()
+        ));
+    }
+    let fresh = sandbox.run_with_env(
+        &["--config", &config, "--recompose", "--compose-only"],
+        &env,
+    )?;
+    if fresh.code != Some(0) || marker.exists() {
+        return Err(format!(
+            "--recompose did not rebuild the tree: exited {:?}\n{}",
+            fresh.code,
+            fresh.output()
+        ));
+    }
+
+    // A plan edit makes the tree stale: `--no-compose` still reuses it as it
+    // is, where the default mode rebuilds it.
+    fs::write(&marker, "kept").map_err(|e| format!("write marker: {e}"))?;
+    let edited = fs::read_to_string(&config)
+        .map_err(|e| format!("read config: {e}"))?
+        .replace("18080", "18081");
+    fs::write(&config, edited).map_err(|e| format!("edit config: {e}"))?;
+    let reused = sandbox.run_with_env(&["--config", &config, "--no-compose"], &env)?;
+    if !marker.is_file() {
+        return Err(format!(
+            "--no-compose recomposed a stale tree: exited {:?}\n{}",
+            reused.code,
+            reused.output()
+        ));
+    }
+    let rebuilt = sandbox.run_with_env(&["--config", &config, "--compose-only"], &env)?;
+    if rebuilt.code != Some(0) || marker.exists() {
+        return Err(format!(
+            "a stale tree was not recomposed by default: exited {:?}\n{}",
+            rebuilt.code,
+            rebuilt.output()
+        ));
+    }
     Ok(())
 }
 

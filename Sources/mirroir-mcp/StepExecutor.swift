@@ -105,8 +105,8 @@ final class StepExecutor {
     /// What a step stopped by that cancel reports.
     static let cancelledMessage = "the call was cancelled"
 
-    /// The checks a caller puts in front of each action a `condition` or
-    /// `repeat` runs (`run_steps` puts its driving and blocked-app checks
+    /// The checks a caller puts in front of each action a `condition`,
+    /// `repeat` or `measure` runs (`run_steps` puts its driving and blocked-app checks
     /// here): a result stops the action, nil lets it run.
     var actionGuard: ((SkillStep) -> StepResult?)?
 

@@ -24,16 +24,18 @@ use crate::baseline_coverage::ensure_ios_baselines_are_referenced;
 use crate::compile::mirroir_block::ios_block_yaml;
 #[cfg(not(target_os = "macos"))]
 use crate::error::RunnerError;
-use crate::oracle::thresholds::{DriftMetric, ThresholdSearch, load_policy};
+use crate::oracle::thresholds::{ThresholdSearch, load_policy};
+use crate::parser::drift_thresholds::DriftMetric;
 use crate::parser::mirroir::{PlanEntrySource, parse_mirroir_config};
+use crate::parser::sample::load_sample_manifest;
 use crate::parser::scenario::Scenario;
-use crate::parser::step::SkillStep;
+use crate::parser::scenario::load_scenario_with_extras;
+use crate::parser::scenario_set::ScenarioSet;
 #[cfg(target_os = "macos")]
-use crate::parser::step::TargetKind;
+use crate::parser::step::CaptureSurface;
+use crate::parser::step::SkillStep;
 use crate::parser::surface::step_kind;
-use crate::replay::{load_sample_manifest, load_scenario_with_extras};
 use crate::replay_plan::ScenarioPlan;
-use crate::scenario_set::ScenarioSet;
 
 /// The emitted tree's root, as the Swift golden test writes it.
 const EMITTED_DIR: &str = "tests/fixtures/emitted";
@@ -95,7 +97,7 @@ fn render_whole_block(scenario: &Scenario) -> StdResult<String, String> {
 #[cfg(target_os = "macos")]
 fn check_plan(scenario: &Scenario) -> TestResult {
     let plan = ScenarioPlan::build(&scenario.steps).map_err(|e| e.to_string())?;
-    let block = plan.block(TargetKind::Ios);
+    let block = plan.block(CaptureSurface::Ios);
     if block != Some(0..scenario.steps.len()) || plan.segments().len() != 1 {
         return Err(format!(
             "{}: the plan is not one ios block over every step: {:?}",

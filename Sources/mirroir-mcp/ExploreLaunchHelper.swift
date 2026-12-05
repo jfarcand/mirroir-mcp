@@ -72,7 +72,7 @@ extension MirroirMCP {
             DebugLog.log("explore",
                 "post-launch: home screen detected, waiting for '\(appName)' to foreground "
                 + "(\(attempts + 1)/\(homeScreenSyncRetries))")
-            usleep(EnvConfig.toolSettlingDelayUs)
+            usleep(EnvConfig.stepSettlingDelayMs * 1000)
             guard let next = ctx.ocrDescriber.describe() else { break }
             result = next
             attempts += 1
@@ -92,7 +92,7 @@ extension MirroirMCP {
         timeoutMs: Int
     ) -> ScreenDescriber.DescribeResult {
         let minElements = EnvConfig.appForegroundReadyMinElements
-        let pollUs = EnvConfig.toolSettlingDelayUs
+        let pollUs = EnvConfig.stepSettlingDelayMs * 1000
         let polls = max(0, timeoutMs * 1000 / Int(max(1, pollUs)))
         var current = first
         var poll = 0

@@ -126,6 +126,47 @@ jobs:
           fi
           echo "DRIFT path correctly exited 65"
 
+  # Windows ships a runner binary (runner-release.yml). The integration tests
+  # drive #!/bin/sh stubs, so this job proves the Windows build and its
+  # platform code (taskkill tree kill, Ctrl-C) compile clean under the strict
+  # lints, and that the binary runs.
+  runner-windows:
+    name: clippy + build (windows-latest)
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain (1.100.0)
+        uses: dtolnay/rust-toolchain@1.100.0
+        with:
+          components: clippy
+
+      - name: Cache cargo registry + git + runner target
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: runner -> target
+          shared-key: runner-windows
+
+      - name: cargo clippy (deny pedantic+nursery)
+        working-directory: runner
+        run: cargo clippy --all-targets --all-features -- -D warnings
+
+      - name: cargo build --release
+        working-directory: runner
+        run: cargo build --release --bin mirroir-run
+
+      - name: --diff-text MATCH path
+        working-directory: runner
+        shell: bash
+        run: |
+          echo "Hello world from mirroir" > "$RUNNER_TEMP/diff-a.txt"
+          echo "Hello world from mirroir" > "$RUNNER_TEMP/diff-b.txt"
+          ./target/release/mirroir-run.exe --diff-text "$RUNNER_TEMP/diff-a.txt" "$RUNNER_TEMP/diff-b.txt"
+
   runner-smoke:
     name: process + http + web + cross_surface smoke (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

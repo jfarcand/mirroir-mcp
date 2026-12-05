@@ -134,7 +134,7 @@ final class ExplorationSession: @unchecked Sendable {
     /// Returns `false` if the screen is a duplicate.
     ///
     /// - Parameter skipGraphTransition: When `true`, skip the `graph.recordTransition()` call.
-    ///   Set this when the caller (e.g. DFSExplorer) manages the graph directly to avoid
+    ///   Set this when the caller (e.g. BFSExplorer) manages the graph directly to avoid
     ///   redundant double-recording on the shared NavigationGraph instance.
     @discardableResult
     func capture(
@@ -165,7 +165,7 @@ final class ExplorationSession: @unchecked Sendable {
         }
 
         // Populate NavigationGraph alongside flat screen list.
-        // Skip when the caller manages the graph directly (DFS explorer).
+        // Skip when the caller manages the graph directly (BFS explorer).
         if !skipGraphTransition {
             let screenType = classifyScreenWithStrategy(elements: elements, hints: hints)
             if !graph.started {

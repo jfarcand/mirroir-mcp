@@ -14,9 +14,10 @@
  * the License.
  */
 // ABOUTME: Parser for `.mirroir/mirroir.yaml` — the plan that lists samples + archetype refs.
-// ABOUTME: Validates exactly-one-of(archetypes, local), plural archetypes (v1: ≤1 entry), and ref syntax.
+// ABOUTME: Validates exactly-one-of(archetypes, local), exactly one archetype, unique path-safe names, ref syntax.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::iter;
 use std::path::PathBuf;
 
 use serde::Deserialize;
@@ -25,6 +26,7 @@ use crate::error::{Result, RunnerError};
 use crate::mirroir::error::MirroirError;
 
 pub use crate::parser::mirroir_plan::{ArchetypeRef, ArchetypeRefKind};
+use crate::parser::scenario_set::ScenarioSet;
 use crate::parser::version::{self, ArtifactKind, SchemaVersion};
 
 /// Top-level shape of `<repo>/.mirroir/mirroir.yaml`.
@@ -41,24 +43,11 @@ pub struct MirroirConfig {
     /// Multi-line description.
     pub description: Option<String>,
     /// Default scenario tier when `--scenarios` is omitted.
-    pub default_set: Option<DefaultScenarioSet>,
+    pub default_set: Option<ScenarioSet>,
     /// The plan itself — `must_pass` + `nice_to_pass` tiers.
     pub plan: Plan,
     /// Suite-level env merged into every sample's boot (per-sample wins on key conflict).
     pub env: HashMap<String, String>,
-}
-
-/// Mirrors the runtime `ScenarioSet` from `replay.rs` but lives in the parser
-/// module to keep parsing self-contained. The runner translates between them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum DefaultScenarioSet {
-    /// Run only `plan.must_pass`.
-    MustPass,
-    /// Run only `plan.nice_to_pass`.
-    NiceToPass,
-    /// Run both, `must_pass` first.
-    All,
 }
 
 /// Two-tier scenario plan. Each tier is an ordered list of plan entries.
@@ -94,10 +83,10 @@ pub struct PlanEntry {
 /// Either-or origin of a plan entry's artifacts.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PlanEntrySource {
-    /// One or more archetype references (v1 enforces exactly one).
-    Archetypes {
-        /// Parsed references in declaration order.
-        references: Vec<ArchetypeRef>,
+    /// Exactly one archetype, by construction: see [`Self::archetype`].
+    Archetype {
+        /// The parsed reference.
+        reference: ArchetypeRef,
     },
     /// Path to a self-contained local sample under `<repo>/.mirroir/`.
     Local {
@@ -107,7 +96,7 @@ pub enum PlanEntrySource {
 }
 
 /// Boot wiring for one plan entry. Flattens what would otherwise be split
-/// across `boot:` (command/cwd/env/timeout) and `session:` (`boot_once`/`ready_port`)
+/// across `boot:` (command/cwd/env) and `session:` (`boot_once`/`ready_port`)
 /// in a standalone `SAMPLE.md`. The compose layer separates these back out
 /// when emitting `.mirroir/.build/<sample>/SAMPLE.md`.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -120,9 +109,6 @@ pub struct PlanEntryBoot {
     /// Environment overrides for the boot subprocess.
     #[serde(default)]
     pub env: HashMap<String, String>,
-    /// Optional ceiling on the boot subprocess's runtime, in seconds.
-    #[serde(default)]
-    pub timeout_s: Option<u32>,
     /// When true, boot once across all scenarios in this sample.
     #[serde(default = "default_boot_once")]
     pub boot_once: bool,
@@ -151,7 +137,7 @@ struct MirroirConfigRaw {
     #[serde(default)]
     description: Option<String>,
     #[serde(default)]
-    default_set: Option<DefaultScenarioSet>,
+    default_set: Option<ScenarioSet>,
     #[serde(default)]
     plan: PlanRaw,
     #[serde(default)]
@@ -194,6 +180,9 @@ struct PlanEntryRaw {
 /// * [`RunnerError::UnknownFields`] for keys the plan schema does not define.
 /// * [`MirroirError::InvalidArchetypeRef`] for malformed refs.
 /// * [`MirroirError::CompositionUnsupported`] for `archetypes.len() > 1`.
+/// * [`MirroirError::DuplicatePlanEntry`] when two entries share a name.
+/// * [`MirroirError::UnsafePlanEntryPath`] for a name or flow that is not one
+///   path component.
 /// * [`MirroirError::PlanEntryAmbiguous`] when neither/both of
 ///   `archetypes` and `local` are set.
 pub fn parse_mirroir_config(source_label: &str, yaml: &str) -> Result<MirroirConfig> {
@@ -220,6 +209,8 @@ pub fn parse_mirroir_config(source_label: &str, yaml: &str) -> Result<MirroirCon
             .collect::<Result<Vec<_>>>()?,
     };
 
+    check_unique_names(&plan)?;
+
     Ok(MirroirConfig {
         version: raw.version,
         name: raw.name,
@@ -233,27 +224,7 @@ pub fn parse_mirroir_config(source_label: &str, yaml: &str) -> Result<MirroirCon
 impl PlanEntry {
     fn try_from_raw(raw: PlanEntryRaw) -> Result<Self> {
         let source = match (raw.archetypes, raw.local) {
-            (Some(refs), None) => {
-                if refs.is_empty() {
-                    return Err(MirroirError::PlanEntryAmbiguous {
-                        entry_name: raw.name,
-                        reason: "`archetypes:` is present but empty".to_owned(),
-                    }
-                    .into());
-                }
-                if refs.len() > 1 {
-                    return Err(MirroirError::CompositionUnsupported {
-                        entry_name: raw.name,
-                        count: refs.len(),
-                    }
-                    .into());
-                }
-                let parsed = refs
-                    .iter()
-                    .map(|s| ArchetypeRef::parse(s))
-                    .collect::<Result<Vec<_>>>()?;
-                PlanEntrySource::Archetypes { references: parsed }
-            }
+            (Some(refs), None) => PlanEntrySource::archetype(&raw.name, &refs)?,
             (None, Some(path)) => PlanEntrySource::Local { path },
             (Some(_), Some(_)) => {
                 return Err(MirroirError::PlanEntryAmbiguous {
@@ -271,182 +242,93 @@ impl PlanEntry {
             }
         };
 
-        Ok(Self {
+        let entry = Self {
             name: raw.name,
             source,
             flows: raw.flows,
             vars: raw.vars,
             boot: raw.boot,
             skip: raw.skip,
-        })
+        };
+        entry.check_paths()?;
+        Ok(entry)
     }
+
+    /// Check that the entry's name and every flow are one path component:
+    /// both become file names under `.mirroir/.build/`.
+    ///
+    /// # Errors
+    ///
+    /// [`MirroirError::UnsafePlanEntryPath`] naming the first offending value.
+    pub fn check_paths(&self) -> Result<()> {
+        let values =
+            iter::once(("name", &self.name)).chain(self.flows.iter().map(|flow| ("flows", flow)));
+        for (field, value) in values {
+            if !is_one_path_component(value) {
+                return Err(MirroirError::UnsafePlanEntryPath {
+                    entry_name: self.name.clone(),
+                    field,
+                    value: value.clone(),
+                }
+                .into());
+            }
+        }
+        Ok(())
+    }
+}
+
+impl PlanEntrySource {
+    /// The archetype source of an entry that wrote `archetypes: [...]` — the
+    /// one constructor both `mirroir.yaml` and `mirroir.local.yaml` use.
+    ///
+    /// # Errors
+    ///
+    /// * [`MirroirError::PlanEntryAmbiguous`] for an empty list.
+    /// * [`MirroirError::CompositionUnsupported`] for more than one reference.
+    /// * [`MirroirError::InvalidArchetypeRef`] for a malformed reference.
+    pub fn archetype(entry_name: &str, refs: &[String]) -> Result<Self> {
+        match refs {
+            [one] => Ok(Self::Archetype {
+                reference: ArchetypeRef::parse(one)?,
+            }),
+            [] => Err(MirroirError::PlanEntryAmbiguous {
+                entry_name: entry_name.to_owned(),
+                reason: "`archetypes:` is present but empty".to_owned(),
+            }
+            .into()),
+            many => Err(MirroirError::CompositionUnsupported {
+                entry_name: entry_name.to_owned(),
+                count: many.len(),
+            }
+            .into()),
+        }
+    }
+}
+
+/// Whether `value` names exactly one entry of a directory: not empty, not
+/// `.` or `..`, and free of `/` and `\`.
+fn is_one_path_component(value: &str) -> bool {
+    !value.is_empty() && value != "." && value != ".." && !value.contains(['/', '\\'])
+}
+
+/// Refuse a plan whose tiers repeat an entry name.
+///
+/// # Errors
+///
+/// [`MirroirError::DuplicatePlanEntry`] naming the first repeated name.
+pub fn check_unique_names(plan: &Plan) -> Result<()> {
+    let mut seen = HashSet::new();
+    for entry in plan.must_pass.iter().chain(&plan.nice_to_pass) {
+        if !seen.insert(entry.name.as_str()) {
+            return Err(MirroirError::DuplicatePlanEntry {
+                entry_name: entry.name.clone(),
+            }
+            .into());
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
-#[allow(clippy::too_many_lines)]
-mod tests {
-    use std::error::Error as StdError;
-    use std::result::Result as StdResult;
-
-    use super::*;
-
-    type TestResult = StdResult<(), Box<dyn StdError>>;
-
-    #[test]
-    fn parses_minimal_mirroir_yaml() -> TestResult {
-        let yaml = r#"
-version: 1
-plan:
-  must_pass:
-    - name: hello
-      local: apps/hello
-      boot:
-        command: "echo hi"
-"#;
-        let config = parse_mirroir_config("test", yaml)?;
-        assert_eq!(config.plan.must_pass.len(), 1);
-        let entry = &config.plan.must_pass[0];
-        assert_eq!(entry.name, "hello");
-        let PlanEntrySource::Local { path } = &entry.source else {
-            return Err(format!("expected Local, got {:?}", entry.source).into());
-        };
-        assert_eq!(path, &PathBuf::from("apps/hello"));
-        assert_eq!(entry.boot.command, "echo hi");
-        assert!(entry.boot.boot_once);
-        Ok(())
-    }
-
-    #[test]
-    fn parses_archetype_entry_with_vars() -> TestResult {
-        // Note: the cwd value uses a plain ${VAR} (not :-default) to avoid
-        // the `literal_string_with_formatting_args` clippy lint catching
-        // the literal `:-` inside a raw string at compile time.
-        let yaml = r#"
-version: 1
-name: atmosphere
-plan:
-  must_pass:
-    - name: spring-boot-ai-chat
-      archetypes: [mirroir-skills/atmosphere/ai-console@v1]
-      flows: [chat-stream]
-      vars:
-        PORT: "8080"
-      boot:
-        command: "./mvnw -q spring-boot:run -pl samples/spring-boot-ai-chat"
-        cwd: "${ATMOSPHERE_HOME}"
-        env:
-          LLM_MODE: fake
-        boot_ready_port: 8080
-        boot_ready_timeout_s: 120
-"#;
-        let config = parse_mirroir_config("test", yaml)?;
-        let entry = &config.plan.must_pass[0];
-        assert_eq!(entry.flows, vec!["chat-stream".to_owned()]);
-        assert_eq!(entry.vars.get("PORT").map(String::as_str), Some("8080"));
-        let PlanEntrySource::Archetypes { references } = &entry.source else {
-            return Err(format!("expected Archetypes, got {:?}", entry.source).into());
-        };
-        assert_eq!(references.len(), 1);
-        assert_eq!(references[0].pack.as_deref(), Some("mirroir-skills"));
-        assert_eq!(references[0].name, "atmosphere/ai-console");
-        assert_eq!(references[0].version.as_deref(), Some("v1"));
-        Ok(())
-    }
-
-    #[test]
-    fn rejects_both_archetypes_and_local() -> TestResult {
-        let yaml = r#"
-version: 1
-plan:
-  must_pass:
-    - name: bad
-      archetypes: [mirroir-skills/foo/bar]
-      local: apps/bad
-      flows: [x]
-      boot:
-        command: "true"
-"#;
-        let Err(RunnerError::Mirroir(MirroirError::PlanEntryAmbiguous { entry_name, .. })) =
-            parse_mirroir_config("test", yaml)
-        else {
-            return Err("expected MirroirPlanEntryAmbiguous".into());
-        };
-        assert_eq!(entry_name, "bad");
-        Ok(())
-    }
-
-    #[test]
-    fn rejects_neither_archetypes_nor_local() {
-        let yaml = r#"
-version: 1
-plan:
-  must_pass:
-    - name: bad
-      boot:
-        command: "true"
-"#;
-        assert!(matches!(
-            parse_mirroir_config("test", yaml),
-            Err(RunnerError::Mirroir(
-                MirroirError::PlanEntryAmbiguous { .. }
-            ))
-        ));
-    }
-
-    #[test]
-    fn rejects_multi_archetype_composition_in_v1() -> TestResult {
-        let yaml = r#"
-version: 1
-plan:
-  must_pass:
-    - name: composed
-      archetypes:
-        - mirroir-skills/a/one
-        - mirroir-skills/b/two
-      flows: [x]
-      boot:
-        command: "true"
-"#;
-        let Err(RunnerError::Mirroir(MirroirError::CompositionUnsupported { entry_name, count })) =
-            parse_mirroir_config("test", yaml)
-        else {
-            return Err("expected MirroirCompositionUnsupported".into());
-        };
-        assert_eq!(entry_name, "composed");
-        assert_eq!(count, 2);
-        Ok(())
-    }
-
-    #[test]
-    fn rejects_unknown_keys_at_a_known_minor() -> TestResult {
-        let yaml = "version: 1\nplan:\n  must_pass: []\n  must_pas: []\nunknown_field: yep\n";
-        let Err(RunnerError::UnknownFields { keys, .. }) = parse_mirroir_config("test", yaml)
-        else {
-            return Err("expected UnknownFields".into());
-        };
-        assert_eq!(
-            keys,
-            vec!["plan.must_pas".to_owned(), "unknown_field".to_owned()]
-        );
-        Ok(())
-    }
-
-    #[test]
-    fn a_newer_minor_ignores_unknown_keys() -> TestResult {
-        let yaml = "version: \"1.1\"\nplan:\n  must_pass: []\nadded_in_1_1: yep\n";
-        let config = parse_mirroir_config("test", yaml)?;
-        assert_eq!(config.version, SchemaVersion::new(1, 1));
-        Ok(())
-    }
-
-    #[test]
-    fn a_newer_major_with_new_keys_is_unsupported_not_a_parse_error() -> TestResult {
-        let yaml = "version: 2\nplan:\n  must_pass: []\nadded_in_2: yep\n";
-        let Err(RunnerError::UnsupportedVersion { found, .. }) = parse_mirroir_config("test", yaml)
-        else {
-            return Err("expected UnsupportedVersion".into());
-        };
-        assert_eq!(found, SchemaVersion::new(2, 0));
-        Ok(())
-    }
-}
+#[path = "mirroir_tests.rs"]
+mod tests;

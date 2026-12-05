@@ -79,7 +79,10 @@ final class OAuthGrantStore: @unchecked Sendable {
     private let lock = NSLock()
     private var grants: [String: OAuthGrant] = [:]
     private var stamp: OAuthStateFile.Stamp?
-    private var lastLook = Date.distantPast
+    /// When the file was last looked at, on `uptime`: a clock set back or
+    /// forward must not stretch or skip the reload interval.
+    private var lastLook = -TimeInterval.infinity
+    private let uptime: @Sendable () -> TimeInterval
     private var codes: [String: AuthorizationCodeRecord] = [:]
     private var spentCodes: [String: (grantID: String, expiresAt: Date)] = [:]
     private var accessTokens: [String: AccessRecord] = [:]
@@ -94,12 +97,14 @@ final class OAuthGrantStore: @unchecked Sendable {
     ///   cannot be trusted or read.
     init(directory: String, lifetimes: Lifetimes = .standard,
          reloadInterval: TimeInterval = TimeInterval(TimingConstants.oauthStateReloadIntervalSeconds),
-         now: @escaping @Sendable () -> Date = { Date() }) throws {
+         now: @escaping @Sendable () -> Date = { Date() },
+         uptime: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) throws {
         self.directory = directory
         self.path = directory + "/" + OAuthStateFile.grantsFileName
         self.lifetimes = lifetimes
         self.reloadInterval = reloadInterval
         self.now = now
+        self.uptime = uptime
         try lock.withLock { try readGrants() }
     }
 
@@ -167,6 +172,12 @@ final class OAuthGrantStore: @unchecked Sendable {
 
     // MARK: - Refresh
 
+    /// The used refresh tokens a grant remembers, newest last. Presenting one of
+    /// them revokes the grant; an older one is refused as unknown. Bounded, so a
+    /// client that refreshes for months does not grow the state file and slow
+    /// every token check.
+    static let retiredRefreshWindow = 32
+
     /// Rotate `token` (`refresh_token`). `scope` may narrow the grant's;
     /// `resource`, when sent, must be the grant's.
     func refresh(token: String, clientID: String, scope: Set<String>?,
@@ -198,6 +209,7 @@ final class OAuthGrantStore: @unchecked Sendable {
                     }
                     let next = OAuthSecret.generate(.refreshToken)
                     grant.retiredRefreshHashes.append(hash)
+                    grant.retiredRefreshHashes = Array(grant.retiredRefreshHashes.suffix(Self.retiredRefreshWindow))
                     grant.refreshHash = OAuthSecret.hash(next)
                     grant.refreshExpiresAt = min(current + lifetimes.refreshToken, grant.familyExpiresAt)
                     grant.lastUsedAt = current
@@ -383,7 +395,7 @@ final class OAuthGrantStore: @unchecked Sendable {
             grants = grants.filter { $0.value.familyExpiresAt > current && $0.value.refreshExpiresAt > current }
             try OAuthStateFile.write(GrantsFile(grants: grants.values.sorted { $0.grantID < $1.grantID }), to: path)
             stamp = OAuthStateFile.stamp(of: path)
-            lastLook = current
+            lastLook = uptime()
             return value
         }
     }
@@ -392,16 +404,24 @@ final class OAuthGrantStore: @unchecked Sendable {
     /// per `reloadInterval` unless `force`. Returns the ids of grants that
     /// disappeared; their access tokens are dropped.
     private func reloadIfChanged(force: Bool = false) -> [String] {
-        let current = now()
-        guard force || current.timeIntervalSince(lastLook) >= reloadInterval else { return [] }
-        lastLook = current
+        let looked = uptime()
+        guard force || looked - lastLook >= reloadInterval else { return [] }
+        lastLook = looked
         guard OAuthStateFile.stamp(of: path) != stamp else { return [] }
         let before = Set(grants.keys)
         do {
             try readGrants()
         } catch {
-            DebugLog.persist("oauth", "grants.json could not be re-read; keeping the grants in memory: \(error)")
-            return []
+            // Fail closed: a revocation written by the other process must not be
+            // outlived by the copy in memory. The next readable file restores them.
+            DebugLog.persist("oauth", "grants.json could not be re-read; every grant is withdrawn until it can be: \(error)")
+            let gone = Array(grants.keys)
+            grants = [:]
+            // Forgotten, so the file is read again once it is readable, even if
+            // it comes back with the same inode, time and size.
+            stamp = nil
+            dropAccess(for: gone)
+            return gone
         }
         let gone = Array(before.subtracting(grants.keys))
         dropAccess(for: gone)

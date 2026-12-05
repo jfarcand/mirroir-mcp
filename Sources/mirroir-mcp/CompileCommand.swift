@@ -36,8 +36,8 @@ enum CompileCommand {
     }
 
     /// The resolved skill files `mirroir compile` compiles: every file named by path or
-    /// skill name, and of the rest (found by discovery or a glob) only YAML skills whose
-    /// compiled file is not their SKILL.md twin's.
+    /// skill name, and of the rest (found by a glob) only YAML step files whose
+    /// compiled file is not the SKILL.md's of their stem.
     /// Each file left out is reported with its reason.
     static func filesToCompile(_ resolved: [String], named: Set<String>) -> [String] {
         resolved.filter { path in
@@ -98,7 +98,7 @@ enum CompileCommand {
         let bridge = MirroringBridge()
 
         // A paused session is freed first, the way every MCP input tool does.
-        if let refusal = IPhoneMirroringTarget.input(bridge: bridge).ensureConnected(tag: "compile") {
+        if let refusal = IPhoneMirroringTarget.input(bridge: bridge, launchPolicy: nil).ensureConnected(tag: "compile") {
             fputs("Error: \(refusal)\n", stderr)
             fputs("Start iPhone Mirroring and connect your device before compiling.\n", stderr)
             return 1
@@ -111,9 +111,9 @@ enum CompileCommand {
 
         let capture = ScreenCapture(bridge: bridge)
         let realDescriber = ScreenDescriber(
-            bridge: bridge, capture: capture, textRecognizer: MirroirMCP.buildTextRecognizer())
+            bridge: bridge, capture: capture, textRecognizer: TargetAssembly.textRecognizer())
         let input = FocusObservingInput(
-            wrapping: IPhoneMirroringTarget.input(bridge: bridge, pasteVerifier: realDescriber),
+            wrapping: IPhoneMirroringTarget.input(bridge: bridge, pasteVerifier: realDescriber, launchPolicy: nil),
             bridge: bridge)
         let recordingDescriber = RecordingDescriber(wrapping: realDescriber)
 
@@ -129,7 +129,7 @@ enum CompileCommand {
             bridge: bridge, input: input,
             describer: recordingDescriber, capture: capture,
             config: executorConfig,
-            registry: MirroirMCP.buildTargetRegistry()
+            registry: TargetAssembly.registry(launchPolicy: nil)
         )
 
         let windowWidth = device.windowWidth
@@ -413,15 +413,8 @@ enum CompileCommand {
             let arg = args[i]
             switch arg {
             case "--timeout":
-                i += 1
-                guard i < args.count, !args[i].hasPrefix("-") else {
-                    throw CLIArgumentError.missingValue(flag: arg)
-                }
-                guard let seconds = Int(args[i]), seconds > 0 else {
-                    throw CLIArgumentError.invalidValue(
-                        flag: arg, value: args[i], expected: "a positive whole number of seconds")
-                }
-                timeoutSeconds = seconds
+                timeoutSeconds = try CLIArguments.positiveSeconds(
+                    try CLIArguments.value(after: arg, in: args, at: &i), flag: arg)
             default:
                 if arg.hasPrefix("-") {
                     throw CLIArgumentError.unknownOption(arg, command: "compile")
@@ -443,7 +436,7 @@ enum CompileCommand {
         Produces .compiled.json files that `test` replays without AI, verifying each step.
 
         Arguments:
-          <skill>             Skill name or .yaml file path (multiple allowed)
+          <skill>             Skill name, SKILL.md or .yaml file path (multiple allowed)
 
         Options:
           --timeout <sec>     wait_for timeout in seconds (default: \(EnvConfig.waitForTimeoutSeconds))
@@ -452,7 +445,7 @@ enum CompileCommand {
         Examples:
           mirroir-mcp compile apps/settings/check-about
           mirroir-mcp compile check-about settings-wifi
-          mirroir-mcp compile apps/settings/*.yaml
+          mirroir-mcp compile Tests/Fixtures/skills/*.yaml
         """
     }
 }

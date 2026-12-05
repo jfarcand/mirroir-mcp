@@ -158,6 +158,12 @@ final class RecordingToolCaller: ViewerToolCalling, @unchecked Sendable {
     private var log: [Call] = []
     /// The answer for a tool, by name; success otherwise.
     var refusals: [String: String] = [:]
+    /// Tools the policy refuses for input that runs no tool call.
+    var forbidden: Set<String> = []
+
+    func permits(_ tool: String) -> Bool {
+        lock.withLock { !forbidden.contains(tool) }
+    }
 
     func call(tool: String, arguments: [String: JSONValue], frameWindowSize: CGSize?,
               admit: @escaping @Sendable () -> Bool) -> ViewerToolResult {

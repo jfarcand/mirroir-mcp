@@ -29,28 +29,28 @@ extension MirroirMCP {
             registry.remoteTarget(tool: tool, arguments: arguments)
         }
         server.setScreenReader { arguments in
-            registry.resolveForTool(arguments).0?.ocrDescriber.describe()
+            registry.resolveForTool(arguments).context?.ocrDescriber.describe()
         }
         registerScreenTools(server: server, registry: registry)
         registerInputTools(server: server, registry: registry, policy: policy)
         registerTapTools(server: server, registry: registry, policy: policy)
         registerTouchTools(server: server, registry: registry, policy: policy)
         registerGestureTools(server: server, registry: registry)
-        registerHoldKeysTools(server: server, registry: registry)
+        registerHoldKeysTools(server: server, registry: registry, policy: policy)
         registerNavigationTools(server: server, registry: registry,
                                 policy: policy)
         registerInfoTools(server: server, registry: registry, updateNotice: UpdateCheck.liveNotice,
                           inputGrants: InputGrantCheck.live,
-                          makeTextRecognizer: { buildTextRecognizer() })
+                          makeTextRecognizer: { TargetAssembly.textRecognizer() })
         // get_skill marks the start screen of the skill save_compiled then saves.
         let compilationSession = CompilationSession()
         registerSkillTools(server: server, registry: registry, session: compilationSession)
         registerScrollToTools(server: server, registry: registry)
         registerScrollToTopTool(server: server, registry: registry)
         registerClipboardTools(server: server, registry: registry)
-        registerAppManagementTools(server: server, registry: registry)
+        registerAppManagementTools(server: server, registry: registry, policy: policy)
         registerRestartMirroringTools(server: server, registry: registry)
-        registerMeasureTools(server: server, registry: registry)
+        registerMeasureTools(server: server, registry: registry, policy: policy)
         registerNetworkTools(server: server, registry: registry, policy: policy)
         registerTargetTools(server: server, registry: registry)
         registerNotesTools(server: server)

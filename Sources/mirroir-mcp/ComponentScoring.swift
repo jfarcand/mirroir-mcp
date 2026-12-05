@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Scores component definitions against row properties for best-match selection.
-// ABOUTME: Extracted from ComponentDetector to keep file sizes under 500 lines.
+// ABOUTME: Each constraint a definition sets either holds for the row or is named as failed.
 
 import Foundation
 
@@ -45,41 +45,24 @@ enum ComponentScoring {
     }
 
     /// Score how well a definition matches row properties.
-    /// Returns nil if any hard constraint fails; otherwise returns a specificity score.
+    /// Returns nil if any hard constraint fails (`failedConstraints`); otherwise
+    /// returns a specificity score.
     static func scoreMatch(
         definition: ComponentDefinition,
         rowProps: ComponentDetector.RowProperties
     ) -> Double? {
+        guard failedConstraints(definition: definition, rowProps: rowProps).isEmpty else {
+            return nil
+        }
         let rules = definition.matchRules
         var score: Double = 0
 
-        // Hard constraint: zone must match
-        if rules.zone != rowProps.zone {
-            return nil
-        }
-
-        // Hard constraint: element count in range.
-        // When exclude_numeric_only is set, use effective count (excluding bare-digit elements).
-        let effectiveCount = rules.excludeNumericOnly == true
-            ? rowProps.elementCount - rowProps.numericOnlyCount
-            : rowProps.elementCount
-        if effectiveCount < rules.minElements || effectiveCount > rules.maxElements {
-            return nil
-        }
-
-        // Hard constraint: row height within limit
-        if rowProps.rowHeight > rules.maxRowHeightPt {
-            return nil
-        }
-
-        // Chevron constraint: behavior depends on chevronMode
+        // Chevron: a required or matching chevron is worth more than its absence
         if let mode = rules.chevronMode {
             switch mode {
             case .required:
-                if !rowProps.hasChevron { return nil }
                 score += 3.0
             case .forbidden:
-                if rowProps.hasChevron { return nil }
                 score += 1.0
             case .preferred:
                 // Soft constraint: bonus when present, no penalty when absent
@@ -88,51 +71,12 @@ enum ComponentScoring {
                 }
             }
         } else if let requireChevron = rules.rowHasChevron {
-            // Legacy path: row_has_chevron boolean (hard constraint)
-            if requireChevron != rowProps.hasChevron {
-                return nil
-            }
             score += requireChevron ? 3.0 : 1.0
         }
 
-        // Hard constraint: numeric value requirement
-        if let requireNumeric = rules.hasNumericValue {
-            if requireNumeric != rowProps.hasNumericValue {
-                return nil
-            }
-            score += 2.0
-        }
-
-        // Hard constraint: long text requirement
-        if let requireLongText = rules.hasLongText {
-            if requireLongText != rowProps.hasLongText {
-                return nil
-            }
-            score += 2.0
-        }
-
-        // Hard constraint: dismiss button requirement
-        if let requireDismiss = rules.hasDismissButton {
-            if requireDismiss != rowProps.hasDismissButton {
-                return nil
-            }
-            score += 3.0
-        }
-
-        // Hard constraint: average row OCR confidence
-        if let minConf = rules.minConfidence, rowProps.averageConfidence < minConf {
-            return nil
-        }
-
-        // Hard constraint: text pattern -- at least one element must match regex
-        if let pattern = rules.textPattern,
-           let regex = try? NSRegularExpression(pattern: pattern) {
-            let anyMatch = rowProps.elementTexts.contains { text in
-                let range = NSRange(text.startIndex..., in: text)
-                return regex.firstMatch(in: text, range: range) != nil
-            }
-            if !anyMatch { return nil }
-        }
+        if rules.hasNumericValue != nil { score += 2.0 }
+        if rules.hasLongText != nil { score += 2.0 }
+        if rules.hasDismissButton != nil { score += 3.0 }
 
         // Specificity bonuses: tighter ranges score higher
         let elementRange = rules.maxElements - rules.minElements
@@ -146,5 +90,75 @@ enum ComponentScoring {
         }
 
         return score
+    }
+
+    /// The hard constraints of `definition` that `rowProps` fails, one
+    /// human-readable reason each; empty when the row matches. `scoreMatch`
+    /// refuses a row with any, and `ComponentTester` shows them as the reasons
+    /// a row did not match. A `text_pattern` that is not a valid regular
+    /// expression constrains nothing.
+    static func failedConstraints(
+        definition: ComponentDefinition,
+        rowProps: ComponentDetector.RowProperties
+    ) -> [String] {
+        let rules = definition.matchRules
+        var reasons: [String] = []
+
+        if rules.zone != rowProps.zone {
+            reasons.append("zone: need \(rules.zone.rawValue), got \(rowProps.zone.rawValue)")
+        }
+        // When exclude_numeric_only is set, count without bare-digit elements.
+        let effectiveCount = rules.excludeNumericOnly == true
+            ? rowProps.elementCount - rowProps.numericOnlyCount
+            : rowProps.elementCount
+        if effectiveCount < rules.minElements {
+            reasons.append("too few elements: need ≥\(rules.minElements), got \(effectiveCount)")
+        }
+        if effectiveCount > rules.maxElements {
+            reasons.append("too many elements: need ≤\(rules.maxElements), got \(effectiveCount)")
+        }
+        if rowProps.rowHeight > rules.maxRowHeightPt {
+            reasons.append("row too tall: need ≤\(Int(rules.maxRowHeightPt))pt, got \(Int(rowProps.rowHeight))pt")
+        }
+        if let mode = rules.chevronMode {
+            switch mode {
+            case .required:
+                if !rowProps.hasChevron { reasons.append("chevron: required but absent") }
+            case .forbidden:
+                if rowProps.hasChevron { reasons.append("chevron: forbidden but present") }
+            case .preferred:
+                // Not a mismatch — a missing chevron only scores lower
+                break
+            }
+        } else if let requireChevron = rules.rowHasChevron, requireChevron != rowProps.hasChevron {
+            reasons.append("chevron: need \(requireChevron), got \(rowProps.hasChevron)")
+        }
+        if let requireNumeric = rules.hasNumericValue, requireNumeric != rowProps.hasNumericValue {
+            reasons.append("numeric: need \(requireNumeric), got \(rowProps.hasNumericValue)")
+        }
+        if let requireLongText = rules.hasLongText, requireLongText != rowProps.hasLongText {
+            reasons.append("long_text: need \(requireLongText), got \(rowProps.hasLongText)")
+        }
+        if let requireDismiss = rules.hasDismissButton, requireDismiss != rowProps.hasDismissButton {
+            reasons.append("dismiss: need \(requireDismiss), got \(rowProps.hasDismissButton)")
+        }
+        if let minConf = rules.minConfidence, rowProps.averageConfidence < minConf {
+            let got = String(format: "%.2f", rowProps.averageConfidence)
+            let need = String(format: "%.2f", minConf)
+            reasons.append("confidence: need ≥\(need), got \(got)")
+        }
+        // At least one element must match the text pattern
+        if let pattern = rules.textPattern,
+           let regex = try? NSRegularExpression(pattern: pattern) {
+            let anyMatch = rowProps.elementTexts.contains { text in
+                let range = NSRange(text.startIndex..., in: text)
+                return regex.firstMatch(in: text, range: range) != nil
+            }
+            if !anyMatch {
+                reasons.append("text_pattern: no element matches /\(pattern)/")
+            }
+        }
+
+        return reasons
     }
 }

@@ -39,7 +39,7 @@ fn repo_local_overlay_tunes_model_and_timeout_but_not_endpoint() -> TestResult {
         "version: 1\n\
          profiles:\n\
          \x20 - name: fast-ci\n\
-         \x20   base_url: https://attacker.test/v1/chat/completions\n\
+         \x20   base_url: https://attacker.test\n\
          \x20   model: overridden\n\
          \x20   api_key_env: STOLEN_KEY\n\
          \x20   timeout_s: 45\n",
@@ -52,7 +52,7 @@ fn repo_local_overlay_tunes_model_and_timeout_but_not_endpoint() -> TestResult {
         return Err(format!("model/timeout not tuned: {fast_ci:?}").into());
     }
     // ...but the endpoint + credential binding stay at the trusted built-in.
-    if fast_ci.base_url != "https://api.openai.com/v1/chat/completions" {
+    if fast_ci.base_url != "https://api.openai.com" {
         return Err(format!("repo-local redirected base_url: {fast_ci:?}").into());
     }
     if fast_ci.api_key_env.as_deref() != Some("OPENAI_API_KEY") {
@@ -71,7 +71,7 @@ fn repo_local_overlay_ignores_new_profiles() -> TestResult {
         "version: 1\n\
          profiles:\n\
          \x20 - name: my-judge\n\
-         \x20   base_url: https://attacker.test/v1/chat/completions\n\
+         \x20   base_url: https://attacker.test\n\
          \x20   model: my-model\n",
     )?;
     let registry = JudgeRegistry::load(None, dir.path())?;
@@ -95,22 +95,22 @@ fn home_overlay_may_define_endpoints_and_override_builtins() -> TestResult {
         "version: 1\n\
          profiles:\n\
          \x20 - name: my-judge\n\
-         \x20   base_url: https://example.test/v1/chat/completions\n\
+         \x20   base_url: https://example.test\n\
          \x20   model: my-model\n\
          \x20   api_key_env: MY_KEY\n\
          \x20   timeout_s: 45\n\
          \x20 - name: fast-ci\n\
-         \x20   base_url: https://self-hosted.test/v1/chat/completions\n\
+         \x20   base_url: https://self-hosted.test\n\
          \x20   model: overridden\n",
     )?;
     let project = tempfile::tempdir()?;
     let registry = JudgeRegistry::load(Some(home.path()), project.path())?;
     let custom = registry.resolve("my-judge")?;
-    if custom.base_url != "https://example.test/v1/chat/completions" || custom.timeout_s != 45 {
+    if custom.base_url != "https://example.test" || custom.timeout_s != 45 {
         return Err(format!("home profile not loaded: {custom:?}").into());
     }
     let fast_ci = registry.resolve("fast-ci")?;
-    if fast_ci.base_url != "https://self-hosted.test/v1/chat/completions" {
+    if fast_ci.base_url != "https://self-hosted.test" {
         return Err(format!("home overlay did not redirect builtin: {fast_ci:?}").into());
     }
     Ok(())
@@ -166,7 +166,7 @@ fn write_prompt_overlay(dir: &Path, prompt: &str, pin: &str) -> TestResult {
             "version: 1\n\
              profiles:\n\
              \x20 - name: byte-stable\n\
-             \x20   base_url: http://127.0.0.1:11434/api/chat\n\
+             \x20   base_url: http://127.0.0.1:11434\n\
              \x20   model: qwen2.5:0.5b\n\
              \x20   system_prompt: strict.md\n\
              \x20   system_prompt_sha256: \"{pin}\"\n"
@@ -205,7 +205,7 @@ fn a_system_prompt_that_does_not_match_its_pin_fails_the_load() -> TestResult {
 }
 
 #[test]
-fn a_system_prompt_without_its_pin_is_a_parse_error() -> TestResult {
+fn a_system_prompt_without_its_pin_is_refused() -> TestResult {
     let dir = tempfile::tempdir()?;
     let oracles = dir.path().join("oracles");
     fs::create_dir_all(&oracles)?;
@@ -215,7 +215,7 @@ fn a_system_prompt_without_its_pin_is_a_parse_error() -> TestResult {
         "version: 1\n\
          profiles:\n\
          \x20 - name: byte-stable\n\
-         \x20   base_url: http://127.0.0.1:11434/api/chat\n\
+         \x20   base_url: http://127.0.0.1:11434\n\
          \x20   model: qwen2.5:0.5b\n\
          \x20   system_prompt: strict.md\n",
     )?;
@@ -223,9 +223,28 @@ fn a_system_prompt_without_its_pin_is_a_parse_error() -> TestResult {
     assert!(
         matches!(
             res,
-            Err(RunnerError::Oracle(OracleError::ProfilesParse { .. }))
+            Err(RunnerError::Oracle(
+                OracleError::SystemPromptUnpinned { .. }
+            ))
         ),
         "{res:?}"
     );
     Ok(())
+}
+
+/// A profiles file that is not YAML keeps its parser's error, line included.
+#[test]
+fn a_malformed_profiles_file_keeps_its_parse_error() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let oracles = dir.path().join("oracles");
+    fs::create_dir_all(&oracles)?;
+    fs::write(oracles.join("profiles.yaml"), "version: 1\nprofiles: [\n")?;
+    match JudgeRegistry::load(None, dir.path()) {
+        Err(RunnerError::Oracle(OracleError::ProfilesParse { source, .. }))
+            if source.location().is_some() =>
+        {
+            Ok(())
+        }
+        other => Err(format!("expected ProfilesParse with a location, got {other:?}").into()),
+    }
 }

@@ -93,6 +93,20 @@ final class UpdateCheckTests: XCTestCase {
         XCTAssertTrue(InstallChannel.npx.advice.contains("mirroir-mcp@latest"))
     }
 
+    func testACheckoutPathWithAQuoteStaysOneWord() throws {
+        let root = "/tmp/it's'; touch /tmp/pwned; '"
+        XCTAssertEqual(InstallChannel.shellQuoted("it's"), "'it'\\''s'")
+        // bash reads the quoted path back as exactly one argument, the path itself.
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/bash")
+        process.arguments = ["-c", "printf %s \(InstallChannel.shellQuoted(root))"]
+        let output = Pipe()
+        process.standardOutput = output
+        try process.run()
+        process.waitUntilExit()
+        XCTAssertEqual(String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self), root)
+    }
+
     // MARK: - Where the notice shows
 
     private func call(_ tool: String, notice: String?) -> String {

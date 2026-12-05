@@ -16,11 +16,18 @@
 // ABOUTME: Scenario top-level YAML structure — the document type emitted by mirroir's recorder.
 // ABOUTME: Wraps a version-gated list of SkillStep entries plus optional name/description/tags.
 
-use serde::Deserialize;
+use std::fs;
+use std::path::Path;
 
-use crate::oracle::thresholds::DriftThresholds;
+use serde::Deserialize;
+use serde_norway::Value;
+
+use crate::error::{Result, RunnerError};
+use crate::parser::drift_thresholds::DriftThresholds;
+use crate::parser::env::Environment;
 use crate::parser::step::SkillStep;
-use crate::parser::version::SchemaVersion;
+use crate::parser::substitute::substitute_value;
+use crate::parser::version::{self, ArtifactKind, SchemaVersion};
 
 /// Top-level shape of a scenario YAML file.
 ///
@@ -59,13 +66,74 @@ pub struct Scenario {
     pub steps: Vec<SkillStep>,
 }
 
+/// Read, parse, `${VAR}`-substitute, and type a scenario YAML file, gating on
+/// its `version`.
+///
+/// `extras` is layered on top of the process environment — `--sample` mode
+/// uses it to expose `${MIRROIR_SAMPLE_DIR}` without touching the global
+/// process env (which would require `unsafe`). Substitution runs on the
+/// parsed document's string leaves, so a value carrying `:`, quotes or a
+/// newline never changes the YAML's structure. A name some `spawn:` step
+/// binds with `capture_stdout:` is left as written: the run produces its
+/// value, and the steps after that spawn expand it at dispatch.
+///
+/// # Errors
+///
+/// * [`RunnerError::Io`] when the file can't be read.
+/// * [`RunnerError::YamlParse`] when the YAML is malformed or doesn't fit the schema.
+/// * [`RunnerError::UnsupportedVersion`] when the `version:` major is unsupported.
+/// * [`RunnerError::UnknownFields`] for keys the scenario schema does not define.
+pub fn load_scenario_with_extras(path: &Path, extras: &[(&str, String)]) -> Result<Scenario> {
+    let raw = fs::read_to_string(path).map_err(|source| RunnerError::Io {
+        context: format!("read scenario file {}", path.display()),
+        source,
+    })?;
+    let file = path.display().to_string();
+    let on_parse = |source| RunnerError::YamlParse {
+        file: file.clone(),
+        source,
+    };
+    let mut document: Value = serde_norway::from_str(&raw).map_err(on_parse)?;
+    let mut env = Environment::from_process();
+    for (name, value) in extras {
+        env.set(*name, value.clone());
+    }
+    env.defer(captured_names(&document));
+    substitute_value(&mut document, &env);
+    version::from_yaml_value(ArtifactKind::Scenario, &file, document, on_parse)
+}
+
+/// [`load_scenario_with_extras`] with no extras — the `--validate`,
+/// `--run-scenario` and `--emit` modes.
+///
+/// # Errors
+///
+/// Same as [`load_scenario_with_extras`].
+pub fn load_scenario(path: &Path) -> Result<Scenario> {
+    load_scenario_with_extras(path, &[])
+}
+
+/// The variable names the document's `spawn:` steps bind with `capture_stdout:`.
+/// Load-time substitution leaves their placeholders for dispatch to expand.
+#[must_use]
+pub fn captured_names(document: &Value) -> Vec<String> {
+    let Some(Value::Sequence(steps)) = document.get("steps") else {
+        return Vec::new();
+    };
+    steps
+        .iter()
+        .filter_map(|step| step.get("spawn")?.get("capture_stdout")?.as_str())
+        .map(str::to_owned)
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use std::error::Error as StdError;
     use std::result::Result as StdResult;
 
     use super::*;
-    use crate::oracle::thresholds::DriftMetric;
+    use crate::parser::drift_thresholds::DriftMetric;
     use crate::parser::step::SkillStep;
     use crate::parser::version::ArtifactKind;
 

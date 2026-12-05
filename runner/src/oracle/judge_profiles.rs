@@ -36,7 +36,8 @@ use crate::parser::version::{self, ArtifactKind};
 pub struct JudgeProfile {
     /// Profile name (referenced from scenario `judge.profile`).
     pub name: String,
-    /// Chat-completions base URL (e.g. `https://api.openai.com/v1/chat/completions`).
+    /// The provider's host, without a path (e.g. `https://api.openai.com`):
+    /// [`ApiTarget::path`] is appended, as mirroir-mcp's agent profiles do.
     pub base_url: String,
     /// Model identifier the provider expects.
     pub model: String,
@@ -49,6 +50,19 @@ pub struct JudgeProfile {
     pub api_target: ApiTarget,
     /// The system prompt sent before every scoring request, with its pin.
     pub system_prompt: SystemPrompt,
+}
+
+impl JudgeProfile {
+    /// The URL a judge request is posted to: `base_url` with the path of the
+    /// protocol it speaks appended.
+    #[must_use]
+    pub fn endpoint_url(&self) -> String {
+        format!(
+            "{}{}",
+            self.base_url.trim_end_matches('/'),
+            self.api_target.path()
+        )
+    }
 }
 
 /// A judge system prompt and the sha256 it is pinned to.
@@ -121,8 +135,8 @@ fn sha256_pin(text: &str) -> String {
     format!("sha256:{}", hex::encode(Sha256::digest(text.as_bytes())))
 }
 
-/// Ollama's native chat endpoint on its default port.
-const OLLAMA_CHAT_URL: &str = "http://127.0.0.1:11434/api/chat";
+/// Ollama on its default port.
+const OLLAMA_BASE_URL: &str = "http://127.0.0.1:11434";
 
 /// Built-in profiles. Users may override or add profiles via an
 /// `oracles/profiles.yaml` file (see [`JudgeRegistry::load`]).
@@ -132,7 +146,7 @@ pub fn builtin_profiles() -> Vec<JudgeProfile> {
         // Hosted, fast, cheap. Costs per token but turns around in <1 s typical.
         JudgeProfile {
             name: "fast-ci".to_owned(),
-            base_url: "https://api.openai.com/v1/chat/completions".to_owned(),
+            base_url: "https://api.openai.com".to_owned(),
             model: "gpt-4o-mini".to_owned(),
             api_key_env: Some("OPENAI_API_KEY".to_owned()),
             timeout_s: 30,
@@ -142,7 +156,7 @@ pub fn builtin_profiles() -> Vec<JudgeProfile> {
         // Local, deterministic, free (assumes an Ollama daemon at default port).
         JudgeProfile {
             name: "byte-stable".to_owned(),
-            base_url: OLLAMA_CHAT_URL.to_owned(),
+            base_url: OLLAMA_BASE_URL.to_owned(),
             model: "qwen2.5:0.5b".to_owned(),
             api_key_env: None,
             timeout_s: 60,
@@ -152,7 +166,7 @@ pub fn builtin_profiles() -> Vec<JudgeProfile> {
         // Local, smaller model for quick iteration.
         JudgeProfile {
             name: "cheap-local".to_owned(),
-            base_url: OLLAMA_CHAT_URL.to_owned(),
+            base_url: OLLAMA_BASE_URL.to_owned(),
             model: "qwen2.5:0.5b".to_owned(),
             api_key_env: None,
             timeout_s: 30,
@@ -246,8 +260,12 @@ impl JudgeRegistry {
     ///
     /// # Errors
     ///
-    /// [`OracleError::ProfilesParse`] when a file exists but can't be read
-    /// or parsed as a `profiles:` list.
+    /// * [`OracleError::ProfilesRead`] when a profiles file or a system prompt
+    ///   it names exists but can't be read.
+    /// * [`OracleError::ProfilesParse`] when a profiles file is not a
+    ///   `profiles:` list.
+    /// * [`OracleError::SystemPromptUnpinned`] for a system prompt declared
+    ///   without its pin, or a pin without its prompt.
     pub fn load(home_root: Option<&Path>, project_root: &Path) -> Result<Self> {
         let mut registry = Self::default();
         if let Some(home) = home_root {
@@ -292,9 +310,9 @@ impl JudgeRegistry {
     }
 
     fn overlay_from_file(&mut self, path: &Path, trust: Trust) -> Result<()> {
-        let raw = fs::read_to_string(path).map_err(|source| OracleError::ProfilesParse {
+        let raw = fs::read_to_string(path).map_err(|source| OracleError::ProfilesRead {
             path: path.to_path_buf(),
-            reason: source.to_string(),
+            source,
         })?;
         let parsed: ProfilesFile = version::from_yaml_str(
             ArtifactKind::JudgeProfiles,
@@ -303,7 +321,7 @@ impl JudgeRegistry {
             |source| {
                 OracleError::ProfilesParse {
                     path: path.to_path_buf(),
-                    reason: source.to_string(),
+                    source,
                 }
                 .into()
             },
@@ -410,9 +428,9 @@ fn system_prompt_of(spec: &mut ProfileSpec, profiles_path: &Path) -> Result<Opti
                 .parent()
                 .unwrap_or_else(|| Path::new("."))
                 .join(file);
-            let text = fs::read_to_string(&path).map_err(|source| OracleError::ProfilesParse {
+            let text = fs::read_to_string(&path).map_err(|source| OracleError::ProfilesRead {
                 path: path.clone(),
-                reason: format!("system prompt of profile `{}`: {source}", spec.name),
+                source,
             })?;
             Ok(Some(SystemPrompt {
                 source: path.display().to_string(),
@@ -420,12 +438,9 @@ fn system_prompt_of(spec: &mut ProfileSpec, profiles_path: &Path) -> Result<Opti
                 pinned,
             }))
         }
-        _ => Err(OracleError::ProfilesParse {
+        _ => Err(OracleError::SystemPromptUnpinned {
+            profile: spec.name.clone(),
             path: profiles_path.to_path_buf(),
-            reason: format!(
-                "profile `{}` must declare system_prompt and system_prompt_sha256 together",
-                spec.name
-            ),
         }
         .into()),
     }

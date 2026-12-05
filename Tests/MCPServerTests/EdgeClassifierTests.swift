@@ -110,7 +110,7 @@ final class EdgeClassifierTests: XCTestCase {
     }
 
     func testClassifyTab() {
-        // Source is tabRoot, tapped element is in bottom zone (≥85% of 890 = 756.5)
+        // Source is tabRoot, tapped element is in bottom zone (≥88% of 890 = 783.2)
         let source = makeNode(
             elements: [
                 tap("Home", y: 850),
@@ -298,5 +298,45 @@ final class EdgeClassifierTests: XCTestCase {
 
         XCTAssertNil(target,
             "Should not find dismiss buttons outside the top zone")
+    }
+
+    // MARK: - Shared Dismiss Labels and Tab Zone
+
+    func testFindDismissTargetMatchesAnyCaseAndFrenchLabels() {
+        for label in ["close", " Close ", "OK", "Fermer", "✕"] {
+            let target = EdgeClassifier.findDismissTarget(
+                elements: [tap(label, x: 370, y: 80), tap("Content", y: 300)],
+                screenHeight: screenHeight
+            )
+            XCTAssertEqual(target?.text, label, "\"\(label)\" should be a dismiss target")
+        }
+    }
+
+    func testClassifyModalWithLowercaseClose() {
+        let source = makeNode(elements: [tap("Settings", y: 150)])
+        let result = EdgeClassifier.classify(
+            sourceNode: source,
+            destinationElements: [tap("close", x: 370, y: 80), tap("Sheet", y: 300)],
+            destinationHints: [],
+            tappedElement: tap("Something", y: 400),
+            screenHeight: screenHeight
+        )
+        XCTAssertEqual(result, .modal)
+    }
+
+    func testTabZoneStartsWhereTheTabBarHintBandStarts() {
+        let source = makeNode(elements: [tap("Feed", y: 300)], screenType: .tabRoot)
+        let destination = [tap("Results", y: 150)]
+        let classify = { (y: Double) in
+            EdgeClassifier.classify(
+                sourceNode: source, destinationElements: destination,
+                destinationHints: [], tappedElement: self.tap("Item", y: y),
+                screenHeight: self.screenHeight
+            )
+        }
+        let bandStart = screenHeight * NavigationHintDetector.tabBarZoneFraction
+        XCTAssertEqual(classify(bandStart), .tab)
+        XCTAssertEqual(classify(bandStart - 1), .push,
+            "A tap just above the tab-bar band is content, not a tab")
     }
 }

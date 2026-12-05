@@ -20,7 +20,7 @@ import Foundation
 
 
 /// Parses COMPONENT.md files: YAML front matter + markdown sections with key-value match rules.
-/// Follows the same pattern as SkillMdParser for front matter extraction.
+/// Front matter and body are read by SkillMdParser; section lists by MarkdownList.
 enum ComponentSkillParser {
 
     // MARK: - Known Keys (for validation)
@@ -48,14 +48,14 @@ enum ComponentSkillParser {
     /// Strict validation surfaces taxonomy drift in pattern files at load
     /// time instead of letting it silently degrade to defaults at runtime.
     static func parseValidated(content: String, fallbackName: String) -> ComponentDefinition? {
-        let body = extractBody(content: content)
+        let body = SkillMdParser.parseBody(content: content)
         let sections = extractSections(from: body)
-        let name = extractValue(from: extractFrontMatter(content: content), key: "name")
+        let name = extractValue(from: SkillMdParser.extractFrontMatter(content: content), key: "name")
             ?? fallbackName
 
         for (section, allowed) in knownKeys {
             guard let text = sections[section] else { continue }
-            let unknown = Set(extractKeyValues(from: text).keys).subtracting(allowed)
+            let unknown = Set(MarkdownList.keyValues(in: text).keys).subtracting(allowed)
             if !unknown.isEmpty {
                 DebugLog.log("components",
                     "REJECTED \"\(name)\": unknown keys in \(section): " +
@@ -84,11 +84,7 @@ enum ComponentSkillParser {
             ("Match Rules", "zone", { ScreenZone(rawValue: $0) != nil }),
             ("Match Rules", "chevron_mode", { ChevronMode(rawValue: $0) != nil }),
             ("Interaction", "click_target", { ClickTargetRule(rawValue: $0) != nil }),
-            ("Interaction", "click_result", { value in
-                // ClickResult accepts the new enum values plus legacy aliases.
-                ClickResult(rawValue: value) != nil
-                    || value == "navigates" || value == "toggles"
-            }),
+            ("Interaction", "click_result", { ClickResult(rawValue: $0) != nil }),
             ("Interaction", "label_rule", { LabelRule(rawValue: $0) != nil }),
             ("Exploration", "role", { ExplorationRole(rawValue: $0) != nil }),
             ("Exploration", "priority", { ExplorationPriority(rawValue: $0) != nil }),
@@ -97,7 +93,7 @@ enum ComponentSkillParser {
         ]
         for check in checks {
             guard let text = sections[check.section] else { continue }
-            let kv = extractKeyValues(from: text)
+            let kv = MarkdownList.keyValues(in: text)
             guard let value = kv[check.key] else { continue }
             if !check.validator(value) {
                 return (check.section, check.key, value)
@@ -114,15 +110,15 @@ enum ComponentSkillParser {
     ///   - fallbackName: Name to use if none is found in front matter.
     /// - Returns: A parsed ComponentDefinition.
     static func parse(content: String, fallbackName: String) -> ComponentDefinition {
-        let frontMatter = extractFrontMatter(content: content)
+        let frontMatter = SkillMdParser.extractFrontMatter(content: content)
         let name = extractValue(from: frontMatter, key: "name") ?? fallbackName
         let platform = extractValue(from: frontMatter, key: "platform") ?? "ios"
 
-        let body = extractBody(content: content)
+        let body = SkillMdParser.parseBody(content: content)
         let sections = extractSections(from: body)
 
-        let description = extractFirstParagraph(from: sections["Description"] ?? "")
-        let visualPattern = extractBulletList(from: sections["Visual Pattern"] ?? "")
+        let description = SkillMdParser.extractFirstParagraph(from: sections["Description"] ?? "")
+        let visualPattern = MarkdownList.bullets(in: sections["Visual Pattern"] ?? "")
         let matchRules = parseMatchRules(sections["Match Rules"] ?? "")
         let interaction = parseInteraction(sections["Interaction"] ?? "")
         let exploration = parseExploration(sections["Exploration"] ?? "", interaction: interaction)
@@ -140,55 +136,7 @@ enum ComponentSkillParser {
         )
     }
 
-    // MARK: - Front Matter
-
-    /// Extract the raw front matter string between `---` delimiters.
-    private static func extractFrontMatter(content: String) -> String {
-        let lines = content.components(separatedBy: .newlines)
-        var foundFirst = false
-        var fmLines: [String] = []
-
-        for line in lines {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed == "---" {
-                if !foundFirst {
-                    foundFirst = true
-                    continue
-                } else {
-                    break
-                }
-            }
-            if foundFirst {
-                fmLines.append(line)
-            }
-        }
-
-        return foundFirst ? fmLines.joined(separator: "\n") : ""
-    }
-
-    /// Extract everything after the closing `---` delimiter.
-    private static func extractBody(content: String) -> String {
-        let lines = content.components(separatedBy: .newlines)
-        var foundFirst = false
-        var bodyStart: Int?
-
-        for (index, line) in lines.enumerated() {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed == "---" {
-                if !foundFirst {
-                    foundFirst = true
-                } else {
-                    bodyStart = index + 1
-                    break
-                }
-            }
-        }
-
-        guard let start = bodyStart, start < lines.count else {
-            return foundFirst ? "" : content
-        }
-        return Array(lines[start...]).joined(separator: "\n")
-    }
+    // MARK: - Sections
 
     /// Extract named sections from markdown body (keyed by heading text without `##`).
     private static func extractSections(from body: String) -> [String: String] {
@@ -225,7 +173,7 @@ enum ComponentSkillParser {
 
     /// Parse key-value lines from a Match Rules section.
     private static func parseMatchRules(_ text: String) -> ComponentMatchRules {
-        let kv = extractKeyValues(from: text)
+        let kv = MarkdownList.keyValues(in: text)
         let chevronMode = kv["chevron_mode"].flatMap { ChevronMode(rawValue: $0) }
         return ComponentMatchRules(
             rowHasChevron: parseBool(kv["row_has_chevron"]),
@@ -245,11 +193,11 @@ enum ComponentSkillParser {
 
     /// Parse key-value lines from an Interaction section.
     private static func parseInteraction(_ text: String) -> ComponentInteraction {
-        let kv = extractKeyValues(from: text)
+        let kv = MarkdownList.keyValues(in: text)
         return ComponentInteraction(
             clickable: parseBool(kv["clickable"]) ?? false,
             clickTarget: ClickTargetRule(rawValue: kv["click_target"] ?? "none") ?? .none,
-            clickResult: ClickResult(legacy: kv["click_result"] ?? "none"),
+            clickResult: ClickResult(rawValue: kv["click_result"] ?? "none") ?? .none,
             backAfterClick: parseBool(kv["back_after_click"]) ?? false,
             labelRule: LabelRule(rawValue: kv["label_rule"] ?? "tap_target") ?? .tapTarget
         )
@@ -257,7 +205,7 @@ enum ComponentSkillParser {
 
     /// Parse key-value lines from a Grouping section.
     private static func parseGrouping(_ text: String) -> ComponentGrouping {
-        let kv = extractKeyValues(from: text)
+        let kv = MarkdownList.keyValues(in: text)
         return ComponentGrouping(
             absorbsSameRow: parseBool(kv["absorbs_same_row"]) ?? true,
             absorbsBelowWithinPt: parseDouble(kv["absorbs_below_within_pt"]) ?? 0,
@@ -271,7 +219,7 @@ enum ComponentSkillParser {
     private static func parseExploration(
         _ text: String, interaction: ComponentInteraction
     ) -> ComponentExploration {
-        let kv = extractKeyValues(from: text)
+        let kv = MarkdownList.keyValues(in: text)
         let roleStr = kv["role"] ?? "depth_navigation"
         let priorityStr = kv["priority"] ?? "normal"
         if kv["role"] != nil && ExplorationRole(rawValue: roleStr) == nil {
@@ -291,29 +239,8 @@ enum ComponentSkillParser {
 
     // MARK: - Value Extraction Helpers
 
-    /// Extract `key: value` pairs from a section's text. Supports YAML-like lines prefixed with `-`.
-    private static func extractKeyValues(from text: String) -> [String: String] {
-        var result: [String: String] = [:]
-        for line in text.components(separatedBy: .newlines) {
-            var stripped = line.trimmingCharacters(in: .whitespaces)
-            // Allow both `- key: value` and `key: value` formats
-            if stripped.hasPrefix("- ") {
-                stripped = String(stripped.dropFirst(2))
-            }
-            guard let colonIndex = stripped.firstIndex(of: ":") else { continue }
-            let key = String(stripped[stripped.startIndex..<colonIndex])
-                .trimmingCharacters(in: .whitespaces)
-            let value = String(stripped[stripped.index(after: colonIndex)...])
-                .trimmingCharacters(in: .whitespaces)
-            if !key.isEmpty {
-                result[key] = value
-            }
-        }
-        return result
-    }
-
     private static func extractValue(from frontMatter: String, key: String) -> String? {
-        let kv = extractKeyValues(from: frontMatter)
+        let kv = MarkdownList.keyValues(in: frontMatter)
         let value = kv[key]
         return (value?.isEmpty ?? true) ? nil : value
     }
@@ -335,27 +262,5 @@ enum ComponentSkillParser {
     private static func parseDouble(_ value: String?) -> Double? {
         guard let value else { return nil }
         return Double(value)
-    }
-
-    /// Extract bullet points from a markdown list section.
-    private static func extractBulletList(from text: String) -> [String] {
-        text.components(separatedBy: .newlines)
-            .map { $0.trimmingCharacters(in: .whitespaces) }
-            .filter { $0.hasPrefix("- ") }
-            .map { String($0.dropFirst(2)).trimmingCharacters(in: .whitespaces) }
-    }
-
-    /// Extract the first paragraph (before a blank line or heading).
-    private static func extractFirstParagraph(from text: String) -> String {
-        var lines: [String] = []
-        for line in text.components(separatedBy: .newlines) {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty || trimmed.hasPrefix("#") {
-                if !lines.isEmpty { break }
-                continue
-            }
-            lines.append(trimmed)
-        }
-        return lines.joined(separator: " ")
     }
 }

@@ -109,11 +109,11 @@ struct ContentBoundsDetectorTests {
         #expect(Int(result.height) == 1704)
     }
 
-    @Test("centered content ignores left/top borders (only right/bottom detected)")
-    func centeredContentIgnoresLeftTop() {
+    @Test("centered content reports its left edge but no top band")
+    func centeredContentReportsLeftNotTop() {
         // Content centered with borders on all four sides.
-        // Detector only finds right and bottom edges; origin stays at (0,0).
-        // Width = right edge of content (50 + 700 = 750), height = bottom edge (50 + 700 = 750).
+        // The left edge is found on the mid-height rows; the top is never scanned.
+        // Width = 750 - 50, height = bottom edge (50 + 700 = 750).
         let image = makeImageWithContent(
             imageWidth: 800, imageHeight: 800,
             contentX: 50, contentY: 50, contentWidth: 700, contentHeight: 700,
@@ -121,9 +121,9 @@ struct ContentBoundsDetectorTests {
         )
         let result = ContentBoundsDetector.detect(image: image)
 
-        #expect(Int(result.origin.x) == 0)
+        #expect(Int(result.origin.x) == 50)
         #expect(Int(result.origin.y) == 0)
-        #expect(Int(result.width) == 750)
+        #expect(Int(result.width) == 700)
         #expect(Int(result.height) == 750)
     }
 
@@ -139,7 +139,7 @@ struct ContentBoundsDetectorTests {
         #expect(Int(result.height) == 600)
     }
 
-    @Test("content with dark edges detects right and bottom only")
+    @Test("content with dark edges detects left, right and bottom")
     func darkEdgesWithContent() {
         // Content area includes some dark-ish pixels near edges, but the interior
         // has clearly non-dark pixels that the scanlines (at 30-70%) should detect.
@@ -173,10 +173,10 @@ struct ContentBoundsDetectorTests {
         let result = ContentBoundsDetector.detect(image: image)
 
         // Scanlines at 30-70% of 600 = 180,240,300,360,420 — all hit the bright interior.
-        // Only right (x=490) and bottom (y=490) edges detected; origin stays at (0,0).
-        #expect(Int(result.origin.x) == 0)
+        // Left (x=110), right (x=490) and bottom (y=490) edges detected; no top band.
+        #expect(Int(result.origin.x) == 110)
         #expect(Int(result.origin.y) == 0)
-        #expect(Int(result.width) == 490)
+        #expect(Int(result.width) == 380)
         #expect(Int(result.height) == 490)
     }
 
@@ -224,10 +224,10 @@ struct ContentBoundsDetectorTests {
         let image = ctx.makeImage()!
         let result = ContentBoundsDetector.detect(image: image)
 
-        // Near-black border treated as dark. Only right (350) and bottom (350) detected.
-        #expect(Int(result.origin.x) == 0)
+        // Near-black border treated as dark: left (50), right (350) and bottom (350).
+        #expect(Int(result.origin.x) == 50)
         #expect(Int(result.origin.y) == 0)
-        #expect(Int(result.width) == 350)
+        #expect(Int(result.width) == 300)
         #expect(Int(result.height) == 350)
     }
 }

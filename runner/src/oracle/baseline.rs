@@ -18,11 +18,12 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::io;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use tempfile::{NamedTempFile, PersistError};
 use tracing::info;
 
 use crate::error::{Result, RunnerError};
@@ -110,8 +111,8 @@ pub fn store_path(root: &Path) -> PathBuf {
 ///
 /// # Errors
 ///
-/// * [`OracleError::BaselineParse`] when the store exists but can't be read or
-///   deserialized.
+/// * [`OracleError::BaselineRead`] when the store exists but can't be read.
+/// * [`OracleError::BaselineParse`] when it can't be deserialized.
 /// * [`RunnerError::UnsupportedVersion`] when its `version:` major is unsupported.
 /// * [`RunnerError::UnknownFields`] for keys the store schema does not define.
 pub fn load_baseline(root: &Path, scenario: &str) -> Result<Option<ScenarioBaseline>> {
@@ -133,7 +134,8 @@ pub fn load_baseline(root: &Path, scenario: &str) -> Result<Option<ScenarioBasel
 ///
 /// # Errors
 ///
-/// * [`OracleError::BaselineParse`] when an existing store can't be read.
+/// * [`OracleError::BaselineRead`] / [`OracleError::BaselineParse`] when an
+///   existing store can't be read or parsed.
 /// * [`RunnerError::Io`] when the store can't be written.
 pub fn record_baseline(root: &Path, scenario: &str, observed: &ScenarioBaseline) -> Result<()> {
     if observed.is_empty() {
@@ -157,36 +159,50 @@ pub fn record_baseline(root: &Path, scenario: &str, observed: &ScenarioBaseline)
     document.insert(VERSION_KEY.to_owned(), to_json_value(&version)?);
     document.insert(SCENARIOS_KEY.to_owned(), Value::Object(scenarios));
 
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|source| RunnerError::Io {
-            context: format!("create {}", parent.display()),
+    let json =
+        serde_json::to_string_pretty(&document).map_err(|source| RunnerError::JsonEncode {
+            context: "the last-green baseline store",
             source,
         })?;
-    }
-    let json = serde_json::to_string_pretty(&document).map_err(|source| RunnerError::Io {
-        context: "serialize the last-green baseline store".to_owned(),
-        source: io::Error::other(source.to_string()),
-    })?;
-    fs::write(&path, json).map_err(|source| RunnerError::Io {
-        context: format!("write the last-green baseline at {}", path.display()),
-        source,
-    })?;
+    write_atomically(&path, json.as_bytes())?;
     info!(scenario, path = %path.display(), "recorded the last-green baseline");
     Ok(())
 }
 
+/// Replace `path` with `bytes` through a temporary file in the same
+/// directory, renamed over it once complete: the one store every scenario's
+/// baseline lives in is never left half-written.
+fn write_atomically(path: &Path, bytes: &[u8]) -> Result<()> {
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    fs::create_dir_all(parent).map_err(|source| RunnerError::Io {
+        context: format!("create {}", parent.display()),
+        source,
+    })?;
+    let io_error = |source| RunnerError::Io {
+        context: format!("write the last-green baseline at {}", path.display()),
+        source,
+    };
+    let mut staged = NamedTempFile::new_in(parent).map_err(io_error)?;
+    staged.write_all(bytes).map_err(io_error)?;
+    staged.as_file().sync_all().map_err(io_error)?;
+    staged
+        .persist(path)
+        .map_err(|PersistError { error, .. }| io_error(error))?;
+    Ok(())
+}
+
 fn to_json_value<T: Serialize>(value: &T) -> Result<Value> {
-    serde_json::to_value(value).map_err(|source| RunnerError::Io {
-        context: "serialize the last-green baseline store".to_owned(),
-        source: io::Error::other(source.to_string()),
+    serde_json::to_value(value).map_err(|source| RunnerError::JsonEncode {
+        context: "the last-green baseline store",
+        source,
     })
 }
 
 fn read_raw(path: &Path) -> Result<String> {
     Ok(
-        fs::read_to_string(path).map_err(|source| OracleError::BaselineParse {
+        fs::read_to_string(path).map_err(|source| OracleError::BaselineRead {
             path: path.to_path_buf(),
-            reason: source.to_string(),
+            source,
         })?,
     )
 }
@@ -198,7 +214,7 @@ fn read_document(path: &Path) -> Result<(GreenStore, Map<String, Value>)> {
     let store = parse_store(path, &raw)?;
     let document = serde_json::from_str(&raw).map_err(|source| OracleError::BaselineParse {
         path: path.to_path_buf(),
-        reason: source.to_string(),
+        source,
     })?;
     Ok((store, document))
 }
@@ -215,7 +231,7 @@ fn parse_store(path: &Path, raw: &str) -> Result<GreenStore> {
         |source| {
             OracleError::BaselineParse {
                 path: path.to_path_buf(),
-                reason: source.to_string(),
+                source,
             }
             .into()
         },
@@ -267,6 +283,28 @@ mod tests {
             .ok_or("beta baseline was clobbered by alpha")?;
         if beta.judge_scores.get("4").copied() != Some(0.4) {
             return Err(format!("beta score wrong: {beta:?}"));
+        }
+        Ok(())
+    }
+
+    /// The store is replaced by a rename, so the directory holds only the
+    /// store afterwards — no staging file is left behind.
+    #[test]
+    fn recording_leaves_only_the_store_in_its_directory() -> TestResult {
+        let dir = tempdir().map_err(|e| e.to_string())?;
+        record_baseline(dir.path(), "alpha", &baseline(0.9, "a"))
+            .map_err(|e| format!("record alpha: {e}"))?;
+        record_baseline(dir.path(), "beta", &baseline(0.4, "b"))
+            .map_err(|e| format!("record beta: {e}"))?;
+        let store = store_path(dir.path());
+        let parent = store.parent().ok_or("the store has no parent")?;
+        let names: Vec<_> = fs::read_dir(parent)
+            .map_err(|e| e.to_string())?
+            .map(|entry| entry.map(|entry| entry.file_name()))
+            .collect::<StdResult<_, _>>()
+            .map_err(|e| e.to_string())?;
+        if names != [store.file_name().ok_or("the store has no name")?] {
+            return Err(format!("unexpected files beside the store: {names:?}"));
         }
         Ok(())
     }

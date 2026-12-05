@@ -236,58 +236,38 @@ enum DoctorCommand {
     }
 
     static func checkMirroringConnected() -> DoctorCheck {
-        let bridge = MirroringBridge()
-        let state = bridge.getState()
+        mirroringCheck(MirroringStateReading.read(MirroringBridge()))
+    }
 
-        switch state {
+    /// The doctor's line for one reading of the mirror: the same reading
+    /// check_health and status phrase, in the doctor's detail-and-fix form.
+    static func mirroringCheck(_ reading: MirroringStateReading) -> DoctorCheck {
+        let name = "Mirroring connected"
+        switch reading.state {
         case .connected:
-            if let info = bridge.getWindowInfo() {
-                let w = Int(info.size.width)
-                let h = Int(info.size.height)
-                let orientation = info.orientation.rawValue
-                return DoctorCheck(
-                    name: "Mirroring connected",
-                    status: .passed,
-                    detail: "\(w)x\(h), \(orientation)",
-                    fixHint: nil
-                )
+            let detail = reading.info.map {
+                "\(Int($0.size.width))x\(Int($0.size.height)), \($0.orientation.rawValue)"
+            } ?? "connected"
+            if let block = reading.block {
+                return DoctorCheck(name: name, status: .warned,
+                                   detail: "\(detail), but its app is hidden", fixHint: block.move.advice)
             }
-            return DoctorCheck(
-                name: "Mirroring connected",
-                status: .passed,
-                detail: "connected",
-                fixHint: nil
-            )
+            return DoctorCheck(name: name, status: .passed, detail: detail, fixHint: nil)
         case .paused:
-            let block = bridge.sessionBlock()
             return DoctorCheck(
-                name: "Mirroring connected",
-                status: .failed,
-                detail: block.map { "paused: \($0.said)" } ?? "paused",
-                fixHint: block?.move.advice
-                    ?? "Clear the interruption in the iPhone Mirroring window on the Mac, then retry."
-            )
+                name: name, status: .failed,
+                detail: reading.block.map { "paused: \($0.said)" } ?? "paused",
+                fixHint: reading.block?.move.advice
+                    ?? "Clear the interruption in the iPhone Mirroring window on the Mac, then retry.")
         case .notRunning:
-            return DoctorCheck(
-                name: "Mirroring connected",
-                status: .failed,
-                detail: "app not running",
-                fixHint: "Open iPhone Mirroring: open -a 'iPhone Mirroring'"
-            )
+            return DoctorCheck(name: name, status: .failed, detail: "app not running",
+                               fixHint: "Open iPhone Mirroring: open -a 'iPhone Mirroring'")
         case .noWindow:
-            return DoctorCheck(
-                name: "Mirroring connected",
-                status: .failed,
-                detail: "no window",
-                fixHint: "iPhone Mirroring has no window. Try closing and reopening the app."
-            )
+            return DoctorCheck(name: name, status: .failed, detail: "no window",
+                               fixHint: "iPhone Mirroring has no window. Try closing and reopening the app.")
         case .minimized:
-            return DoctorCheck(
-                name: "Mirroring connected",
-                status: .failed,
-                detail: "window minimized",
-                fixHint: "Bring the iPhone Mirroring window back: click it in the Dock."
-            )
+            return DoctorCheck(name: name, status: .failed, detail: "window minimized",
+                               fixHint: "Bring the iPhone Mirroring window back: click it in the Dock.")
         }
     }
 

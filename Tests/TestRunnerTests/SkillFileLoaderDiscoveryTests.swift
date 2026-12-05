@@ -22,17 +22,18 @@ import HelperLib
 
 extension SkillFileLoaderTests {
 
-    private var yamlTwin: String {
-        "name: Login YAML\nsteps:\n  - launch: \"Example\"\n"
+    /// `loginMd` with a `## Replay` block: replayable with no compiled file.
+    var replayableLoginMd: String {
+        loginMd + "\n\n## Replay\n\n```yaml\nsteps:\n  - launch: \"Example\"\n  - tap: \"Sign In\"\n```\n"
     }
 
     // MARK: - Discovery
 
-    func testDiscoverySkipsAnUncompiledSkillMdAndRunsItsYamlTwin() throws {
+    func testDiscoverySkipsASkillMdWithNothingToReplayAndRunsOneWithABlock() throws {
         _ = try write("login.md", loginMd)
-        let yaml = try write("login.yaml", yamlTwin)
+        let replayable = try write("other.md", replayableLoginMd)
 
-        XCTAssertEqual(TestRunner.discoverAllSkillFiles(in: [tmpDir]), [yaml])
+        XCTAssertEqual(TestRunner.discoverAllSkillFiles(in: [tmpDir]), [replayable])
     }
 
     func testDiscoverySkipsAStaleSkillMd() throws {
@@ -43,52 +44,35 @@ extension SkillFileLoaderTests {
         XCTAssertEqual(TestRunner.discoverAllSkillFiles(in: [tmpDir]), [])
     }
 
-    func testDiscoveryPrefersACompiledSkillMdOverItsYamlTwin() throws {
+    /// A skills directory holds SKILL.md skills only: a YAML file beside a SKILL.md
+    /// is neither discovered nor a fallback for it.
+    func testDiscoveryAndNamesNeverFallBackToAYamlFile() throws {
         let md = try write("login.md", loginMd)
-        try saveCompiled(for: md, steps: recordedLoginSteps)
-        _ = try write("login.yaml", yamlTwin)
+        _ = try write("login.yaml", "name: Login YAML\nsteps:\n  - launch: \"Example\"\n")
 
-        XCTAssertEqual(TestRunner.discoverAllSkillFiles(in: [tmpDir]), [md])
+        XCTAssertEqual(TestRunner.discoverAllSkillFiles(in: [tmpDir]), [])
+        // The name means the SKILL.md, whose load error names its missing block.
+        XCTAssertEqual(RunnerSkillResolver.resolve(name: "login", dirs: [tmpDir]), .unusable(md))
+        XCTAssertEqual(RunnerSkillResolver.resolve(name: "login.yaml", dirs: [tmpDir]), .notFound)
+        XCTAssertEqual(SkillLibrary.resolveSkill(name: "login", dirs: [tmpDir]).path, md)
     }
 
     // MARK: - Name resolution
 
-    func testRunnerNameFallsBackToYamlWhenTheSkillMdIsUncompiled() throws {
-        let md = try write("login.md", loginMd)
-        let yaml = try write("login.yaml", yamlTwin)
+    func testANameResolvesToASkillMdWithAReplayBlock() throws {
+        let md = try write("login.md", replayableLoginMd)
 
-        XCTAssertEqual(RunnerSkillResolver.resolve(name: "login", dirs: [tmpDir]), .run(yaml))
-        // The MCP side, which an AI runs, still prefers the SKILL.md.
-        XCTAssertEqual(MirroirMCP.resolveSkill(name: "login", dirs: [tmpDir]).path, md)
+        XCTAssertEqual(RunnerSkillResolver.resolve(name: "login", dirs: [tmpDir]), .run(md))
+        XCTAssertEqual(RunnerSkillResolver.resolve(name: "login.md", dirs: [tmpDir]), .run(md))
     }
 
-    func testNameWithExtensionNeverResolvesToItsTwin() throws {
-        _ = try write("login.md", loginMd)
-        _ = try write("login.yaml", yamlTwin)
-
-        // Not the YAML: the runner loads login.md, whose load says it is not compiled.
-        XCTAssertEqual(RunnerSkillResolver.resolve(name: "login.md", dirs: [tmpDir]),
-                       .unusable(tmpDir + "/login.md"))
-    }
-
-    func testANeverCompiledSkillMdDoesNotMakeItsLegacyYamlAmbiguous() throws {
-        try FileManager.default.createDirectory(
-            atPath: tmpDir + "/skills/apps", withIntermediateDirectories: true)
-        try FileManager.default.createDirectory(
-            atPath: tmpDir + "/legacy/apps", withIntermediateDirectories: true)
-        _ = try write("skills/apps/check-about.md", loginMd)
-        let yaml = try write("legacy/apps/check-about.yaml", yamlTwin)
-
-        // The mirroir-skills layout: a SKILL.md nobody compiled is not a CLI skill yet.
-        XCTAssertEqual(RunnerSkillResolver.resolve(name: "check-about", dirs: [tmpDir]), .run(yaml))
-    }
-
-    func testRunnerExplainsANameThatIsOnlyAnUncompiledSkillMd() throws {
+    func testRunnerExplainsANameThatIsOnlyASkillMdWithNothingToReplay() throws {
         let md = try write("login.md", loginMd)
 
         XCTAssertFalse(SkillFileLoader.isReplayable(filePath: md))
+        XCTAssertTrue(SkillFileLoader.hasNoReplaySource(md))
         XCTAssertThrowsError(try SkillFileLoader.load(filePath: md)) { error in
-            XCTAssertTrue(error.localizedDescription.contains("has no compiled file"))
+            XCTAssertTrue(error.localizedDescription.contains("no ## Replay section"))
         }
     }
 
@@ -97,28 +81,18 @@ extension SkillFileLoaderTests {
         try saveCompiled(for: md, steps: [
             CompiledStep(index: 0, type: "press_back", label: nil, hints: nil),
         ])
-        let yaml = try write("other.yaml", "name: Other\nsteps:\n  - home\n")
+        let other = try write("other.md", replayableLoginMd)
 
         XCTAssertEqual(SkillFileLoader.unreadableStep(filePath: md),
                        "step 0 (press_back): unknown step type")
         // Named: refused before running. Picked up implicitly: skipped, the rest runs.
         XCTAssertEqual(TestRunner.run(arguments: ["--dry-run", md]), 1)
-        XCTAssertEqual(TestRunner.discoverAllSkillFiles(in: [tmpDir]), [yaml])
-        XCTAssertEqual(try TestRunner.resolveSkillFiles([tmpDir + "/*"]), [yaml])
-    }
-
-    func testAYamlTwinRunsWhenItsSkillMdIsSkippedForAToolOnlyStep() throws {
-        let md = try write("login.md", loginMd)
-        try saveCompiled(for: md, steps: [
-            CompiledStep(index: 0, type: "press_back", label: nil, hints: nil),
-        ])
-        let yaml = try write("login.yaml", yamlTwin)
-
-        XCTAssertEqual(TestRunner.discoverAllSkillFiles(in: [tmpDir]), [yaml])
+        XCTAssertEqual(TestRunner.discoverAllSkillFiles(in: [tmpDir]), [other])
+        XCTAssertEqual(try TestRunner.resolveSkillFiles([tmpDir + "/*"]), [other])
     }
 
     func testSwitchTargetWithABareNameStillReplaysLive() {
-        XCTAssertEqual(MirroirMCP.deriveHints(
+        XCTAssertEqual(RecordedStepRules.deriveHints(
             type: "switch_target", tapX: nil, tapY: nil, matchStrategy: nil,
             elapsedMs: nil, scrollCount: nil, scrollDirection: nil)?.compiledAction, .passthrough)
     }
@@ -128,20 +102,20 @@ extension SkillFileLoaderTests {
         defer { unsetenv("MIRROIR_LOADER_TEST_PASS") }
         let source = "Type ${MIRROIR_LOADER_TEST_PASS}"
 
-        XCTAssertEqual(MirroirMCP.storedLabel("\"hunter2\"", type: "type", source: source),
+        XCTAssertEqual(RecordedStepRules.storedLabel("\"hunter2\"", type: "type", source: source),
                        "${MIRROIR_LOADER_TEST_PASS}")
         // A tool with no skill step type keeps its label, secret swapped all the same.
-        XCTAssertEqual(MirroirMCP.storedLabel("hunter2", type: "type_text", source: source),
+        XCTAssertEqual(RecordedStepRules.storedLabel("hunter2", type: "type_text", source: source),
                        "${MIRROIR_LOADER_TEST_PASS}")
         // An incomplete label is kept as recorded rather than rewritten into something else.
-        XCTAssertEqual(MirroirMCP.storedLabel("login_time", type: "measure", source: source),
+        XCTAssertEqual(RecordedStepRules.storedLabel("login_time", type: "measure", source: source),
                        "login_time")
     }
 
     func testSwitchTargetIsTheTargetStep() {
         let step = SkillParser.parseStep(key: "switch_target", rawValue: "{ kind: ios, app: \"Notes\" }")
         XCTAssertEqual(step.typeKey, "target")
-        XCTAssertEqual(MirroirMCP.deriveHints(
+        XCTAssertEqual(RecordedStepRules.deriveHints(
             type: step.typeKey, tapX: nil, tapY: nil, matchStrategy: nil,
             elapsedMs: nil, scrollCount: nil, scrollDirection: nil)?.compiledAction, .passthrough)
     }

@@ -50,7 +50,7 @@ enum MacOSAppTarget {
     )
 
     /// Build a fully-wired TargetContext for a macOS app.
-    static func build(config: TargetConfig?, name: String) -> TargetContext {
+    static func build(config: TargetConfig?, name: String, launchPolicy: PermissionPolicy?) -> TargetContext {
         let bridge = GenericWindowBridge(
             targetName: name,
             bundleID: config?.bundleID ?? "",
@@ -58,7 +58,7 @@ enum MacOSAppTarget {
             windowTitleContains: config?.windowTitleContains
         )
         let capture = ScreenCapture(bridge: bridge)
-        let describers = MirroirMCP.buildDescribers(
+        let describers = TargetAssembly.describers(
             bridge: bridge, capture: capture,
             isMobile: profile.coordinateSystem == .mobile
         )
@@ -69,13 +69,12 @@ enum MacOSAppTarget {
             ? describer : AccessibilityTreeDescriber(wrapping: describers.ocr, bridge: bridge)
         return TargetContext(
             name: name,
-            targetType: config?.type ?? configTypeName,
             bundleID: config?.bundleID,
             profile: profile,
             bridge: bridge,
             input: PausableInput(wrapping: FocusObservingInput(
                 wrapping: InputSimulation(bridge: bridge, cursorMode: profile.cursorMode,
-                                          pasteVerifier: describers.ocr),
+                                          pasteVerifier: describers.ocr, launchPolicy: launchPolicy),
                 bridge: bridge)),
             capture: capture,
             describer: describer,

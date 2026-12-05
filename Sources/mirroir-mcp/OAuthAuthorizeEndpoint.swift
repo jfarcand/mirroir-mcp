@@ -279,15 +279,8 @@ enum OAuthAuthorizeEndpoint {
 
     /// `uri` with `parameters` added to its query, each value percent-encoded.
     static func appending(_ parameters: [(String, String)], to uri: String) -> String {
-        let query = parameters.map { "\($0.0)=\(encode($0.1))" }.joined(separator: "&")
+        let query = parameters.map { "\($0.0)=\(URLFormCodec.encode($0.1))" }.joined(separator: "&")
         return uri + (uri.contains("?") ? "&" : "?") + query
-    }
-
-    private static let unreserved = CharacterSet(
-        charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
-
-    private static func encode(_ value: String) -> String {
-        value.addingPercentEncoding(withAllowedCharacters: unreserved) ?? ""
     }
 
     private static func seeOther(_ location: String, status: Int) -> HTTPResponse {

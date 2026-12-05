@@ -36,6 +36,8 @@ final class ScreenRecorder: Sendable {
     private let bridge: any WindowBridging
     private let displayAwake: DisplayAwake
     private let command: @Sendable (_ window: WindowInfo, _ path: String) -> (URL, [String])
+    /// The folder every recording is written to.
+    let folder: String
 
     /// The newest macOS on which `screencapture -v -l <windowID>` was measured
     /// to record only the window (macOS 26.5: 860x1884 for a 430x942 window).
@@ -74,19 +76,26 @@ final class ScreenRecorder: Sendable {
         var stopping = false
         /// When the process ended without being asked to.
         var endedEarlyAt: Date?
+        /// The seconds the recording may run before the recorder stops it.
+        var limitSeconds = 0
+        /// Set when the recorder stopped the recording at its limit.
+        var limitReached = false
     }
     private let state = OSAllocatedUnfairLock(initialState: RecordingState())
 
     /// - Parameters:
     ///   - displayAwake: kept entered while a recording runs.
     ///   - command: the program and arguments that record a window into a file.
+    ///   - folder: where recordings are written; callers name only the file.
     init(bridge: any WindowBridging, displayAwake: DisplayAwake = .shared,
          command: @escaping @Sendable (WindowInfo, String) -> (URL, [String]) = {
              ScreenRecorder.screencapture(window: $0, path: $1)
-         }) {
+         },
+         folder: String = RecordingFile.defaultFolder) {
         self.bridge = bridge
         self.displayAwake = displayAwake
         self.command = command
+        self.folder = folder
     }
 
     /// Whether a recording is currently in progress.
@@ -94,9 +103,10 @@ final class ScreenRecorder: Sendable {
         return state.withLock { $0.process?.isRunning ?? false }
     }
 
-    /// Start recording the mirroring window.
+    /// Start recording the mirroring window into `fileName` (a bare `.mov`
+    /// name in `folder`, generated when nil) for at most `maxSeconds`.
     /// Returns nil on success, or an error message on failure.
-    func startRecording(outputPath: String? = nil) -> String? {
+    func startRecording(fileName: String? = nil, maxSeconds: Int = RecordingFile.maxSeconds) -> String? {
         let (running, uncollected) = state.withLock { ($0.process?.isRunning ?? false, $0.path) }
         if running {
             return "Recording already in progress. Stop the current recording first."
@@ -110,7 +120,18 @@ final class ScreenRecorder: Sendable {
             return "Target window not found"
         }
 
-        let path = outputPath ?? defaultRecordingPath()
+        let path: String
+        do {
+            try FileManager.default.createDirectory(
+                atPath: folder, withIntermediateDirectories: true,
+                attributes: [.posixPermissions: NSNumber(value: PrivateFile.directoryMode)])
+        } catch {
+            return "Cannot create the recordings folder \(folder): \(error.localizedDescription)"
+        }
+        switch RecordingFile.path(named: fileName, in: folder) {
+        case .success(let chosen): path = chosen
+        case .failure(let refusal): return refusal.message
+        }
         let (executable, arguments) = command(info, path)
         let process = Process()
         process.executableURL = executable
@@ -125,7 +146,7 @@ final class ScreenRecorder: Sendable {
         displayAwake.enter(reason: "mirroir-mcp start_recording")
         process.terminationHandler = { [state, displayAwake] ended in
             state.withLock { current in
-                guard current.process === ended, !current.stopping else { return }
+                guard current.process === ended, !current.stopping, !current.limitReached else { return }
                 current.endedEarlyAt = Date()
             }
             DebugLog.persist("recording", "screencapture exited with status \(ended.terminationStatus)")
@@ -141,7 +162,7 @@ final class ScreenRecorder: Sendable {
         }
 
         state.withLock {
-            $0 = RecordingState(process: process, input: input, path: path)
+            $0 = RecordingState(process: process, input: input, path: path, limitSeconds: maxSeconds)
         }
 
         // Verify the process actually started (Screen Recording permission may block it)
@@ -152,7 +173,21 @@ final class ScreenRecorder: Sendable {
             return "Recording failed to start (exit code \(status)). "
                 + "Check Screen Recording permission in System Preferences > Privacy & Security."
         }
+        stopAtLimit(process, after: maxSeconds)
         return nil
+    }
+
+    /// Interrupts `process` once it has recorded for `seconds`, unless it was
+    /// stopped or replaced before then.
+    private func stopAtLimit(_ process: Process, after seconds: Int) {
+        DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(seconds)) { [state] in
+            let reached = state.withLock { current -> Bool in
+                guard current.process === process, process.isRunning, !current.stopping else { return false }
+                current.limitReached = true
+                return true
+            }
+            if reached { process.interrupt() }
+        }
     }
 
     /// Stop the current recording and return the recorded file. A recording
@@ -173,6 +208,9 @@ final class ScreenRecorder: Sendable {
             // Send SIGINT to gracefully stop screencapture (same as Ctrl+C)
             process.interrupt()
             process.waitUntilExit()
+        } else if let limit = state.withLock({ $0.limitReached ? $0.limitSeconds : nil }) {
+            process.waitUntilExit()
+            endedEarly = "the recording reached its \(limit)-second limit"
         } else {
             process.waitUntilExit()
             let at = state.withLock { $0.endedEarlyAt }
@@ -195,12 +233,5 @@ final class ScreenRecorder: Sendable {
             return RecordingStop(filePath: nil, error: error)
         }
         return RecordingStop(filePath: path, error: nil, endedEarly: endedEarly)
-    }
-
-    /// Generate a default recording path in the temp directory.
-    private func defaultRecordingPath() -> String {
-        let timestamp = ISO8601DateFormatter().string(from: Date())
-            .replacingOccurrences(of: ":", with: "-")
-        return NSTemporaryDirectory() + "mirroir-recording-\(timestamp).mov"
     }
 }

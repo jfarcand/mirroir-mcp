@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Registers the measure MCP tool for timing screen transitions.
-// ABOUTME: Executes an action then polls OCR until a target label appears, reporting duration.
+// ABOUTME: Reads the action and the label to wait for, then runs them as a measure step (MeasureCall).
 
 import Foundation
 import HelperLib
@@ -22,7 +22,8 @@ import HelperLib
 extension MirroirMCP {
     static func registerMeasureTools(
         server: MCPServer,
-        registry: TargetRegistry
+        registry: TargetRegistry,
+        policy: PermissionPolicy
     ) {
         // measure — time how long it takes for a label to appear after an action
         server.registerTool(MCPToolDefinition(
@@ -59,12 +60,11 @@ extension MirroirMCP {
                 "required": .array([.string("action"), .string("until")]),
             ],
             contextualHandler: { args, context in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
-                let bridge = ctx.bridge
-                let input = ctx.input
-                let describer = ctx.ocrDescriber
-
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 guard let actionStr = args["action"]?.asString() else {
                     return .error("Missing required parameter: action (string)")
                 }
@@ -72,95 +72,65 @@ extension MirroirMCP {
                     return .error("Missing required parameter: until (string)")
                 }
 
-                let maxSeconds = args["max_seconds"]?.asNumber()
+                // The tool's own default wait; a skill's measure: step waits
+                // as long as its run's wait_for timeout.
+                let maxSeconds = args["max_seconds"]?.asNumber() ?? EnvConfig.defaultMeasureTimeoutSeconds
                 let name = args["name"]?.asString() ?? "measure"
 
-                // `launch:` goes through iPhone Spotlight: on a target without
-                // it, the action is refused the way launch_app itself is.
-                if actionStr.trimmingCharacters(in: .whitespaces).hasPrefix(launchActionPrefix),
-                   let refusal = registry.refusal(of: .launchApp, on: ctx.profile, named: ctx.name) {
-                    return .error(refusal)
+                // The action is read once: what it names is what the policy
+                // checks and what runs.
+                let action: MeasureAction
+                switch MeasureAction.parse(actionStr) {
+                case .success(let parsed): action = parsed
+                case .failure(let refusal): return .error("Action failed: \(refusal.message)")
                 }
-
-                // Parse and execute the action
-                let actionError = executeAction(actionStr, bridge: bridge,
-                                                 input: input, describer: describer)
-                if let error = actionError {
-                    return .error("Action failed: \(error)")
-                }
-
-                // Start measuring
-                let measureStart = CFAbsoluteTimeGetCurrent()
-                let timeout = maxSeconds ?? EnvConfig.defaultMeasureTimeoutSeconds
-                let pollIntervalUs: useconds_t = EnvConfig.measurePollIntervalUs
-
-                let maxPolls = Int(timeout * 2)
-                for poll in 0..<maxPolls {
-                    if context.call.isCancelled {
-                        return .error("\(name): \(StepExecutor.cancelledMessage)")
-                    }
-                    context.call.report(progress: Double(poll + 1), total: Double(maxPolls))
-                    if let describeResult = describer.describe(),
-                       ElementMatcher.isVisible(label: until, in: describeResult.elements) {
-                        let measured = CFAbsoluteTimeGetCurrent() - measureStart
-                        if let max = maxSeconds, measured > max {
-                            return .error(
-                                "\(name): \(String(format: "%.3f", measured))s " +
-                                "exceeded \(String(format: "%.1f", max))s max")
-                        }
-                        return .text(
-                            "\(name): \(String(format: "%.3f", measured))s")
-                    }
-                    usleep(pollIntervalUs)
-                }
-
-                let measured = CFAbsoluteTimeGetCurrent() - measureStart
-                return .error(
-                    "\(name): timed out after \(String(format: "%.1f", measured))s " +
-                    "waiting for '\(until)'")
+                let step = SkillStep.measure(name: name, action: action.step, until: until, maxSeconds: maxSeconds)
+                return MeasureCall.run(step, ctx: ctx, registry: registry, policy: policy, call: context.call)
             }
         ))
     }
 
-    /// How a `measure` action that launches an app starts.
-    static let launchActionPrefix = "launch:"
+    /// Why a `measure` action names nothing this tool runs.
+    struct MeasureActionRefusal: Error, Equatable {
+        let message: String
+    }
 
-    /// Parse an action string like "tap:Label" or "launch:AppName" and execute it.
-    private static func executeAction(
-        _ actionStr: String,
-        bridge: any WindowBridging,
-        input: any InputProviding,
-        describer: any ScreenDescribing
-    ) -> String? {
-        guard let colonIdx = actionStr.firstIndex(of: ":") else {
-            return "Invalid action format: '\(actionStr)'. Use 'tap:Label' or 'launch:AppName'."
+    /// What a `measure` call does before it starts waiting.
+    enum MeasureAction {
+        case tap(label: String)
+        case launch(appName: String)
+        case pressKey(keyName: String)
+
+        /// Read an action string like "tap:Label", "launch:AppName" or "press_key:return".
+        static func parse(_ actionStr: String) -> Result<MeasureAction, MeasureActionRefusal> {
+            guard let colonIdx = actionStr.firstIndex(of: ":") else {
+                return .failure(MeasureActionRefusal(
+                    message: "Invalid action format: '\(actionStr)'. Use 'tap:Label' or 'launch:AppName'."))
+            }
+
+            let actionType = String(actionStr[actionStr.startIndex..<colonIdx])
+                .trimmingCharacters(in: .whitespaces)
+            let actionValue = String(actionStr[actionStr.index(after: colonIdx)...])
+                .trimmingCharacters(in: .whitespaces)
+
+            switch actionType {
+            case "tap": return .success(.tap(label: actionValue))
+            case "launch": return .success(.launch(appName: actionValue))
+            case "press_key": return .success(.pressKey(keyName: actionValue))
+            default:
+                return .failure(MeasureActionRefusal(
+                    message: "Unknown action type: '\(actionType)'. Use tap, launch, or press_key."))
+            }
         }
 
-        let actionType = String(actionStr[actionStr.startIndex..<colonIdx])
-            .trimmingCharacters(in: .whitespaces)
-        let actionValue = String(actionStr[actionStr.index(after: colonIdx)...])
-            .trimmingCharacters(in: .whitespaces)
-
-        switch actionType {
-        case "tap":
-            guard let describeResult = describer.describe() else {
-                return "Failed to capture screen for OCR"
+        /// The skill step that does the same thing: the one the permission
+        /// policy is asked about (`InlineStepRunner.denial`) and the one that runs.
+        var step: SkillStep {
+            switch self {
+            case .tap(let label): return .tap(label: label)
+            case .launch(let appName): return .launch(appName: appName)
+            case .pressKey(let keyName): return .pressKey(keyName: keyName, modifiers: [])
             }
-            guard let match = ElementMatcher.findMatch(label: actionValue,
-                                                         in: describeResult.elements) else {
-                return "Element '\(actionValue)' not found on screen"
-            }
-            return input.tap(x: match.element.tapX, y: match.element.tapY)
-
-        case "launch":
-            return input.launchApp(name: actionValue)
-
-        case "press_key":
-            let result = input.pressKey(keyName: actionValue, modifiers: [])
-            return result.success ? nil : (result.error ?? "Failed to press key")
-
-        default:
-            return "Unknown action type: '\(actionType)'. Use tap, launch, or press_key."
         }
     }
 }

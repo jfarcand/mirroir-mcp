@@ -27,6 +27,7 @@ use crate::oracle::error::OracleError;
 use crate::oracle::llm_client::{
     AnthropicClient, ApiTarget, Endpoint, LlmClient, OllamaClient, OpenAiClient,
 };
+use crate::parser::drift_thresholds::UnitRatio;
 use crate::parser::step::JudgeArgs;
 use crate::tls;
 
@@ -63,10 +64,11 @@ pub async fn run_judge(
     let profile = registry.resolve(&args.profile)?;
     let api_key = api_key_for(profile)?;
     let prompt = build_prompt(args, response);
+    let url = profile.endpoint_url();
     info!(
         profile = %profile.name,
         model = %profile.model,
-        url = %profile.base_url,
+        url = %url,
         response_len = response.len(),
         "running judge"
     );
@@ -76,12 +78,12 @@ pub async fn run_judge(
         .user_agent(format!("mirroir-run/{}", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|source| OracleError::Transport {
-            url: profile.base_url.clone(),
+            url: url.clone(),
             source,
         })?;
     let endpoint = Endpoint {
         http,
-        url: profile.base_url.clone(),
+        url,
         model: profile.model.clone(),
         api_key,
     };
@@ -106,8 +108,8 @@ pub fn enforce_threshold(
     args: &JudgeArgs,
     outcome: &JudgeOutcome,
 ) -> Result<()> {
-    let tolerance = args.pass_threshold_tolerance.unwrap_or(0.0);
-    let effective = args.pass_threshold - tolerance;
+    let tolerance = args.pass_threshold_tolerance.map_or(0.0, UnitRatio::get);
+    let effective = args.pass_threshold.get() - tolerance;
     if outcome.score < effective {
         return Err(OracleError::BelowThreshold {
             profile: profile_name.to_owned(),

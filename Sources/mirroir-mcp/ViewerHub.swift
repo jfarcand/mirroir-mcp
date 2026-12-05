@@ -35,26 +35,6 @@ struct ViewerFrameGeometry: Sendable {
     }
 }
 
-/// What one connected client is told by the hub, on any thread.
-protocol ViewerHubClient: AnyObject, Sendable {
-    /// Identifies the client inside the hub.
-    var clientID: UInt64 { get }
-    /// A newer frame is available from `ViewerHub.latestFrame`.
-    func frameAvailable()
-    /// A new H.264 frame, for a client that asked for H.264.
-    func encodedFrame(_ frame: EncodedVideoFrame)
-    /// The encoder cannot run: send pixels instead.
-    func videoUnavailable()
-    /// The status or the desktop name changed.
-    func statusChanged()
-    /// The phone copied text, which reached the Mac's pasteboard.
-    func cutText(_ text: String)
-    /// The OAuth access token the client connected with, if any.
-    var authority: ViewerSessionAuthority? { get }
-    /// That token no longer admits it (expired, revoked, its client removed): the client must close.
-    func authorityEnded()
-}
-
 /// Shared sessions: every client sees the same screen and any of them may
 /// drive. The hub holds no frame of its own: the stream keeps the latest one,
 /// and each client copies what it needs.
@@ -76,6 +56,10 @@ final class ViewerHub: @unchecked Sendable {
     private let stream: any WindowFrameStreaming
     private let bridge: any WindowBridging
     private let pasteboard: any PasteboardAccessing
+    /// Asked whether text the phone copied may be read out to the viewers.
+    private let caller: any ViewerToolCalling
+    /// The tool whose permission text the phone copied needs before it goes to the viewers.
+    static let copyTool = "read_clipboard"
     private let maxClients: Int
     private let pollInterval: DispatchTimeInterval
     private let makeEncoder: (@escaping @Sendable (Result<EncodedVideoFrame, VideoEncodingError>) -> Void)
@@ -107,6 +91,7 @@ final class ViewerHub: @unchecked Sendable {
         self.stream = stream
         self.bridge = bridge
         self.pasteboard = pasteboard
+        self.caller = caller
         self.dragMode = dragMode
         self.maxClients = maxClients
         self.pollInterval = pollInterval
@@ -384,7 +369,8 @@ final class ViewerHub: @unchecked Sendable {
             pasteboardCount = count
             return true
         }
-        guard changed, case .remoteText(let text) = pasteboard.arrival() else { return }
+        // Sent to the viewers only as read_clipboard would read it.
+        guard changed, caller.permits(Self.copyTool), case .remoteText(let text) = pasteboard.arrival() else { return }
         let targets: [any ViewerHubClient] = lock.withLock { Array(clients.values) }
         targets.forEach { $0.cutText(text) }
     }

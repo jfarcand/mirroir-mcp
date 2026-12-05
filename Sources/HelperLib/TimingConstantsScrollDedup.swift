@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Defaults for deduplicating OCR elements collected across scroll viewports and measuring scroll offsets.
-// ABOUTME: Split from TimingConstants.swift to stay under the 500-line limit.
+// ABOUTME: The scrollDedup* and scrollContentMatch* settings read these through EnvConfig.
 
 /// How elements seen in more than one scroll viewport are merged, and how
 /// the scroll offset between two viewports is measured.

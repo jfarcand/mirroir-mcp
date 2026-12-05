@@ -201,6 +201,19 @@ final class GraphPersistenceTests: XCTestCase {
         XCTAssertNil(result, "Corrupt file should return nil")
     }
 
+    /// Only the current format is read; an older graph is dropped and re-explored.
+    func testAGraphInAnotherFormatVersionIsNotLoaded() throws {
+        GraphPersistence.save(snapshot: makeGraph().finalize(), bundleID: testBundleID)
+        let fileURL = GraphPersistence.graphURL(for: testBundleID)
+        XCTAssertNotNil(GraphPersistence.load(bundleID: testBundleID))
+        let saved = try JSONSerialization.jsonObject(with: Data(contentsOf: fileURL))
+        var json = try XCTUnwrap(saved as? [String: Any])
+        XCTAssertEqual(json["version"] as? Int, SerializableGraph.currentVersion)
+        json["version"] = SerializableGraph.currentVersion - 1
+        try JSONSerialization.data(withJSONObject: json).write(to: fileURL)
+        XCTAssertNil(GraphPersistence.load(bundleID: testBundleID))
+    }
+
     // MARK: - Screenshots Not Persisted
 
     func testScreenshotsNotPersisted() throws {

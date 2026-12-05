@@ -30,5 +30,7 @@ mod ios_invocation_contract;
 #[cfg(test)]
 mod ios_report_contract;
 pub mod process;
+pub mod process_command;
+pub mod process_error;
 pub mod process_log;
 pub mod process_port;

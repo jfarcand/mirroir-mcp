@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Tests for SkillFileClassifier and the skill list discoverSkills builds from it.
-// ABOUTME: READMEs, APP.md files, patterns and scenarios are left out; a YAML twin of a SKILL.md is listed once.
+// ABOUTME: READMEs, APP.md files and patterns are left out; a YAML file in a skills directory is no skill.
 
 import XCTest
 @testable import mirroir_mcp
@@ -66,45 +66,22 @@ final class SkillFileClassifierTests: XCTestCase {
     // MARK: - Classifier
 
     func testSkillMdIsASkill() {
-        XCTAssertEqual(
-            SkillFileClassifier.identity(content: Self.skillMd, isMarkdown: true),
-            SkillFileClassifier.Identity(name: "Set Alarm", app: "Clock"))
-    }
-
-    func testYamlSkillIsASkill() {
-        XCTAssertEqual(
-            SkillFileClassifier.identity(content: Self.skillYaml, isMarkdown: false),
-            SkillFileClassifier.Identity(name: "Set Alarm", app: "Clock"))
+        XCTAssertTrue(SkillFileClassifier.isSkill(content: Self.skillMd))
     }
 
     func testReadmeWithoutFrontMatterIsNotASkill() {
         let readme = "# mirroir-skills\n\nCommunity skills.\n\n---\n\nname: x\napp: y\n---\n"
-        XCTAssertNil(SkillFileClassifier.identity(content: readme, isMarkdown: true))
+        XCTAssertFalse(SkillFileClassifier.isSkill(content: readme))
     }
 
     func testAppMdIsNotASkill() {
         let appMd = "---\nversion: 1\napp: Weather\nspotlight_name: Weather\n---\n\n# Weather\n"
-        XCTAssertNil(SkillFileClassifier.identity(content: appMd, isMarkdown: true))
+        XCTAssertFalse(SkillFileClassifier.isSkill(content: appMd))
     }
 
     func testElementPatternIsNotASkill() {
         let pattern = "---\nversion: 1\nname: toggle-row\nplatform: ios\n---\n\n# Toggle Row\n"
-        XCTAssertNil(SkillFileClassifier.identity(content: pattern, isMarkdown: true))
-    }
-
-    func testScenarioYamlWithoutAppIsNotASkill() {
-        let scenario = "version: 1\nname: chat-stream\nsteps:\n  - tap: \"#send\"\n"
-        XCTAssertNil(SkillFileClassifier.identity(content: scenario, isMarkdown: false))
-    }
-
-    func testAppNamedOnlyInsideAStepDoesNotMakeAYamlSkill() {
-        let scenario = "name: chat-stream\nsteps:\n  - target:\n      app: Safari\n  - tap: \"Go\"\n"
-        XCTAssertNil(SkillFileClassifier.identity(content: scenario, isMarkdown: false))
-    }
-
-    func testYamlWithoutStepsIsNotASkill() {
-        XCTAssertNil(SkillFileClassifier.identity(
-            content: "name: Thresholds\napp: Clock\n", isMarkdown: false))
+        XCTAssertFalse(SkillFileClassifier.isSkill(content: pattern))
     }
 
     // MARK: - discoverSkills
@@ -117,24 +94,21 @@ final class SkillFileClassifierTests: XCTestCase {
                   "---\nversion: 1\nname: toggle-row\nplatform: ios\n---\n\n# Toggle Row\n")
         try write("skills/apps/clock/set-alarm.md", Self.skillMd)
 
-        let names = MirroirMCP.discoverSkills(in: [skillsDir]).map(\.name)
+        let names = SkillLibrary.discoverSkills(in: [skillsDir]).map(\.name)
         XCTAssertEqual(names, ["Set Alarm"])
     }
 
-    func testYamlTwinOfASkillMdIsListedOnce() throws {
-        // legacy/ sorts before skills/, so the YAML copy is seen first.
+    /// A skills directory holds SKILL.md skills only: a YAML file in it is no skill,
+    /// with or without a SKILL.md of the same name beside it.
+    func testYamlFilesInASkillsDirectoryAreNotSkills() throws {
         try write("legacy/apps/clock/set-alarm.yaml", Self.skillYaml)
+        try write("apps/clock/stopwatch.yaml", Self.skillYaml.replacingOccurrences(of: "Set Alarm", with: "Stopwatch"))
         try write("skills/apps/clock/set-alarm.md", Self.skillMd)
 
-        let skills = MirroirMCP.discoverSkills(in: [skillsDir])
+        let skills = SkillLibrary.discoverSkills(in: [skillsDir])
         XCTAssertEqual(skills.map(\.name), ["Set Alarm"])
-        XCTAssertEqual(skills.first?.description, "Create a new alarm in the Clock app",
-                       "the SKILL.md copy is the one listed")
-    }
-
-    func testYamlSkillWithNoMarkdownTwinIsListed() throws {
-        try write("apps/clock/set-alarm.yaml", Self.skillYaml)
-
-        XCTAssertEqual(MirroirMCP.discoverSkills(in: [skillsDir]).map(\.name), ["Set Alarm"])
+        XCTAssertEqual(skills.first?.description, "Create a new alarm in the Clock app")
+        XCTAssertEqual(SkillLibrary.exactSkillCopies(name: "apps/clock/stopwatch", dirs: [skillsDir]), [])
+        XCTAssertEqual(SkillLibrary.exactSkillCopies(name: "apps/clock/stopwatch.yaml", dirs: [skillsDir]), [])
     }
 }

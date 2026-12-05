@@ -13,7 +13,7 @@ mirroir can act only through a live iPhone Mirroring session, and four things en
 - **Lock the Mac's screen.** Mirroring stops with it.
 - **End the server.** Quit the MCP client that started it; for the `serve` agent described below, `launchctl bootout gui/$(id -u)/dev.mirroir.serve`.
 
-To stop the agent without ending the session, run `mirroir pause` (optionally `--reason "…"`): every input tool is refused until `mirroir resume`, while screen reads keep working. See [CLI](cli.md#pause-and-resume).
+To stop the agent without ending the session, run `mirroir pause` (optionally `--reason "…"`): every input tool is refused until `mirroir resume`, while screen reads keep working. A read that scrolls (`describe_screen` or `calibrate_component` with `scroll: true`) sends swipes, so it is refused too, and it needs the `swipe` permission and passes driving mode's check like a swipe. See [CLI](cli.md#pause-and-resume).
 
 By default nothing runs in the background: the server lives and dies with the MCP client that started it. The one exception is the `serve` agent, which you install yourself and which keeps running until you remove it.
 
@@ -29,7 +29,7 @@ By default the MCP server communicates exclusively via stdin/stdout with the MCP
 - **The live viewer (`--viewer`) is opt-in, and also on `127.0.0.1`** (in public mode, also under `/viewer/` on the public listener). Its page is a browser page, so it is guarded differently:
   - every request must carry a `Host` of `127.0.0.1:<port>`, `localhost:<port>` or an `--allow-origin` host, which defeats DNS rebinding. The page's files hold no secret.
   - the WebSocket that carries the screen and the input also needs an `Origin` of that same address (or an allowed one) and the serve token, sent in `Sec-WebSocket-Protocol`, compared in constant time and never echoed. The page keeps the token in the tab's `sessionStorage`, never in the URL.
-- **Viewer input is tool calls under `permissions.json`**, like an agent's: a viewer can do only what the file allows.
+- **Viewer input is tool calls under `permissions.json`**, like an agent's: a viewer can do only what the file allows. Its clipboard follows the same file and the owner's pause: text pasted into the page needs `type_text`, and text the phone copies reaches the page only when `read_clipboard` is allowed.
 - **The VNC port needs its own password**, `~/.mirroir-mcp/viewer-password`. VNC authentication uses only its first 8 characters, so wrong guesses are braked: each failure in a row doubles the wait before the answer, five in a row lock the port for a minute (doubling, up to an hour), and at most two connections may be authenticating at once. Keep it behind SSH.
 - **The permission file still decides.** Over HTTP the tools are the ones `permissions.json` allows, read exactly as on stdio (`.mirroir-mcp/` in the directory `serve` was started from, then `~/.mirroir-mcp/`; the LaunchAgent starts in `/`, so it uses the one in your home). `serve` refuses `--dangerously-skip-permissions`: there is no way to open every tool to a token holder from the command line.
 - **One tool call runs at a time**, in the order the requests arrived, as on stdio. A call whose client disconnects while it waits its turn is dropped, not run late against a screen that has changed.
@@ -88,7 +88,7 @@ Beyond the `allow` whitelist, the config supports:
 - **`deny`** — a blocklist that overrides `allow`. A tool in `deny` is refused even if it is also in `allow` (or if `allow` is `"*"`).
 - **`perApp`** — per-app `allow`/`deny` rules layered on top of the global lists during exploration of a named app. A per-app `deny` blocks a globally-allowed tool; a per-app `allow` opens a globally-denied tool. Useful for locking down typing or URL opening while exploring a sensitive app.
 - **`skipElements`** — element text patterns the explorer must never tap (case-insensitive containment).
-- **`blockedApps`** — app names `launch_app` refuses to open.
+- **`blockedApps`** — app names mirroir refuses to open, by any route it can check: `launch_app` (including the app Spotlight's top hit would open), `reset_app`, `measure`, `run_steps`, a tap on the app's labelled icon, and `open_url` deep links. See [permissions.md](permissions.md) for the full list and what is not covered.
 
 To bypass all permission gating, pass `--dangerously-skip-permissions` (alias `--yolo`) on the command line; this exposes every tool regardless of config.
 

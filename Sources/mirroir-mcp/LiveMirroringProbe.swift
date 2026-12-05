@@ -31,6 +31,9 @@ struct LiveMirroringProbe: MirroringSystemProbing {
     /// sit a few levels below the hosting view; the live surface has no children.
     static let maxHostingViewDepth = 8
 
+    /// How long `open -g -b` may take to hand the launch to Launch Services.
+    static let openTimeoutSeconds = 30
+
     func processID(bundleID: String) -> pid_t? {
         RunningAppLocator.byBundleID(bundleID)?.processIdentifier
     }
@@ -108,17 +111,17 @@ struct LiveMirroringProbe: MirroringSystemProbing {
     }
 
     func launchInBackground(bundleID: String) -> Bool {
-        let open = Process()
-        open.executableURL = URL(fileURLWithPath: "/usr/bin/open")
-        open.arguments = ["-g", "-b", bundleID]
-        do {
-            try open.run()
-        } catch {
-            DebugLog.log("launch", "open -g -b \(bundleID) failed to start: \(error)")
+        let outcome = ChildProcess.run(executable: URL(fileURLWithPath: "/usr/bin/open"),
+                                       arguments: ["-g", "-b", bundleID],
+                                       timeoutSeconds: Self.openTimeoutSeconds)
+        guard case .exited(let status, _, let errors) = outcome else {
+            DebugLog.log("launch", "open -g -b \(bundleID) did not finish: \(outcome)")
             return false
         }
-        open.waitUntilExit()
-        return open.terminationStatus == 0
+        if status != 0 {
+            DebugLog.log("launch", "open -g -b \(bundleID) exited \(status): \(String(decoding: errors, as: UTF8.self))")
+        }
+        return status == 0
     }
 
     func frameIsBlank(windowID: CGWindowID) -> Bool {

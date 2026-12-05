@@ -145,7 +145,6 @@ This calls `generate_skill(action: "explore", app_name: "Clock", goal: "start a 
 | `max_screens` | 30 | Maximum screens to visit |
 | `max_time` | 300 | Maximum seconds before stopping |
 | `strategy` | auto | `"mobile"` (default), `"social"` (Reddit, Instagram, TikTok), or `"desktop"` (macOS windows) |
-| `explorer` | `bfs` | Exploration algorithm: `"bfs"` (breadth-first, default) or `"dfs"` (depth-first) |
 | `skip_calibration` | false | Skip component detection during calibration. Scrolling still runs. Useful with AI vision describers that produce clean semantic elements |
 | `seed` | random | Integer seed for deterministic exploration ordering. Same seed produces identical tap sequences |
 | `fresh` | true | Discard persisted navigation graph and explore from scratch. Set `false` for incremental exploration |
@@ -158,7 +157,7 @@ This calls `generate_skill(action: "explore", app_name: "Clock", goal: "start a 
 
 ### Test
 
-Run skills deterministically from the CLI — no AI in the loop. A YAML skill runs its own steps. A SKILL.md's body is prose for an AI, so it runs the steps recorded in its `.compiled.json` when an MCP client first ran it (`get_skill`, then `record_step` after each step and `save_compiled` at the end). An uncompiled SKILL.md is refused with that instruction, one edited since it was compiled is refused as stale, and a run with no skill arguments skips any SKILL.md that has no compiled file:
+Run skills deterministically from the CLI — no AI in the loop. A SKILL.md's body is prose for an AI, so it runs the steps recorded in its `.compiled.json` while that file is fresh (written when an MCP client ran it: `get_skill`, then `record_step` after each step and `save_compiled` at the end), else the steps of its `## Replay` block. A SKILL.md with neither is refused, naming the missing block, and a run with no skill arguments skips it. A `.yaml` step file given by path runs its own steps:
 
 ```bash
 mirroir test apps/settings/check-about
@@ -221,13 +220,13 @@ Built-in agents:
 | `ollama:<model>` | [Ollama](https://ollama.com) (local) | None |
 | `embacle`, `embacle:claude` | [embacle-server](https://github.com/dravr-ai/dravr-embacle) | CLI agent key |
 
-How a request reaches its agent: Anthropic, OpenAI and Ollama agents always call their own HTTP API. An `embacle` agent whose model is a bare Copilot model id (`embacle` sends `claude-sonnet-5.5`) runs on the embedded embacle runtime when `libembacle` is linked and `agentTransport` is not `"http"`, and over HTTP to `base_url` otherwise. An embacle model in embacle-server's `runner:model` form always goes over HTTP, because the embedded runtime is the Copilot runner only: `embacle:claude` sends `claude:sonnet`, which selects embacle-server's Claude Code runner, so it needs `embacle-server` listening on `http://localhost:3000`. A bare runner name as the model (`claude`, `copilot`, …) means that runner's default model and also goes over HTTP.
+Every `api` agent asks for its diagnosis the same way: one OpenAI-compatible `POST <base_url>/v1/chat/completions`, with the key named by `api_key_env` sent as a bearer token. Anthropic and OpenAI agents refuse to run without that key; Ollama and embacle need none. How a request reaches its agent: Anthropic, OpenAI and Ollama agents always call their own HTTP API. An `embacle` agent whose model is a bare Copilot model id (`embacle` sends `claude-sonnet-5.5`) runs on the embedded embacle runtime when `libembacle` is linked and `agentTransport` is not `"http"`, and over HTTP to `base_url` otherwise. An embacle model in embacle-server's `runner:model` form always goes over HTTP, because the embedded runtime is the Copilot runner only: `embacle:claude` sends `claude:sonnet`, which selects embacle-server's Claude Code runner, so it needs `embacle-server` listening on `http://localhost:3000`. A bare runner name as the model (`claude`, `copilot`, …) means that runner's default model and also goes over HTTP.
 
 Custom agents are defined as YAML profiles in `<cwd>/.mirroir-mcp/agents/<name>.yaml` (project-local) or `~/.mirroir-mcp/agents/<name>.yaml` (global, project-local wins). Pass the file's `<name>` to `--agent`.
 
 A profile runs in one of two modes:
 
-**`mode: api`** — call a cloud or local HTTP endpoint:
+**`mode: api`** — call a cloud or local OpenAI-compatible chat-completions endpoint:
 
 ```yaml
 # ~/.mirroir-mcp/agents/my-gpt.yaml
@@ -256,7 +255,7 @@ system_prompt: "Diagnose the failed step and reply with JSON."
 | `provider` | api | `anthropic`, `openai`, `ollama`, or `embacle` |
 | `model` | api | Model identifier |
 | `api_key_env` | api | Environment variable holding the API key |
-| `base_url` | api | Endpoint base URL |
+| `base_url` | api | Host the request goes to, without a path: `/v1/chat/completions` is appended (defaults: `https://api.anthropic.com`, `https://api.openai.com`, `http://localhost:11434`, `http://localhost:3000` for embacle) |
 | `command` | command | Executable to launch (`PATH`-resolved, or an absolute path) |
 | `args` | command | Argument array; `${PAYLOAD}` is replaced with the JSON payload |
 | `system_prompt` | both | System prompt sent with the request |

@@ -128,8 +128,8 @@ enum TestRunner {
         let bridge = MirroringBridge()
         let capture = ScreenCapture(bridge: bridge)
         let describer = ScreenDescriber(
-            bridge: bridge, capture: capture, textRecognizer: MirroirMCP.buildTextRecognizer())
-        let input = IPhoneMirroringTarget.input(bridge: bridge, pasteVerifier: describer)
+            bridge: bridge, capture: capture, textRecognizer: TargetAssembly.textRecognizer())
+        let input = IPhoneMirroringTarget.input(bridge: bridge, pasteVerifier: describer, launchPolicy: nil)
 
         // Pre-flight check: verify mirroring is connected (unless dry run),
         // freeing a paused session first the way every MCP input tool does.
@@ -151,7 +151,7 @@ enum TestRunner {
 
         // The registry resolves `target:` steps; without it the first one fails.
         // Live and compiled-passthrough executors share it.
-        let registry = MirroirMCP.buildTargetRegistry()
+        let registry = TargetAssembly.registry(launchPolicy: nil)
         let executor = StepExecutor(
             bridge: bridge, input: observedInput,
             describer: describer, capture: capture,

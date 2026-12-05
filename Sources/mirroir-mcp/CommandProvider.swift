@@ -52,62 +52,26 @@ struct CommandProvider: AIAgentProviding {
             resolvedArgs = args
         }
 
-        let process = Process()
-        let stdinPipe = Pipe()
-        let stdoutPipe = Pipe()
-        let stderrPipe = Pipe()
-
-        // Resolve command path — absolute paths are used directly, otherwise use /usr/bin/env
-        if command.hasPrefix("/") {
-            process.executableURL = URL(fileURLWithPath: command)
-            process.arguments = resolvedArgs
-        } else {
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            process.arguments = [command] + resolvedArgs
-        }
-
-        process.standardInput = stdinPipe
-        process.standardOutput = stdoutPipe
-        process.standardError = stderrPipe
-
-        do {
-            try process.run()
-        } catch {
-            fputs("Warning: AI agent command '\(command)' failed to launch: \(error.localizedDescription)\n", stderr)
+        let (executable, arguments) = ChildProcess.invocation(of: command, arguments: resolvedArgs)
+        // The payload goes to stdin only when no argument carries it.
+        let input = usesPlaceholder ? Data() : Data(payloadStr.utf8)
+        let outputData: Data
+        switch ChildProcess.run(executable: executable, arguments: arguments, input: input,
+                                timeoutSeconds: Self.timeoutSeconds) {
+        case .cannotStart(let reason):
+            fputs("Warning: AI agent command '\(command)' failed to launch: \(reason)\n", stderr)
             return nil
-        }
-
-        // Write payload to stdin only if not using arg substitution
-        if !usesPlaceholder {
-            stdinPipe.fileHandleForWriting.write(Data(payloadStr.utf8))
-        }
-        stdinPipe.fileHandleForWriting.closeFile()
-
-        // Wait for completion with timeout
-        let deadline = DispatchTime.now() + .seconds(Self.timeoutSeconds)
-        let waitGroup = DispatchGroup()
-        waitGroup.enter()
-
-        DispatchQueue.global().async {
-            process.waitUntilExit()
-            waitGroup.leave()
-        }
-
-        let waitResult = waitGroup.wait(timeout: deadline)
-        if waitResult == .timedOut {
-            process.terminate()
+        case .timedOut:
             fputs("Warning: AI agent command '\(command)' timed out after \(Self.timeoutSeconds)s\n", stderr)
             return nil
+        case .exited(let status, let stdout, let errors):
+            guard status == 0 else {
+                let stderrStr = String(decoding: errors, as: UTF8.self)
+                fputs("Warning: AI agent command '\(command)' exited with status \(status): \(stderrStr.prefix(200))\n", stderr)
+                return nil
+            }
+            outputData = stdout
         }
-
-        guard process.terminationStatus == 0 else {
-            let stderrData = stderrPipe.fileHandleForReading.readDataToEndOfFile()
-            let stderrStr = String(data: stderrData, encoding: .utf8) ?? ""
-            fputs("Warning: AI agent command '\(command)' exited with status \(process.terminationStatus): \(stderrStr.prefix(200))\n", stderr)
-            return nil
-        }
-
-        let outputData = stdoutPipe.fileHandleForReading.readDataToEndOfFile()
         guard !outputData.isEmpty else {
             fputs("Warning: AI agent command '\(command)' produced no output\n", stderr)
             return nil

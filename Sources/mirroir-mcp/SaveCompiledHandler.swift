@@ -55,7 +55,7 @@ enum SaveCompiledHandler {
 
         // Resolve skill path
         let dirs = PermissionPolicy.skillDirs
-        let (resolvedPath, ambiguous) = MirroirMCP.resolveSkill(name: skillName, dirs: dirs)
+        let (resolvedPath, ambiguous) = SkillLibrary.resolveSkill(name: skillName, dirs: dirs)
 
         guard let skillPath = resolvedPath else {
             if !ambiguous.isEmpty {
@@ -90,7 +90,7 @@ enum SaveCompiledHandler {
         // what it needs to run (a YAML skill keeps its steps in its own file).
         // The session is kept so the AI can record the step again.
         if skillPath.hasSuffix(".md") {
-            let problems = MirroirMCP.skillMdReplayProblems(session.recordedSteps)
+            let problems = RecordedStepRules.skillMdReplayProblems(session.recordedSteps)
             if !problems.isEmpty {
                 return .error("Cannot save a SKILL.md that would not replay:\n"
                     + problems.joined(separator: "\n")
@@ -98,7 +98,8 @@ enum SaveCompiledHandler {
             }
         }
 
-        // A YAML twin's compiled file holds a SKILL.md's only replayable steps.
+        // A YAML file's compiled file can be the one a SKILL.md of its stem (one
+        // `mirroir migrate` wrote beside it) holds its recorded steps in.
         // The session is kept so the AI can save under the right name.
         if let owner = CompiledSkillIO.skillMdTwinOwningCompiledFile(for: skillPath) {
             return .error("\(CompiledSkillIO.compiledPath(for: skillPath)) holds the "
@@ -176,7 +177,7 @@ enum SaveCompiledHandler {
         let steps = session.finalizeAndClear().map { step in
             CompiledStep(
                 index: step.index, type: step.type,
-                label: step.label.map { MirroirMCP.storedLabel($0, type: step.type, source: source) },
+                label: step.label.map { RecordedStepRules.storedLabel($0, type: step.type, source: source) },
                 hints: step.hints)
         }
         return CompiledSkill(

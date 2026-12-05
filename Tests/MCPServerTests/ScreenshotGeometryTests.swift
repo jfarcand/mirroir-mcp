@@ -207,6 +207,31 @@ final class ScreenshotPointToolTests: XCTestCase {
             "image_size [200, 300] and image_region [100, 200, 200, 300]."))
     }
 
+    /// A malformed crop is refused before any capture, never dropped for the full frame.
+    func testScreenshotRefusesAMalformedRegion() throws {
+        capture.captureResult = try XCTUnwrap(makePNG(width: 820, height: 1796)).base64EncodedString()
+        let malformed: [JSONValue] = [
+            .array([.number(100), .number(200), .number(200)]),
+            .array([.number(100), .number(200), .string("wide"), .number(300)]),
+            .array([.number(100), .number(200), .number(0), .number(300)]),
+            .string("100,200,200,300"),
+        ]
+        for region in malformed {
+            let reply = call("screenshot", ["settle_ms": .number(0), "region": region])
+            XCTAssertTrue(reply.isError, "\(region)")
+            XCTAssertTrue(text(reply.content.first).hasPrefix("region must be [x, y, width, height]"),
+                          text(reply.content.first))
+        }
+    }
+
+    func testJSONNumbersAreReadOnlyAtTheirExactCount() {
+        let pair: JSONValue = .array([.number(1), .number(2)])
+        XCTAssertEqual(pair.numbers(count: 2), [1, 2])
+        XCTAssertNil(pair.numbers(count: 3))
+        XCTAssertNil(JSONValue.array([.number(1), .string("2")]).numbers(count: 2))
+        XCTAssertNil(JSONValue.number(1).numbers(count: 1))
+    }
+
     func testAnImagePointIsConvertedToWindowPoints() {
         let reply = call("tap", [
             "x": .number(410), "y": .number(898),

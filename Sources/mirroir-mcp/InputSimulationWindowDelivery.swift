@@ -57,13 +57,12 @@ extension InputSimulation {
     /// addressed, so freeing the session does not take the front either;
     /// otherwise it is a HID click.
     func escapeClick() -> (CGPoint) -> Void {
-        let pid = cursorFreePID
         return { [self] point in
             if let info = bridge.getWindowInfo(), let poster = windowDelivery(for: info) {
                 let local = CGPoint(x: point.x - info.position.x, y: point.y - info.position.y)
                 _ = poster.click(at: local, holdUs: CGEventInput.clickHoldUs, in: info)
             } else {
-                _ = CGEventInput.click(at: point, targetPID: pid)
+                _ = CGEventInput.click(at: point)
             }
         }
     }

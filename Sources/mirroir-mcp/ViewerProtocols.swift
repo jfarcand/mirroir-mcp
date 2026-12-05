@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: System-boundary protocols of the live viewer: the byte pipe under one RFB client, and the tool loop its input runs on.
+// ABOUTME: System-boundary protocols of the live viewer: the byte pipe under one RFB client, the tool loop its input runs on, a hub client.
 // ABOUTME: TCP and WebSocket implement the pipe; the serve loop implements the tool calls; tests put doubles in both places.
 
 import CoreGraphics
@@ -72,6 +72,12 @@ protocol ViewerToolCalling: Sendable {
     /// Resume a paused iPhone Mirroring session, in turn with every other
     /// call, without taking the Mac's front or pointer. `admit` works as for `call`.
     func resume(admit: @escaping @Sendable () -> Bool) -> ViewerToolResult
+
+    /// Whether a call to `tool` would pass the permission policy and the
+    /// owner's pause. The viewer's clipboard runs no tool call, so it asks
+    /// here: text pasted into the page goes to the phone as `type_text` would,
+    /// text the phone copied is read as `read_clipboard` would.
+    func permits(_ tool: String) -> Bool
 }
 
 extension ViewerToolCalling {
@@ -79,4 +85,24 @@ extension ViewerToolCalling {
     func call(tool: String, arguments: [String: JSONValue], frameWindowSize: CGSize?) -> ViewerToolResult {
         call(tool: tool, arguments: arguments, frameWindowSize: frameWindowSize, admit: { true })
     }
+}
+
+/// What one connected client is told by the hub, on any thread.
+protocol ViewerHubClient: AnyObject, Sendable {
+    /// Identifies the client inside the hub.
+    var clientID: UInt64 { get }
+    /// A newer frame is available from `ViewerHub.latestFrame`.
+    func frameAvailable()
+    /// A new H.264 frame, for a client that asked for H.264.
+    func encodedFrame(_ frame: EncodedVideoFrame)
+    /// The encoder cannot run: send pixels instead.
+    func videoUnavailable()
+    /// The status or the desktop name changed.
+    func statusChanged()
+    /// The phone copied text, which reached the Mac's pasteboard.
+    func cutText(_ text: String)
+    /// The OAuth access token the client connected with, if any.
+    var authority: ViewerSessionAuthority? { get }
+    /// That token no longer admits it (expired, revoked, its client removed): the client must close.
+    func authorityEnded()
 }

@@ -33,6 +33,9 @@ final class OAuthTestClock: @unchecked Sendable {
 
     /// The clock as the stores take it.
     var source: @Sendable () -> Date { { [self] in now } }
+
+    /// The same clock as the stores' monotonic one: seconds since the start, advanced together.
+    var uptime: @Sendable () -> TimeInterval { { [self] in now.timeIntervalSince1970 } }
 }
 
 /// Stands in for the outbound HTTPS fetch of a client metadata document (a
@@ -97,7 +100,7 @@ final class OAuthTestServer {
             issuer: try XCTUnwrap(URL(string: Self.issuer)), resources: [mcp, rfb], directory: directory,
             owner: OwnerKeyAuthenticator(directory: directory,
                                          throttles: PeerAuthThrottles(maxPeers: 16, make: throttle)), metadataFetcher: metadata,
-            limiter: limiter, now: clock.source)
+            limiter: limiter, now: clock.source, uptime: clock.uptime)
         try context.clients.add(Self.publicClient(redirects: [Self.redirectURI, Self.loopbackRedirect]))
     }
 

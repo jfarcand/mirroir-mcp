@@ -58,8 +58,11 @@ extension MirroirMCP {
                 ]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let outcome = AudioListener.listen(
                     bridge: ctx.bridge,
                     seconds: AudioListener.clampedSeconds(args["seconds"]?.asNumber()),

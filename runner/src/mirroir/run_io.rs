@@ -18,7 +18,6 @@
 
 use std::env as std_env;
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
@@ -171,10 +170,11 @@ pub fn write_summary_full(
             ..totals
         },
     };
-    let json = serde_json::to_string_pretty(&summary).map_err(|source| RunnerError::Io {
-        context: "serialize mirroir summary".to_owned(),
-        source: io::Error::other(source.to_string()),
-    })?;
+    let json =
+        serde_json::to_string_pretty(&summary).map_err(|source| RunnerError::JsonEncode {
+            context: "the mirroir run summary",
+            source,
+        })?;
     fs::write(path, json).map_err(|source| RunnerError::Io {
         context: format!("write summary at {}", path.display()),
         source,

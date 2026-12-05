@@ -25,7 +25,6 @@ Text-only OCR misses non-text UI elements — buttons, toggles, tab bar icons, a
 | Auto-detect (default) | `"auto"` | Uses Vision + YOLO if a model is installed, Vision only otherwise |
 | Vision only | `"vision"` | Apple Vision OCR text only |
 | YOLO only | `"yolo"` | CoreML element detection only |
-| Both | `"both"` | Always merge both backends (falls back to Vision if no model) |
 
 ### AI Vision Mode (embacle)
 
@@ -59,7 +58,7 @@ brew reinstall mirroir-mcp
 
 #### Activation
 
-Vision mode is opt-in. `screenDescriberMode` defaults to `"auto"`, which uses local OCR even when the embacle FFI is linked. Set `"vision"` to use AI vision:
+Vision mode is opt-in. `screenDescriberMode` defaults to `"ocr"`, which uses local OCR even when the embacle FFI is linked. Set `"vision"` to use AI vision:
 
 ```json
 // .mirroir-mcp/settings.json

@@ -239,7 +239,13 @@ impl Importer<'_> {
         if let Err(err) = ios_block_yaml(command, &parsed, 0..parsed.len(), flow_dir) {
             let reason = match err {
                 RunnerError::Ios(IosError::NotExpressible { reason, .. }) => reason,
-                other => other.to_string(),
+                RunnerError::Ios(IosError::NameNotExpressible { reason, .. }) => reason.to_owned(),
+                other => {
+                    return Err(MaestroError::DialectCheck {
+                        flow: self.source.clone(),
+                        source: Box::new(other),
+                    });
+                }
             };
             self.refuse(location.clone(), command, reason);
             return Ok(());

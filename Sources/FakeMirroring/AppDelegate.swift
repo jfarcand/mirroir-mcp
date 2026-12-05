@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: AppDelegate that boots the FakeMirroring window, loads AppPacks, and builds the menu bar.
-// ABOUTME: Extracted from main.swift to keep that file under the 500-line ceiling.
+// ABOUTME: The menu items switch scenarios, rotate the window and open the Home Screen or Spotlight.
 
 import AppKit
 import Foundation

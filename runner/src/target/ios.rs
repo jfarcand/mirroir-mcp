@@ -33,11 +33,11 @@ use crate::compile::report_error::ReportEngine;
 use crate::error::Result;
 use crate::ios_error::IosError;
 use crate::parser::step::SkillStep;
-use crate::replay_cross_surface::IOS_CAPTURE_KEY;
+use crate::step_budget::block_budget;
+use crate::subprocess::{GroupChild, drain, joined};
 use crate::target::ios_budget::{
-    DEFAULT_IOS_STEP_ALLOWANCE, IOS_STEP_ALLOWANCE_ENV, block_budget, step_allowance,
+    DEFAULT_IOS_STEP_ALLOWANCE, IOS_STEP_ALLOWANCE_ENV, step_allowance,
 };
-use crate::target::process_log::{drain, joined, send_group_sigkill};
 
 /// Environment variable naming the `mirroir-mcp` binary, ahead of `PATH`.
 pub const MIRROIR_MCP_BIN_ENV: &str = "MIRROIR_MCP_BIN";
@@ -46,6 +46,12 @@ pub const MIRROIR_MCP_BIN_ENV: &str = "MIRROIR_MCP_BIN";
 /// mirroir-skills checkout from: the block runs in its scratch workspace,
 /// where no working-directory-relative path reaches the checkout.
 pub const MIRROIR_SKILLS_ENV: &str = "MIRROIR_SKILLS";
+
+/// Key an iOS block files its final-screen capture under in the
+/// `mirroir-captures` attachment. A web capture is keyed by its step index,
+/// because a web block scrapes at each capture's position; an iOS block records
+/// one final screen that every `surface: ios` capture reads.
+pub const IOS_CAPTURE_KEY: &str = "ios";
 
 /// Name of the binary looked up on `PATH`.
 const MIRROIR_MCP: &str = "mirroir-mcp";
@@ -256,24 +262,21 @@ impl MirroirMcpRunner {
         cmd.current_dir(workspace)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
-        // The child leads its own process group, so a kill reaches whatever it
-        // spawned too — and with them every holder of the stderr pipe.
-        #[cfg(unix)]
-        cmd.process_group(0);
+            .stderr(Stdio::piped());
         let budget = block_budget(steps, self.step_allowance);
         debug!(binary = %self.binary.display(), block = %block.display(), ?budget, "spawning mirroir-mcp test");
-        let mut child = cmd.spawn().map_err(|source| IosError::Workspace {
-            context: format!("spawn {} test", self.binary.display()),
-            source,
-        })?;
-        let stdout = drain(child.stdout.take());
-        let stderr = drain(child.stderr.take());
+        // The child leads its own process group, so a kill reaches whatever it
+        // spawned too — and with them every holder of the stderr pipe.
+        let mut child =
+            GroupChild::spawn(MIRROIR_MCP, &mut cmd).map_err(|source| IosError::Workspace {
+                context: format!("spawn {} test", self.binary.display()),
+                source,
+            })?;
+        let stdout = drain(child.child_mut().stdout.take());
+        let stderr = drain(child.child_mut().stderr.take());
         let started = Instant::now();
         let waited = timeout(budget, child.wait()).await;
         let Ok(waited) = waited else {
-            send_group_sigkill(MIRROIR_MCP, &child);
             if let Err(error) = child.kill().await {
                 warn!(%error, "mirroir-mcp test did not die on SIGKILL");
             }
@@ -323,6 +326,7 @@ impl MirroirMcpRunner {
     }
 }
 
-#[cfg(test)]
+// Unix only: the tests plant `#!/bin/sh` stand-ins for the binaries they drive.
+#[cfg(all(test, unix))]
 #[path = "ios_tests.rs"]
 mod tests;

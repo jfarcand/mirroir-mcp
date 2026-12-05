@@ -137,6 +137,26 @@ final class SpotlightDetectorTests: XCTestCase {
         XCTAssertTrue(SpotlightDetector.returnOpensApp(elements: screen, name: "Horloge"))
     }
 
+    /// French iPhone 16, iOS 27, 2026-12-05: "Weather" typed. The field completes
+    /// it with the app's French name, over the Météo tile, with no heading.
+    private var weatherInFrench: [TapPoint] {
+        [point("Weather - Météo", 92, 77), point(icon, 53, 162), point("Météo", 53, 183),
+         point("Météo", 44, 208), point("Orford 1", 79, 238), point("Fichiers", 48, 284),
+         point("Rechercher dans l'app D", 187, 286), point("weather", 91, 314)]
+    }
+
+    func testAFieldCompletingTheNameWithTheFirstTilesTitleOpensThatApp() {
+        XCTAssertFalse(SpotlightDetector.holdsQuery(elements: weatherInFrench))
+        XCTAssertTrue(SpotlightDetector.returnOpensApp(elements: weatherInFrench, name: "Weather"))
+    }
+
+    func testACompletionWithNoMatchingTileIsNoApp() {
+        let noTile = weatherInFrench.filter { $0.text != icon }
+        XCTAssertFalse(SpotlightDetector.returnOpensApp(elements: noTile, name: "Weather"))
+        XCTAssertFalse(SpotlightDetector.returnOpensApp(elements: weatherInFrench, name: "Wallet"),
+                       "the completion names another query")
+    }
+
     /// XR, iOS 18, 2026-11-24 (carnet#99): "google classroom" in Spotlight. The
     /// field says "Open" over an App Store card and a Brave web suggestion.
     private var googleClassroomScreen: [TapPoint] {

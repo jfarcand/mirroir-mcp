@@ -20,10 +20,12 @@ use std::env;
 use std::ffi::OsStr;
 use std::io;
 use std::path::PathBuf;
-use std::process::Stdio;
+use std::process::{Output, Stdio};
+use std::time::Duration;
 
 use tokio::fs;
 use tokio::process::Command;
+use tokio::time::timeout;
 use tracing::{debug, info, warn};
 
 use crate::compile::error::PlaywrightError;
@@ -32,9 +34,14 @@ use crate::compile::report::{ReporterOutcome, parse_report_body};
 use crate::compile::report_error::ReportEngine;
 use crate::compile::workspace::PlaywrightWorkspace;
 use crate::error::Result;
+use crate::subprocess::{GroupChild, drain, joined};
 
 /// Maximum bytes of subprocess output kept for diagnostics.
 const OUTPUT_TAIL_BYTES: usize = 4096;
+
+/// What the invocation earns beyond its tests: `npx` resolving
+/// `@playwright/test`, each browser launching, and the reporters writing.
+const LAUNCH_ALLOWANCE: Duration = Duration::from_secs(300);
 
 /// Driver for spawning a Playwright invocation.
 ///
@@ -43,6 +50,8 @@ const OUTPUT_TAIL_BYTES: usize = 4096;
 /// calls; every run owns the workspace directory it is handed.
 pub struct PlaywrightRunner {
     npx: PathBuf,
+    /// What the invocation earns beyond its tests; [`LAUNCH_ALLOWANCE`].
+    launch_allowance: Duration,
 }
 
 impl PlaywrightRunner {
@@ -64,15 +73,28 @@ impl PlaywrightRunner {
     /// [`PlaywrightError::NotInstalled`] when no `npx` is on `path`.
     pub fn from_path(path: &OsStr) -> Result<Self> {
         which_in(path, "npx")
-            .map(|npx| Self { npx })
+            .map(|npx| Self {
+                npx,
+                launch_allowance: LAUNCH_ALLOWANCE,
+            })
             .ok_or_else(|| PlaywrightError::NotInstalled.into())
     }
 
     /// Override the binary used as `npx`. Test-only — production callers go
     /// through [`Self::from_env`] / [`Self::from_path`].
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub fn with_npx(npx: PathBuf) -> Self {
-        Self { npx }
+        Self {
+            npx,
+            launch_allowance: LAUNCH_ALLOWANCE,
+        }
+    }
+
+    /// Shrink the launch allowance, so a test can watch the deadline fire.
+    #[cfg(all(test, unix))]
+    pub const fn with_launch_allowance(mut self, allowance: Duration) -> Self {
+        self.launch_allowance = allowance;
+        self
     }
 
     /// Write the workspace at `root`, invoke Playwright, and ingest the JSON
@@ -89,6 +111,9 @@ impl PlaywrightRunner {
     /// * [`PlaywrightError::Workspace`] on workspace setup failure.
     /// * [`PlaywrightError::Invoke`] when npx exits non-zero AND no
     ///   `playwright-report.json` was produced.
+    /// * [`PlaywrightError::Timeout`] when npx outlives the spec's test
+    ///   timeout per browser plus the launch allowance; it is killed with its
+    ///   process group.
     /// * Anything [`parse_report_body`] returns — a parse failure, per-test
     ///   failures, an empty report, or an undecodable captures attachment.
     pub async fn run(
@@ -97,7 +122,8 @@ impl PlaywrightRunner {
         target: &PlaywrightWorkspace,
     ) -> Result<ReporterOutcome> {
         target.materialize(&spec.spec_ts, &spec.browsers).await?;
-        self.spawn_npx(target).await?;
+        self.spawn_npx(target, invocation_budget(spec, self.launch_allowance))
+            .await?;
         let report_path = target.report_path();
         let path = report_path.display().to_string();
         let body = fs::read_to_string(&report_path).await.map_err(|source| {
@@ -109,7 +135,7 @@ impl PlaywrightRunner {
         parse_report_body(ReportEngine::Playwright, &path, &body)
     }
 
-    async fn spawn_npx(&self, workspace: &PlaywrightWorkspace) -> Result<()> {
+    async fn spawn_npx(&self, workspace: &PlaywrightWorkspace, budget: Duration) -> Result<()> {
         let mut cmd = Command::new(&self.npx);
         cmd.arg("-p")
             .arg("@playwright/test")
@@ -122,10 +148,12 @@ impl PlaywrightRunner {
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
-        debug!(npx = %self.npx.display(), workspace = %workspace.dir.display(), "spawning playwright");
+        debug!(npx = %self.npx.display(), workspace = %workspace.dir.display(), ?budget, "spawning playwright");
 
-        let output = match cmd.output().await {
-            Ok(out) => out,
+        // `npx` leads its own process group, so the deadline, an error path
+        // or Ctrl-C reaches the node process and every browser it launched.
+        let mut child = match GroupChild::spawn("playwright", &mut cmd) {
+            Ok(child) => child,
             Err(err) if err.kind() == io::ErrorKind::NotFound => {
                 return Err(PlaywrightError::NotInstalled.into());
             }
@@ -136,6 +164,32 @@ impl PlaywrightRunner {
                 }
                 .into());
             }
+        };
+        let stdout = drain(child.child_mut().stdout.take());
+        let stderr = drain(child.child_mut().stderr.take());
+        let Ok(waited) = timeout(budget, child.wait()).await else {
+            if let Err(error) = child.kill().await {
+                warn!(%error, "playwright did not die on SIGKILL");
+            }
+            drop(child);
+            return Err(PlaywrightError::Timeout {
+                budget,
+                stdout_tail: tail(&joined(stdout).await),
+                stderr_tail: tail(&joined(stderr).await),
+            }
+            .into());
+        };
+        let status = waited.map_err(|source| PlaywrightError::Workspace {
+            context: "wait for npx playwright test".to_owned(),
+            source,
+        })?;
+        // A browser or server the test left behind goes with the group, and
+        // with it every holder of the output pipes.
+        drop(child);
+        let output = Output {
+            status,
+            stdout: joined(stdout).await,
+            stderr: joined(stderr).await,
         };
 
         // Playwright narrates itself on stdout and reports config / install
@@ -172,6 +226,15 @@ impl PlaywrightRunner {
     }
 }
 
+/// How long one invocation may run: the spec's test timeout once per browser
+/// project, since the projects run one after another, plus `launch_allowance`.
+fn invocation_budget(spec: &PlaywrightSpec, launch_allowance: Duration) -> Duration {
+    let projects = u32::try_from(spec.browsers.len().max(1)).unwrap_or(u32::MAX);
+    spec.test_timeout
+        .saturating_mul(projects)
+        .saturating_add(launch_allowance)
+}
+
 /// Keep the last [`OUTPUT_TAIL_BYTES`] of a subprocess stream, lossily decoded.
 pub fn tail(buf: &[u8]) -> String {
     let slice = if buf.len() <= OUTPUT_TAIL_BYTES {
@@ -194,230 +257,7 @@ pub fn which_in(path: &OsStr, name: &str) -> Option<PathBuf> {
     None
 }
 
-#[cfg(test)]
-mod tests {
-    use std::error::Error as StdError;
-    use std::os::unix::fs::PermissionsExt;
-    use std::result::Result as StdResult;
-
-    use std::path::Path;
-
-    use tempfile::TempDir;
-
-    use super::*;
-    use crate::compile::report_error::ReportError;
-    use crate::error::RunnerError;
-    use crate::parser::step::Browser;
-
-    type TestResult = StdResult<(), Box<dyn StdError>>;
-
-    fn workspace(scratch: &Path) -> PlaywrightWorkspace {
-        PlaywrightWorkspace::for_scenario(scratch, None, "unit")
-    }
-
-    fn sample_spec() -> PlaywrightSpec {
-        PlaywrightSpec {
-            spec_ts: "// stub\ntest('s', async () => {});\n".to_owned(),
-            browsers: vec![Browser::Chrome],
-        }
-    }
-
-    /// Build a stub `npx` shell script that writes a canned JSON report to
-    /// the workspace's expected path and returns the requested exit code.
-    async fn make_stub_npx(
-        dir: &Path,
-        canned_json: &str,
-        exit_code: i32,
-    ) -> StdResult<PathBuf, Box<dyn StdError>> {
-        let json_path = dir.join("canned-report.json");
-        fs::write(&json_path, canned_json).await?;
-        let script_path = dir.join("fake-npx");
-        // We don't know the workspace cwd at script-write time; the script
-        // shells out via $PWD which Command sets via current_dir().
-        let script = format!(
-            "#!/bin/sh\n\
-             cp '{}' \"$PWD/playwright-report.json\"\n\
-             exit {}\n",
-            json_path.display(),
-            exit_code
-        );
-        fs::write(&script_path, script).await?;
-        let mut perms = fs::metadata(&script_path).await?.permissions();
-        perms.set_mode(0o755);
-        fs::set_permissions(&script_path, perms).await?;
-        Ok(script_path)
-    }
-
-    #[tokio::test]
-    async fn run_returns_outcome_on_all_passing_report() -> TestResult {
-        let scratch = TempDir::new()?;
-        let canned = r#"{"suites":[{"title":"s","specs":[{"title":"t","tests":[{"results":[{"status":"passed"}]}]}],"suites":[]}]}"#;
-        let stub = make_stub_npx(scratch.path(), canned, 0).await?;
-        let runner = PlaywrightRunner::with_npx(stub);
-        let outcome = runner
-            .run(&sample_spec(), &workspace(scratch.path()))
-            .await?;
-        assert_eq!(outcome.verdict.passed, 1);
-        assert_eq!(outcome.verdict.failed, 0);
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn run_carries_captures_out_of_the_attachment() -> TestResult {
-        let scratch = TempDir::new()?;
-        let canned = include_str!("fixtures/playwright-captures.json");
-        let stub = make_stub_npx(scratch.path(), canned, 0).await?;
-        let runner = PlaywrightRunner::with_npx(stub);
-        let outcome = runner
-            .run(&sample_spec(), &workspace(scratch.path()))
-            .await?;
-        assert_eq!(
-            outcome.captures.judge.get("6").map(String::as_str),
-            Some("The reply mentions WebSocket and SSE.")
-        );
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn run_returns_failure_when_report_has_failed_test() -> TestResult {
-        let scratch = TempDir::new()?;
-        let canned = include_str!("fixtures/playwright-strict-mode.json");
-        let stub = make_stub_npx(scratch.path(), canned, 1).await?;
-        let runner = PlaywrightRunner::with_npx(stub);
-        let res = runner.run(&sample_spec(), &workspace(scratch.path())).await;
-        let Err(RunnerError::Report(ReportError::TestFailures {
-            failed,
-            total,
-            failures,
-            ..
-        })) = res
-        else {
-            return Err(format!("expected TestFailures, got {res:?}").into());
-        };
-        if failed != 1 || total != 1 {
-            return Err(format!("wrong counts: failed={failed} total={total}").into());
-        }
-        let Some(first) = failures.first() else {
-            return Err("no failure detail captured".into());
-        };
-        if !first
-            .message
-            .contains("strict mode violation: resolved to 3 elements")
-        {
-            return Err(format!("locator text lost: {}", first.message).into());
-        }
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn invoke_error_when_no_report_and_nonzero_exit() -> TestResult {
-        let scratch = TempDir::new()?;
-        // Stub that exits non-zero and does NOT write any report.json.
-        let script_path = scratch.path().join("fake-npx");
-        let script = "#!/bin/sh\necho 'stdout detail' \necho 'simulated failure' >&2\nexit 17\n";
-        fs::write(&script_path, script).await?;
-        let mut perms = fs::metadata(&script_path).await?.permissions();
-        perms.set_mode(0o755);
-        fs::set_permissions(&script_path, perms).await?;
-
-        let runner = PlaywrightRunner::with_npx(script_path);
-        let res = runner.run(&sample_spec(), &workspace(scratch.path())).await;
-        let Err(RunnerError::Playwright(PlaywrightError::Invoke {
-            status,
-            stdout_tail,
-            stderr_tail,
-        })) = res
-        else {
-            return Err(format!("expected Invoke, got {res:?}").into());
-        };
-        if status != Some(17) {
-            return Err(format!("expected status 17, got {status:?}").into());
-        }
-        if !stderr_tail.contains("simulated failure") {
-            return Err(format!("stderr_tail missing message: {stderr_tail}").into());
-        }
-        if !stdout_tail.contains("stdout detail") {
-            return Err(format!("stdout_tail missing message: {stdout_tail}").into());
-        }
-        Ok(())
-    }
-
-    /// A tempdir workspace deleted the trace, video, and screenshot at the
-    /// exact moment they became useful. The workspace is a real directory now
-    /// and everything Playwright wrote into it is still there afterwards.
-    #[tokio::test]
-    async fn the_workspace_and_its_artifacts_survive_the_run() -> TestResult {
-        let scratch = TempDir::new()?;
-        let canned = r#"{"suites":[{"title":"s","specs":[{"title":"t","tests":[{"results":[{"status":"passed"}]}]}],"suites":[]}]}"#;
-        let stub = make_stub_npx(scratch.path(), canned, 0).await?;
-        let runner = PlaywrightRunner::with_npx(stub);
-        let target = workspace(scratch.path());
-        runner.run(&sample_spec(), &target).await?;
-
-        for path in [
-            target.spec_path(),
-            target.config_path(),
-            target.report_path(),
-        ] {
-            if !path.exists() {
-                return Err(format!("{} did not survive the run", path.display()).into());
-            }
-        }
-        Ok(())
-    }
-
-    /// A second run of the same scenario must not read as carrying the first
-    /// run's evidence, so the workspace is recreated empty each time.
-    #[tokio::test]
-    async fn a_rerun_clears_the_previous_run_artifacts() -> TestResult {
-        let scratch = TempDir::new()?;
-        let canned = r#"{"suites":[{"title":"s","specs":[{"title":"t","tests":[{"results":[{"status":"passed"}]}]}],"suites":[]}]}"#;
-        let stub = make_stub_npx(scratch.path(), canned, 0).await?;
-        let runner = PlaywrightRunner::with_npx(stub);
-        let target = workspace(scratch.path());
-        runner.run(&sample_spec(), &target).await?;
-
-        let stale = target.dir.join("test-results").join("trace.zip");
-        fs::create_dir_all(target.dir.join("test-results")).await?;
-        fs::write(&stale, "stale").await?;
-        runner.run(&sample_spec(), &target).await?;
-        if stale.exists() {
-            return Err("a previous run's artifact survived into the next run".into());
-        }
-        Ok(())
-    }
-
-    #[test]
-    fn from_path_returns_not_installed_when_npx_absent() -> TestResult {
-        // An empty path string yields no candidate directories.
-        let res = PlaywrightRunner::from_path(OsStr::new(""));
-        if !matches!(
-            res,
-            Err(RunnerError::Playwright(PlaywrightError::NotInstalled))
-        ) {
-            return Err(format!("expected NotInstalled, got {:?}", res.err()).into());
-        }
-        // A path pointing at a directory with no `npx` also yields the error.
-        let empty_dir = TempDir::new()?;
-        let res2 = PlaywrightRunner::from_path(empty_dir.path().as_os_str());
-        if !matches!(
-            res2,
-            Err(RunnerError::Playwright(PlaywrightError::NotInstalled))
-        ) {
-            return Err(format!("expected NotInstalled, got {:?}", res2.err()).into());
-        }
-        Ok(())
-    }
-
-    #[tokio::test]
-    async fn from_path_resolves_stub_npx_when_present() -> TestResult {
-        let dir = TempDir::new()?;
-        // Plant a stub binary named `npx`.
-        let stub = make_stub_npx(dir.path(), "{}", 0).await?;
-        let renamed = dir.path().join("npx");
-        fs::rename(&stub, &renamed).await?;
-        // If from_path errored we'd never get here; that itself is the assertion.
-        let _runner = PlaywrightRunner::from_path(dir.path().as_os_str())?;
-        Ok(())
-    }
-}
+// Unix only: the tests plant `#!/bin/sh` stand-ins for the binaries they drive.
+#[cfg(all(test, unix))]
+#[path = "invoke_tests.rs"]
+mod tests;

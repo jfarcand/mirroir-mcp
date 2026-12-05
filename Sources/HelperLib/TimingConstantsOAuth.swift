@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Lifetimes, caps and rate limits of serve's OAuth authorization server: codes, tokens, grants, the owner-key brake.
-// ABOUTME: Split from TimingConstants.swift to stay under the 500-line limit.
+// ABOUTME: The oauth* settings read these through EnvConfig.
 
 /// The OAuth authorization server's defaults. Every lifetime is in seconds.
 extension TimingConstants {

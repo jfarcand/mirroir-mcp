@@ -68,6 +68,30 @@ enum CLIArguments {
             : .unexpectedArgument(argument, command: command)
     }
 
+    /// The value of the option `flag` at `arguments[index]`, advancing `index`
+    /// onto the value. A value is missing when the line ends after the option,
+    /// when it is empty, or when the next argument is another option.
+    ///
+    /// - Throws: `CLIArgumentError.missingValue` naming `flag`.
+    static func value(after flag: String, in arguments: [String], at index: inout Int) throws -> String {
+        index += 1
+        guard index < arguments.count, !arguments[index].isEmpty, !arguments[index].hasPrefix("-") else {
+            throw CLIArgumentError.missingValue(flag: flag)
+        }
+        return arguments[index]
+    }
+
+    /// `raw`, the value of `flag`, as a positive whole number of seconds.
+    ///
+    /// - Throws: `CLIArgumentError.invalidValue` for anything else.
+    static func positiveSeconds(_ raw: String, flag: String) throws -> Int {
+        guard let seconds = Int(raw), seconds > 0 else {
+            throw CLIArgumentError.invalidValue(
+                flag: flag, value: raw, expected: "a positive whole number of seconds")
+        }
+        return seconds
+    }
+
     /// Refuse anything but the given flags. For commands whose options take no value.
     ///
     /// - Throws: `CLIArgumentError` naming the first argument outside `allowed`.

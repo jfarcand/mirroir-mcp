@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 // ABOUTME: Interactive one-command installer for mirroir-mcp.
-// ABOUTME: Builds from source if in a checkout, then configures the MCP client.
+// ABOUTME: Builds from source if in a checkout, asks the keyboard layout, installs agent profiles, configures the client.
 
 const { execSync } = require("child_process");
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const readline = require("readline");
 
@@ -43,7 +44,7 @@ function ask(question) {
 }
 
 async function configureMcpClient() {
-  console.log("[1/1] Configure MCP client");
+  console.log("Configure MCP client");
   console.log("");
   console.log("  1) Claude Code");
   console.log("  2) Cursor");
@@ -107,7 +108,18 @@ function configureClaudeCode() {
   }
 
   console.log("'claude' CLI not found. Updating .mcp.json directly...");
-  const configPath = path.join(process.cwd(), ".mcp.json");
+  const written = writeMcpJson(process.cwd(), ".mcp.json", "mcpServers",
+    { type: "stdio", command: "npx", args: ["-y", "mirroir-mcp"] }, "Claude Code",
+    "claude mcp add --transport stdio mirroir -- npx -y mirroir-mcp");
+  if (written) installSkill();
+}
+
+// Adds the mirroir server to the JSON config `file` in `dir`, under `rootKey`,
+// keeping every other entry. Prints what it did, naming the client `label`;
+// on a config it cannot parse it prints `manualHint`, when given, and writes
+// nothing. Returns true only when it wrote the entry now.
+function writeMcpJson(dir, file, rootKey, entry, label, manualHint) {
+  const configPath = path.join(dir, file);
   let config = {};
 
   if (fs.existsSync(configPath)) {
@@ -115,27 +127,24 @@ function configureClaudeCode() {
       config = JSON.parse(fs.readFileSync(configPath, "utf8"));
     } catch (parseErr) {
       console.error(`Could not parse ${configPath} — add the MCP server manually.`);
-      console.log('  claude mcp add --transport stdio mirroir -- npx -y mirroir-mcp');
-      return;
+      if (manualHint) console.log(`  ${manualHint}`);
+      return false;
     }
   }
 
-  if (!config.mcpServers) config.mcpServers = {};
+  if (!config[rootKey]) config[rootKey] = {};
 
-  if (config.mcpServers["mirroir"]) {
+  if (config[rootKey]["mirroir"]) {
     console.log(`mirroir already configured in ${configPath}`);
-    return;
+    return false;
   }
 
-  config.mcpServers["mirroir"] = {
-    type: "stdio",
-    command: "npx",
-    args: ["-y", "mirroir-mcp"]
-  };
+  config[rootKey]["mirroir"] = entry;
 
+  fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(configPath, JSON.stringify(config, null, 2) + "\n");
-  console.log(`Claude Code configured: ${configPath}`);
-  installSkill();
+  console.log(`${label} configured: ${configPath}`);
+  return true;
 }
 
 // --- Agent Skill ---
@@ -152,66 +161,13 @@ function installSkill() {
 }
 
 function configureCursor() {
-  const dir = path.join(process.cwd(), ".cursor");
-  const configPath = path.join(dir, "mcp.json");
-  let config = {};
-
-  if (fs.existsSync(configPath)) {
-    try {
-      config = JSON.parse(fs.readFileSync(configPath, "utf8"));
-    } catch (parseErr) {
-      console.error(`Could not parse ${configPath} — add the MCP server manually.`);
-      return;
-    }
-  }
-
-  if (!config.mcpServers) config.mcpServers = {};
-
-  if (config.mcpServers["mirroir"]) {
-    console.log(`mirroir already configured in ${configPath}`);
-    return;
-  }
-
-  config.mcpServers["mirroir"] = {
-    command: "npx",
-    args: ["-y", "mirroir-mcp"]
-  };
-
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(configPath, JSON.stringify(config, null, 2) + "\n");
-  console.log(`Cursor configured: ${configPath}`);
+  writeMcpJson(path.join(process.cwd(), ".cursor"), "mcp.json", "mcpServers",
+    { command: "npx", args: ["-y", "mirroir-mcp"] }, "Cursor");
 }
 
 function configureCopilot() {
-  const dir = path.join(process.cwd(), ".vscode");
-  const configPath = path.join(dir, "mcp.json");
-  let config = {};
-
-  if (fs.existsSync(configPath)) {
-    try {
-      config = JSON.parse(fs.readFileSync(configPath, "utf8"));
-    } catch (parseErr) {
-      console.error(`Could not parse ${configPath} — add the MCP server manually.`);
-      return;
-    }
-  }
-
-  if (!config.servers) config.servers = {};
-
-  if (config.servers["mirroir"]) {
-    console.log(`mirroir already configured in ${configPath}`);
-    return;
-  }
-
-  config.servers["mirroir"] = {
-    type: "stdio",
-    command: "npx",
-    args: ["-y", "mirroir-mcp"]
-  };
-
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(configPath, JSON.stringify(config, null, 2) + "\n");
-  console.log(`GitHub Copilot configured: ${configPath}`);
+  writeMcpJson(path.join(process.cwd(), ".vscode"), "mcp.json", "servers",
+    { type: "stdio", command: "npx", args: ["-y", "mirroir-mcp"] }, "GitHub Copilot");
 }
 
 function configureCodex() {
@@ -256,6 +212,43 @@ function configureCodex() {
   installSkill();
 }
 
+// --- Post-install steps (the same ones mirroir.sh runs) ---
+
+// The keyboard layout question needs a terminal to answer it; without one
+// (CI, a piped install) typing stays US QWERTY until `mirroir configure`.
+function configureKeyboard() {
+  console.log("Configure keyboard layout");
+  if (!process.stdin.isTTY) {
+    console.log("  No terminal to answer the keyboard layout question: skipped.");
+    console.log("  Typing uses US QWERTY until you run: npx -y mirroir-mcp configure");
+    return;
+  }
+  const nativeBin = path.join(BIN_DIR, "mirroir-mcp-native");
+  try {
+    execSync(`"${nativeBin}" configure`, { stdio: "inherit" });
+  } catch (configureErr) {
+    console.log("  Keyboard layout not saved. Run: npx -y mirroir-mcp configure");
+  }
+}
+
+// Copies the shipped agent profiles to ~/.mirroir-mcp/agents, keeping any
+// profile the user already has there.
+function installAgentProfiles() {
+  console.log("Install agent profiles");
+  const source = path.join(__dirname, "agents");
+  const dest = path.join(os.homedir(), ".mirroir-mcp", "agents");
+  fs.mkdirSync(dest, { recursive: true });
+  for (const name of fs.readdirSync(source).filter((f) => f.endsWith(".yaml"))) {
+    const target = path.join(dest, name);
+    if (fs.existsSync(target)) {
+      console.log(`  Skipped (user-customized): ${target}`);
+    } else {
+      fs.copyFileSync(path.join(source, name), target);
+      console.log(`  Installed: ${target}`);
+    }
+  }
+}
+
 // --- Main ---
 
 async function main() {
@@ -269,6 +262,8 @@ async function main() {
     buildFromSource();
   }
 
+  configureKeyboard();
+  installAgentProfiles();
   await configureMcpClient();
 
   console.log("");

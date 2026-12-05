@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Scroll support, dead edge tracking, recovery event logging, and node matching for NavigationGraph.
-// ABOUTME: Extracted from NavigationGraph.swift to keep files under the 500-line limit.
+// ABOUTME: Per screen and edge: scroll counts, Q-values, dead edges, recovery events, and matching a read to a node.
 
 import Foundation
 import HelperLib

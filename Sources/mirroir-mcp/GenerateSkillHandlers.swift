@@ -40,8 +40,11 @@ extension MirroirMCP {
                 "Call finish first or start a new session.")
         }
 
-        let (ctx, err) = registry.resolveForTool(args)
-        guard let ctx else { return err! }
+        let ctx: TargetContext
+        switch registry.resolveForTool(args) {
+        case .resolved(let resolved): ctx = resolved
+        case .refused(let refusal): return refusal
+        }
 
         // Skip Spotlight launch if iPhone is already showing the target app
         // (matched via persisted graph root fingerprint). Saves ~3s per call
@@ -70,7 +73,7 @@ extension MirroirMCP {
         // Detect and store strategy
         let explicitStrategy = args["strategy"]?.asString()
         let strategyChoice = StrategyDetector.detect(
-            targetType: ctx.targetType,
+            profile: ctx.profile,
             appName: appName,
             explicitStrategy: explicitStrategy
         )
@@ -131,8 +134,11 @@ extension MirroirMCP {
             return .error("No active exploration session. Call generate_skill with action=\"start\" first.")
         }
 
-        let (ctx, err) = registry.resolveForTool(args)
-        guard let ctx else { return err! }
+        let ctx: TargetContext
+        switch registry.resolveForTool(args) {
+        case .resolved(let resolved): ctx = resolved
+        case .refused(let refusal): return refusal
+        }
 
         // OCR current screen
         guard let result = ctx.describer.describe() else {
@@ -276,8 +282,11 @@ extension MirroirMCP {
                 "Call finish first.")
         }
 
-        let (ctx, err) = registry.resolveForTool(args)
-        guard let ctx else { return err! }
+        let ctx: TargetContext
+        switch registry.resolveForTool(args) {
+        case .resolved(let resolved): ctx = resolved
+        case .refused(let refusal): return refusal
+        }
 
         // Permission checks must run BEFORE any destructive action. A blocked
         // app should never have its current session force-quit/reset, even
@@ -356,7 +365,7 @@ extension MirroirMCP {
         let maxTime = args["max_time"]?.asInt() ?? ExplorationBudget.default.maxTimeSeconds
         let extraPatterns = policy.config?.skipElements ?? []
         let appSkipPatterns = appDesc?.skipElements ?? []
-        let mergedSkip = mergeSkipPatterns(
+        let mergedSkip = SkipPatterns.merge(
             builtIn: ExplorationBudget.builtInSkipPatterns,
             global: extraPatterns,
             perApp: appSkipPatterns
@@ -377,14 +386,13 @@ extension MirroirMCP {
 
         let goal = args["goal"]?.asString() ?? ""
         let fresh = args["fresh"]?.asBool() ?? true
-        let seed = args["seed"]?.asInt().map { UInt64($0) }
+        let seed = args["seed"]?.asUInt64()
         let skipCalibration = args["skip_calibration"]?.asBool() ?? false
-        let explorerChoice = args["explorer"]?.asString() ?? "bfs"
         let emit = args["emit"]?.asBool() ?? false
         let outputDir = args["output_dir"]?.asString()
         let explicitStrategy = args["strategy"]?.asString()
         let strategyChoice = StrategyDetector.detect(
-            targetType: ctx.targetType,
+            profile: ctx.profile,
             appName: appName,
             explicitStrategy: explicitStrategy
         )
@@ -413,49 +421,39 @@ extension MirroirMCP {
             screenshotBase64: firstResult.screenshotBase64
         )
 
-        // Create explorer (BFS or DFS) and run exploration loop
+        // Create the explorer and run the exploration loop
         let windowSize = ctx.bridge.getWindowInfo()?.size ?? CGSize(width: 410, height: 890)
-        let explorer: any Exploring
-        if explorerChoice == "dfs" {
-            explorer = DFSExplorer(
-                session: session, budget: budget, windowSize: windowSize,
-                backtracker: ctx.backtracker,
-                profile: ctx.profile,
-                bridge: ctx.bridge
-            )
-        } else {
-            let componentDefinitions = ComponentLoader.loadAll()
-            let recipeDefinitions = RecipeLoader.loadAll()
+        let componentDefinitions = ComponentLoader.loadAll()
+        let recipeDefinitions = RecipeLoader.loadAll()
 
-            // APP.md archetype: look up recipe by name and pre-set on session.
-            // This bypasses auto-detection — the developer's declaration wins.
-            if let archetypeName = appDesc?.archetype,
-               let recipe = recipeDefinitions.first(where: { $0.name == archetypeName }) {
-                let match = RecipeMatch(recipe: recipe, score: 100.0, reason: "APP.md archetype")
-                session.setRecipeMatch(match)
-                let refined = RecipeMatcher.strategyFromRecipe(recipe, fallback: strategyChoice)
-                session.setStrategy(refined.rawValue)
-                DebugLog.log("explore", "archetype from APP.md: '\(archetypeName)' " +
-                    "(nav=\(recipe.navigationModel.type), strategy=\(refined.rawValue))")
-            }
-            let detectionMode = ComponentDetectionMode(rawValue: EnvConfig.componentDetection) ?? .llmFirstScreen
-            let classifier = detectionMode.buildClassifier(
-                server: server, agentConfig: AIAgentRegistry.resolveConfigured())
-            let advisor: any ExplorationAdvising = AIAgentRegistry.embeddedAgentModel()
-                .map { VisionExplorationAdvisor(model: $0) } ?? HeuristicExplorationAdvisor()
-            explorer = BFSExplorer(
-                session: session, budget: budget, windowSize: windowSize,
-                componentDefinitions: componentDefinitions,
-                classifier: classifier,
-                bridge: ctx.bridge,
-                seed: seed,
-                skipCalibration: skipCalibration,
-                advisor: advisor,
-                recipes: recipeDefinitions,
-                backtracker: ctx.backtracker,
-                profile: ctx.profile
-            )
+        // APP.md archetype: look up recipe by name and pre-set on session.
+        // This bypasses auto-detection — the developer's declaration wins.
+        if let archetypeName = appDesc?.archetype,
+           let recipe = recipeDefinitions.first(where: { $0.name == archetypeName }) {
+            let match = RecipeMatch(recipe: recipe, score: 100.0, reason: "APP.md archetype")
+            session.setRecipeMatch(match)
+            let refined = RecipeMatcher.strategyFromRecipe(recipe, fallback: strategyChoice)
+            session.setStrategy(refined.rawValue)
+            DebugLog.log("explore", "archetype from APP.md: '\(archetypeName)' " +
+                "(nav=\(recipe.navigationModel.type), strategy=\(refined.rawValue))")
         }
+        let detectionMode = ComponentDetectionMode(rawValue: EnvConfig.componentDetection) ?? .llmFirstScreen
+        let classifier = detectionMode.buildClassifier(
+            server: server, agentConfig: AIAgentRegistry.resolveConfigured())
+        let advisor: any ExplorationAdvising = AIAgentRegistry.embeddedAgentModel()
+            .map { VisionExplorationAdvisor(model: $0) } ?? HeuristicExplorationAdvisor()
+        let explorer = BFSExplorer(
+            session: session, budget: budget, windowSize: windowSize,
+            componentDefinitions: componentDefinitions,
+            classifier: classifier,
+            bridge: ctx.bridge,
+            seed: seed,
+            skipCalibration: skipCalibration,
+            advisor: advisor,
+            recipes: recipeDefinitions,
+            backtracker: ctx.backtracker,
+            profile: ctx.profile
+        )
         explorer.markStarted()
 
         let result = ExplorationLoopRunner.run(
@@ -467,30 +465,10 @@ extension MirroirMCP {
             outputDir: outputDir,
             call: call,
             initialLines: [
-                "Autonomous \(explorerChoice.uppercased()) exploration started for '\(appName)'.",
+                "Autonomous BFS exploration started for '\(appName)'.",
                 "Budget: depth=\(maxDepth), screens=\(maxScreens), time=\(maxTime)s",
             ]
         )
         return ExplorationLoopRunner.appendingNote(appMd.refusalNote, to: result)
     }
-
-    /// Merge three layers of skip patterns with duplicate collapsing.
-    /// Order of precedence is preserved so logs can attribute a match to its
-    /// authoritative source (per-app wins over global wins over built-in).
-    static func mergeSkipPatterns(
-        builtIn: [String], global: [String], perApp: [String]
-    ) -> [String] {
-        var seen = Set<String>()
-        var merged: [String] = []
-        // Per-app first so it claims the canonical casing when permissions.json
-        // uses different capitalization for the same pattern.
-        for pattern in perApp + global + builtIn {
-            let key = pattern.lowercased()
-            guard !seen.contains(key) else { continue }
-            seen.insert(key)
-            merged.append(pattern)
-        }
-        return merged
-    }
-
 }

@@ -18,7 +18,7 @@
 
 use crate::mirroir::resolve_version::version_satisfies_constraint;
 use crate::parser::lockfile::Lockfile;
-use crate::parser::mirroir::{ArchetypeRef, ArchetypeRefKind, MirroirConfig, PlanEntrySource};
+use crate::parser::mirroir::{ArchetypeRef, MirroirConfig, PlanEntrySource};
 
 /// Outcome of [`check_lockfile_fresh`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -69,7 +69,7 @@ pub fn check_lockfile_fresh(config: &MirroirConfig, lockfile: &Lockfile) -> Fres
     // matches its own ref's `@<version>` constraint. Project-local refs carry
     // no resolved version (checksum-only) and are skipped.
     for r in collect_plan_archetype_refs(config) {
-        let ref_str = format_ref(r);
+        let ref_str = r.to_string();
         let Some(locked) = lockfile.archetypes.iter().find(|a| a.reference == ref_str) else {
             continue;
         };
@@ -101,8 +101,8 @@ fn collect_plan_archetype_refs(config: &MirroirConfig) -> Vec<&ArchetypeRef> {
         .iter()
         .chain(config.plan.nice_to_pass.iter())
     {
-        if let PlanEntrySource::Archetypes { references } = &entry.source {
-            refs.extend(references.iter());
+        if let PlanEntrySource::Archetype { reference } = &entry.source {
+            refs.push(reference);
         }
     }
     refs
@@ -116,28 +116,11 @@ fn collect_plan_refs(config: &MirroirConfig) -> Vec<String> {
         .iter()
         .chain(config.plan.nice_to_pass.iter())
     {
-        if let PlanEntrySource::Archetypes { references } = &entry.source {
-            for r in references {
-                refs.push(format_ref(r));
-            }
+        if let PlanEntrySource::Archetype { reference } = &entry.source {
+            refs.push(reference.to_string());
         }
     }
     refs
-}
-
-/// Render an [`ArchetypeRef`] back to its canonical `<pack>/<name>[@<version>]`
-/// (or `user/<name>` / project-local path) string form.
-#[must_use]
-pub fn format_ref(r: &ArchetypeRef) -> String {
-    let base = match (&r.pack, r.kind) {
-        (Some(p), _) => format!("{p}/{}", r.name),
-        (None, ArchetypeRefKind::UserGlobal) => format!("user/{}", r.name),
-        (None, ArchetypeRefKind::Pack | ArchetypeRefKind::ProjectLocal) => r.name.clone(),
-    };
-    match &r.version {
-        Some(v) => format!("{base}@{v}"),
-        None => base,
-    }
 }
 
 #[cfg(test)]
@@ -149,7 +132,7 @@ mod tests {
 
     use super::*;
     use crate::parser::lockfile::{LockedArchetype, LockedOrigin, ResolvedRecord};
-    use crate::parser::mirroir::parse_mirroir_config;
+    use crate::parser::mirroir::{ArchetypeRefKind, parse_mirroir_config};
     use crate::parser::version::ArtifactKind;
 
     type TestResult = StdResult<(), Box<dyn StdError>>;
@@ -256,32 +239,35 @@ plan:
     }
 
     #[test]
-    fn format_ref_renders_every_kind() {
+    fn a_reference_displays_in_its_canonical_form() {
         assert_eq!(
-            format_ref(&ArchetypeRef {
+            ArchetypeRef {
                 kind: ArchetypeRefKind::Pack,
                 pack: Some("mirroir-skills".to_owned()),
                 name: "foo/bar".to_owned(),
                 version: Some("v1".to_owned()),
-            }),
+            }
+            .to_string(),
             "mirroir-skills/foo/bar@v1"
         );
         assert_eq!(
-            format_ref(&ArchetypeRef {
+            ArchetypeRef {
                 kind: ArchetypeRefKind::UserGlobal,
                 pack: None,
                 name: "dashboard".to_owned(),
                 version: None,
-            }),
+            }
+            .to_string(),
             "user/dashboard"
         );
         assert_eq!(
-            format_ref(&ArchetypeRef {
+            ArchetypeRef {
                 kind: ArchetypeRefKind::ProjectLocal,
                 pack: None,
                 name: "./archetypes/custom".to_owned(),
                 version: None,
-            }),
+            }
+            .to_string(),
             "./archetypes/custom"
         );
     }

@@ -49,6 +49,12 @@ final class EnvConfigReadNumberTests: XCTestCase {
         XCTAssertEqual(readUInt32(-1.5), 7)
     }
 
+    func testIntWithAMinimumRaisesValuesBelowIt() {
+        XCTAssertEqual(EnvConfig.readInt(key, default: 7, minimum: 1, settings: [key: 0], env: [:]), 1)
+        XCTAssertEqual(EnvConfig.readInt(key, default: 7, minimum: 1, settings: [key: -4], env: [:]), 1)
+        XCTAssertEqual(EnvConfig.readInt(key, default: 7, minimum: 1, settings: [key: 3], env: [:]), 3)
+    }
+
     func testIntRejectsDoublesOutsideRange() {
         XCTAssertEqual(readInt(1e300), 7)
         XCTAssertEqual(readInt(Double.infinity), 7)

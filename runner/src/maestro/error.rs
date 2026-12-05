@@ -22,6 +22,8 @@ use std::path::PathBuf;
 
 use thiserror::Error;
 
+use crate::error::RunnerError;
+
 /// Where a Maestro command sits: its file, its 1-based line when the file's
 /// layout let the importer find it, and its position among the commands.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -139,6 +141,18 @@ pub enum MaestroError {
         flow: PathBuf,
         /// What differed, or the parser's refusal.
         reason: String,
+    },
+
+    /// Checking an imported command against mirroir-mcp's dialect failed for
+    /// a reason other than the dialect itself (a decider path, an encoding
+    /// failure): the importer cannot tell whether the command is expressible.
+    #[error("checking a command of {} against mirroir-mcp's dialect failed", flow.display())]
+    DialectCheck {
+        /// The flow being imported.
+        flow: PathBuf,
+        /// The runner error the check returned.
+        #[source]
+        source: Box<RunnerError>,
     },
 
     /// A scenario file could not be written.

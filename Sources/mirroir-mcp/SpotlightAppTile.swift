@@ -93,6 +93,12 @@ enum SpotlightAppTile {
             .min { $0.tapY < $1.tapY }
     }
 
+    /// The highest app tile on screen, heading or not: Spotlight can show its
+    /// top result with no heading above it (iOS 27).
+    static func firstTile(in elements: [TapPoint]) -> TapPoint? {
+        iconLabels(in: elements).min { $0.tapY < $1.tapY }
+    }
+
     /// Whether `label` sits in the top-hit row, within `topHitReach` below its
     /// heading. A section heading further down ("App Store", "Notes") can have a
     /// result's icon above it and read as a tile, but it opens nothing.

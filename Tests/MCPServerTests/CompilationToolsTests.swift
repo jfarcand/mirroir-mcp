@@ -75,7 +75,7 @@ final class CompilationToolsTests: XCTestCase {
     // MARK: - deriveHints
 
     func testDeriveHintsTapWithCoordinates() {
-        let hints = MirroirMCP.deriveHints(
+        let hints = RecordedStepRules.deriveHints(
             type: "tap", tapX: 205, tapY: 340,
             matchStrategy: "exact",
             elapsedMs: nil, scrollCount: nil, scrollDirection: nil)
@@ -89,14 +89,14 @@ final class CompilationToolsTests: XCTestCase {
 
     func testDeriveHintsTapCarriesTheScreenACoordinateTapReached() {
         let arrival = ScreenFingerprint(hash: "h", structuralTexts: ["General"], iconCount: 2)
-        let hints = MirroirMCP.deriveHints(
+        let hints = RecordedStepRules.deriveHints(
             type: "tap", tapX: 40, tapY: 880, matchStrategy: nil,
             elapsedMs: nil, scrollCount: nil, scrollDirection: nil, arrival: arrival)
         XCTAssertEqual(hints?.arrivalFingerprint, arrival)
     }
 
     func testDeriveHintsTapWithoutCoordinatesButElapsed() {
-        let hints = MirroirMCP.deriveHints(
+        let hints = RecordedStepRules.deriveHints(
             type: "tap", tapX: nil, tapY: nil,
             matchStrategy: nil,
             elapsedMs: 500, scrollCount: nil, scrollDirection: nil)
@@ -106,7 +106,7 @@ final class CompilationToolsTests: XCTestCase {
     }
 
     func testDeriveHintsTapWithoutAnything() {
-        let hints = MirroirMCP.deriveHints(
+        let hints = RecordedStepRules.deriveHints(
             type: "tap", tapX: nil, tapY: nil,
             matchStrategy: nil,
             elapsedMs: nil, scrollCount: nil, scrollDirection: nil)
@@ -118,7 +118,7 @@ final class CompilationToolsTests: XCTestCase {
     /// A wait_for replays live, polling for its element: a recorded delay would pass
     /// without looking at the screen.
     func testDeriveHintsWaitForReplaysLive() {
-        let hints = MirroirMCP.deriveHints(
+        let hints = RecordedStepRules.deriveHints(
             type: "wait_for", tapX: nil, tapY: nil,
             matchStrategy: nil,
             elapsedMs: 2000, scrollCount: nil, scrollDirection: nil)
@@ -128,7 +128,7 @@ final class CompilationToolsTests: XCTestCase {
     }
 
     func testDeriveHintsAssertVisible() {
-        let hints = MirroirMCP.deriveHints(
+        let hints = RecordedStepRules.deriveHints(
             type: "assert_visible", tapX: nil, tapY: nil,
             matchStrategy: nil,
             elapsedMs: 300, scrollCount: nil, scrollDirection: nil)
@@ -139,7 +139,7 @@ final class CompilationToolsTests: XCTestCase {
     }
 
     func testDeriveHintsAssertNotVisible() {
-        let hints = MirroirMCP.deriveHints(
+        let hints = RecordedStepRules.deriveHints(
             type: "assert_not_visible", tapX: nil, tapY: nil,
             matchStrategy: nil,
             elapsedMs: 100, scrollCount: nil, scrollDirection: nil)
@@ -150,7 +150,7 @@ final class CompilationToolsTests: XCTestCase {
     }
 
     func testDeriveHintsScrollTo() {
-        let hints = MirroirMCP.deriveHints(
+        let hints = RecordedStepRules.deriveHints(
             type: "scroll_to", tapX: nil, tapY: nil,
             matchStrategy: nil,
             elapsedMs: nil, scrollCount: 3, scrollDirection: "up")
@@ -162,7 +162,7 @@ final class CompilationToolsTests: XCTestCase {
     }
 
     func testDeriveHintsScrollToDefaults() {
-        let hints = MirroirMCP.deriveHints(
+        let hints = RecordedStepRules.deriveHints(
             type: "scroll_to", tapX: nil, tapY: nil,
             matchStrategy: nil,
             elapsedMs: nil, scrollCount: nil, scrollDirection: nil)
@@ -181,7 +181,7 @@ final class CompilationToolsTests: XCTestCase {
         ]
 
         for stepType in passthroughTypes {
-            let hints = MirroirMCP.deriveHints(
+            let hints = RecordedStepRules.deriveHints(
                 type: stepType, tapX: nil, tapY: nil,
                 matchStrategy: nil,
                 elapsedMs: nil, scrollCount: nil, scrollDirection: nil)
@@ -193,7 +193,7 @@ final class CompilationToolsTests: XCTestCase {
     }
 
     func testDeriveHintsMeasure() {
-        let hints = MirroirMCP.deriveHints(
+        let hints = RecordedStepRules.deriveHints(
             type: "measure", tapX: nil, tapY: nil,
             matchStrategy: nil,
             elapsedMs: 3500, scrollCount: nil, scrollDirection: nil)
@@ -203,7 +203,7 @@ final class CompilationToolsTests: XCTestCase {
     }
 
     func testDeriveHintsUnknownType() {
-        let hints = MirroirMCP.deriveHints(
+        let hints = RecordedStepRules.deriveHints(
             type: "remember", tapX: nil, tapY: nil,
             matchStrategy: nil,
             elapsedMs: nil, scrollCount: nil, scrollDirection: nil)
@@ -260,7 +260,7 @@ final class CompilationToolsTests: XCTestCase {
     func testGetSkillReportsNotCompiled() {
         let skillPath = createSkillFile("test.md", content: "# Test\nBody")
 
-        let status = MirroirMCP.compilationStatus(for: skillPath)
+        let status = SkillLibrary.compilationStatus(for: skillPath)
         XCTAssertTrue(status.contains("[Not compiled"),
             "Expected [Not compiled], got: \(status)")
     }
@@ -280,7 +280,7 @@ final class CompilationToolsTests: XCTestCase {
         )
         try CompiledSkillIO.save(compiled, for: skillPath)
 
-        let status = MirroirMCP.compilationStatus(for: skillPath)
+        let status = SkillLibrary.compilationStatus(for: skillPath)
         XCTAssertEqual(status, "[Compiled: fresh]")
     }
 
@@ -301,7 +301,7 @@ final class CompilationToolsTests: XCTestCase {
         try "# Modified\nDifferent body".write(
             toFile: skillPath, atomically: true, encoding: .utf8)
 
-        let status = MirroirMCP.compilationStatus(for: skillPath)
+        let status = SkillLibrary.compilationStatus(for: skillPath)
         XCTAssertTrue(status.contains("[Compiled: stale"),
             "Expected [Compiled: stale], got: \(status)")
         XCTAssertTrue(status.contains("changed"),
@@ -328,7 +328,7 @@ final class CompilationToolsTests: XCTestCase {
 
         // compilationStatus should report fresh because hash matches,
         // even though dimensions are unusual — dimension check is deferred to the test runner
-        let status = MirroirMCP.compilationStatus(for: skillPath)
+        let status = SkillLibrary.compilationStatus(for: skillPath)
         XCTAssertEqual(status, "[Compiled: fresh]",
             "compilationStatus should not check dimensions; got: \(status)")
     }
@@ -345,7 +345,7 @@ final class CompilationToolsTests: XCTestCase {
         )
         try CompiledSkillIO.save(compiled, for: skillPath)
 
-        let status = MirroirMCP.compilationStatus(for: skillPath)
+        let status = SkillLibrary.compilationStatus(for: skillPath)
         XCTAssertTrue(status.contains("[Compiled: stale"),
             "Expected stale for version mismatch, got: \(status)")
         XCTAssertTrue(status.contains("version"),
@@ -365,7 +365,7 @@ final class CompilationToolsTests: XCTestCase {
         try json.write(toFile: CompiledSkillIO.compiledPath(for: skillPath),
                        atomically: true, encoding: .utf8)
 
-        let status = MirroirMCP.compilationStatus(for: skillPath)
+        let status = SkillLibrary.compilationStatus(for: skillPath)
         XCTAssertTrue(status.contains("[Compiled: stale"), "got: \(status)")
         XCTAssertTrue(status.contains("version 3"), "got: \(status)")
     }

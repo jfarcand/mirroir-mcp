@@ -20,35 +20,6 @@ import Foundation
 import HelperLib
 
 extension MirroirMCP {
-    /// Schema fragment for the optional cursor_mode parameter on coordinate tools.
-    static let cursorModeSchema: JSONValue = .object([
-        "type": .string("string"),
-        "enum": .array([.string("direct"), .string("preserving")]),
-        "description": .string(
-            "Cursor management: 'direct' leaves cursor at target, "
-            + "'preserving' restores cursor to its original position after the operation. "
-            + "Defaults to 'direct' for iPhone Mirroring, 'preserving' for generic windows."),
-    ])
-
-    /// Result of parsing cursor_mode: a valid mode (or nil for default) vs an error message.
-    enum CursorModeResult {
-        case ok(CursorMode?)
-        case invalid(String)
-    }
-
-    /// Parse an optional cursor_mode string from tool args into a CursorMode.
-    /// Returns `.ok(nil)` when absent, `.ok(mode)` for valid values,
-    /// or `.invalid(message)` for unrecognized values.
-    static func parseCursorMode(_ args: [String: JSONValue]) -> CursorModeResult {
-        guard let value = args["cursor_mode"]?.asString() else { return .ok(nil) }
-        switch value {
-        case "direct": return .ok(.direct)
-        case "preserving": return .ok(.preserving)
-        default:
-            return .invalid("Invalid cursor_mode '\(value)'. Must be 'direct' or 'preserving'.")
-        }
-    }
-
     static func registerInputTools(
         server: MCPServer,
         registry: TargetRegistry,
@@ -77,23 +48,7 @@ extension MirroirMCP {
                 """,
             inputSchema: [
                 "type": .string("object"),
-                "properties": .object(ActionExpectation.properties.merging([
-                    "from_x": .object([
-                        "type": .string("number"),
-                        "description": .string("Start X coordinate"),
-                    ]),
-                    "from_y": .object([
-                        "type": .string("number"),
-                        "description": .string("Start Y coordinate"),
-                    ]),
-                    "to_x": .object([
-                        "type": .string("number"),
-                        "description": .string("End X coordinate"),
-                    ]),
-                    "to_y": .object([
-                        "type": .string("number"),
-                        "description": .string("End Y coordinate"),
-                    ]),
+                "properties": .object(ActionExpectation.properties.merging(fromToProperties) { $1 }.merging([
                     "duration_ms": .object([
                         "type": .string("number"),
                         "description": .string(
@@ -101,23 +56,20 @@ extension MirroirMCP {
                     ]),
                     "cursor_mode": cursorModeSchema,
                 ]) { $1 }),
-                "required": .array([
-                    .string("from_x"), .string("from_y"),
-                    .string("to_x"), .string("to_y"),
-                ]),
+                "required": fromToRequired,
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let input = ctx.input
 
-                guard let fromX = args["from_x"]?.asNumber(),
-                    let fromY = args["from_y"]?.asNumber(),
-                    let toX = args["to_x"]?.asNumber(),
-                    let toY = args["to_y"]?.asNumber()
-                else {
-                    return .error(
-                        "Missing required parameters: from_x, from_y, to_x, to_y (numbers)")
+                let fromX, fromY, toX, toY: Double
+                switch parseFromTo(args) {
+                case .success(let points): (fromX, fromY, toX, toY) = points
+                case .failure(let refusal): return .error(refusal.message)
                 }
 
                 let duration = args["duration_ms"]?.asInt() ?? EnvConfig.defaultSwipeDurationMs
@@ -127,17 +79,17 @@ extension MirroirMCP {
                 case .failure(let refusal): return .error(refusal.message)
                 }
 
-                let cursorMode: CursorMode?
-                switch parseCursorMode(args) {
-                case .ok(let mode): cursorMode = mode
-                case .invalid(let msg): return .error(msg)
-                }
+                let parsedMode = parseCursorMode(args)
+                if let refusal = parsedMode.refusal { return refusal }
+                let cursorMode = parsedMode.mode
 
                 let send = {
                     input.swipe(fromX: fromX, fromY: fromY, toX: toX, toY: toY,
                                 durationMs: duration, cursorMode: cursorMode)
                 }
-                let reply = "Swiped from (\(Int(fromX)),\(Int(fromY))) to (\(Int(toX)),\(Int(toY)))"
+                // Formatted, not converted: `Int(_:)` traps on a value no integer holds.
+                let reply = "Swiped from (\(ScreenshotGeometry.whole(fromX)),\(ScreenshotGeometry.whole(fromY))) "
+                    + "to (\(ScreenshotGeometry.whole(toX)),\(ScreenshotGeometry.whole(toY)))"
                 // The viewer's next frame shows what its swipe did: no reads, no second swipe.
                 if ViewerCallScope.current != nil, expectation == nil {
                     if let error = send() { return .error(error) }
@@ -165,56 +117,35 @@ extension MirroirMCP {
                 """,
             inputSchema: [
                 "type": .string("object"),
-                "properties": .object([
-                    "from_x": .object([
-                        "type": .string("number"),
-                        "description": .string("Start X coordinate"),
-                    ]),
-                    "from_y": .object([
-                        "type": .string("number"),
-                        "description": .string("Start Y coordinate"),
-                    ]),
-                    "to_x": .object([
-                        "type": .string("number"),
-                        "description": .string("End X coordinate"),
-                    ]),
-                    "to_y": .object([
-                        "type": .string("number"),
-                        "description": .string("End Y coordinate"),
-                    ]),
+                "properties": .object(fromToProperties.merging([
                     "duration_ms": .object([
                         "type": .string("number"),
                         "description": .string(
                             "Duration of drag in milliseconds (default: 1000, minimum: 200)"),
                     ]),
                     "cursor_mode": cursorModeSchema,
-                ]),
-                "required": .array([
-                    .string("from_x"), .string("from_y"),
-                    .string("to_x"), .string("to_y"),
-                ]),
+                ]) { $1 }),
+                "required": fromToRequired,
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let input = ctx.input
 
-                guard let fromX = args["from_x"]?.asNumber(),
-                    let fromY = args["from_y"]?.asNumber(),
-                    let toX = args["to_x"]?.asNumber(),
-                    let toY = args["to_y"]?.asNumber()
-                else {
-                    return .error(
-                        "Missing required parameters: from_x, from_y, to_x, to_y (numbers)")
+                let fromX, fromY, toX, toY: Double
+                switch parseFromTo(args) {
+                case .success(let points): (fromX, fromY, toX, toY) = points
+                case .failure(let refusal): return .error(refusal.message)
                 }
 
                 let duration = args["duration_ms"]?.asInt() ?? EnvConfig.defaultDragDurationMs
 
-                let cursorMode: CursorMode?
-                switch parseCursorMode(args) {
-                case .ok(let mode): cursorMode = mode
-                case .invalid(let msg): return .error(msg)
-                }
+                let parsedMode = parseCursorMode(args)
+                if let refusal = parsedMode.refusal { return refusal }
+                let cursorMode = parsedMode.mode
 
                 if let error = input.drag(
                     fromX: fromX, fromY: fromY,
@@ -285,12 +216,21 @@ extension MirroirMCP {
                 "required": .array([.string("text")]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let input = ctx.input
 
                 guard let text = args["text"]?.asString() else {
                     return .error("Missing required parameter: text (string)")
+                }
+
+                if let refusal = BlockedAppTapGuard.returnRefusal(
+                    pressesReturn: BlockedAppTapGuard.typesReturn(text), bridge: ctx.bridge,
+                    describer: ctx.ocrDescriber, policy: policy) {
+                    return .error(refusal)
                 }
 
                 let clear = args["clear"]?.asBool() ?? false
@@ -345,8 +285,11 @@ extension MirroirMCP {
                 "required": .array([.string("x"), .string("y")]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let input = ctx.input
 
                 guard let x = args["x"]?.asNumber(), let y = args["y"]?.asNumber() else {
@@ -355,11 +298,9 @@ extension MirroirMCP {
 
                 let duration = args["duration_ms"]?.asInt() ?? EnvConfig.defaultLongPressDurationMs
 
-                let cursorMode: CursorMode?
-                switch parseCursorMode(args) {
-                case .ok(let mode): cursorMode = mode
-                case .invalid(let msg): return .error(msg)
-                }
+                let parsedMode = parseCursorMode(args)
+                if let refusal = parsedMode.refusal { return refusal }
+                let cursorMode = parsedMode.mode
 
                 if let refusal = BlockedAppTapGuard.refusal(
                     at: CGPoint(x: x, y: y), ctx: ctx, policy: policy) {
@@ -400,19 +341,20 @@ extension MirroirMCP {
                 "required": .array([.string("x"), .string("y")]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let input = ctx.input
 
                 guard let x = args["x"]?.asNumber(), let y = args["y"]?.asNumber() else {
                     return .error("Missing required parameters: x, y (numbers)")
                 }
 
-                let cursorMode: CursorMode?
-                switch parseCursorMode(args) {
-                case .ok(let mode): cursorMode = mode
-                case .invalid(let msg): return .error(msg)
-                }
+                let parsedMode = parseCursorMode(args)
+                if let refusal = parsedMode.refusal { return refusal }
+                let cursorMode = parsedMode.mode
 
                 if let refusal = BlockedAppTapGuard.refusal(
                     at: CGPoint(x: x, y: y), ctx: ctx, policy: policy) {
@@ -439,8 +381,11 @@ extension MirroirMCP {
                 "properties": .object([:]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args, requiring: .shake)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args, requiring: .shake) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let input = ctx.input
 
                 let result = input.shake()

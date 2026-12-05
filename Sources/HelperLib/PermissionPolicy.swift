@@ -127,94 +127,25 @@ public struct PermissionPolicy: Sendable {
     public static let configPath = "~/.mirroir-mcp/permissions.json"
 
     /// Tools that are always visible and allowed (observation-only, no side effects).
-    public static let readonlyTools: Set<String> = [
-        "screenshot",
-        "describe_screen",
-        "start_recording",
-        "stop_recording",
-        "get_orientation",
-        "status",
-        "check_health",
-        "list_targets",
-        "list_skills",
-        "get_skill",
-        "calibrate_component",
-        "classify_screen",
-        "get_notes",
-        "listen",
-    ]
+    public static let readonlyTools: Set<String> = ToolTraits.tools { $0.readOnly }
 
     /// Tools that mutate iPhone state and require explicit permission.
-    public static let mutatingTools: Set<String> = [
-        "tap",
-        "swipe",
-        "drag",
-        "type_text",
-        "press_key",
-        "long_press",
-        "double_tap",
-        "touch",
-        "pinch",
-        "rotate",
-        "hold_keys",
-        "shake",
-        "launch_app",
-        "open_url",
-        "press_home",
-        "press_app_switcher",
-        "press_back",
-        "spotlight",
-        "scroll_to",
-        "scroll_to_top",
-        "read_clipboard",
-        "reset_app",
-        "restart_mirroring",
-        "measure",
-        "set_network",
-        "switch_target",
-        "record_step",
-        "save_compiled",
-        "generate_skill",
-        "run_steps",
-        "save_note",
-    ]
+    public static let mutatingTools: Set<String> = ToolTraits.tools { !$0.readOnly }
 
     /// Mutating tools that only move around the iPhone's UI or mirroir's own
     /// session: they open, close or reveal screens, but never change data in an
     /// app or on the device. Every other mutating tool can: a tap or a typed
     /// line may delete, send or buy, depending on what is on screen.
-    public static let nonDestructiveTools: Set<String> = [
-        "launch_app",
-        "press_home",
-        "press_app_switcher",
-        "spotlight",
-        "scroll_to",
-        "scroll_to_top",
-        "switch_target",
-        "record_step",
-        "save_note",
-    ]
+    public static let nonDestructiveTools: Set<String> = ToolTraits.tools { !$0.readOnly && !$0.destructive }
 
     /// Mutating tools that leave the same state however often they are called
     /// with the same arguments.
-    public static let idempotentTools: Set<String> = [
-        "launch_app",
-        "press_home",
-        "scroll_to_top",
-        "set_network",
-        "switch_target",
-    ]
+    public static let idempotentTools: Set<String> = ToolTraits.tools { !$0.readOnly && $0.idempotent }
 
     /// Tools that touch only files on this Mac, never the phone or another
     /// target: their world is closed (`openWorldHint: false`). Every other
     /// tool reads or drives a device the agent does not control alone.
-    public static let closedWorldTools: Set<String> = [
-        "list_targets",
-        "list_skills",
-        "get_skill",
-        "get_notes",
-        "save_note",
-    ]
+    public static let closedWorldTools: Set<String> = ToolTraits.tools { $0.closedWorld }
 
     /// The MCP tool annotations for `name`, so a host can run observation
     /// without asking and ask before anything that changes the iPhone. A tool
@@ -258,18 +189,15 @@ public struct PermissionPolicy: Sendable {
     /// Check whether a tool is allowed to execute.
     ///
     /// Logic:
-    /// 1. Readonly tools are always allowed.
-    /// 2. If skipPermissions is true, all tools are allowed.
-    /// 3. If the tool is in the deny list, it is denied (deny overrides allow).
+    /// 1. If skipPermissions is true, all tools are allowed.
+    /// 2. If the tool is in the deny list, it is denied (deny overrides allow),
+    ///    read-only tools included: an owner can switch off a tool that only reads.
+    /// 3. Readonly tools are otherwise always allowed.
     /// 4. If the tool is in the allow list, it is allowed.
     /// 5. If an allow list exists but the tool is not in it, it is denied.
     /// 6. If no config or no allow list, mutating tools are denied (fail-closed).
     public func checkTool(_ toolName: String) -> PermissionDecision {
         let name = toolName.lowercased()
-
-        if Self.readonlyTools.contains(where: { $0.lowercased() == name }) {
-            return .allowed
-        }
 
         if skipPermissions {
             return .allowed
@@ -281,6 +209,10 @@ public struct PermissionPolicy: Sendable {
                 "Tool '\(toolName)' is blocked by deny list in permissions config. " +
                 "Remove it from the deny list in \(Self.configPath) to allow it. "
                 + AgentInstruction.userDecides)
+        }
+
+        if Self.readonlyTools.contains(where: { $0.lowercased() == name }) {
+            return .allowed
         }
 
         if let allowList = config?.allow {
@@ -344,17 +276,16 @@ public struct PermissionPolicy: Sendable {
 
     /// Check whether an app is allowed to be launched.
     public func checkAppLaunch(_ appName: String) -> PermissionDecision {
-        let name = appName.lowercased()
-
-        if let blockedApps = config?.blockedApps,
-           blockedApps.contains(where: { $0.lowercased() == name }) {
+        // Compared as the launchers match names, so no spelling of a listed app
+        // they would still open slips past the lists.
+        if let blockedApps = config?.blockedApps, AppNameKey.contains(blockedApps, appName) {
             return .denied(reason:
                 "App '\(appName)' is blocked by permissions config. " +
                 "Remove it from blockedApps in \(Self.configPath) to allow launching it. "
                 + AgentInstruction.userDecides)
         }
 
-        if let driving, !(driving.allowedApps ?? []).contains(where: { $0.lowercased() == name }) {
+        if let driving, !AppNameKey.contains(driving.allowedApps ?? [], appName) {
             let allowed = (driving.allowedApps ?? []).joined(separator: ", ")
             return .denied(reason:
                 "App '\(appName)' does not open while driving: driving mode is on, and only "
@@ -367,18 +298,12 @@ public struct PermissionPolicy: Sendable {
     }
 
     /// Whether a tool should appear in tools/list output.
-    /// Readonly tools are always visible. Mutating tools are only visible if they would be allowed.
+    /// A tool is visible when it would be allowed: readonly tools unless the
+    /// deny list names them, mutating tools only when permitted.
     public func isToolVisible(_ toolName: String) -> Bool {
-        let name = toolName.lowercased()
-
-        if Self.readonlyTools.contains(where: { $0.lowercased() == name }) {
-            return true
-        }
-
         if case .allowed = checkTool(toolName) {
             return true
         }
-
         return false
     }
 

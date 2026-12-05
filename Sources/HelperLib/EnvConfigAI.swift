@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: AI-facing EnvConfig properties (provider timeouts, component detection, agent transport, vision describer).
-// ABOUTME: Split from EnvConfigFeatures.swift to stay under the 500-line limit.
+// ABOUTME: Each reads settings.json, then its MIRROIR_* variable, then the TimingConstants default.
 
 import Foundation
 
@@ -76,22 +76,6 @@ extension EnvConfig {
         readInt("anthropicMaxTokens", default: TimingConstants.anthropicMaxTokens)
     }
 
-    /// `output_config.effort` for Anthropic diagnosis calls. An unknown value falls
-    /// back to `TimingConstants.anthropicEffort` with one warning on stderr.
-    public static var anthropicEffort: AnthropicEffort {
-        anthropicEffort(settings: settings, env: env, warner: .shared)
-    }
-
-    /// `anthropicEffort` read from the given settings and environment, warning through
-    /// `warner`. The property passes the process-wide sources and the shared warner.
-    static func anthropicEffort(
-        settings: [String: Any], env: [String: String], warner: OnceWarner
-    ) -> AnthropicEffort {
-        AnthropicEffort.resolve(
-            readString("anthropicEffort", default: "", settings: settings, env: env),
-            warn: warner.warn)
-    }
-
     public static var visionMaxTokens: Int {
         readInt("visionMaxTokens", default: TimingConstants.visionMaxTokens)
     }
@@ -122,16 +106,15 @@ extension EnvConfig {
 
     // MARK: - Screen Describer
 
-    /// Screen describer mode: "auto" (default), "ocr", or "vision".
-    /// "auto" resolves to "ocr": the vision path places bottom-of-screen
-    /// elements too high (a known Y-coordinate bias), so vision is opt-in —
-    /// set "vision" explicitly.
+    /// Screen describer mode: "ocr" (default) or "vision".
+    /// "ocr" is local Vision OCR + YOLO whether or not embacle is available:
+    /// the vision path places bottom-of-screen elements too high (a known
+    /// Y-coordinate bias), so vision is opt-in.
     /// "vision" uses an AI vision model (via configured agent) to describe screens
     /// instead of local OCR + YOLO. Requires a configured agent (e.g. embacle).
-    /// "ocr" forces local Vision OCR + YOLO regardless of embacle availability.
     public static var screenDescriberMode: String {
         readString("screenDescriberMode", envVar: "MIRROIR_SCREEN_DESCRIBER_MODE",
-                   default: "auto")
+                   default: "ocr")
     }
 
     /// Override the model name sent in vision chat completion requests.

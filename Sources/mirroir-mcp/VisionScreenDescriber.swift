@@ -100,24 +100,17 @@ final class VisionScreenDescriber: @unchecked Sendable {
         if let imageSource = CGImageSourceCreateWithData(data as CFData, nil),
            let image = CGImageSourceCreateImageAtIndex(imageSource, 0, nil) {
             let contentBounds = ContentBoundsDetector.detect(image: image)
-            let widthMargin = Double(image.width) * 0.05
-            let heightMargin = Double(image.height) * 0.05
-            let hasBorders = Double(contentBounds.width) < Double(image.width) - widthMargin
-                && Double(contentBounds.height) < Double(image.height) - heightMargin
-            if hasBorders,
+            let mapping = WindowPointMapping(
+                imageWidth: image.width, imageHeight: image.height,
+                windowSize: info.size, contentBounds: contentBounds)
+            if mapping.bordersDetected,
                let cropped = image.cropping(to: CGRect(
                    x: Int(contentBounds.minX), y: Int(contentBounds.minY),
                    width: Int(contentBounds.width), height: Int(contentBounds.height)
                )) {
                 DebugLog.log("vision", "Larger mode detected — cropping borders before resize")
-                let mutableData = NSMutableData()
-                if let dest = CGImageDestinationCreateWithData(
-                    mutableData as CFMutableData, "public.png" as CFString, 1, nil
-                ) {
-                    CGImageDestinationAddImage(dest, cropped, nil)
-                    if CGImageDestinationFinalize(dest) {
-                        data = mutableData as Data
-                    }
+                if let encoded = ImageCodec.encodePNG(cropped) {
+                    data = encoded
                 }
             }
         }

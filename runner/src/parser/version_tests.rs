@@ -25,8 +25,9 @@ use super::{ArtifactKind, MinorPolicy, SchemaVersion, check, from_yaml_str};
 use crate::error::{Result, RunnerError};
 use crate::oracle::baseline::load_baseline;
 use crate::oracle::judge_profiles::JudgeRegistry;
-use crate::oracle::thresholds::{DriftMetric, parse_app_defaults, parse_drift_defaults};
+use crate::oracle::thresholds::{parse_app_defaults, parse_drift_defaults};
 use crate::parser::archetype::parse_archetype_manifest;
+use crate::parser::drift_thresholds::DriftMetric;
 use crate::parser::local_overrides::parse_local_overrides;
 use crate::parser::lockfile::parse_lockfile;
 use crate::parser::mirroir::parse_mirroir_config;
@@ -285,6 +286,19 @@ fn an_app_md_shares_its_root_but_checks_drift_defaults() -> TestResult {
     let layer =
         parse_app_defaults(Path::new("APP.md"), &foreign)?.ok_or("drift_defaults dropped")?;
     assert_eq!(layer.get(DriftMetric::FingerprintSimilarity), Some(0.7));
+    Ok(())
+}
+
+#[test]
+fn an_app_md_front_matter_carries_drift_defaults_beside_the_explorer_keys() -> TestResult {
+    let explorer_app_md = "---\nversion: 1\napp: Health\nicon: health.png\nspotlight_name: Santé\n\
+        obstacle_mode: auto\ndrift_defaults:\n  fingerprint_similarity: { min: 0.6 }\n---\n\n\
+        # Health\n\n## Tabs\n\n- Summary\n\n```yaml\nversion: 1\n```\n";
+    let layer = parse_app_defaults(Path::new("APP.md"), explorer_app_md)?
+        .ok_or("drift_defaults dropped")?;
+    assert_eq!(layer.get(DriftMetric::FingerprintSimilarity), Some(0.6));
+    let without = "---\nversion: 1\napp: Health\n---\n# Health\n";
+    assert!(parse_app_defaults(Path::new("APP.md"), without)?.is_none());
     Ok(())
 }
 

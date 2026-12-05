@@ -26,7 +26,7 @@ use tracing::info;
 
 use crate::error::{Result, RunnerError};
 use crate::oracle::baseline::HARNESS_DIR;
-use crate::oracle::thresholds::DriftMetric;
+use crate::parser::drift_thresholds::DriftMetric;
 
 /// Filename of the drift log inside `.harness/`.
 pub const DRIFT_LOG_FILE: &str = "drift-log.md";

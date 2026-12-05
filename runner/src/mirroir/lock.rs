@@ -26,13 +26,14 @@ use crate::mirroir::error::MirroirError;
 use crate::mirroir::lock_checksum::checksum_drift_reasons;
 use crate::parser::lockfile::{Lockfile, parse_lockfile, serialize_lockfile};
 
-pub use crate::mirroir::lock_freshness::{FreshnessVerdict, check_lockfile_fresh, format_ref};
+pub use crate::mirroir::lock_freshness::{FreshnessVerdict, check_lockfile_fresh};
 pub use crate::mirroir::lock_generate::regenerate_lockfile;
 
 /// How strict to be when the lockfile is stale relative to `mirroir.yaml`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum LockfileMode {
     /// Local-dev default — auto-regenerate stale lockfile with a stderr warning.
+    #[default]
     Default,
     /// CI gate — error on stale lockfile.
     Locked,

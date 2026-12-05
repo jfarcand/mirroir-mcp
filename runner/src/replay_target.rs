@@ -20,7 +20,7 @@ use std::ops::Range;
 
 use crate::error::{Result, RunnerError};
 use crate::ios_error::IosError;
-use crate::parser::step::{SkillStep, TargetArgs, TargetKind};
+use crate::parser::step::{CaptureSurface, SkillStep, TargetArgs, TargetKind};
 use crate::parser::surface::{is_ai_only, is_device_step, is_web, step_kind};
 
 /// Stands in for the first step's kind when the scenario declares no steps.
@@ -37,7 +37,7 @@ const END_OF_SCENARIO: &str = "<end>";
 const HOST_RUNS_IOS: bool = cfg!(target_os = "macos");
 
 /// Check one `target:` declaration: some executor here opens its surface, and
-/// this host can run it.
+/// this host can run it, and return the block surface it opens.
 ///
 /// Every declaration is checked, not just the opening one: a `target:` lower
 /// down names a surface as loudly as the first.
@@ -49,17 +49,17 @@ const HOST_RUNS_IOS: bool = cfg!(target_os = "macos");
 ///   `http` steps carry their own work.
 /// * [`RunnerError::IosNeedsMacosHost`] for an `ios` block on another host.
 ///   It is refused, not skipped: a skipped block is a silent pass.
-pub fn check_target(index: usize, target: &TargetArgs) -> Result<()> {
-    if !target.kind.runner_executes() {
-        return Err(RunnerError::NoExecutorForTargetKind {
+pub fn check_target(index: usize, target: &TargetArgs) -> Result<CaptureSurface> {
+    match target.kind.block_surface() {
+        None => Err(RunnerError::NoExecutorForTargetKind {
             index,
             kind: target.kind,
-        });
+        }),
+        Some(CaptureSurface::Ios) if !HOST_RUNS_IOS => {
+            Err(RunnerError::IosNeedsMacosHost { index })
+        }
+        Some(surface) => Ok(surface),
     }
-    if target.kind == TargetKind::Ios && !HOST_RUNS_IOS {
-        return Err(RunnerError::IosNeedsMacosHost { index });
-    }
-    Ok(())
 }
 
 /// Check the steps of the `ios` block spanning `block`: none may be AI-only
@@ -179,7 +179,7 @@ mod tests {
     use super::{check_ios_block, check_target, no_web_target};
     use crate::error::RunnerError;
     use crate::ios_error::IosError;
-    use crate::parser::step::{SkillStep, TapArgs, TargetArgs, TargetKind};
+    use crate::parser::step::{CaptureSurface, SkillStep, TapArgs, TargetArgs, TargetKind};
 
     type TestResult = StdResult<(), String>;
 
@@ -194,7 +194,10 @@ mod tests {
 
     #[test]
     fn a_web_target_has_an_executor() -> TestResult {
-        check_target(0, &target(TargetKind::Web)).map_err(|e| format!("web refused: {e}"))
+        match check_target(0, &target(TargetKind::Web)) {
+            Ok(CaptureSurface::Web) => Ok(()),
+            other => Err(format!("expected the web surface, got {other:?}")),
+        }
     }
 
     #[test]
@@ -224,7 +227,10 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn an_ios_target_runs_on_a_macos_host() -> TestResult {
-        check_target(1, &target(TargetKind::Ios)).map_err(|e| format!("ios refused on macOS: {e}"))
+        match check_target(1, &target(TargetKind::Ios)) {
+            Ok(CaptureSurface::Ios) => Ok(()),
+            other => Err(format!("expected the ios surface, got {other:?}")),
+        }
     }
 
     /// Anywhere else it is refused by name — never skipped into a pass.

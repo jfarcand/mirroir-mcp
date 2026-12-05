@@ -62,8 +62,9 @@ enum SpotlightDetector {
     /// or a message: the search field says it opens the result, or Spotlight has
     /// a top result and it is a tile. The field is enough on its own: Spotlight
     /// can show an app's top hit without a heading above it (iOS 27,
-    /// 2026-11-16: "Horloge — Ouvrir" over the Horloge tile row, no heading).
-    /// Neither counts when the first result named `name` is an App Store card:
+    /// 2026-11-16: "Horloge — Ouvrir" over the Horloge tile row, no heading),
+    /// and a field that completes `name` with the first tile's title names that
+    /// tile's app in the iPhone's language (`completesToTile`). Neither counts when the first result named `name` is an App Store card:
     /// the field says it opens that card too. Looks at the screen before Return
     /// because nothing afterwards names the app in front.
     ///
@@ -77,7 +78,20 @@ enum SpotlightDetector {
         if firstResultIsStoreCard(elements: elements, name: name) { return false }
         let openQueries = elements.compactMap(openFieldQuery)
         if !openQueries.isEmpty { return openQueries.contains(normalize(name)) }
+        if completesToTile(elements: elements, name: name) { return true }
         return holdsQuery(elements: elements) && SpotlightAppTile.topHit(in: elements) != nil
+    }
+
+    /// Whether the field completes `name` with the title of the first app tile:
+    /// the app's name in the iPhone's language, over its tile with no heading
+    /// above it (French iPhone 16, iOS 27, 2026-12-05: "Weather - Météo" over the
+    /// Météo tile). Return opens that tile's app.
+    static func completesToTile(elements: [TapPoint], name: String) -> Bool {
+        guard let tile = SpotlightAppTile.firstTile(in: elements) else { return false }
+        return elements.contains { element in
+            guard let names = completionNames(element.text), names.count == 2 else { return false }
+            return normalize(names[0]) == normalize(name) && normalize(names[1]) == normalize(tile.text)
+        }
     }
 
     /// Whether the highest result whose text is `name` has a store button on its
@@ -105,6 +119,26 @@ enum SpotlightDetector {
         let query = parts.dropLast().joined(separator: "-")
         return normalize(searchFieldText(query) ?? query)
     }
+
+    /// The names a search-field completion holds: the query, then the result's
+    /// title unless it is the word for open ("Wallet — Portefeuille" holds both,
+    /// "Q Horloge - Ouvrir" only the query). The field puts spaces around its
+    /// dash, so a hyphen inside a name ("Coca-Cola") splits nothing. Nil for
+    /// text that is no completion.
+    static func completionNames(_ text: String) -> [String]? {
+        let field = searchFieldText(text) ?? text
+        let parts = field
+            .replacingOccurrences(of: completionSeparator, with: "\n", options: .regularExpression)
+            .split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard parts.count == 2 else { return nil }
+        return openWords.contains(SystemPhrases.fold(parts[1])) ? [parts[0]] : parts
+    }
+
+    /// The search field's separator between the query and its completion: an
+    /// en or em dash, or a hyphen with spaces around it.
+    private static let completionSeparator = #"\s*[–—]\s*|\s+-\s+"#
 
     /// Text that indicates Spotlight search overlay is still visible: the
     /// top-hit headings and `## Spotlight Overlay` in `system-phrases.md`.
@@ -257,7 +291,7 @@ enum SpotlightDetector {
     }
 
     private static func normalize(_ text: String) -> String {
-        String(text.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
+        AppNameKey.key(text)
     }
 
     /// Poll until Spotlight is dismissed, returning the first clean screen result.

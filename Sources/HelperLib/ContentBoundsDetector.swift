@@ -67,18 +67,25 @@ public enum ContentBoundsDetector {
 
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
 
-        // Only scan for right and bottom borders. Content always starts at (0,0)
-        // — the window's rounded corners and Dynamic Island would cause false
-        // left/top border detections.
+        // The top border is never scanned: the Dynamic Island and the rounded
+        // corners would read as one. The left edge is, on the same mid-height rows
+        // as the right one, which the corners do not reach: a band as wide on the
+        // left as on the right is the window's bezel around the content, not the
+        // right-hand border of the Larger display mode (WindowPointMapping).
 
-        // --- Horizontal scanlines: find right content edge ---
+        // --- Horizontal scanlines: find left and right content edges ---
         var maxContentRight = 0
+        var minContentLeft = width
         for fraction in scanlineFractions {
             let row = Int(Double(height) * fraction)
             guard row >= 0 && row < height else { continue }
 
             let rightEdge = scanRowFromRight(row: row, width: width, bytesPerRow: bytesPerRow, pixels: pixelData)
             maxContentRight = max(maxContentRight, rightEdge)
+            if rightEdge > 0 {
+                let leftEdge = scanRowFromLeft(row: row, width: width, bytesPerRow: bytesPerRow, pixels: pixelData)
+                minContentLeft = min(minContentLeft, leftEdge)
+            }
         }
 
         // --- Vertical scanlines: find bottom content edge ---
@@ -96,7 +103,8 @@ public enum ContentBoundsDetector {
             return fullRect
         }
 
-        return CGRect(x: 0, y: 0, width: maxContentRight, height: maxContentBottom)
+        return CGRect(x: minContentLeft, y: 0, width: maxContentRight - minContentLeft,
+                      height: maxContentBottom)
     }
 
     // MARK: - Scanline helpers
@@ -111,6 +119,15 @@ public enum ContentBoundsDetector {
             }
         }
         return 0
+    }
+
+    /// Scan a row from the left edge inward; return the x of the first non-dark pixel.
+    private static func scanRowFromLeft(row: Int, width: Int, bytesPerRow: Int, pixels: [UInt8]) -> Int {
+        let rowOffset = row * bytesPerRow
+        for x in 0..<width where isNonDark(pixels, at: rowOffset + x * 4) {
+            return x
+        }
+        return width
     }
 
     /// Scan a column from the bottom (row height-1) upward;

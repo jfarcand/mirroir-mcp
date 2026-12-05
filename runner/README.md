@@ -142,6 +142,8 @@ exit code so a CI lane can decide for itself whether drift blocks a merge.
 
 Exit codes 65 and 66 are drawn from the `sysexits.h` band this runner reserves (64-71).
 Any failure that is not an inconclusive scene outranks 66 and exits 1.
+A run stopped by a signal is no verdict: Ctrl-C exits 130 and `SIGTERM` 143
+(`128 + <signal>`), after every subprocess group the run started was killed.
 `--diff-text` uses the same code, so `DRIFT` means one thing everywhere.
 
 ### Drift metrics

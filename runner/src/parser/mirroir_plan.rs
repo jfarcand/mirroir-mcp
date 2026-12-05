@@ -16,6 +16,8 @@
 // ABOUTME: Archetype reference parsing for `mirroir.yaml` plan entries.
 // ABOUTME: Classifies `<pack>/<name>[@v]`, `./<path>`, and `user/<name>[@v]` refs into a typed ArchetypeRef.
 
+use std::fmt;
+
 use crate::error::Result;
 use crate::mirroir::error::MirroirError;
 
@@ -42,6 +44,23 @@ pub enum ArchetypeRefKind {
     ProjectLocal,
     /// User-global: `user/<name>[@<version>]` → `~/.mirroir/archetypes/<name>/<v>/`.
     UserGlobal,
+}
+
+/// The canonical `<pack>/<name>[@<version>]`, `user/<name>[@<version>]` or
+/// project-local path form — the string `mirroir.lock` keys a reference by.
+impl fmt::Display for ArchetypeRef {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match (&self.pack, self.kind) {
+            (Some(pack), _) => write!(f, "{pack}/{}", self.name)?,
+            (None, ArchetypeRefKind::UserGlobal) => write!(f, "user/{}", self.name)?,
+            (None, ArchetypeRefKind::Pack | ArchetypeRefKind::ProjectLocal) => {
+                f.write_str(&self.name)?;
+            }
+        }
+        self.version
+            .as_ref()
+            .map_or(Ok(()), |version| write!(f, "@{version}"))
+    }
 }
 
 impl ArchetypeRef {
@@ -87,6 +106,17 @@ impl ArchetypeRef {
             .map_or((trimmed, None), |(left, right)| {
                 (left, Some(right.to_owned()))
             });
+        if let Some(constraint) = &version
+            && (constraint.trim().is_empty() || Constraint::parse(constraint).is_none())
+        {
+            return Err(MirroirError::InvalidArchetypeRef {
+                value: input.to_owned(),
+                reason: format!(
+                    "version constraint `{constraint}` is not `latest` or `[v]MAJOR[.MINOR[.PATCH]]`"
+                ),
+            }
+            .into());
+        }
 
         // Split prefix from the rest. Need at least `<prefix>/<something>`.
         let Some((prefix, rest)) = path_part.split_once('/') else {
@@ -121,6 +151,54 @@ impl ArchetypeRef {
     }
 }
 
+/// Version constraint extracted from the `@<v>` portion of an `ArchetypeRef`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Constraint {
+    /// No constraint, or `latest`: the newest installed version.
+    Any,
+    /// `v1` / `1`: any `1.x.y`.
+    Major(u32),
+    /// `v1.2` / `1.2`: any `1.2.y`.
+    Minor(u32, u32),
+    /// `1.2.3`: exactly that version.
+    Exact(u32, u32, u32),
+}
+
+impl Constraint {
+    /// Parse a constraint: empty or `latest`, then `[v]MAJOR[.MINOR[.PATCH]]`.
+    /// `None` for anything else — `^1.2`, `1.x`, `1.2.3-rc1` — which would
+    /// otherwise match whatever is installed.
+    #[must_use]
+    pub fn parse(s: &str) -> Option<Self> {
+        let trimmed = s.trim();
+        if trimmed.is_empty() || trimmed == "latest" {
+            return Some(Self::Any);
+        }
+        let trimmed = trimmed.strip_prefix('v').unwrap_or(trimmed);
+        let parts = trimmed
+            .split('.')
+            .map(|part| part.parse::<u32>().ok())
+            .collect::<Option<Vec<_>>>()?;
+        match parts.as_slice() {
+            [maj] => Some(Self::Major(*maj)),
+            [maj, min] => Some(Self::Minor(*maj, *min)),
+            [maj, min, patch] => Some(Self::Exact(*maj, *min, *patch)),
+            _ => None,
+        }
+    }
+
+    /// Whether `version` (major, minor, patch) satisfies the constraint.
+    #[must_use]
+    pub fn matches(&self, version: (u32, u32, u32)) -> bool {
+        match *self {
+            Self::Any => true,
+            Self::Major(maj) => version.0 == maj,
+            Self::Minor(maj, min) => version.0 == maj && version.1 == min,
+            Self::Exact(maj, min, patch) => version == (maj, min, patch),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::error::Error as StdError;
@@ -130,6 +208,25 @@ mod tests {
     use crate::error::RunnerError;
 
     type TestResult = StdResult<(), Box<dyn StdError>>;
+
+    #[test]
+    fn constraint_parse_handles_v_prefix() {
+        assert_eq!(Constraint::parse("v1"), Some(Constraint::Major(1)));
+        assert_eq!(Constraint::parse("1"), Some(Constraint::Major(1)));
+        assert_eq!(Constraint::parse("v1.2"), Some(Constraint::Minor(1, 2)));
+        assert_eq!(Constraint::parse("1.2.3"), Some(Constraint::Exact(1, 2, 3)));
+        assert_eq!(Constraint::parse(""), Some(Constraint::Any));
+        assert_eq!(Constraint::parse("latest"), Some(Constraint::Any));
+    }
+
+    /// A constraint this resolver does not implement is refused, not read as
+    /// "any version".
+    #[test]
+    fn constraint_parse_refuses_what_it_cannot_honour() {
+        for unsupported in ["^1.2", "1.x", "1.2.3-rc1", "~1", "1.2.3.4", "v"] {
+            assert_eq!(Constraint::parse(unsupported), None, "{unsupported}");
+        }
+    }
 
     #[test]
     fn parse_pack_ref_with_version() -> TestResult {
@@ -178,6 +275,26 @@ mod tests {
         };
         assert_eq!(value, "just-a-name");
         Ok(())
+    }
+
+    #[test]
+    fn reject_a_version_constraint_the_resolver_cannot_honour() {
+        for value in [
+            "mirroir-skills/a@^1.2",
+            "user/a@1.x",
+            "mirroir-skills/a@",
+            "mirroir-skills/a@1.2.3-rc1",
+        ] {
+            assert!(
+                matches!(
+                    ArchetypeRef::parse(value),
+                    Err(RunnerError::Mirroir(
+                        MirroirError::InvalidArchetypeRef { .. }
+                    ))
+                ),
+                "{value}"
+            );
+        }
     }
 
     #[test]

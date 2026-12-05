@@ -27,9 +27,10 @@ extension MCPServer {
     /// `notifications/cancelled` reaches a tool while it runs, and the answer
     /// to a sampling request reaches the call waiting for it.
     func run(input: FileHandle = .standardInput, output: FileHandle = .standardOutput) {
-        let session = StdioSession(output: output)
-        stdioSession.withLock { $0 = session }
         let loop = SerialJobLoop()
+        // A client that can no longer read ends the loop as one that closed stdin does.
+        let session = StdioSession(output: output, onClosed: { loop.close() })
+        stdioSession.withLock { $0 = session }
         let reader = Thread { [self] in
             Self.readLines(from: input) { line in route(line, session: session, loop: loop) }
             // The client is gone: nothing will answer a request we sent, and

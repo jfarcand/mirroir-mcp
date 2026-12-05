@@ -145,6 +145,14 @@ final class MCPServer: Sendable {
 
     /// Serve one request. `call` carries a tool call's cancellation and
     /// progress from the transport that received it.
+    /// Whether a call to `tool` would pass the policy and the owner's pause,
+    /// for text that reaches the phone without a tool call (the viewer's
+    /// clipboard). Driving mode is not asked: it reads the phone's screen
+    /// before input, and a pasteboard write sends the phone no input.
+    func permits(_ tool: String) -> Bool {
+        policy.checkTool(tool) == .allowed && OwnerPause.refusal(tool: tool, state: OwnerPause.current()) == nil
+    }
+
     func handleRequest(_ request: JSONRPCRequest, call: MCPCallControl = MCPCallControl()) -> JSONRPCResponse? {
         // Notifications have no id — the spec says receivers MUST NOT respond
         if request.id == nil {
@@ -388,9 +396,19 @@ final class MCPServer: Sendable {
             )
         }
 
-        let decision = policy.checkTool(toolName)
-        DebugLog.log("permission", "checkTool(\(toolName))=\(decision)")
-        if case .denied(let reason) = decision {
+        let arguments = request.params?.getArguments() ?? [:]
+        // A read that scrolls sends swipes: it passes the checks a swipe passes.
+        // A call that does another tool's work is checked as that tool, as each
+        // of them when it does several.
+        let checkedTools = MirroringShortcutKeys.checkedTools(
+            ScrollingRead.checkedTool(toolName, arguments: arguments), arguments: arguments)
+        let checkedTool = checkedTools[0]
+        let decisions = checkedTools.map { policy.checkTool($0) }
+        DebugLog.log("permission", "checkTool(\(checkedTools))=\(decisions)")
+        if let reason = decisions.lazy.compactMap({ decision -> String? in
+            if case .denied(let reason) = decision { return reason }
+            return nil
+        }).first {
             let content: JSONValue = .array([
                 MCPContent.text(reason).toJSON()
             ])
@@ -403,7 +421,7 @@ final class MCPServer: Sendable {
 
         // The owner's pause covers every phone this server drives, a remote one included.
         if let refusal = OwnerPause.refusal(
-            tool: toolName, arguments: request.params?.getArguments() ?? [:], state: OwnerPause.current()) {
+            tool: checkedTool, arguments: arguments, state: OwnerPause.current()) {
             DebugLog.log("permission", "owner pause refused \(toolName)")
             let result = completeResult([
                 "content": .array([MCPContent.text(refusal).toJSON()]),
@@ -411,13 +429,14 @@ final class MCPServer: Sendable {
             ], modern: modern)
             return JSONRPCResponse(id: request.id, result: result, error: nil)
         }
-        let arguments = request.params?.getArguments() ?? [:]
         // A call aimed at another Mac's serve goes there once this Mac's policy allowed it.
         // That server reads its own screen for its own driving check.
         if let route = remoteRoute.withLock({ $0 }), let remote = route(toolName, arguments) {
             DebugLog.log("remote", "\(toolName) -> \(remote.name) at \(remote.url.absoluteString)")
             let fields: [String: JSONValue]
-            switch remote.call(tool: toolName, arguments: arguments) {
+            // A cancel from the client ends the forwarded request too.
+            let transport = URLSessionRemoteTransport(isCancelled: { call.isCancelled })
+            switch remote.call(tool: toolName, arguments: arguments, transport: transport) {
             case .success(let result):
                 fields = result
             case .failure(let error):
@@ -426,7 +445,7 @@ final class MCPServer: Sendable {
             return JSONRPCResponse(id: request.id, result: completeResult(fields, modern: modern), error: nil)
         }
         let reader = screenReader.withLock { $0 }
-        if let refusal = DrivingGuard.refusal(tool: toolName, policy: policy, read: { reader?(arguments) }) {
+        if let refusal = DrivingGuard.refusal(tool: checkedTool, policy: policy, read: { reader?(arguments) }) {
             DebugLog.log("permission", "driving refused \(toolName)")
             let result = completeResult([
                 "content": .array([MCPContent.text(refusal).toJSON()]),

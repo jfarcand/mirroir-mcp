@@ -81,8 +81,11 @@ extension MirroirMCP {
                 ]) { $1 }),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let input = ctx.input
                 let expectation: ActionExpectation?
                 switch ActionExpectation.parse(args, ctx: ctx) {
@@ -98,11 +101,9 @@ extension MirroirMCP {
                     return .error("Missing parameters: give text (string), or x and y (numbers)")
                 }
 
-                let cursorMode: CursorMode?
-                switch parseCursorMode(args) {
-                case .ok(let mode): cursorMode = mode
-                case .invalid(let msg): return .error(msg)
-                }
+                let parsedMode = parseCursorMode(args)
+                if let refusal = parsedMode.refusal { return refusal }
+                let cursorMode = parsedMode.mode
 
                 let point: CGPoint
                 let origin: String
@@ -207,13 +208,13 @@ extension MirroirMCP {
             }
             return .success((CGPoint(x: x, y: y), ""))
         }
-        guard let size = numbers(imageSizeArgument, count: 2), size[0] > 0, size[1] > 0 else {
+        guard let size = imageSizeArgument.numbers(count: 2), size[0] > 0, size[1] > 0 else {
             return .failure(TapPointRefusal(
                 message: "image_size must be [width, height], both greater than 0"))
         }
         let shown: CGRect
         if let regionArgument = args["image_region"] {
-            guard let r = numbers(regionArgument, count: 4), r[2] > 0, r[3] > 0 else {
+            guard let r = regionArgument.numbers(count: 4), r[2] > 0, r[3] > 0 else {
                 return .failure(TapPointRefusal(
                     message: "image_region must be [x, y, width, height] in window points"))
             }
@@ -231,12 +232,5 @@ extension MirroirMCP {
         let whole = ScreenshotGeometry.whole
         return .success((point, " (from image point (\(whole(x)), \(whole(y))) in a "
             + "\(whole(size[0]))x\(whole(size[1])) image)"))
-    }
-
-    /// The numbers of a JSON array of exactly `count` numbers, or nil.
-    private static func numbers(_ value: JSONValue, count: Int) -> [Double]? {
-        guard case .array(let items) = value, items.count == count else { return nil }
-        let numbers = items.compactMap { $0.asNumber() }
-        return numbers.count == count ? numbers : nil
     }
 }

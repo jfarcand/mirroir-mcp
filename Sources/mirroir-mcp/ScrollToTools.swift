@@ -66,8 +66,11 @@ extension MirroirMCP {
                 "required": .array([.string("label")]),
             ],
             contextualHandler: { args, context in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let bridge = ctx.bridge
                 let input = ctx.input
                 let describer = ctx.ocrDescriber
@@ -80,7 +83,11 @@ extension MirroirMCP {
                 guard let direction = ScrollDirection(rawValue: directionName.lowercased()) else {
                     return .error("Unknown direction: \(directionName). Use \(ScrollDirection.names).")
                 }
-                let maxScrolls = args["max_scrolls"]?.asInt() ?? EnvConfig.defaultScrollMaxAttempts
+                let maxScrolls: Int
+                switch ScrollingRead.scrolls(args["max_scrolls"]?.asInt()) {
+                case .success(let count): maxScrolls = count
+                case .failure(let refusal): return .error(refusal.message)
+                }
 
                 let anchor: CGPoint?
                 switch ScrollAnchorArgument.parse(args["at"], bridge: bridge) {

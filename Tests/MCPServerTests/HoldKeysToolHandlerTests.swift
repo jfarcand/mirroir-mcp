@@ -27,10 +27,11 @@ final class HoldKeysToolHandlerTests: XCTestCase {
 
     override func setUp() {
         super.setUp()
-        server = MCPServer(policy: PermissionPolicy(skipPermissions: true, config: nil), transport: .stdio)
+        let policy = PermissionPolicy(skipPermissions: true, config: nil)
+        server = MCPServer(policy: policy, transport: .stdio)
         input = StubInput()
         MirroirMCP.registerHoldKeysTools(
-            server: server, registry: makeTestRegistry(bridge: StubBridge(), input: input))
+            server: server, registry: makeTestRegistry(bridge: StubBridge(), input: input), policy: policy)
     }
 
     private func call(_ args: [String: JSONValue]) -> (text: String?, isError: Bool) {

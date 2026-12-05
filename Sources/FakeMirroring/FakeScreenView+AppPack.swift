@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: AppPack-aware tap handling for FakeScreenView — dismisses obstacles, navigates via leadsTo.
-// ABOUTME: Lives in its own file to keep main.swift under the project's 500-line ceiling.
+// ABOUTME: An AppPack describes an app's screens and what each label leads to; a tap follows it.
 
 import AppKit
 import HelperLib

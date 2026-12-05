@@ -25,10 +25,6 @@ import os
 /// `ctx.backtracker.tapBack(...)`) without threading through a separate type.
 struct TargetContext: Target, Sendable {
     let name: String
-    /// Config-type string from `targets.json` ("iphone-mirroring" / "macos-app"),
-    /// kept for telemetry and display. All runtime behavior should query
-    /// `profile.*` instead of comparing this string.
-    let targetType: String
     let bundleID: String?
     let profile: TargetProfile
     let bridge: any WindowBridging
@@ -43,7 +39,6 @@ struct TargetContext: Target, Sendable {
     /// Canonical initializer: callers provide every capability explicitly.
     init(
         name: String,
-        targetType: String,
         bundleID: String?,
         profile: TargetProfile,
         bridge: any WindowBridging,
@@ -56,7 +51,6 @@ struct TargetContext: Target, Sendable {
         lifecycle: any AppLifecycleHandling
     ) {
         self.name = name
-        self.targetType = targetType
         self.bundleID = bundleID
         self.profile = profile
         self.bridge = bridge
@@ -67,39 +61,6 @@ struct TargetContext: Target, Sendable {
         self.recorder = recorder
         self.backtracker = backtracker
         self.lifecycle = lifecycle
-    }
-
-    /// Legacy initializer for existing call sites (tests and targets constructed
-    /// outside the `TargetKind` registry). Infers `profile`, `backtracker`, and
-    /// `lifecycle` from the `targetType` string by asking `TargetKind` for the
-    /// matching profile. New code should use the canonical initializer or the
-    /// per-target `build()` factories directly. `ocrDescriber` is the
-    /// `describer` itself unless the caller supplies a separate one.
-    init(
-        name: String,
-        targetType: String,
-        bundleID: String?,
-        bridge: any WindowBridging,
-        input: any InputProviding,
-        capture: any ScreenCapturing,
-        describer: any ScreenDescribing,
-        ocrDescriber: (any ScreenDescribing)? = nil,
-        recorder: any ScreenRecording
-    ) {
-        let profile = TargetKind.profile(for: targetType)
-        let backtracker: any Backtracking = profile.coordinateSystem == .mobile
-            ? OCRChevronBacktracker()
-            : KeyboardShortcutBacktracker.cmdBracket
-        let lifecycle: any AppLifecycleHandling = profile.coordinateSystem == .mobile
-            ? MirroringAppLifecycle()
-            : MacOSAppLifecycle()
-        self.init(
-            name: name, targetType: targetType, bundleID: bundleID,
-            profile: profile, bridge: bridge, input: input,
-            capture: capture, describer: describer,
-            ocrDescriber: ocrDescriber ?? describer, recorder: recorder,
-            backtracker: backtracker, lifecycle: lifecycle
-        )
     }
 }
 
@@ -187,13 +148,13 @@ final class TargetRegistry: @unchecked Sendable {
         targets.count
     }
 
-    /// Resolve a target from MCP tool args, returning an error result on failure.
-    /// Eliminates the resolve+guard boilerplate repeated across tool handlers.
-    func resolveForTool(_ args: [String: JSONValue]) -> (TargetContext?, MCPToolResult?) {
+    /// Resolve a target from MCP tool args: the target, or the error result
+    /// the tool returns when there is none by that name.
+    func resolveForTool(_ args: [String: JSONValue]) -> TargetResolution {
         if let ctx = resolve(args["target"]?.asString()) {
-            return (ctx, nil)
+            return .resolved(ctx)
         }
-        return (nil, .error("Unknown target '\(args["target"]?.asString() ?? "")'"))
+        return .refused(.error("Unknown target '\(args["target"]?.asString() ?? "")'"))
     }
 
     /// Resolve a target for a tool that exists only on some targets. A target
@@ -201,13 +162,13 @@ final class TargetRegistry: @unchecked Sendable {
     /// handler sends anything.
     func resolveForTool(
         _ args: [String: JSONValue], requiring operation: TargetOperation
-    ) -> (TargetContext?, MCPToolResult?) {
-        let (ctx, error) = resolveForTool(args)
-        guard let ctx else { return (nil, error) }
+    ) -> TargetResolution {
+        let resolution = resolveForTool(args)
+        guard let ctx = resolution.context else { return resolution }
         if let refusal = refusal(of: operation, on: ctx.profile, named: ctx.name) {
-            return (nil, .error(refusal))
+            return .refused(.error(refusal))
         }
-        return (ctx, nil)
+        return resolution
     }
 
     /// Why `operation` is refused on a target with `profile`, naming the
@@ -216,5 +177,17 @@ final class TargetRegistry: @unchecked Sendable {
         profile.refusal(
             of: operation, targetName: name,
             supportedOn: allTargets.filter { $0.profile.supports(operation) }.map(\.name))
+    }
+}
+
+/// A tool's target, or the error result it returns instead.
+enum TargetResolution {
+    case resolved(TargetContext)
+    case refused(MCPToolResult)
+
+    /// The target, when there is one.
+    var context: TargetContext? {
+        if case .resolved(let ctx) = self { return ctx }
+        return nil
     }
 }

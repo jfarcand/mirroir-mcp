@@ -31,11 +31,6 @@ enum MacSpotlightOutcome: Equatable {
     case panelLeftOpen(String)
 }
 
-/// Opens an iPhone app through Mac Spotlight's "<name>.app — From iPhone" row.
-protocol MacAppLaunching: Sendable {
-    func open(appNamed name: String) -> MacSpotlightOutcome
-}
-
 /// The live launcher. macOS opens an iPhone app in Mirroring only for Spotlight
 /// itself (the launch needs a private entitlement): `open` on the app's
 /// placeholder bundle fails, and neither Return sent to Spotlight's process nor
@@ -191,15 +186,9 @@ struct MacSpotlightLauncher: MacAppLaunching {
     /// A point on the row's name, left of the inline buttons some rows show
     /// on their right.
     private static func clickPoint(of row: AXUIElement) -> CGPoint? {
-        guard let positionValue = attribute(row, kAXPositionAttribute),
-              let sizeValue = attribute(row, kAXSizeAttribute) else { return nil }
-        var position = CGPoint.zero
-        var size = CGSize.zero
-        // swiftlint:disable:next force_cast
-        AXValueGetValue(positionValue as! AXValue, .cgPoint, &position)
-        // swiftlint:disable:next force_cast
-        AXValueGetValue(sizeValue as! AXValue, .cgSize, &size)
-        guard size.width > 0, size.height > 0 else { return nil }
+        guard let position = attribute(row, kAXPositionAttribute).flatMap(AXGeometry.point),
+              let size = attribute(row, kAXSizeAttribute).flatMap(AXGeometry.size),
+              size.width > 0, size.height > 0 else { return nil }
         return CGPoint(x: position.x + size.width * 0.3, y: position.y + size.height / 2)
     }
 

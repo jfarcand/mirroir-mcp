@@ -96,7 +96,7 @@ final class DescriberRoutingTests: XCTestCase {
         let ocr = StubDescriber()
         ocr.describeResult = screen("Notes")
         let server = server(client: client, ocr: ocr) { server, registry in
-            MirroirMCP.registerAppManagementTools(server: server, registry: registry)
+            MirroirMCP.registerAppManagementTools(server: server, registry: registry, policy: self.policy)
         }
 
         try call(server, "reset_app", ["name": .string("Notes")])
@@ -139,7 +139,7 @@ final class DescriberRoutingTests: XCTestCase {
         let ocr = StubDescriber()
         ocr.describeResult = screen("Go", "Done")
         let server = server(client: client, ocr: ocr) { server, registry in
-            MirroirMCP.registerMeasureTools(server: server, registry: registry)
+            MirroirMCP.registerMeasureTools(server: server, registry: registry, policy: self.policy)
         }
 
         try call(server, "measure", ["action": .string("tap:Go"), "until": .string("Done")])

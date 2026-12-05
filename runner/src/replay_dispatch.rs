@@ -27,8 +27,9 @@ use crate::oracle::baseline::BaselineMode;
 use crate::oracle::drift_session::DriftSession;
 use crate::oracle::error::OracleError;
 use crate::oracle::judge::{JudgeRegistry, enforce_threshold, run_judge};
-use crate::oracle::thresholds::DriftMetric;
+use crate::parser::drift_thresholds::DriftMetric;
 use crate::parser::step::{JudgeArgs, SkillStep};
+use crate::parser::step_judge_args::JudgeResponse;
 
 /// Dispatch a `judge:` step: resolve the response, run the judge registry,
 /// enforce the pass threshold, then hand the score and the response to the
@@ -47,7 +48,7 @@ use crate::parser::step::{JudgeArgs, SkillStep};
 ///
 /// # Errors
 ///
-/// * [`OracleError::Decode`] when no response source resolved.
+/// * [`OracleError::NoResponseSource`] when no response source resolved.
 /// * [`RunnerError::Io`] when a response or baseline file can't be read.
 /// * Any error from judge registry loading, judging, threshold enforcement.
 /// * [`OracleError::ThresholdUnspecified`] when a drift comparison is due and
@@ -66,7 +67,7 @@ pub async fn dispatch_judge(
     info!(
         profile = %args.profile,
         score = outcome.score,
-        pass_threshold = args.pass_threshold,
+        pass_threshold = args.pass_threshold.get(),
         "judge passed"
     );
 
@@ -92,7 +93,7 @@ pub async fn dispatch_judge(
         index,
         outcome.score,
         &response,
-        args.response_drift.as_ref().map(|c| c.max_levenshtein_pct),
+        args.response_drift.map(|c| c.max_levenshtein_pct.get()),
         explicit_baseline.as_deref(),
     )
 }
@@ -116,23 +117,22 @@ fn write_judge_baseline(path: &str, response: &str) -> Result<()> {
 }
 
 fn load_response_text(index: usize, args: &JudgeArgs, captures: &RunCaptures) -> Result<String> {
-    if let Some(text) = &args.response_text {
-        return Ok(text.clone());
-    }
-    if let Some(path) = &args.response_file {
-        return fs::read_to_string(path).map_err(|source| RunnerError::Io {
-            context: format!("read judge.response_file {path}"),
-            source,
-        });
+    match &args.response {
+        Some(JudgeResponse::Text(text)) => return Ok(text.clone()),
+        Some(JudgeResponse::File(path)) => {
+            return fs::read_to_string(path).map_err(|source| RunnerError::Io {
+                context: format!("read judge.response_file {path}"),
+                source,
+            });
+        }
+        None => {}
     }
     if let Some(text) = captures.judge.get(&index.to_string()) {
         return Ok(text.clone());
     }
-    Err(OracleError::Decode {
-        reason: format!(
-            "no response source for judge step {index}: set response_text or response_file, or place the step after a web block so `{}` is captured",
-            args.response_selector
-        ),
+    Err(OracleError::NoResponseSource {
+        index,
+        selector: args.response_selector.clone(),
     }
     .into())
 }
@@ -168,13 +168,13 @@ pub fn verify_measures(
         };
         let observed_s = elapsed_ms / 1000.0;
         info!(measure = %args.name, observed_s, "measure recorded");
-        if let Some(max_seconds) = args.max_seconds
-            && observed_s > max_seconds
+        if let Some(ceiling) = args.max_seconds
+            && observed_s > ceiling.seconds()
         {
             return Err(RunnerError::MeasureBudgetExceeded {
                 name: args.name.clone(),
                 observed_s,
-                max_seconds,
+                max_seconds: ceiling.seconds(),
             });
         }
         drift.observe_measure(DriftMetric::StepLatencyPctIncrease, &args.name, elapsed_ms)?;
@@ -190,7 +190,7 @@ mod tests {
 
     use super::*;
     use crate::oracle::thresholds::DriftPolicy;
-    use crate::parser::step::MeasureArgs;
+    use crate::parser::step::{MeasureArgs, MeasureSeconds};
 
     type TestResult = StdResult<(), String>;
 
@@ -200,13 +200,16 @@ mod tests {
         DriftSession::new(DriftPolicy::default(), None)
     }
 
-    fn measure(name: &str, max_seconds: Option<f64>) -> SkillStep {
-        SkillStep::Measure(MeasureArgs {
+    fn measure(name: &str, max_seconds: Option<f64>) -> StdResult<SkillStep, String> {
+        Ok(SkillStep::Measure(MeasureArgs {
             name: name.to_owned(),
             action: "tap:send".to_owned(),
             until: Some("caret".to_owned()),
-            max_seconds,
-        })
+            max_seconds: max_seconds
+                .map(MeasureSeconds::try_from)
+                .transpose()
+                .map_err(|e| e.to_string())?,
+        }))
     }
 
     #[test]
@@ -214,7 +217,7 @@ mod tests {
         let mut captures = RunCaptures::default();
         captures.metrics.insert("first_token".to_owned(), 900.0);
         verify_measures(
-            &[measure("first_token", Some(5.0))],
+            &[measure("first_token", Some(5.0))?],
             &captures,
             &mut first_run(),
         )
@@ -226,7 +229,7 @@ mod tests {
         let mut captures = RunCaptures::default();
         captures.metrics.insert("first_token".to_owned(), 7500.0);
         match verify_measures(
-            &[measure("first_token", Some(5.0))],
+            &[measure("first_token", Some(5.0))?],
             &captures,
             &mut first_run(),
         ) {
@@ -250,7 +253,7 @@ mod tests {
     #[test]
     fn measure_with_no_recorded_timing_fails() -> TestResult {
         match verify_measures(
-            &[measure("first_token", None)],
+            &[measure("first_token", None)?],
             &RunCaptures::default(),
             &mut first_run(),
         ) {
@@ -275,8 +278,8 @@ mod tests {
         }
         // A judge step with no capture and no file names the selector it wanted.
         match load_response_text(6, &args, &RunCaptures::default()) {
-            Err(RunnerError::Oracle(OracleError::Decode { reason }))
-                if reason.contains("[data-test=reply]") =>
+            Err(RunnerError::Oracle(OracleError::NoResponseSource { index: 6, selector }))
+                if selector == "[data-test=reply]" =>
             {
                 Ok(())
             }

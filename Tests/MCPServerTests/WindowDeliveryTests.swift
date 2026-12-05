@@ -17,6 +17,7 @@
 // ABOUTME: Pins taps and keys to the window poster with no activation, and swipes and drags off it.
 
 import CoreGraphics
+import HelperLib
 import XCTest
 @testable import mirroir_mcp
 
@@ -53,6 +54,12 @@ final class WindowDeliveryTests: XCTestCase {
             .init(down: false, point: point, clickCount: 1, windowID: windowID),
         ], "window-local point, addressed to the window")
         XCTAssertEqual(poster.pauses, [CGEventInput.clickHoldUs])
+    }
+
+    /// The hold is the `clickHoldUs` setting, whose default is the 50 ms taps are measured with.
+    func testATapHoldsForTheClickHoldSetting() {
+        XCTAssertEqual(CGEventInput.clickHoldUs, EnvConfig.clickHoldUs)
+        XCTAssertEqual(TimingConstants.clickHoldUs, 50_000)
     }
 
     func testADoubleTapNumbersItsSecondClick() {
@@ -165,7 +172,7 @@ final class WindowDeliveryTests: XCTestCase {
     /// so the CLI posts to the window exactly like the MCP server does, on the
     /// macOS versions `WindowInputPolicy` allows.
     func testEveryMirrorEntryPointFollowsTheWindowInputPolicy() {
-        let poster = IPhoneMirroringTarget.input(bridge: MirroringBridge()).windowPoster
+        let poster = IPhoneMirroringTarget.input(bridge: MirroringBridge(), launchPolicy: nil).windowPoster
         XCTAssertEqual(poster != nil, WindowInputPolicy.live.usesWindow)
     }
 }

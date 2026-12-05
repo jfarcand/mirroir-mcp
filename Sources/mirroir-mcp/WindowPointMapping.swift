@@ -43,7 +43,8 @@ struct WindowPointMapping {
     static let borderScaleTolerance = 0.05
 
     /// Smallest dark band, as a fraction of the frame on each axis, that counts
-    /// as display-mode borders rather than rounded corners or the home indicator.
+    /// as display-mode borders rather than rounded corners or the home indicator:
+    /// measured past the content's far edge, less any band before its near edge.
     static let borderMarginFraction = 0.05
 
     init(imageWidth: Int, imageHeight: Int, windowSize: CGSize, contentBounds: CGRect) {
@@ -64,10 +65,17 @@ struct WindowPointMapping {
         // borders. In Larger mode the content is typically 10-20% smaller.
         // A dark app can narrow the bounds on one axis or on both; Larger mode
         // borders keep the content's aspect, so the two scales must agree.
+        // Larger mode draws the content from the window's top-left corner, so its
+        // borders lie past the content's right and bottom edges. A band as wide
+        // before the content as after it is the window's own bezel, which a
+        // zoomed-out window makes past the margin (532x1176 px frame of a 268x593
+        // pt window, 2026-12-05: content from x 16 to 515), and is not scaled.
         let widthMargin = Double(imageWidth) * Self.borderMarginFraction
         let heightMargin = Double(imageHeight) * Self.borderMarginFraction
-        let narrowedBothAxes = Double(contentBounds.width) < Double(imageWidth) - widthMargin
-            && Double(contentBounds.height) < Double(imageHeight) - heightMargin
+        let trailingWidth = Double(imageWidth) - Double(contentBounds.maxX)
+        let trailingHeight = Double(imageHeight) - Double(contentBounds.maxY)
+        let narrowedBothAxes = trailingWidth - Double(contentBounds.minX) > widthMargin
+            && trailingHeight - Double(contentBounds.minY) > heightMargin
         let contentXScale = windowWidth / max(Double(contentBounds.width) / backingScale, 1.0)
         let contentYScale = windowHeight / max(Double(contentBounds.height) / backingScale, 1.0)
         let scaleSpread = abs(contentXScale - contentYScale) / max(contentXScale, contentYScale)

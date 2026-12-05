@@ -54,8 +54,11 @@ extension MirroirMCP {
                 "required": .array([.string("name")]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args, requiring: .launchApp)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args, requiring: .launchApp) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let input = ctx.input
 
                 guard let appName = args["name"]?.asString() else {
@@ -85,7 +88,7 @@ extension MirroirMCP {
                 Open a URL in Safari on the mirrored iPhone. \
                 Launches Safari, selects the address bar, types the URL, \
                 and navigates to it. Works with any URL including http, https, \
-                and deep links.
+                and deep links; while blockedApps or driving mode is set, only http and https.
                 """,
             inputSchema: [
                 "type": .string("object"),
@@ -98,14 +101,20 @@ extension MirroirMCP {
                 "required": .array([.string("url")]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args, requiring: .openURL)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args, requiring: .openURL) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let input = ctx.input
 
                 guard let url = args["url"]?.asString() else {
                     return .error("Missing required parameter: url (string)")
                 }
                 if case .denied(let reason) = policy.checkAppLaunch(InputSimulation.openURLAppName) {
+                    return .error(reason)
+                }
+                if case .denied(let reason) = policy.checkURLOpen(url) {
                     return .error(reason)
                 }
 
@@ -130,8 +139,11 @@ extension MirroirMCP {
                 "properties": .object([:]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args, requiring: .pressHome)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args, requiring: .pressHome) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let outcome = MirroringMenuCommand.pressHome(
                     bridge: ctx.bridge, input: ctx.input, describer: ctx.describer)
                 if case .failed = outcome { return .error(outcome.report) }
@@ -151,8 +163,11 @@ extension MirroirMCP {
                 "properties": .object([:]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args, requiring: .pressAppSwitcher)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args, requiring: .pressAppSwitcher) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 if let error = MirroringMenuCommand.appSwitcher.press(bridge: ctx.bridge, input: ctx.input) {
                     return .error(error)
                 }
@@ -177,8 +192,11 @@ extension MirroirMCP {
                 "properties": .object([:]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 return BackNavigation.pressBack(ctx)
             }
         ))
@@ -195,8 +213,11 @@ extension MirroirMCP {
                 "properties": .object([:]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args, requiring: .spotlight)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args, requiring: .spotlight) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 if let error = MirroringMenuCommand.spotlight.press(bridge: ctx.bridge, input: ctx.input) {
                     return .error(error)
                 }

@@ -79,7 +79,7 @@ Match rules determine whether a row of OCR elements belongs to this component. H
 | `zone` | hard | Screen region: `nav_bar` (top 12%), `content` (middle 76%), `tab_bar` (bottom 12%) |
 | `min_elements` / `max_elements` | hard | OCR element count range for the row |
 | `max_row_height_pt` | hard | Maximum vertical span in points |
-| `row_has_chevron` | hard+soft | Legacy chevron constraint. Require or forbid chevron characters (>, ›, ❯). `true` = +3.0 score, `false` = +1.0. Prefer `chevron_mode` for new definitions |
+| `row_has_chevron` | hard+soft | Require or forbid chevron characters (>, ›, ❯). `true` = +3.0 score, `false` = +1.0. `chevron_mode` adds the soft `preferred` mode |
 | `chevron_mode` | hard+soft | Chevron constraint mode, takes precedence over `row_has_chevron`. `required` (hard, +3.0), `forbidden` (hard, +1.0), or `preferred` (soft — chevron present = +3.0, absent = no penalty) |
 | `has_numeric_value` | hard+soft | Require or forbid numeric values |
 | `has_long_text` | hard+soft | Require or forbid long text (>50 characters) |
@@ -94,7 +94,7 @@ Match rules determine whether a row of OCR elements belongs to this component. H
 |-------|--------|-------------|
 | `clickable` | `true` / `false` | Whether the explorer should tap this component |
 | `click_target` | `first_navigation_element`, `first_text`, `first_dismiss_button`, `centered_element`, `none` | Which element in the group to tap |
-| `click_result` | `pushes_screen`, `switches_context`, `opens_modal`, `mutates_in_place`, `dismisses`, `none` | What happens after tapping. `pushes_screen`/`opens_modal` require a backtrack; `switches_context` (tab/sidebar) does not. Legacy `navigates`/`toggles` are accepted and mapped to `pushes_screen`/`mutates_in_place` |
+| `click_result` | `pushes_screen`, `switches_context`, `opens_modal`, `mutates_in_place`, `dismisses`, `none` | What happens after tapping. `pushes_screen`/`opens_modal` require a backtrack; `switches_context` (tab/sidebar) does not. |
 | `back_after_click` | `true` / `false` | Whether to tap the back button after visiting the new screen |
 | `label_rule` | `tap_target`, `first_text`, `longest_text` | How the human-readable step label is derived from the component's elements — prevents OCR artifacts ("icon", ">") leaking into skill steps |
 
@@ -127,15 +127,9 @@ Element patterns are loaded from all of these directories in priority order (fir
 |----------|------|----------|
 | 1 | `<cwd>/.mirroir-mcp/components/` | Project-local overrides |
 | 2 | `~/.mirroir-mcp/components/` | User's global custom patterns |
-| 3 | `<cwd>/.mirroir-mcp/skills/patterns/elements/` | Project-local skills repo (new structure) |
-| 4 | `~/.mirroir-mcp/skills/patterns/elements/` | User's global skills repo (new structure) |
-| 5 | `../mirroir-skills/patterns/elements/` | Sibling skills repo (new) |
-| 6 | `<cwd>/.mirroir-mcp/skills/components/ios/` | Project-local skills repo (legacy fallback) |
-| 7 | `<cwd>/.mirroir-mcp/skills/components/custom/` | Project-local skills repo (legacy custom) |
-| 8 | `~/.mirroir-mcp/skills/components/ios/` | User's global skills repo (legacy fallback) |
-| 9 | `~/.mirroir-mcp/skills/components/custom/` | User's global skills repo (legacy custom) |
-| 10 | `../mirroir-skills/components/ios/` | Sibling skills repo (legacy fallback) |
-| 11 | `../mirroir-skills/components/custom/` | Sibling skills repo (legacy custom) |
+| 3 | `<cwd>/.mirroir-mcp/skills/patterns/elements/` | Project-local skills repo |
+| 4 | `~/.mirroir-mcp/skills/patterns/elements/` | User's global skills repo |
+| 5 | `../mirroir-skills/patterns/elements/` | Sibling skills repo |
 
 The home directory `~/.mirroir-mcp/` is the Swift MCP's own config home — distinct from `.mirroir/`, the runner's consumer dotfile. Install the community patterns under the global skills home (priority 4 discovers them):
 
@@ -374,7 +368,7 @@ Card-based overview showing summary metrics that drill down to detail views.
 
 ### Screen Pattern File Locations
 
-Recipes honor both the project-local and the global skills directory (`patterns/screens/` and the legacy `recipes/ios/`):
+Recipes honor both the project-local and the global skills directory (`patterns/screens/`):
 
 | Priority | Path |
 |----------|------|

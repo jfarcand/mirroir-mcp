@@ -56,8 +56,11 @@ extension MirroirMCP {
                 "required": .array([.string("component_path")]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 let bridge = ctx.bridge
                 let input = ctx.input
                 let describer = ctx.describer
@@ -76,6 +79,12 @@ extension MirroirMCP {
                 guard fileURL.pathExtension == "md" else {
                     return .error("component_path must be a .md file")
                 }
+                // A remote caller reads only component definitions, never another file of this Mac.
+                guard server.transport == .stdio || ComponentLoader.isInSearchPaths(fileURL) else {
+                    return .error("Over mirroir-mcp serve, component_path must be a component file "
+                        + "inside the component folders: "
+                        + ComponentLoader.searchPaths().map(\.path).joined(separator: ", "))
+                }
                 guard let content = try? String(contentsOf: fileURL, encoding: .utf8) else {
                     return .error("Cannot read file: \(componentPath)")
                 }
@@ -92,14 +101,7 @@ extension MirroirMCP {
                     return .error("Target '\(ctx.name)' is not running")
                 }
 
-                // Resume if paused
-                let state = bridge.getState()
-                if state == .paused {
-                    if let menuBridge = bridge as? (any MenuActionCapable) {
-                        _ = ResumeOverlayEscape.resume(menuBridge, tag: "get_components")
-                        usleep(EnvConfig.resumeFromPausedUs)
-                    }
-                }
+                // Read-only: a paused session is read as it is, never resumed.
 
                 // Collect OCR elements: single viewport or full-page scroll
                 let elements: [TapPoint]
@@ -204,8 +206,11 @@ extension MirroirMCP {
                 }
 
                 // A first attempt: capture the screen, then ask.
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 guard let described = ctx.describer.describe() else {
                     return .error("Could not read the screen")
                 }

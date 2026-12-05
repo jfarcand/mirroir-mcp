@@ -42,12 +42,6 @@ enum EdgeType: String, Sendable {
 /// how the explorer should reverse a given transition.
 enum EdgeClassifier {
 
-    /// Dismiss button text patterns recognized in the top zone of modals.
-    static let dismissPatterns: Set<String> = ["Close", "Done", "Cancel", "X", "Dismiss"]
-
-    /// Fraction of screen height that defines the bottom tab bar zone.
-    static let tabBarZoneFraction: Double = 0.85
-
     /// Classify a navigation transition based on source context and destination content.
     ///
     /// Classification priority:
@@ -75,7 +69,7 @@ enum EdgeClassifier {
     ) -> EdgeType {
         // 1. Tab switch: source is tabRoot and tapped element is in bottom zone
         if sourceNode.screenType == .tabRoot
-            && tappedElement.tapY >= screenHeight * tabBarZoneFraction {
+            && tappedElement.tapY >= screenHeight * NavigationHintDetector.tabBarZoneFraction {
             return .tab
         }
 
@@ -88,9 +82,7 @@ enum EdgeClassifier {
 
         // 2. Modal: dismiss button in top zone, no back chevron
         let hasDismiss = destinationElements.contains { el in
-            let trimmed = el.text.trimmingCharacters(in: .whitespaces)
-            return dismissPatterns.contains(trimmed)
-                && el.tapY <= topZone
+            ElementClassifier.isDismissLabel(el.text) && el.tapY <= topZone
         }
 
         if hasDismiss && !hasBackChevron {
@@ -118,8 +110,7 @@ enum EdgeClassifier {
     ) -> TapPoint? {
         let topZone = screenHeight * NavigationHintDetector.topZoneFraction
         return elements.first { el in
-            let trimmed = el.text.trimmingCharacters(in: .whitespaces)
-            return dismissPatterns.contains(trimmed) && el.tapY <= topZone
+            ElementClassifier.isDismissLabel(el.text) && el.tapY <= topZone
         }
     }
 }

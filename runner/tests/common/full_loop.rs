@@ -295,7 +295,7 @@ impl<'a> LoopFixture<'a> {
                     "version: 1\n",
                     "profiles:\n",
                     "  - name: byte-stable\n",
-                    "    base_url: \"http://127.0.0.1:{port}/v1/chat/completions\"\n",
+                    "    base_url: \"http://127.0.0.1:{port}\"\n",
                     "    model: stub\n",
                     "    timeout_s: 30\n"
                 ),
@@ -414,7 +414,11 @@ fn make_executable(path: &Path) -> Result<(), String> {
     fs::set_permissions(path, perms).map_err(|e| format!("chmod {}: {e}", path.display()))
 }
 
+/// A `#!/bin/sh` fixture cannot run where there is no `/bin/sh`.
 #[cfg(not(unix))]
-fn make_executable(_path: &Path) -> Result<(), String> {
-    Ok(())
+fn make_executable(path: &Path) -> Result<(), String> {
+    Err(format!(
+        "{}: a #!/bin/sh fixture runs only on unix",
+        path.display()
+    ))
 }

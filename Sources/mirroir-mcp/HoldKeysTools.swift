@@ -23,7 +23,8 @@ extension MirroirMCP {
 
     static func registerHoldKeysTools(
         server: MCPServer,
-        registry: TargetRegistry
+        registry: TargetRegistry,
+        policy: PermissionPolicy
     ) {
         server.registerTool(MCPToolDefinition(
             name: HeldKeysRequest.toolName,
@@ -38,13 +39,21 @@ extension MirroirMCP {
                 """,
             inputSchema: holdKeysSchema(),
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args)
-                guard let ctx else { return err ?? .error("Target could not be resolved") }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
 
                 let request: HeldKeysRequest
                 switch parseHoldKeys(args) {
                 case .success(let built): request = built
                 case .failure(let argumentError): return .error(argumentError.message)
+                }
+                let holdsReturn = request.keys.contains { BlockedAppTapGuard.returnKeycodes.contains($0.keycode) }
+                if let refusal = BlockedAppTapGuard.returnRefusal(
+                    pressesReturn: holdsReturn, bridge: ctx.bridge, describer: ctx.ocrDescriber, policy: policy) {
+                    return .error(refusal)
                 }
                 if let error = ctx.input.holdKeys(request) {
                     return .error(error)

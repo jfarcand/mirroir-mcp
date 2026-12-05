@@ -59,7 +59,8 @@ final class LocalAuthorizationServer: AuthorizationServing, AccessTokenVerifying
          owner: (any OwnerAuthenticating)? = nil, builtInClients: [OAuthClient] = [],
          metadataFetcher: any ClientMetadataFetching = ClientMetadataFetcher(),
          limiter: OAuthRateLimiter = OAuthRateLimiter(),
-         now: @escaping @Sendable () -> Date = { Date() }) throws {
+         now: @escaping @Sendable () -> Date = { Date() },
+         uptime: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) throws {
         guard let canonical = ResourceIdentifier(issuer.absoluteString), canonical.url?.path.isEmpty == true,
               let canonicalURL = canonical.url else {
             throw SetupError.invalidIssuer(issuer.absoluteString)
@@ -72,8 +73,8 @@ final class LocalAuthorizationServer: AuthorizationServing, AccessTokenVerifying
         self.limiter = limiter
         self.context = OAuthServerContext(
             issuer: canonical.canonical, resources: resources,
-            clients: try OAuthClientStore(directory: directory, builtIn: builtInClients, now: now),
-            grants: try OAuthGrantStore(directory: directory, now: now),
+            clients: try OAuthClientStore(directory: directory, builtIn: builtInClients, now: now, uptime: uptime),
+            grants: try OAuthGrantStore(directory: directory, now: now, uptime: uptime),
             owner: owner ?? OwnerKeyAuthenticator(directory: directory), metadataFetcher: metadataFetcher)
     }
 

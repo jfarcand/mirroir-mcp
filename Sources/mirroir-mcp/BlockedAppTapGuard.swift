@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Refuses a tap that lands on the icon of an app blockedApps names, on the Home Screen or a Spotlight tile.
-// ABOUTME: launch_app checks blockedApps by name; this closes the route of tapping the app's icon instead.
+// ABOUTME: launch_app checks blockedApps by name; this closes tapping the app's icon, or Return on its Spotlight top hit.
 
 import CoreGraphics
 import Foundation
@@ -104,6 +104,72 @@ enum BlockedAppTapGuard {
             }
         }
         return refusal(at: point, elements: screen.elements, windowHeight: Double(height), policy: policy)
+    }
+
+    /// The names of the app Return could open from the Spotlight `elements`
+    /// show: those the search field's completion holds, and the top result's
+    /// tile. The completion names the app in the iPhone's language when the
+    /// query does not ("Wallet — Portefeuille" on a French iPhone), so the typed
+    /// name and the shown one are both checked. iOS 27 can show the top result
+    /// with no heading above it (iPhone 16, 2026-12-05: "Wallet — Portefeuille"
+    /// over the Portefeuille tile), so the field and the first tile count
+    /// without one. Empty when Spotlight holds no query.
+    static func returnCandidates(in elements: [TapPoint], windowHeight: Double) -> [String] {
+        let completion = elements
+            .filter { SpotlightDetector.isInSearchFieldBand($0.tapY, windowHeight: windowHeight) }
+            .lazy.compactMap { SpotlightDetector.completionNames($0.text) }
+            .first
+        guard completion != nil || SpotlightDetector.holdsQuery(elements: elements) else { return [] }
+        let tile = SpotlightAppTile.topHit(in: elements) ?? SpotlightAppTile.firstTile(in: elements)
+        return (completion ?? []) + [tile?.text].compactMap { $0 }
+    }
+
+    /// The app Return would open from the Spotlight `elements` show, and why
+    /// `policy` refuses it: the first of `returnCandidates` it refuses. Nil when
+    /// Spotlight holds no query or every candidate may open. Return opens the
+    /// top result whatever was typed, so every name it shows under is checked.
+    static func refusedTopHit(
+        in elements: [TapPoint], windowHeight: Double, policy: PermissionPolicy
+    ) -> (app: String, reason: String)? {
+        guard policy.restrictsApps else { return nil }
+        for name in returnCandidates(in: elements, windowHeight: windowHeight) {
+            if case .denied(let reason) = policy.checkAppLaunch(name) { return (name, reason) }
+        }
+        return nil
+    }
+
+    /// The keycodes that submit Spotlight's query: Return (kVK_Return) and the
+    /// keypad's Enter (kVK_ANSI_KeypadEnter).
+    static let returnKeycodes: Set<UInt16> = [0x24, 0x4C]
+
+    /// Whether pressing `key`, with any modifiers, presses Return: its name
+    /// ("return") or a single character typed with that key ("\n", "\r").
+    static func pressesReturn(key: String) -> Bool {
+        if let code = AppleScriptKeyMap.keyCode(for: key) { return returnKeycodes.contains(code) }
+        guard key.count == 1, let char = key.first, let mapping = CGKeyMap.lookup(char) else { return false }
+        return returnKeycodes.contains(mapping.keycode)
+    }
+
+    /// Whether typing `text` presses Return somewhere in it.
+    static func typesReturn(_ text: String) -> Bool {
+        text.contains { char in CGKeyMap.lookup(char).map { returnKeycodes.contains($0.keycode) } ?? false }
+    }
+
+    /// The refusal for input that presses Return, on the screen `describer`
+    /// reads now, when Spotlight shows a top hit `policy` refuses. The caller
+    /// says whether its input presses Return; the screen is read only then,
+    /// and only when `policy` can refuse an app. Nil when the window or the
+    /// screen cannot be read, as for a tap.
+    static func returnRefusal(
+        pressesReturn: Bool, bridge: any WindowBridging, describer: any ScreenDescribing,
+        policy: PermissionPolicy
+    ) -> String? {
+        guard pressesReturn, policy.restrictsApps,
+              let height = bridge.getWindowInfo()?.size.height,
+              let screen = describer.describe(), screen.ocrFailure == nil,
+              let refused = refusedTopHit(in: screen.elements, windowHeight: Double(height), policy: policy)
+        else { return nil }
+        return "Return would open Spotlight's top result, '\(refused.app)'. \(refused.reason) No input was sent."
     }
 
     /// Whether `point` is inside the icon above `label`, or on the label.

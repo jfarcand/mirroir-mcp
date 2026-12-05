@@ -18,6 +18,7 @@
 
 import CoreGraphics
 import Foundation
+import HelperLib
 import ImageIO
 
 /// Crops and/or downscales a captured screenshot to cut the per-frame vision
@@ -80,38 +81,13 @@ enum ScreenshotRegionScaler {
 
         let clampedScale = scale.map { max(0.01, min(1.0, $0)) } ?? 1.0
         if clampedScale == 1.0 {
-            return encodePNG(cropped)
+            return ImageCodec.encodePNG(cropped)
         }
 
         let outWidth = max(1, Int((Double(cropped.width) * clampedScale).rounded()))
         let outHeight = max(1, Int((Double(cropped.height) * clampedScale).rounded()))
 
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        guard let context = CGContext(
-            data: nil,
-            width: outWidth,
-            height: outHeight,
-            bitsPerComponent: 8,
-            bytesPerRow: 0,
-            space: colorSpace,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-        ) else { return nil }
-
-        context.interpolationQuality = .high
-        context.draw(cropped, in: CGRect(x: 0, y: 0, width: outWidth, height: outHeight))
-
-        guard let scaled = context.makeImage() else { return nil }
-        return encodePNG(scaled)
-    }
-
-    /// Encode a CGImage as PNG data.
-    private static func encodePNG(_ image: CGImage) -> Data? {
-        let mutableData = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(
-            mutableData as CFMutableData, "public.png" as CFString, 1, nil
-        ) else { return nil }
-        CGImageDestinationAddImage(destination, image, nil)
-        guard CGImageDestinationFinalize(destination) else { return nil }
-        return mutableData as Data
+        guard let scaled = ImageCodec.redraw(cropped, width: outWidth, height: outHeight) else { return nil }
+        return ImageCodec.encodePNG(scaled)
     }
 }

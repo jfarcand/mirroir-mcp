@@ -188,7 +188,7 @@ enum MigrateStepParser {
 
             if isAtKeywordLevel && trimmed.hasPrefix("if_visible:") {
                 ifVisible = SkillParser.stripQuotes(
-                    MirroirMCP.extractYAMLValue(from: trimmed, key: "if_visible"))
+                    SkillFrontMatter.extractYAMLValue(from: trimmed, key: "if_visible"))
             } else if isAtKeywordLevel && trimmed == "then:" {
                 inThen = true
                 inElse = false
@@ -241,9 +241,9 @@ enum MigrateStepParser {
 
             if isAtKeywordLevel && trimmed.hasPrefix("while_visible:") {
                 whileVisible = SkillParser.stripQuotes(
-                    MirroirMCP.extractYAMLValue(from: trimmed, key: "while_visible"))
+                    SkillFrontMatter.extractYAMLValue(from: trimmed, key: "while_visible"))
             } else if isAtKeywordLevel && trimmed.hasPrefix("max:") {
-                let maxStr = MirroirMCP.extractYAMLValue(from: trimmed, key: "max")
+                let maxStr = SkillFrontMatter.extractYAMLValue(from: trimmed, key: "max")
                 maxCount = Int(maxStr) ?? 10
             } else if isAtKeywordLevel && trimmed == "steps:" {
                 inSteps = true

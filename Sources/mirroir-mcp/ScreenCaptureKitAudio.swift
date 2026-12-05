@@ -42,11 +42,13 @@ struct ScreenCaptureKitAudio: Sendable {
     func captureAudio(pid: pid_t, seconds: Double, stopRule: ListenStopRule, to file: URL) -> AudioCaptureReply {
         let done = DispatchSemaphore(value: 0)
         let box = ReplyBox()
-        Task.detached {
+        let recording = Task.detached {
             box.set(await Self.record(pid: pid, seconds: seconds, stopRule: stopRule, to: file))
             done.signal()
         }
         guard done.wait(timeout: .now() + seconds + Self.overhead) == .success else {
+            // Stopped, so it cannot run on beside the next listen.
+            recording.cancel()
             return .failed("the audio stream did not finish within \(Int(seconds + Self.overhead)) s")
         }
         return box.value ?? .failed("the audio stream gave no answer")
@@ -86,6 +88,8 @@ struct ScreenCaptureKitAudio: Sendable {
             }
             try await stream.stopCapture()
         } catch {
+            // A cancel or a failure mid-recording must not leave the stream capturing.
+            try? await stream.stopCapture()
             return .failed("the audio stream failed: \(error.localizedDescription)")
         }
         return sink.finish()

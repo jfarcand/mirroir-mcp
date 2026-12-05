@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Extension for TestRunner handling compiled skill execution and AI diagnosis.
-// ABOUTME: Extracted from TestRunner.swift to keep each file under the 500-line limit.
+// ABOUTME: Picks a fresh compiled file, warns about a stale one, replays it, and has an agent diagnose a failure.
 
 import Foundation
 import HelperLib

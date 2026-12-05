@@ -129,6 +129,18 @@ final class MobileAppStrategyTests: XCTestCase {
         XCTAssertEqual(result, .modal)
     }
 
+    /// A header "✕" or a French "Fermer" closes a sheet just as "Done" does.
+    func testClassifyModalScreenFromCloseGlyphAndFrenchLabel() {
+        for label in ["✕", "Fermer"] {
+            let elements = [
+                TapPoint(text: label, tapX: 370, tapY: 100, confidence: 0.95),
+                TapPoint(text: "Article", tapX: 205, tapY: 300, confidence: 0.90),
+            ]
+            XCTAssertEqual(MobileAppStrategy.classifyScreen(elements: elements, hints: []), .modal,
+                "\"\(label)\" in the header should classify the screen as a modal")
+        }
+    }
+
     // MARK: - Element Ranking
 
     func testRankPrioritizesUnvisited() {

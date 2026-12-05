@@ -70,8 +70,7 @@ extension InputSimulation {
             from: CGPoint(x: startX, y: startY),
             to: CGPoint(x: endX, y: endY),
             durationMs: durationMs,
-            pace: Self.dragPace,
-            targetPID: cursorFreePID
+            pace: Self.dragPace
         )
         DebugLog.log("swipe", "CGEvent=\(result ? "OK" : "FAILED")")
         guard result else { return "CGEvent swipe failed" }

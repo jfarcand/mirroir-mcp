@@ -49,12 +49,7 @@ extension TestRunner {
 
         /// The value after flag `args[i]`, advancing past it.
         func value(at i: inout Int) throws -> String {
-            let flag = args[i]
-            i += 1
-            guard i < args.count, !args[i].hasPrefix("-") else {
-                throw CLIArgumentError.missingValue(flag: flag)
-            }
-            return args[i]
+            try CLIArguments.value(after: args[i], in: args, at: &i)
         }
 
         var i = 0
@@ -74,12 +69,7 @@ extension TestRunner {
             case "--screenshot-dir":
                 screenshotDir = try value(at: &i)
             case "--timeout":
-                let raw = try value(at: &i)
-                guard let seconds = Int(raw), seconds > 0 else {
-                    throw CLIArgumentError.invalidValue(
-                        flag: arg, value: raw, expected: "a positive whole number of seconds")
-                }
-                timeoutSeconds = seconds
+                timeoutSeconds = try CLIArguments.positiveSeconds(try value(at: &i), flag: arg)
             case "--verbose", "-v":
                 verbose = true
             case "--dry-run":
@@ -191,58 +181,53 @@ extension TestRunner {
         return files
     }
 
-    /// Discover every replayable skill in `dirs`. For each skill, the runner takes the
-    /// copy MCP resolution picks (a SKILL.md before a YAML skill, nearer dir first) or,
-    /// when that one cannot run, the nearest YAML copy (`SkillFileLoader.runnerChoice`). A SKILL.md
-    /// replays only from the steps recorded when it was compiled, so one without a fresh
-    /// compiled file is counted and left out, and one holding a step the runner cannot
-    /// replay is skipped with its reason.
+    /// Discover every replayable skill in `dirs`: for each skill path, the copy MCP
+    /// resolution picks (nearer dir first). A SKILL.md replays from its fresh compiled
+    /// file or its `## Replay` block, so one with neither is counted and left out, and
+    /// one holding a step the runner cannot replay is skipped with its reason.
     static func discoverAllSkillFiles(
         in dirs: [String] = PermissionPolicy.skillDirs
     ) -> [String] {
-        // Every copy of each skill, grouped by its path under the skill dir.
+        // The nearest copy of each skill, by its path under the skill dir.
         var stems: [String] = []
-        var copies: [String: [(path: String, isMd: Bool, dirIndex: Int)]] = [:]
-        for (dirIndex, dir) in dirs.enumerated() {
-            for relPath in MirroirMCP.findSkillFiles(in: dir) {
-                let stem = MirroirMCP.skillStem(relPath)
-                if copies[stem] == nil { stems.append(stem) }
-                copies[stem, default: []].append(
-                    (dir + "/" + relPath, relPath.hasSuffix(".md"), dirIndex))
+        var nearest: [String: String] = [:]
+        for dir in dirs {
+            for relPath in SkillLibrary.findSkillFiles(in: dir) {
+                let stem = SkillLibrary.skillStem(relPath)
+                guard nearest[stem] == nil else { continue }
+                stems.append(stem)
+                nearest[stem] = dir + "/" + relPath
             }
         }
 
         var files: [String] = []
         var skippedMd = 0
         for stem in stems {
-            // MCP resolution's order: every .md before every .yaml, nearer dir first.
-            let ordered = (copies[stem] ?? [])
-                .sorted { ($0.isMd ? 0 : 1, $0.dirIndex) < ($1.isMd ? 0 : 1, $1.dirIndex) }
-                .map(\.path)
-            // A SKILL.md holding a step the runner cannot replay is reported by name;
-            // a YAML copy, if any, runs in its place.
-            var reported = false
-            if let first = ordered.first, SkillFileLoader.isReplayable(filePath: first),
-               let unreadable = SkillFileLoader.unreadableStep(filePath: first) {
-                fputs("Skipping \(first): \(unreadable)\n", stderr)
-                reported = true
-            }
-            let runnable = { (path: String) in
-                SkillFileLoader.isReplayable(filePath: path)
-                    && SkillFileLoader.unreadableStep(filePath: path) == nil
-            }
-            guard let choice = SkillFileLoader.runnerChoice(
-                ordered, accept: runnable, yamlFallback: true) else {
-                if !reported { skippedMd += 1 }
+            guard let path = nearest[stem], isSkillMd(path) else { continue }
+            guard SkillFileLoader.isReplayable(filePath: path) else {
+                skippedMd += 1
                 continue
             }
-            files.append(choice)
+            if let unreadable = SkillFileLoader.unreadableStep(filePath: path) {
+                fputs("Skipping \(path): \(unreadable)\n", stderr)
+                continue
+            }
+            files.append(path)
         }
 
         if skippedMd > 0 {
-            fputs("Skipped \(skippedMd) .md file(s) with no fresh compiled file or kind:game\n", stderr)
+            fputs("Skipped \(skippedMd) .md file(s) with no \(SkillMdReplay.heading) block or fresh "
+                + "compiled file, or kind:game\n", stderr)
         }
         return files
+    }
+
+    /// Whether `path` is a SKILL.md (`SkillFileClassifier`): a README or pattern
+    /// documenting a `## Replay` block is no skill to run.
+    private static func isSkillMd(_ path: String) -> Bool {
+        guard path.hasSuffix(".md"),
+              let content = try? String(contentsOfFile: path, encoding: .utf8) else { return false }
+        return SkillFileClassifier.isSkill(content: content)
     }
 
     /// Expand a glob pattern to matching file paths.
@@ -259,7 +244,7 @@ extension TestRunner {
                 files.append(String(cString: path))
             }
         }
-        let skills = files.filter { $0.hasSuffix(".yaml") || $0.hasSuffix(".md") }
+        let skills = files.filter { $0.hasSuffix(".yaml") || isSkillMd($0) }
         let loadable = skills.filter { SkillFileLoader.isReplayable(filePath: $0) }
         let replayable = loadable.filter { path in
             guard let unreadable = SkillFileLoader.unreadableStep(filePath: path) else { return true }
@@ -268,15 +253,10 @@ extension TestRunner {
         }
         let skipped = skills.count - loadable.count
         if skipped > 0 {
-            fputs("Skipped \(skipped) .md file(s) matching \(pattern) with no fresh compiled "
-                + "file or kind:game\n", stderr)
+            fputs("Skipped \(skipped) .md file(s) matching \(pattern) with no "
+                + "\(SkillMdReplay.heading) block or fresh compiled file, or kind:game\n", stderr)
         }
-        // A replayable SKILL.md and its YAML twin are one skill: the SKILL.md runs.
-        let replayableMd = Set(replayable.filter { $0.hasSuffix(".md") })
-        return replayable.filter { path in
-            !(path.hasSuffix(".yaml")
-              && replayableMd.contains((path as NSString).deletingPathExtension + ".md"))
-        }.sorted()
+        return replayable.sorted()
     }
 
     /// The command's usage text.
@@ -284,15 +264,15 @@ extension TestRunner {
         """
         Usage: mirroir-mcp test [options] [skill...]
 
-        Run skills deterministically against iPhone Mirroring. A YAML skill runs
-        its own steps; a SKILL.md runs the steps recorded in its .compiled.json
-        when it was compiled through an MCP client (get_skill, record_step,
-        save_compiled).
+        Run skills deterministically against iPhone Mirroring. A SKILL.md runs
+        the steps recorded in its .compiled.json when that file is fresh, else
+        the steps of its ## Replay block. A .yaml file named by path runs its
+        own steps.
 
         Arguments:
           <skill>             Skill name, .md or .yaml file path (multiple allowed)
                               If none specified, discovers all from skill dirs
-                              (an uncompiled SKILL.md is skipped)
+                              (a SKILL.md with nothing to replay is skipped)
 
         Options:
           --junit <path>      Write JUnit XML report to <path>

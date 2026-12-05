@@ -145,6 +145,28 @@ final class KeyboardLayoutPerPhoneTests: XCTestCase {
         let refusal = input.rememberKeyboardLayout("German")
         XCTAssertTrue(refusal?.contains("Canadian-CSA, US") == true, refusal ?? "nil")
     }
+
+    func testAnswersFromSeparateStoresAreAllKept() {
+        let sizes = (0..<20).map { CGSize(width: 300 + $0, height: 700) }
+        let path = answersPath!
+        DispatchQueue.concurrentPerform(iterations: sizes.count) { index in
+            // A store per save, as two processes would have: only the file lock orders them.
+            KeyboardLayoutAnswers(path: path).remember("Layout\(index)", for: sizes[index])
+        }
+        let answers = KeyboardLayoutAnswers(path: path)
+        for (index, size) in sizes.enumerated() {
+            XCTAssertEqual(answers.answer(for: size), "Layout\(index)")
+        }
+    }
+
+    func testAnUnreadableAnswersFileIsLeftUnchanged() throws {
+        let broken = "not json"
+        try FileManager.default.createDirectory(
+            atPath: (answersPath as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        try broken.write(toFile: answersPath, atomically: true, encoding: .utf8)
+        KeyboardLayoutAnswers(path: answersPath).remember("Canadian-CSA", for: CGSize(width: 390, height: 844))
+        XCTAssertEqual(try String(contentsOfFile: answersPath, encoding: .utf8), broken)
+    }
 }
 
 /// An iPhone whose hardware keyboard turns keystrokes into characters with

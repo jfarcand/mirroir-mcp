@@ -4,7 +4,7 @@ All settings live in `settings.json` — project-local (`.mirroir-mcp/settings.j
 
 ```json
 {
-  "screenDescriberMode": "auto",
+  "screenDescriberMode": "ocr",
   "agent": "embacle",
   "visionImageWidth": 500,
   "ocrBackend": "auto",
@@ -23,18 +23,19 @@ Env-var names are derived from the camelCase key by inserting `_` before every u
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| `screenDescriberMode` | `"auto"` | `"auto"` and `"ocr"` use local OCR + YOLO. `"vision"` uses AI vision through the configured `agent` (`embacle` when none is set) |
+| `screenDescriberMode` | `"ocr"` | `"ocr"` uses local OCR + YOLO. `"vision"` uses AI vision through the configured `agent` (`embacle` when none is set) |
 | `agent` | `""` | AI agent name for vision mode and diagnosis (e.g. `"embacle"`, `"embacle:claude"`) |
 | `agentTransport` | `"auto"` | Agent transport: `"auto"` runs an `embacle` agent whose model is a bare Copilot model id on the embedded Rust FFI when it is linked, HTTP otherwise. A `runner:model` embacle model (e.g. `embacle:claude` → `claude:sonnet`), a bare embacle-server runner name (`claude`, `copilot`, `gemini`, …, meaning that runner's default model) and every Anthropic, OpenAI and Ollama agent always use HTTP. `"http"` forces HTTP for everything |
 | `visionImageWidth` | `500` | Target image width in pixels for vision API calls (screenshots are resized before sending) |
 | `visionModel` | `""` | Override the model name sent in vision chat completion requests. Empty = the agent's own model. The value also decides the transport under the `agentTransport` rule |
-| `ocrBackend` | `"auto"` | OCR backend: `"auto"`, `"vision"` (text only), `"yolo"` (icons only), or `"both"` |
+| `ocrBackend` | `"auto"` | OCR backend: `"auto"` (Vision + YOLO when a model is installed), `"vision"` (text only) or `"yolo"` (icons only). Another value is logged and read as the default |
 | `ocrRecognitionLevel` | `"accurate"` | Apple Vision OCR quality: `"accurate"` or `"fast"` |
 | `ocrLanguageCorrection` | `true` | Enable language correction during OCR text recognition |
 | `ocrMinImageWidth` | `600` | Minimum screenshot pixel width before OCR. Images narrower than this are upscaled before text recognition to improve detection on small zoom modes |
 | `ocrLanguages` | your Mac's languages, then `en-US` | BCP-47 language codes for `VNRecognizeTextRequest.recognitionLanguages`. Unset, OCR reads your Mac's preferred languages plus English, so a Korean or Japanese Mac reads Korean or Japanese screens. Set it when the phone's language differs from the Mac's (e.g. `["ja-JP","en-US"]`). Codes are matched to the ones Vision lists (`fr` reads as `fr-FR`). Also configurable via `MIRROIR_OCR_LANGUAGES` env var (comma-separated) |
 | `describeScreenOmitScreenshot` | `false` | Omit the screenshot image from `describe_screen` responses to save context window space in long automation sessions |
 | `yoloModelURL` | `""` | URL to download a YOLO `.mlmodel` on first use |
+| `yoloModelSHA256` | `""` | SHA-256 the downloaded model must have; required for a download |
 | `yoloModelPath` | `""` | Local path to a pre-compiled `.mlmodelc` directory (overrides download) |
 | `yoloConfidenceThreshold` | `0.3` | Minimum confidence for YOLO element detections (0.0–1.0) |
 
@@ -47,12 +48,9 @@ Env-var names are derived from the camelCase key by inserting `_` before every u
 | `pasteVerifyTimeoutUs` | `2000000` | Longest wait after Cmd+V for a pasted run to appear on screen; past it `type_text` fails instead of reporting success (microseconds) |
 | `pasteVerifyPollUs` | `250000` | Gap between OCR reads while waiting for a pasted run (microseconds) |
 | `pasteVerifyWindowChars` | `6` | Trailing OCR-readable characters of the entered line, ending with the pasted run, that must appear on screen to count a paste as delivered |
-| `networkChangeTimeoutUs` | `5000000` | Longest wait after `set_network` taps a tile or switch for it to read the asked state; it is read again every `toolSettlingDelayUs` until then. Wi-Fi's tile keeps showing the network a moment while it disconnects (microseconds) |
-| `clickHoldUs` | `80000` | Click hold duration in microseconds |
-| `doubleTapHoldUs` | `40000` | Hold duration per tap in a double-tap gesture (microseconds) |
-| `doubleTapGapUs` | `50000` | Gap between taps in a double-tap (microseconds) |
-| `dragModeHoldUs` | `150000` | Initial hold before drag movement for iOS drag recognition (microseconds) |
-| `focusSettleUs` | `200000` | Delay after focus click for keyboard focus to settle (microseconds) |
+| `stepSettlingDelayMs` | `500` | Pause after an action for the screen to settle before it is read again: skill steps, explorer taps and swipes, app-switcher and Control Center moves (milliseconds) |
+| `networkChangeTimeoutUs` | `5000000` | Longest wait after `set_network` taps a tile or switch for it to read the asked state; it is read again every `stepSettlingDelayMs` until then. Wi-Fi's tile keeps showing the network a moment while it disconnects (microseconds) |
+| `clickHoldUs` | `50000` | Click hold duration in microseconds |
 | `deadKeyDelayUs` | `30000` | Delay between dead-key trigger and base character for accented input (microseconds) |
 | `windowGeometryRecheckUs` | `250000` | When a tap, swipe or drag point falls outside the window size just read, the window is read twice more, this long apart, before refusing: a window caught mid-animation (Mission Control, a hot corner, a move) reads at a passing size. The call goes ahead only when both reads agree and the point fits; reads that disagree are refused as a window being moved or resized (microseconds) |
 | `defaultDragDurationMs` | `1000` | Default drag gesture duration in milliseconds |
@@ -124,7 +122,7 @@ Reaching public mode through a [relay](relay.md). Each has a `serve` flag of the
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| `explorationMaxDepth` | `6` | Maximum BFS/DFS depth before forcing backtrack |
+| `explorationMaxDepth` | `6` | Maximum BFS depth: screens at this depth or deeper are not queued |
 | `explorationMaxScreens` | `30` | Maximum distinct screens before stopping exploration |
 | `explorationMaxTimeSeconds` | `300` | Maximum wall-clock seconds before stopping exploration |
 | `componentDetection` | `"llm_first_screen"` | Component detection mode: `"heuristic"`, `"llm_first_screen"`, `"llm_every_screen"`, `"llm_fallback"` |
@@ -154,7 +152,6 @@ Reaching public mode through a [relay](relay.md). Each has a `serve` flag of the
 | `debugLogMaxBytes` | `10485760` | `MIRROIR_DEBUG_LOG_MAX_BYTES` | Size of `~/.mirroir-mcp/debug.log`, in bytes, past which a starting server moves it to `debug.log.1`. The log is never truncated |
 | `updateCheck` | `true` | `MIRROIR_UPDATE_CHECK` | Ask the npm registry, at most once a day (two-second timeout, answer cached in `~/.mirroir-mcp/update-check.json`), whether a newer mirroir-mcp is published; `status` and `check_health` then say so. `mirroir doctor` asks the registry each time it runs, so it never repeats a day-old answer. Nothing else is sent. `false` turns it off |
 | `macSpotlightLaunch` | `false` | `MIRROIR_MAC_SPOTLIGHT_LAUNCH` | `true` makes `launch_app` on iPhone Mirroring first open the app from the Mac's Spotlight "From iPhone" row (macOS 27), showing the Spotlight panel and clicking on the Mac. `macSpotlightResultsTimeoutUs` (3000000) bounds the wait for that row and `macSpotlightOpenTimeoutUs` (5000000) the wait for the iPhone screen to change after the click. A launch with no such row (Apple's own apps, a name a Mac app also has) takes 2–6 s longer before the iPhone's Spotlight runs |
-| `cursorFreeInput` | `false` | `MIRROIR_CURSOR_FREE` | Post mouse events directly to the target PID via `postToPid` instead of global HID posting. Works for regular macOS apps (e.g. FakeMirroring) for local integration tests without cursor interference, but NOT for iPhone Mirroring — per-process injection does not register taps there |
 
 ## AI Provider Timeouts
 
@@ -166,8 +163,7 @@ Reaching public mode through a [relay](relay.md). Each has a `serve` flag of the
 | `embacleTimeoutSeconds` | `60` | Timeout for embacle FFI/API requests |
 | `commandTimeoutSeconds` | `60` | Timeout for command-based AI agent processes |
 | `defaultAIMaxTokens` | `1024` | Maximum tokens for AI model responses |
-| `anthropicMaxTokens` | `16000` | Maximum tokens for the built-in Anthropic agents (and Anthropic YAML profiles without `max_tokens`). Higher than `defaultAIMaxTokens` because current Claude models always think, and thinking tokens count toward the limit |
-| `anthropicEffort` | `"low"` | `output_config.effort` sent on Anthropic diagnosis calls (`low`, `medium`, `high`, `xhigh`, `max`, case-insensitive); controls how much the model thinks. Any other value falls back to `low` and prints one warning on stderr |
+| `anthropicMaxTokens` | `16000` | Maximum tokens for the built-in Anthropic agents (and Anthropic YAML profiles without `max_tokens`). Higher than `defaultAIMaxTokens` so a Claude model that thinks before it answers is not cut off |
 | `visionMaxTokens` | `8192` | Maximum tokens for vision chat-completion responses. Higher than `defaultAIMaxTokens` because home screens with 20+ elements need more output room |
 
 ## System Prompts

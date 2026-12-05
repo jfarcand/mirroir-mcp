@@ -23,8 +23,9 @@ use tokio::select;
 use tokio::task::JoinSet;
 use tokio::time::{Instant, sleep, sleep_until, timeout};
 
-use crate::error::{Result, RunnerError};
+use crate::error::Result;
 use crate::parser::step::{PortState, WaitPortArgs};
+use crate::target::process_error::ProcessError;
 
 /// How often a fresh connection attempt starts while earlier ones are still
 /// in flight. Attempts overlap rather than being cut short or awaited one at
@@ -49,7 +50,7 @@ const POLL_INTERVAL: Duration = Duration::from_millis(100);
 ///
 /// # Errors
 ///
-/// [`RunnerError::WaitPortTimeout`] when the expected state is not
+/// [`ProcessError::WaitPortTimeout`] when the expected state is not
 /// observed before the deadline.
 pub async fn wait_for_port(args: &WaitPortArgs) -> Result<()> {
     let deadline = Instant::now() + Duration::from_secs(u64::from(args.timeout_s));
@@ -64,14 +65,15 @@ pub async fn wait_for_port(args: &WaitPortArgs) -> Result<()> {
     if satisfied {
         return Ok(());
     }
-    Err(RunnerError::WaitPortTimeout {
+    Err(ProcessError::WaitPortTimeout {
         port: args.port,
         timeout_s: args.timeout_s,
         expect: match args.expect {
             PortState::Open => "open",
             PortState::Closed => "closed",
         },
-    })
+    }
+    .into())
 }
 
 /// Whether a connection to any of `addresses` completes before `deadline`.
@@ -138,6 +140,7 @@ mod tests {
     use tokio::net::TcpListener;
 
     use super::*;
+    use crate::error::RunnerError;
     use crate::target::dark_port::dark_port;
 
     type TestResult = StdResult<(), Box<dyn StdError>>;
@@ -191,7 +194,10 @@ mod tests {
             expect: PortState::Open,
         })
         .await;
-        if !matches!(res, Err(RunnerError::WaitPortTimeout { .. })) {
+        if !matches!(
+            res,
+            Err(RunnerError::Process(ProcessError::WaitPortTimeout { .. }))
+        ) {
             return Err(format!("expected WaitPortTimeout, got {res:?}").into());
         }
         Ok(())

@@ -72,11 +72,12 @@ struct OnDeviceTranscriber: Sendable {
         let done = DispatchSemaphore(value: 0)
         let box = TranscriptionBox()
         let engine = self.engine
-        Task.detached {
+        let transcription = Task.detached {
             box.set(await Self.run(file: file, language: language, engine: engine))
             done.signal()
         }
         guard done.wait(timeout: .now() + Self.timeout) == .success else {
+            transcription.cancel()
             return .failed("transcription did not finish within \(Int(Self.timeout)) s")
         }
         return box.value ?? .failed("the transcriber gave no answer")
@@ -137,6 +138,8 @@ struct OnDeviceTranscriber: Sendable {
             for try await part in results { parts.append(part) }
             return parts
         }
+        // A throw below, or a cancel, must not leave the collector waiting on results.
+        defer { collect.cancel() }
         if let last = try await analyzer.analyzeSequence(from: audio) {
             try await analyzer.finalizeAndFinish(through: last)
         } else {

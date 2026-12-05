@@ -28,8 +28,8 @@ use tokio::time::sleep;
 use super::run_sample;
 use crate::oracle::baseline::BaselineMode;
 use crate::oracle::thresholds::DRIFT_DEFAULTS_FILE;
-use crate::replay::ReplayRoots;
-use crate::scenario_set::ScenarioSet;
+use crate::parser::scenario_set::ScenarioSet;
+use crate::replay_context::ReplayRoots;
 
 type TestResult = StdResult<(), Box<dyn StdError>>;
 

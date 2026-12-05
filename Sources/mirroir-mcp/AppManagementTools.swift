@@ -22,7 +22,8 @@ import HelperLib
 extension MirroirMCP {
     static func registerAppManagementTools(
         server: MCPServer,
-        registry: TargetRegistry
+        registry: TargetRegistry,
+        policy: PermissionPolicy
     ) {
         // reset_app — force-quit an app via the App Switcher
         server.registerTool(MCPToolDefinition(
@@ -44,13 +45,21 @@ extension MirroirMCP {
                 "required": .array([.string("name")]),
             ],
             handler: { args in
-                let (ctx, err) = registry.resolveForTool(args, requiring: .resetApp)
-                guard let ctx else { return err! }
+                let ctx: TargetContext
+                switch registry.resolveForTool(args, requiring: .resetApp) {
+                case .resolved(let resolved): ctx = resolved
+                case .refused(let refusal): return refusal
+                }
                 guard let menuBridge = ctx.bridge as? (any MenuActionCapable) else {
                     return .error("Target '\(ctx.name)' does not support reset_app")
                 }
                 guard let appName = args["name"]?.asString() else {
                     return .error("Missing required parameter: name (string)")
+                }
+                // The app is opened to bring its card forward, so it must be
+                // one this policy lets open, as the reset_app step is checked.
+                if let denial = InlineStepRunner.denial(for: .resetApp(appName: appName), policy: policy) {
+                    return .error(denial)
                 }
                 if let error = AppSwitcherDismissal.forceQuit(
                     appName: appName,

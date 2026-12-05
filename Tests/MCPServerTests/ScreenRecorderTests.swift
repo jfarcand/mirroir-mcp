@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Tests for ScreenRecorder's lifecycle with a real child process in place of screencapture.
-// ABOUTME: Covers a recording that ends on its own, a normal stop, and the display-awake hold around both.
+// ABOUTME: Covers early ends, stops, the time limit, refused file names, and the display-awake hold.
 
 import Foundation
 import os
@@ -32,7 +32,8 @@ private final class RecorderAsserter: DisplayAwakeAsserting, @unchecked Sendable
 final class ScreenRecorderTests: XCTestCase {
 
     private var directory = ""
-    private var video: String { directory + "/video.mov" }
+    private let videoName = "video.mov"
+    private var video: String { directory + "/" + videoName }
     private let asserter = RecorderAsserter()
 
     override func setUpWithError() throws {
@@ -50,7 +51,8 @@ final class ScreenRecorderTests: XCTestCase {
             bridge: StubBridge(), displayAwake: DisplayAwake(asserter: asserter, enabled: { true }),
             command: { _, path in
                 (URL(fileURLWithPath: "/bin/sh"), ["-c", "echo frames > \"$0\"; " + script, path])
-            })
+            },
+            folder: directory)
     }
 
     private func waitUntil(_ condition: () -> Bool) {
@@ -63,12 +65,12 @@ final class ScreenRecorderTests: XCTestCase {
     func testARecordingThatEndedOnItsOwnStillReturnsItsFile() {
         // Outlives the start check (earlyFailureDetectUs, 0.5 s) with room to spare on CI.
         let recorder = recorder("sleep 2")
-        XCTAssertNil(recorder.startRecording(outputPath: video))
+        XCTAssertNil(recorder.startRecording(fileName: videoName))
         waitUntil { !recorder.isRecording }
         waitUntil { asserter.released.withLock { $0 } == 1 }
         XCTAssertEqual(asserter.released.withLock { $0 }, 1, "the display is let sleep once it ended")
 
-        let refused = recorder.startRecording(outputPath: directory + "/next.mov")
+        let refused = recorder.startRecording(fileName: "next.mov")
         XCTAssertTrue(refused?.contains("ended on its own") ?? false, refused ?? "")
         XCTAssertTrue(refused?.contains(video) ?? false, refused ?? "")
 
@@ -81,7 +83,7 @@ final class ScreenRecorderTests: XCTestCase {
 
     func testAStoppedRecordingReturnsItsFileAndReleasesTheDisplay() {
         let recorder = recorder("trap 'exit 2' INT; while :; do sleep 0.1; done")
-        XCTAssertNil(recorder.startRecording(outputPath: video))
+        XCTAssertNil(recorder.startRecording(fileName: videoName))
         XCTAssertTrue(recorder.isRecording)
         XCTAssertEqual(asserter.taken.withLock { $0 }, 1)
 
@@ -90,7 +92,7 @@ final class ScreenRecorderTests: XCTestCase {
         XCTAssertNil(stop.endedEarly)
         waitUntil { asserter.released.withLock { $0 } == 1 }
         XCTAssertEqual(asserter.released.withLock { $0 }, 1)
-        XCTAssertNil(recorder.startRecording(outputPath: directory + "/again.mov"), "a collected one can restart")
+        XCTAssertNil(recorder.startRecording(fileName: "again.mov"), "a collected one can restart")
         _ = recorder.stopRecording()
     }
 
@@ -101,7 +103,7 @@ final class ScreenRecorderTests: XCTestCase {
     func testARecordingIsNotEndedByTheServersStdin() {
         let recorder = recorder(
             "exec /usr/bin/perl -e '$SIG{INT} = sub { exit 2 }; sysread(STDIN, my $byte, 1); exit 0'")
-        XCTAssertNil(recorder.startRecording(outputPath: video))
+        XCTAssertNil(recorder.startRecording(fileName: videoName))
         usleep(1_500_000)
         XCTAssertTrue(recorder.isRecording, "stdin stays open until stop_recording")
         let stop = recorder.stopRecording()
@@ -124,9 +126,55 @@ final class ScreenRecorderTests: XCTestCase {
         XCTAssertEqual(arguments, ["-v", "-x", "-R", "1603,-1200,440,970", "/tmp/x.mov"])
     }
 
+    /// A recording the caller never stops ends at its limit and still returns its file.
+    func testARecordingStopsAtItsLimit() {
+        let recorder = recorder("trap 'exit 2' INT; while :; do sleep 0.1; done")
+        XCTAssertNil(recorder.startRecording(fileName: videoName, maxSeconds: 1))
+        waitUntil { !recorder.isRecording }
+        XCTAssertFalse(recorder.isRecording, "the limit interrupted it")
+        let stop = recorder.stopRecording()
+        XCTAssertEqual(stop.filePath, video)
+        XCTAssertNil(stop.error)
+        XCTAssertEqual(stop.endedEarly, "the recording reached its 1-second limit")
+    }
+
+    func testANameThatIsAPathIsRefusedBeforeRecording() {
+        let recorder = recorder("trap 'exit 2' INT; while :; do sleep 0.1; done")
+        for name in ["../escape.mov", "/tmp/x.mov", "sub/x.mov", ".hidden.mov", "x.mp4", ".mov", ""] {
+            let error = recorder.startRecording(fileName: name)
+            XCTAssertTrue(error?.contains("bare file name") ?? false, "\(name): \(error ?? "accepted")")
+        }
+        XCTAssertFalse(recorder.isRecording)
+        XCTAssertEqual(asserter.taken.withLock { $0 }, 0, "nothing started")
+    }
+
+    func testAnExistingFileIsNeverReplaced() throws {
+        try "keep".write(toFile: video, atomically: true, encoding: .utf8)
+        let recorder = recorder("trap 'exit 2' INT; while :; do sleep 0.1; done")
+        let error = recorder.startRecording(fileName: videoName)
+        XCTAssertTrue(error?.contains("already exists") ?? false, error ?? "accepted")
+        XCTAssertEqual(try String(contentsOfFile: video, encoding: .utf8), "keep")
+    }
+
+    func testTheLimitMustBeWithinTheMaximum() {
+        XCTAssertEqual(try RecordingFile.duration(nil).get(), RecordingFile.maxSeconds)
+        XCTAssertEqual(try RecordingFile.duration(30).get(), 30)
+        for refused in [0, -5, RecordingFile.maxSeconds + 1] {
+            guard case .failure(let refusal) = RecordingFile.duration(refused) else {
+                return XCTFail("\(refused) accepted")
+            }
+            XCTAssertTrue(refusal.message.contains("max_seconds"))
+        }
+    }
+
+    func testWithoutANameTheRecordingGetsATimestampedOneInTheFolder() throws {
+        let path = try RecordingFile.path(named: nil, in: directory, now: Date(timeIntervalSince1970: 0)).get()
+        XCTAssertEqual(path, directory + "/mirroir-recording-1970-01-01T00-00-00Z.mov")
+    }
+
     func testAProcessThatDiesAtOnceIsAFailedStart() {
         let recorder = recorder("exit 1")
-        let error = recorder.startRecording(outputPath: video)
+        let error = recorder.startRecording(fileName: videoName)
         XCTAssertTrue(error?.contains("failed to start (exit code 1)") ?? false, error ?? "")
         XCTAssertEqual(recorder.stopRecording().error, "No recording in progress")
         waitUntil { asserter.released.withLock { $0 } == 1 }

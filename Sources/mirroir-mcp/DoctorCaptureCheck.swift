@@ -29,7 +29,7 @@ enum DoctorCaptureCheck {
 
     /// Capture the mirror and OCR it, read-only: nothing is tapped or typed.
     static func run(grantee: HostApp.Grantee?) -> DoctorCheck {
-        let target = IPhoneMirroringTarget.build(config: nil)
+        let target = IPhoneMirroringTarget.build(config: nil, launchPolicy: nil)
         let size = target.bridge.getWindowInfo()?.size
         let result = target.ocrDescriber.describe(settleTimeoutUs: 0)
         return verdict(result, windowSize: size, grantee: grantee,

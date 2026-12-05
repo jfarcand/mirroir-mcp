@@ -49,6 +49,8 @@ struct ChatCompletionImage: Sendable {
 /// provider speaks: an optional system turn, then a user turn holding the text,
 /// or the caption and the image as a data URL. It travels over `transport`;
 /// the agent's `apiKeyEnvVar`, when set in the environment, becomes a bearer token.
+/// The request goes to the agent's `baseURL`, a host such as
+/// `https://api.openai.com`, or to `defaultBaseURL` when the agent names none.
 ///
 /// - Returns: The reply, or nil when the agent is unreachable or answers in a
 ///   shape with no message content.
@@ -59,11 +61,12 @@ func requestChatCompletion(
     model: String,
     maxTokens: Int,
     agentConfig: AgentConfig,
+    defaultBaseURL: String = defaultAgentBaseURL,
     transport: AgentTransport,
     timeoutSeconds: Int,
     send: AgentRequestSending = liveAgentRequestSender
 ) -> ChatCompletionReply? {
-    let baseURL = agentConfig.baseURL ?? defaultAgentBaseURL
+    let baseURL = agentConfig.baseURL ?? defaultBaseURL
     guard let url = URL(string: baseURL + "/v1/chat/completions") else { return nil }
 
     let userContent: Any

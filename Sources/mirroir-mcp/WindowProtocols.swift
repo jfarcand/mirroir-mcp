@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: System-boundary protocols for the target window and its session: discovery, state, menu actions,
-// ABOUTME: the live iPhone Mirroring probes and the plugins that clear an interruption.
+// ABOUTME: the live iPhone Mirroring probes, restarting the mirror, the plugins that clear an interruption, and Target.
 
 import AppKit
 import CoreGraphics
@@ -150,3 +150,44 @@ protocol SessionEscapePlugin: Sendable {
 // MARK: - Conformances
 
 extension MirroringBridge: MenuActionCapable {}
+
+/// A target whose app can be quit and opened again by this server.
+protocol MirroringRestartable: WindowBridging {
+    func restart(timing: MirroringRestart.Timing) -> MirroringRestart.Outcome
+}
+
+/// Composite describing everything needed to automate one target (iPhone Mirroring
+/// window, a native macOS app, a simulator, etc.).
+///
+/// A `Target` is built by composing:
+/// - a `WindowBridging` (how to locate the window, activate it, detect state)
+/// - an `InputProviding` (how to tap, swipe, type — CGEvent-based today)
+/// - a `ScreenCapturing` + `ScreenDescribing` (how to see and interpret the window)
+/// - a `Backtracking` (how to navigate one screen back)
+/// - an `AppLifecycleHandling` (how to launch and force-quit the app)
+/// - a `TargetProfile` (pure metadata driving behavioral decisions)
+///
+/// Behavior branches query `target.profile.X` (a specific capability bit).
+protocol Target: Sendable {
+    /// Metadata describing this target's capabilities. Drives all behavioral branches.
+    var profile: TargetProfile { get }
+    /// Window discovery, activation, and state detection.
+    var bridge: any WindowBridging { get }
+    /// Tap, swipe, type, press-key input provider.
+    var input: any InputProviding { get }
+    /// Screenshot capture from the target window.
+    var capture: any ScreenCapturing { get }
+    /// Screen description the client asked for (`describe_screen`): local OCR,
+    /// or the paid vision model when `screenDescriberMode` is `vision`.
+    var describer: any ScreenDescribing { get }
+    /// Always local OCR. Server-internal checks that merely look for known text
+    /// (launch confirmation, back chevron, switcher card, scroll target) use
+    /// this one, so bookkeeping never spends a vision call the client did not request.
+    var ocrDescriber: any ScreenDescribing { get }
+    /// Video recording of the target window.
+    var recorder: any ScreenRecording { get }
+    /// Strategy for returning to the previous screen (OCR chevron tap vs. keyboard shortcut).
+    var backtracker: any Backtracking { get }
+    /// Strategy for launching and force-quitting the app.
+    var lifecycle: any AppLifecycleHandling { get }
+}

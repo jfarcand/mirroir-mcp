@@ -69,12 +69,10 @@ mirroir-mcp/
 │   │   ├── RecordingDescriber.swift # ScreenDescribing decorator that caches OCR results
 │   │   │
 │   │   │── # ── Autonomous Exploration ──
-│   │   ├── BFSExplorer.swift        # Breadth-first exploration (default, frontier queue + path replay)
+│   │   ├── BFSExplorer.swift        # Breadth-first exploration (frontier queue + path replay)
 │   │   ├── BFSExplorerHelpers.swift # Calibration, plan resolution, scroll support
 │   │   ├── BFSExplorerTypes.swift   # BFS value types (FrontierScreen, PathSegment, Phase)
 │   │   ├── BFSBacktrackVerifier.swift # Post-backtrack verification and modal recovery
-│   │   ├── DFSExplorer.swift        # Depth-first exploration with backtrack stack
-│   │   ├── DFSExplorerBacktrack.swift # DFS backtracking logic
 │   │   ├── NavigationGraph.swift    # Directed screen graph (nodes=screens, edges=transitions)
 │   │   ├── ExplorationSession.swift # Thread-safe session accumulator
 │   │   ├── ExplorationBudget.swift  # Budget tracking (depth, screens, time)
@@ -84,14 +82,11 @@ mirroir-mcp/
 │   │   │── # ── Screen Planning & Navigation ──
 │   │   ├── ScreenPlanner.swift      # Plan next actions from OCR + components
 │   │   ├── PlanCoordinateResolver.swift # Resolve plan items to viewport coordinates
-│   │   ├── FrontierPlanner.swift    # Frontier-based planning
 │   │   ├── ExplorationGuide.swift   # AI-assisted exploration guidance
-│   │   ├── ScoutPhase.swift         # Scout phase for element classification
 │   │   │
 │   │   │── # ── Component Detection ──
 │   │   ├── ComponentLoader.swift    # Discover and load .md component definitions
 │   │   ├── ComponentDetector.swift  # Group OCR elements into UI components
-│   │   ├── ComponentCatalog.swift   # Component definition library
 │   │   ├── ComponentScoring.swift   # Score definitions against OCR row properties
 │   │   ├── ComponentTester.swift    # Test components against live screen
 │   │   ├── ComponentSkillParser.swift # Parse component SKILL.md definitions
@@ -136,10 +131,8 @@ mirroir-mcp/
 │   │   │
 │   │   │── # ── AI Integration ──
 │   │   ├── AIAgentProvider.swift    # AI agent abstraction
-│   │   ├── AnthropicProvider.swift  # Claude API integration
-│   │   ├── OpenAIProvider.swift     # GPT API integration
-│   │   ├── OllamaProvider.swift     # Local Ollama integration
-│   │   ├── EmbacleProvider.swift    # embacle-server integration
+│   │   ├── ChatCompletionProvider.swift # Anthropic, OpenAI, Ollama, embacle via /v1/chat/completions
+│   │   ├── ChatCompletionRequest.swift  # The one chat-completions request builder
 │   │   ├── CommandProvider.swift    # CLI command-based AI provider
 │   │   ├── AgentDiagnostic.swift    # AI-assisted test failure diagnosis
 │   │   │

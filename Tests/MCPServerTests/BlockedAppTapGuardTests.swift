@@ -104,4 +104,118 @@ final class BlockedAppTapGuardTests: XCTestCase {
             at: CGPoint(x: 263, y: 345), elements: home, windowHeight: height,
             policy: PermissionPolicy(skipPermissions: false, config: nil)))
     }
+
+    // MARK: - Return on a Spotlight top hit
+
+    /// "Wal" typed in Spotlight (XR layout): the top hit is Wallet.
+    private var spotlightHoldingWal: [TapPoint] {
+        [el("Meilleur résultat", 86, 107), el(CoreMLElementDetector.iconLabel, 81, 177),
+         el("Wallet", 79, 219), el("Q Wal", 107, 872)]
+    }
+
+    private func describer(_ elements: [TapPoint]) -> StubDescriber {
+        let stub = StubDescriber()
+        stub.describeResult = ScreenDescriber.DescribeResult(elements: elements, screenshotBase64: "img")
+        return stub
+    }
+
+    private func bridge(_ windowHeight: Double) -> StubBridge {
+        let stub = StubBridge()
+        stub.windowInfo = WindowInfo(windowID: 1, position: .zero,
+                                     size: CGSize(width: 269, height: windowHeight), pid: 1)
+        return stub
+    }
+
+    /// "Wallet" typed in Spotlight on a French iPhone 16, iOS 27 (2026-12-05,
+    /// a 269x595 window): the field completes the query with the app's French
+    /// name, and the Portefeuille tile shows under no heading. Return opened Wallet.
+    private var spotlightHoldingWalletInFrench: [TapPoint] {
+        [el("Wallet - Portefeuille", 99, 77), el("Autres", 220, 159),
+         el(CoreMLElementDetector.iconLabel, 53, 162), el("Portefeuille", 53, 184),
+         el("Mail", 40, 209), el("Rechercher dans l'app •", 187, 210),
+         el("Sépaq", 86, 234), el("Vos billets électroniques - Sépaq -...", 150, 248),
+         el("Photos des apps", 69, 437), el("En afficher plus ›", 203, 438),
+         el("Réglages", 51, 521), el("Rechercher dans l'app •", 187, 522),
+         el("Portefeuille et Apple Pay", 133, 557)]
+    }
+
+    func testReturnIsRefusedUnderTheNameTypedWhenTheTileShowsTheAppsLocalName() {
+        let refusal = BlockedAppTapGuard.returnRefusal(
+            pressesReturn: true, bridge: bridge(595), describer: describer(spotlightHoldingWalletInFrench),
+            policy: blocking(["Wallet"]))
+        XCTAssertTrue(refusal?.contains("'Wallet'") == true, refusal ?? "nil")
+    }
+
+    func testReturnIsRefusedUnderTheLocalNameWithNoHeading() {
+        let refusal = BlockedAppTapGuard.returnRefusal(
+            pressesReturn: true, bridge: bridge(595), describer: describer(spotlightHoldingWalletInFrench),
+            policy: blocking(["Portefeuille"]))
+        XCTAssertTrue(refusal?.contains("'Portefeuille'") == true, refusal ?? "nil")
+    }
+
+    func testAnAllowedAppUnderNoHeadingStillOpens() {
+        XCTAssertNil(BlockedAppTapGuard.returnRefusal(
+            pressesReturn: true, bridge: bridge(595), describer: describer(spotlightHoldingWalletInFrench),
+            policy: blocking(["Banking"])))
+    }
+
+    /// A result title further down with a dash in it is no completion.
+    func testOnlyTheSearchFieldsCompletionIsRead() {
+        XCTAssertEqual(
+            BlockedAppTapGuard.returnCandidates(in: spotlightHoldingWalletInFrench, windowHeight: 595),
+            ["Wallet", "Portefeuille", "Portefeuille"])
+    }
+
+    func testACompletionSplitsOnItsSpacedDashOnly() {
+        XCTAssertEqual(SpotlightDetector.completionNames("Q Horloge - Ouvrir"), ["Horloge"])
+        XCTAssertEqual(SpotlightDetector.completionNames("Wallet — Portefeuille"), ["Wallet", "Portefeuille"])
+        XCTAssertEqual(SpotlightDetector.completionNames("Coca-Cola - Ouvrir"), ["Coca-Cola"])
+        XCTAssertNil(SpotlightDetector.completionNames("Coca-Cola"))
+        XCTAssertNil(SpotlightDetector.completionNames("Portefeuille"))
+    }
+
+    func testATapOnTheTileUnderNoHeadingIsRefused() {
+        XCTAssertNotNil(BlockedAppTapGuard.refusal(
+            at: CGPoint(x: 53, y: 165), elements: spotlightHoldingWalletInFrench, windowHeight: 595,
+            policy: blocking(["Portefeuille"])))
+    }
+
+    func testReturnOnABlockedTopHitIsRefused() {
+        let refusal = BlockedAppTapGuard.returnRefusal(
+            pressesReturn: true, bridge: bridge(height), describer: describer(spotlightHoldingWal), policy: blocking(["Wallet"]))
+        XCTAssertTrue(refusal?.contains("'Wallet'") == true, refusal ?? "nil")
+    }
+
+    func testReturnOnAnAllowedTopHitIsNotRefused() {
+        XCTAssertNil(BlockedAppTapGuard.returnRefusal(
+            pressesReturn: true, bridge: bridge(height), describer: describer(spotlightHoldingWal), policy: blocking(["Banking"])))
+    }
+
+    func testOtherKeysAndReturnOutsideSpotlightAreNotChecked() {
+        let policy = blocking(["Wallet"])
+        XCTAssertNil(BlockedAppTapGuard.returnRefusal(
+            pressesReturn: false, bridge: bridge(height), describer: describer(spotlightHoldingWal), policy: policy))
+        XCTAssertNil(BlockedAppTapGuard.returnRefusal(
+            pressesReturn: true, bridge: bridge(height), describer: describer(home), policy: policy))
+    }
+
+    func testReturnReadsNoScreenWithoutBlockedApps() {
+        let stub = describer(spotlightHoldingWal)
+        XCTAssertNil(BlockedAppTapGuard.returnRefusal(
+            pressesReturn: true, bridge: bridge(height), describer: stub,
+            policy: PermissionPolicy(skipPermissions: false, config: nil)))
+        XCTAssertEqual(stub.describeCallCount, 0)
+    }
+
+    func testEveryWayOfPressingReturnIsRecognized() {
+        for key in ["return", "\n", "\r"] {
+            XCTAssertTrue(BlockedAppTapGuard.pressesReturn(key: key), key.debugDescription)
+        }
+        for key in ["tab", "a", "escape", "returns"] {
+            XCTAssertFalse(BlockedAppTapGuard.pressesReturn(key: key), key)
+        }
+        XCTAssertTrue(BlockedAppTapGuard.typesReturn("Wallet\n"))
+        XCTAssertTrue(BlockedAppTapGuard.typesReturn("Wal\rlet"))
+        XCTAssertFalse(BlockedAppTapGuard.typesReturn("Wallet"))
+    }
 }

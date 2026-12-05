@@ -65,7 +65,7 @@ final class RecordStepHandlerTests: XCTestCase {
         let result = recordStep(["step_index": .number(8), "type": .string("press_back")])
         XCTAssertFalse(result.isError, result.text)
         XCTAssertTrue(result.text.contains("cannot replay"), result.text)
-        XCTAssertTrue(MirroirMCP.skillMdReplayProblems([
+        XCTAssertTrue(RecordedStepRules.skillMdReplayProblems([
             CompiledStep(index: 0, type: "press_back", label: nil, hints: nil),
         ]).isEmpty, "a save is not blocked: re-recording cannot change the step")
     }
@@ -86,6 +86,27 @@ final class RecordStepHandlerTests: XCTestCase {
         ])
         XCTAssertFalse(accepted.isError, accepted.text)
         XCTAssertEqual(session.recordedSteps.first?.hints?.scrollDirection, "up")
+    }
+
+    /// Replay sleeps and loops on these numbers, so values replay cannot hold
+    /// are refused when recorded.
+    func testElapsedAndScrollCountAreBounded() {
+        let negative = recordStep([
+            "step_index": .number(0), "type": .string("scroll_to"), "label": .string("Privacy"),
+            "scroll_count": .number(-1),
+        ])
+        XCTAssertEqual(negative.text, "scroll_count must be between 1 and \(ScrollingRead.maxScrolls), got -1")
+        let tooLong = recordStep([
+            "step_index": .number(0), "type": .string("assert_visible"), "label": .string("Privacy"),
+            "elapsed_ms": .number(5_000_000),
+        ])
+        XCTAssertEqual(tooLong.text,
+                       "elapsed_ms must be between 0 and \(CompiledStepExecutor.maxRecordedDelayMs), got 5000000")
+        let accepted = recordStep([
+            "step_index": .number(0), "type": .string("assert_visible"), "label": .string("Privacy"),
+            "elapsed_ms": .number(800),
+        ])
+        XCTAssertFalse(accepted.isError, accepted.text)
     }
 
     func testTargetLabelMustBeTheSelectorMap() {
@@ -112,7 +133,7 @@ final class RecordStepHandlerTests: XCTestCase {
 
     func testSkillMdChecksRefuseStepsThatCannotReplay() {
         func problems(_ type: String, _ label: String?) -> [String] {
-            MirroirMCP.skillMdReplayProblems([
+            RecordedStepRules.skillMdReplayProblems([
                 CompiledStep(index: 0, type: type, label: label, hints: .passthrough()),
             ])
         }
@@ -126,7 +147,7 @@ final class RecordStepHandlerTests: XCTestCase {
         XCTAssertTrue(problems("remember", "the order number").isEmpty)
         XCTAssertTrue(problems("home", nil).isEmpty)
         // A tap recorded by coordinates alone replays from its hint without a label.
-        XCTAssertTrue(MirroirMCP.skillMdReplayProblems([
+        XCTAssertTrue(RecordedStepRules.skillMdReplayProblems([
             CompiledStep(index: 0, type: "tap", label: nil,
                          hints: .tap(x: 40, y: 880, strategy: "unknown")),
         ]).isEmpty)

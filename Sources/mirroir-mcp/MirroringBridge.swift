@@ -45,9 +45,6 @@ enum WindowState: String, Sendable, Codable {
     case minimized
 }
 
-/// Backward-compatible alias for code that references the old name.
-typealias MirroringState = WindowState
-
 /// Information about the mirroring window position and size.
 struct WindowInfo: Sendable {
     let windowID: CGWindowID
@@ -134,7 +131,7 @@ final class MirroringBridge: Sendable {
     }
 
     /// Detect the current mirroring connection state.
-    func getState() -> MirroringState {
+    func getState() -> WindowState {
         // A single missed lookup of a running app is not "not running" (see wasQuit).
         guard let pid = processID ?? (hasBeenRunning.withLock({ $0 }) && !wasQuit ? processID : nil)
         else { return .notRunning }

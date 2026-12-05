@@ -16,6 +16,7 @@
 // ABOUTME: Tests for ModelDownloadManager path resolution and error handling.
 // ABOUTME: No network calls — validates local path logic, cache lookup, and failure modes.
 
+import CryptoKit
 import Foundation
 import HelperLib
 import Testing
@@ -111,5 +112,44 @@ struct ModelDownloadManagerTests {
 
         let result = ModelDownloadManager.compileModel(at: fakeModel)
         #expect(result == nil, "Should return nil for invalid model file")
+    }
+
+    @Test("only an https URL naming a model file is downloaded", arguments: [
+        ("https://example.com/models/yolo.mlmodel", true),
+        ("HTTPS://example.com/yolo.mlmodelc", true),
+        ("http://example.com/yolo.mlmodel", false),
+        ("file:///tmp/yolo.mlmodel", false),
+        ("https://example.com/..", false),
+        ("https://example.com/.hidden.mlmodel", false),
+        ("https://example.com/yolo.zip", false),
+    ])
+    func downloadRefusal(url: String, allowed: Bool) throws {
+        let source = try #require(URL(string: url))
+        #expect((ModelDownloadManager.downloadRefusal(source, sha256: pinned) == nil) == allowed, "\(url)")
+    }
+
+    /// A well-formed digest: the URL rules are what these cases vary.
+    private let pinned = String(repeating: "ab", count: 32)
+
+    @Test("a download without a pinned 64-hex SHA-256 is refused", arguments: ["", "abc", String(repeating: "z", count: 64)])
+    func downloadNeedsADigest(digest: String) throws {
+        let source = try #require(URL(string: "https://example.com/yolo.mlmodel"))
+        let refusal = ModelDownloadManager.downloadRefusal(source, sha256: digest)
+        #expect(refusal?.contains("yoloModelSHA256") == true, "\(digest)")
+    }
+
+    @Test("a downloaded file is kept only when its SHA-256 is the pinned one")
+    func digestIsChecked() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("yolo-digest-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let file = tempDir.appendingPathComponent("yolo.mlmodel")
+        try Data("not a real model".utf8).write(to: file)
+        let actual = SHA256.hash(data: Data("not a real model".utf8)).map { String(format: "%02x", $0) }.joined()
+        #expect(ModelDownloadManager.digestMismatch(of: file, expected: actual) == nil)
+        #expect(ModelDownloadManager.digestMismatch(of: file, expected: actual.uppercased()) == nil)
+        let other = String(repeating: "0", count: 64)
+        #expect(ModelDownloadManager.digestMismatch(of: file, expected: other)?.contains("expected \(other)") == true)
     }
 }

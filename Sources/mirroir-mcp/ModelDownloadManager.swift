@@ -17,6 +17,7 @@
 // ABOUTME: Resolves model URL from local path override, cache directory, or remote download.
 
 import CoreML
+import CryptoKit
 import Foundation
 import HelperLib
 
@@ -63,6 +64,11 @@ enum ModelDownloadManager {
         guard !remoteURL.isEmpty, let sourceURL = URL(string: remoteURL) else {
             return nil
         }
+        let pinnedDigest = EnvConfig.yoloModelSHA256
+        if let refusal = downloadRefusal(sourceURL, sha256: pinnedDigest) {
+            DebugLog.persist("YOLO", "Model not downloaded: \(refusal)")
+            return nil
+        }
 
         DebugLog.persist("YOLO", "Downloading model from \(remoteURL)...")
         ensureModelsDirectory()
@@ -71,6 +77,11 @@ enum ModelDownloadManager {
         let downloadDest = URL(fileURLWithPath: modelsDir).appendingPathComponent(fileName)
 
         guard downloadModel(from: sourceURL, to: downloadDest) else {
+            return nil
+        }
+        if let mismatch = digestMismatch(of: downloadDest, expected: pinnedDigest) {
+            DebugLog.persist("YOLO", "Model discarded: \(mismatch)")
+            try? FileManager.default.removeItem(at: downloadDest)
             return nil
         }
 
@@ -85,6 +96,55 @@ enum ModelDownloadManager {
     }
 
     // MARK: - Internal Helpers
+
+    /// The model file kinds a download may be.
+    static let modelExtensions: Set<String> = ["mlmodel", "mlmodelc"]
+
+    /// Why `source` is not downloaded, or nil. Only https, and only with the
+    /// file's SHA-256 pinned: the model runs on every screen read, so neither
+    /// the network nor the host may swap it. Its last path component becomes
+    /// the cached file's name, so it must be a model file's name, never `..`
+    /// or one that leaves the models directory.
+    static func downloadRefusal(_ source: URL, sha256: String) -> String? {
+        guard source.scheme?.lowercased() == "https" else {
+            return "\(source.absoluteString) is not an https URL"
+        }
+        guard normalizedDigest(sha256) != nil else {
+            return "yoloModelSHA256 must be the file's SHA-256 (64 hex digits) to download \(source.absoluteString)"
+        }
+        let name = source.lastPathComponent
+        guard !name.hasPrefix("."), !name.contains("/"),
+              modelExtensions.contains((name as NSString).pathExtension.lowercased()) else {
+            return "\(source.absoluteString) does not name a .mlmodel or .mlmodelc file"
+        }
+        return nil
+    }
+
+    /// The digest as 64 lowercase hex digits, or nil when it is not one.
+    static func normalizedDigest(_ digest: String) -> String? {
+        let hex = digest.trimmingCharacters(in: .whitespaces).lowercased()
+        guard hex.count == 64, hex.allSatisfy({ $0.isHexDigit }) else { return nil }
+        return hex
+    }
+
+    /// Why the file at `file` is not the pinned model, or nil when its SHA-256
+    /// is `expected`. Read in chunks: a model is tens of megabytes.
+    static func digestMismatch(of file: URL, expected: String) -> String? {
+        guard let pinned = normalizedDigest(expected) else { return "no SHA-256 is pinned" }
+        guard let handle = try? FileHandle(forReadingFrom: file) else {
+            return "\(file.lastPathComponent) cannot be read"
+        }
+        defer { try? handle.close() }
+        var hasher = SHA256()
+        while let chunk = try? handle.read(upToCount: digestChunkBytes), !chunk.isEmpty {
+            hasher.update(data: chunk)
+        }
+        let actual = hasher.finalize().map { String(format: "%02x", $0) }.joined()
+        return actual == pinned ? nil : "\(file.lastPathComponent) has SHA-256 \(actual), expected \(pinned)"
+    }
+
+    /// Bytes hashed per read.
+    static let digestChunkBytes = 1 << 20
 
     /// Find an existing `.mlmodelc` directory in the models cache.
     static func findCachedModel(in directory: String) -> URL? {

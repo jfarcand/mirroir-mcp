@@ -59,9 +59,6 @@ enum FreshProcessTextReader {
     /// the cache compiles it first, which took 45-56 s on macOS 27.2.1.
     static let timeoutSeconds: TimeInterval = 120
 
-    /// Interval between checks on the running child.
-    private static let pollMicroseconds: UInt32 = 50_000
-
     /// Read `image` in a new process.
     ///
     /// - Throws: `FreshProcessReadError` when there is no binary to run, the
@@ -73,44 +70,26 @@ enum FreshProcessTextReader {
         guard writePNG(image, to: imageURL) else { throw FreshProcessReadError.imageNotWritten }
         defer { try? FileManager.default.removeItem(at: imageURL) }
 
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: executablePath)
-        process.arguments = [RecognizeTextCommand.commandName, imageURL.path]
         // The child captures nothing, so it needs no executable copy of its own.
         var environment = ProcessInfo.processInfo.environment
         environment[ExecutablePathIsolation.isolatedEnvironmentKey] = "1"
-        process.environment = environment
-        let output = Pipe()
-        let errors = Pipe()
-        process.standardOutput = output
-        process.standardError = errors
-        let started = Date()
-        do {
-            try process.run()
-        } catch {
-            throw FreshProcessReadError.launchFailed("\(error)")
-        }
-        // Drain stdout while the child runs: a full pipe would block it.
-        nonisolated(unsafe) var stdout = Data()
-        let drained = DispatchSemaphore(value: 0)
-        DispatchQueue.global().async {
-            stdout = output.fileHandleForReading.readDataToEndOfFile()
-            drained.signal()
-        }
-        let deadline = started.addingTimeInterval(timeoutSeconds)
-        while process.isRunning && Date() < deadline {
-            usleep(pollMicroseconds)
-        }
-        if process.isRunning {
-            process.terminate()
+        let started = DispatchTime.now()
+        let outcome = ChildProcess.run(executable: URL(fileURLWithPath: executablePath),
+                                       arguments: [RecognizeTextCommand.commandName, imageURL.path],
+                                       environment: environment, timeoutSeconds: Int(timeoutSeconds))
+        let elapsedMs = (DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000
+        let stdout: Data
+        switch outcome {
+        case .cannotStart(let reason):
+            throw FreshProcessReadError.launchFailed(reason)
+        case .timedOut:
             throw FreshProcessReadError.timedOut
-        }
-        drained.wait()
-        let elapsedMs = Int(Date().timeIntervalSince(started) * 1000)
-        guard process.terminationStatus == 0 else {
-            let message = String(data: errors.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-            throw FreshProcessReadError.childFailed(status: process.terminationStatus,
-                                                    message: String(message.suffix(300)))
+        case .exited(let status, let output, let errors):
+            guard status == 0 else {
+                throw FreshProcessReadError.childFailed(
+                    status: status, message: String(String(decoding: errors, as: UTF8.self).suffix(300)))
+            }
+            stdout = output
         }
         guard let lines = try? JSONDecoder().decode([RecognizedTextLine].self, from: stdout) else {
             throw FreshProcessReadError.unreadableOutput

@@ -278,6 +278,28 @@ struct PermissionAllowTests {
         #expect(policy.checkTool("status") == .allowed)
     }
 
+    @Test("the deny list switches off a readonly tool and hides it")
+    func denyListSwitchesOffReadonlyTool() {
+        let config = PermissionConfig(allow: ["*"], deny: ["start_recording"])
+        let policy = PermissionPolicy(skipPermissions: false, config: config)
+
+        guard case .denied(let reason) = policy.checkTool("start_recording") else {
+            Issue.record("start_recording should be denied when the deny list names it")
+            return
+        }
+        #expect(reason.contains("deny list"))
+        #expect(!policy.isToolVisible("start_recording"))
+        #expect(policy.checkTool("screenshot") == .allowed, "other readonly tools stay allowed")
+        #expect(policy.isToolVisible("screenshot"))
+    }
+
+    @Test("skip mode still allows a readonly tool the deny list names")
+    func skipModeIgnoresDenyForReadonly() {
+        let config = PermissionConfig(deny: ["start_recording"])
+        let policy = PermissionPolicy(skipPermissions: true, config: config)
+        #expect(policy.checkTool("start_recording") == .allowed)
+    }
+
     @Test("wildcard allow permits all mutating tools")
     func wildcardAllowAll() {
         let config = PermissionConfig(allow: ["*"])
@@ -353,13 +375,14 @@ struct PermissionDenyTests {
         #expect(policy.checkTool("swipe") == .allowed)
     }
 
-    @Test("readonly tools cannot be denied")
-    func readonlyCannotBeDenied() {
+    @Test("readonly tools can be denied")
+    func readonlyCanBeDenied() {
         let config = PermissionConfig(deny: ["screenshot", "status"])
         let policy = PermissionPolicy(skipPermissions: false, config: config)
 
-        #expect(policy.checkTool("screenshot") == .allowed)
-        #expect(policy.checkTool("status") == .allowed)
+        #expect(policy.checkTool("screenshot") != .allowed)
+        #expect(policy.checkTool("status") != .allowed)
+        #expect(policy.checkTool("describe_screen") == .allowed)
     }
 }
 
@@ -406,5 +429,51 @@ struct PermissionCaseTests {
         } else {
             Issue.record("blockedApps should be case-insensitive for WALLET")
         }
+    }
+
+    @Test("a blocked app's other spellings are blocked too", arguments: [
+        "Wallet ", "Wället", "\u{2068}Wallet\u{2069}", "Wal-let", "W A L L E T",
+    ])
+    func appBlockSpellings(spelling: String) {
+        let policy = PermissionPolicy(skipPermissions: false, config: PermissionConfig(blockedApps: ["Wallet"]))
+        guard case .denied = policy.checkAppLaunch(spelling) else {
+            Issue.record("'\(spelling)' opens Wallet, so it must be blocked")
+            return
+        }
+    }
+
+    @Test("another app is not blocked by a blocked app's name")
+    func appBlockOtherApp() {
+        let policy = PermissionPolicy(skipPermissions: false, config: PermissionConfig(blockedApps: ["Wallet"]))
+        #expect(policy.checkAppLaunch("Wallpaper") == .allowed)
+    }
+
+    @Test("a deep link is refused while apps are restricted, a web page is not")
+    func urlOpenWhileRestricted() {
+        let restricted = PermissionPolicy(skipPermissions: false, config: PermissionConfig(blockedApps: ["Venmo"]))
+        #expect(restricted.checkURLOpen("https://example.com") == .allowed)
+        #expect(restricted.checkURLOpen("HTTP://example.com") == .allowed)
+        guard case .denied(let reason) = restricted.checkURLOpen("venmo://paycharge?amount=5") else {
+            Issue.record("a deep link opens an app the lists cannot name")
+            return
+        }
+        #expect(reason.contains("launch_app"))
+        // A deep link a URL parser refuses still opens its app from Safari.
+        for link in ["venmo://pay?note=a b", " Venmo://x", "venmo:pay"] {
+            guard case .denied = restricted.checkURLOpen(link) else {
+                Issue.record("'\(link)' is a deep link, so it is refused")
+                continue
+            }
+        }
+        // No scheme: Safari reads it as an address or a search, and stays open.
+        for text in ["example.com/path", "what time is it", "%zz"] {
+            #expect(restricted.checkURLOpen(text) == .allowed, "\(text)")
+        }
+    }
+
+    @Test("any URL opens when no app is restricted")
+    func urlOpenUnrestricted() {
+        let open = PermissionPolicy(skipPermissions: false, config: PermissionConfig(blockedApps: []))
+        #expect(open.checkURLOpen("venmo://paycharge") == .allowed)
     }
 }

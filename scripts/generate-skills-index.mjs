@@ -64,7 +64,7 @@ async function main() {
 
   const tree = await treeRes.json();
   // Canonical corpus: Agent-Skills SKILL.md files under skills/. Excludes
-  // legacy *.yaml, archetypes/, and .github/ CI workflows.
+  // archetypes/ and .github/ CI workflows.
   const skillFiles = (tree.tree ?? []).filter(
     (f) => f.path.startsWith("skills/") && f.path.endsWith(".md")
   );

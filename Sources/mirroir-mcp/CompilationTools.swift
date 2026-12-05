@@ -111,71 +111,7 @@ extension MirroirMCP {
                 "required": .array([.string("step_index"), .string("type")]),
             ],
             handler: { args in
-                guard let stepIndex = args["step_index"]?.asInt() else {
-                    return .error("Missing required parameter: step_index (integer)")
-                }
-                guard stepIndex >= 0 else {
-                    return .error("step_index must be 0 or more, got \(stepIndex)")
-                }
-                guard let recordedType = args["type"]?.asString() else {
-                    return .error("Missing required parameter: type (string)")
-                }
-
-                let label = args["label"]?.asString()
-                // Replay rebuilds the step from type and label. A step done with a tool
-                // that has no skill step type (press_back, double_tap, ...) is still
-                // recorded, so an MCP compile completes, but `mirroir test` cannot replay
-                // it and refuses the skill with this reason.
-                let parsed = SkillParser.parseStep(key: recordedType, rawValue: label ?? "")
-                let replayNote = InvalidStepGate.unreadable(parsed).map {
-                    " Note: `mirroir test` cannot replay this step (\($0.reason))."
-                } ?? ""
-                // Store the canonical type (an alias such as press_home becomes home),
-                // so hints and replay agree on what the step is.
-                let stepType = parsed.typeKey
-                let tapX = args["tap_x"]?.asNumber()
-                let tapY = args["tap_y"]?.asNumber()
-                let matchStrategy = args["match_strategy"]?.asString()
-                let elapsedMs = args["elapsed_ms"]?.asInt()
-                let scrollCount = args["scroll_count"]?.asInt()
-                // Stored as replay reads it: lower-case, and one of the four.
-                let scrollDirection = args["scroll_direction"]?.asString()?.lowercased()
-                if let scrollDirection, ScrollDirection(rawValue: scrollDirection) == nil {
-                    return .error("scroll_direction must be one of \(ScrollDirection.names); "
-                        + "got '\(scrollDirection)'")
-                }
-
-                // The screen this step left on display is kept for the next step to
-                // start from. A tap by coordinates alone has no label for replay to
-                // check, so that screen is also the destination replay must reach.
-                let coordinateOnlyTap = stepType == "tap" && (label ?? "").isEmpty
-                    && tapX != nil && tapY != nil
-                let arrival: ScreenFingerprint?
-                switch ArrivalCheck.observe(stepIndex: stepIndex,
-                                            coordinateOnlyTap: coordinateOnlyTap,
-                                            session: session, target: registry.activeTarget) {
-                case .success(let fingerprint): arrival = fingerprint
-                case .failure(let refusal): return .error(refusal.reason)
-                }
-                let hints = deriveHints(
-                    type: stepType, tapX: tapX, tapY: tapY,
-                    matchStrategy: matchStrategy,
-                    elapsedMs: elapsedMs, scrollCount: scrollCount,
-                    scrollDirection: scrollDirection, arrival: arrival)
-
-                let step = CompiledStep(
-                    index: stepIndex, type: stepType,
-                    label: label, hints: hints)
-                session.record(step)
-
-                let actionDesc: String
-                if let hints {
-                    actionDesc = hints.compiledAction.rawValue
-                } else {
-                    actionDesc = "AI-only (no hints)"
-                }
-                return .text("Recorded step \(stepIndex): \(stepType) '\(label ?? "")' (\(actionDesc))"
-                    + replayNote)
+                RecordStepHandler.handle(args: args, session: session, target: registry.activeTarget)
             }
         ))
     }
@@ -240,7 +176,11 @@ extension MirroirMCP {
                 "required": .array([.string("skill_name")]),
             ],
             handler: { args in
-                SaveCompiledHandler.handle(
+                if let refusal = MirroirRootLocator.remoteRefusal(
+                    explicitDir: args["output_dir"]?.asString(), transport: server.transport) {
+                    return .error(refusal)
+                }
+                return SaveCompiledHandler.handle(
                     args: args, session: session, target: registry.activeTarget)
             }
         ))
@@ -255,130 +195,6 @@ extension MirroirMCP {
         guard !SkillParser.isGame(content: content) else { return }
         session.markStart(skillPath: skillPath) {
             captureScreen(target: target)
-        }
-    }
-
-    // MARK: - Hint Derivation
-
-    /// The label save_compiled writes for a recorded step: each value the skill takes
-    /// from a `${VAR}` in `source` is swapped back for that placeholder. A step that
-    /// rebuilds whole is rewritten field by field into its replay value; any other
-    /// label is kept as recorded, with a whole-value match still swapped.
-    static func storedLabel(_ label: String, type: String, source: String) -> String {
-        let parsed = SkillParser.parseStep(key: type, rawValue: label)
-        guard recordProblem(parsed) == nil,
-              InvalidStepGate.unreadable(parsed) == nil,
-              let rewritten = parsed
-                .mappingValues({ envPlaceholder(resolvingTo: $0, in: source) ?? $0 })
-                .replayValue else {
-            return envPlaceholder(resolvingTo: label, in: source) ?? label
-        }
-        return rewritten
-    }
-
-    /// What keeps recorded steps from replaying as a SKILL.md, one line per step:
-    /// each must rebuild, from its type and label, into a step that can run.
-    /// A tap recorded by coordinates alone needs no label: it replays from its hint.
-    static func skillMdReplayProblems(_ steps: [CompiledStep]) -> [String] {
-        steps.compactMap { step in
-            let parsed = SkillParser.parseStep(key: step.type, rawValue: step.label ?? "")
-            if case .tap(let label) = parsed, label.isEmpty,
-               step.hints?.compiledAction == .tap, step.hints?.tapX != nil, step.hints?.tapY != nil {
-                return nil
-            }
-            return recordProblem(parsed).map { "step \(step.index) (\(step.type)): \($0)" }
-        }
-    }
-
-    /// Why a recorded step cannot be replayed, or nil when it can: the parser could not
-    /// read it, or a measure has no action to run or no element to wait for.
-    static func recordProblem(_ step: SkillStep) -> String? {
-        switch step {
-        case .invalid(_, let reason):
-            // A type with no skill step: recorded for the MCP side, refused by
-            // `mirroir test` with its reason. Re-recording cannot change it. Any
-            // other invalid value (a malformed target selector) can be recorded again.
-            return reason == SkillParser.unknownStepTypeReason ? nil : reason
-        case .skipped(let stepType, let reason):
-            // An AI-only step is recorded without hints; any other skipped step is a
-            // value the parser could not use (e.g. a drag without from/to).
-            return SkillParser.aiOnlyStepTypes.contains(stepType) ? nil : reason
-        case .launch(let value), .tap(let value), .type(let value), .swipe(let value),
-             .waitFor(let value, _), .assertVisible(let value), .assertNotVisible(let value),
-             .openURL(let value), .resetApp(let value), .setNetwork(let value),
-             .scrollTo(let value, _, _), .longPress(let value, _):
-            return value.isEmpty
-                ? "a \(step.typeKey) step needs its value in `label` (the element, app, text, ...)"
-                : nil
-        case .pressKey(let key, _):
-            return key.isEmpty ? "a press_key step needs the key in `label`" : nil
-        case .drag(let fromLabel, let toLabel):
-            return fromLabel.isEmpty || toLabel.isEmpty
-                ? "a drag needs both ends, `{ from: \"A\", to: \"B\" }`" : nil
-        case .measure(_, let action, let until, _):
-            if case .skipped = action {
-                return "a measure needs an action, e.g. `{ tap: \"Login\", until: \"Dashboard\" }`"
-            }
-            if until.isEmpty {
-                return "a measure needs `until:`, the element that ends it"
-            }
-            return recordProblem(action).map { "its action: \($0)" }
-        case .scene:
-            return "a scene step is a model loop and is never compiled"
-        case .condition(_, let action), .repeatUntil(_, _, let action), .expectChange(let action):
-            return recordProblem(action).map { "its action: \($0)" }
-        default:
-            return nil
-        }
-    }
-
-    /// Derive compiled hints from the step type and observed data.
-    /// Returns nil for AI-only steps that cannot be compiled.
-    static func deriveHints(
-        type: String,
-        tapX: Double?,
-        tapY: Double?,
-        matchStrategy: String?,
-        elapsedMs: Int?,
-        scrollCount: Int?,
-        scrollDirection: String?,
-        arrival: ScreenFingerprint? = nil
-    ) -> StepHints? {
-        switch type {
-        case "tap":
-            if let x = tapX, let y = tapY {
-                return .tap(
-                    x: x, y: y,
-                    strategy: matchStrategy ?? "unknown", arrival: arrival)
-            }
-            // Tap without coordinates: replay it live, finding the element by OCR.
-            // A sleep would report the step passed without tapping anything.
-            return .passthrough()
-
-        case "wait_for":
-            // Replayed live: polls the screen until the element shows or its timeout
-            // passes. A recorded delay would pass without looking.
-            return .passthrough()
-
-        case "assert_visible", "assert_not_visible":
-            return .assertion(delayMs: elapsedMs ?? 500)
-
-        case "scroll_to":
-            let count = scrollCount ?? 1
-            let direction = scrollDirection ?? ScrollDirection.down.rawValue
-            return .scrollSequence(count: count, direction: direction)
-
-        case "launch", "type", SkillParser.clearFieldKey, "press_key", "swipe", "home", "open_url",
-             "shake", "reset_app", "set_network", "screenshot", "target", "switch_target",
-             "long_press", "drag":
-            return .passthrough()
-
-        case "measure":
-            // Replayed live: a sleep would pass without running the action or the check.
-            return .passthrough()
-
-        default:
-            return nil
         }
     }
 }

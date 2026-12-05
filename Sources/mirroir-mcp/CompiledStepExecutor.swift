@@ -35,6 +35,10 @@ final class CompiledStepExecutor {
     /// Extra milliseconds added to observed delays for safety margin.
     static var sleepBufferMs: Int { EnvConfig.compiledSleepBufferMs }
 
+    /// The longest recorded wait a compiled step may carry. `record_step` refuses
+    /// more; a compiled file edited past it waits this long.
+    static let maxRecordedDelayMs = 120_000
+
     init(bridge: any WindowBridging,
          input: InputProviding,
          describer: ScreenDescribing,
@@ -218,9 +222,10 @@ final class CompiledStepExecutor {
     private func executeAssertion(step: SkillStep, hints: StepHints,
                                    stepIndex: Int, skillName: String,
                                    startTime: CFAbsoluteTime) -> StepResult {
-        let delayMs = (hints.observedDelayMs ?? 0) + Self.sleepBufferMs
+        let recordedMs = min(max(hints.observedDelayMs ?? 0, 0), Self.maxRecordedDelayMs)
+        let delayMs = recordedMs + max(Self.sleepBufferMs, 0)
         if delayMs > 0 {
-            usleep(UInt32(delayMs) * 1000)
+            usleep(UInt32(clamping: delayMs * 1000))
         }
 
         // Delegate to the normal StepExecutor for real OCR verification
@@ -237,6 +242,11 @@ final class CompiledStepExecutor {
             return mismatch(step: step, hints: hints, startTime: startTime)
         }
         let count = hints.scrollCount ?? 0
+        guard (0...ScrollingRead.maxScrolls).contains(count) else {
+            return StepResult(step: step, status: .failed,
+                              message: "Compiled scroll count \(count) is outside 0...\(ScrollingRead.maxScrolls)",
+                              durationSeconds: elapsed(startTime))
+        }
         let recorded = hints.scrollDirection ?? ScrollDirection.down.rawValue
         guard let direction = ScrollDirection(rawValue: recorded) else {
             return StepResult(step: step, status: .failed,

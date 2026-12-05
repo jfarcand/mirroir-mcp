@@ -14,12 +14,12 @@
  * the License.
  */
 // ABOUTME: Maps action type and arrivedVia pairs to markdown step text for SKILL.md.
-// ABOUTME: Pure formatting function with no side effects.
+// ABOUTME: Pure formatting; the step sentence itself comes from StepProseFormatter.
 
 import HelperLib
 
-/// Formats an exploration action into a markdown step string.
-/// Maps action types (tap, swipe, type, etc.) to their display format.
+/// Formats an exploration action into a markdown step string: cleans the
+/// label, then writes the step's prose with `StepProseFormatter`.
 enum ActionStepFormatter {
 
     /// Text cleanup rules loaded from `text-cleanup.md` in the skills repo.
@@ -88,24 +88,29 @@ enum ActionStepFormatter {
 
     /// Format an action step from actionType and arrivedVia.
     /// Returns nil if no action should be emitted (e.g. first screen with no arrivedVia).
+    static func format(actionType: String?, arrivedVia: String?) -> String? {
+        step(actionType: actionType, arrivedVia: arrivedVia).map {
+            StepProseFormatter.formatSimpleStep(key: $0.key, value: $0.value)
+        }
+    }
+
+    /// The step an exploration action replays as: its YAML type key and value.
+    /// Returns nil if no action should be emitted (e.g. first screen with no arrivedVia).
     ///
     /// Most actions require `arrivedVia` to specify the target element or value.
     /// Self-sufficient actions like `press_home` emit a step without arrivedVia.
-    static func format(actionType: String?, arrivedVia: String?) -> String? {
+    static func step(actionType: String?, arrivedVia: String?) -> (key: String, value: String)? {
         guard let actionType = actionType, !actionType.isEmpty else {
             // No action type: only emit if arrivedVia is present (default to tap)
             guard let rawVia = arrivedVia, !rawVia.isEmpty else { return nil }
             let via = cleanLabel(rawVia)
             guard !via.isEmpty else { return nil }
-            return "Tap \"\(via)\""
+            return ("tap", via)
         }
 
         // Self-sufficient actions that produce a step without arrivedVia
-        switch actionType {
-        case "press_home":
-            return "Press Home"
-        default:
-            break
+        if actionType == "press_home" {
+            return ("home", "")
         }
 
         // All remaining actions require arrivedVia
@@ -113,31 +118,6 @@ enum ActionStepFormatter {
         let arrivedVia = cleanLabel(rawVia)
         guard !arrivedVia.isEmpty else { return nil }
 
-        switch actionType {
-        case "tap":
-            return "Tap \"\(arrivedVia)\""
-        case "swipe":
-            return "swipe: \"\(arrivedVia)\""
-        case "type":
-            return "Type \"\(arrivedVia)\""
-        case "press_key":
-            return "Press **\(arrivedVia)**"
-        case "scroll_to":
-            return "Scroll until \"\(arrivedVia)\" is visible"
-        case "long_press":
-            return "long_press: \"\(arrivedVia)\""
-        case "remember":
-            return "Remember: \(arrivedVia)"
-        case "screenshot":
-            return "Screenshot: \"\(arrivedVia)\""
-        case "assert_visible":
-            return "Verify \"\(arrivedVia)\" is visible"
-        case "assert_not_visible":
-            return "Verify \"\(arrivedVia)\" is not visible"
-        case "open_url":
-            return "Open URL: \(arrivedVia)"
-        default:
-            return "Tap \"\(arrivedVia)\""
-        }
+        return (actionType, arrivedVia)
     }
 }

@@ -51,7 +51,6 @@ final class ScreenPlannerTests: XCTestCase {
         let plan = ScreenPlanner.buildPlan(
             classified: classified,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -74,7 +73,6 @@ final class ScreenPlannerTests: XCTestCase {
         let plan = ScreenPlanner.buildPlan(
             classified: classified,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -95,7 +93,6 @@ final class ScreenPlannerTests: XCTestCase {
         let plan = ScreenPlanner.buildPlan(
             classified: [topElement, midElement],
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -106,48 +103,36 @@ final class ScreenPlannerTests: XCTestCase {
             "Mid-screen element should have higher score")
     }
 
-    // MARK: - Scout Results
-
-    func testScoutNavigatedBoostsScore() {
-        let classified = [
-            navElement("About", y: 300, hasChevron: true),
-            navElement("General", y: 400, hasChevron: true),
-        ]
-
+    /// The element plan and the component plan score label length and
+    /// position with one rule, so the same text at the same height earns the
+    /// same signals in both, in the same order.
+    func testElementAndComponentPlansShareLabelAndPositionSignals() {
+        let shortMid = navElement("General", y: 450, hasChevron: true)
+        let longTop = navElement("This is a very long descriptive label text", y: 100, hasChevron: true)
         let plan = ScreenPlanner.buildPlan(
-            classified: classified,
-            visitedElements: [],
-            scoutResults: ["General": .navigated],
-            screenHeight: screenHeight
-        )
+            classified: [shortMid, longTop], visitedElements: [], screenHeight: screenHeight)
 
-        // Y-sorted: About (y=300) before General (y=400)
-        XCTAssertEqual(plan[0].point.text, "About")
-        // Scout-confirmed should have highest score
-        XCTAssertGreaterThan(plan[1].score, plan[0].score,
-            "Scout-confirmed navigation should have highest score")
+        XCTAssertEqual(plan.first { $0.point.text == "General" }?.reason,
+            "chevron +3, short +2, mid +1")
+        XCTAssertEqual(plan.first { $0.point.text.hasPrefix("This is") }?.reason,
+            "chevron +3, long -1")
+
+        let elements = [
+            TapPoint(text: "General", tapX: 100, tapY: 450, confidence: 0.9),
+            TapPoint(text: ">", tapX: 370, tapY: 450, confidence: 0.9),
+        ]
+        let classified = ElementClassifier.classify(elements, screenHeight: screenHeight)
+        let components = ComponentDetector.detect(
+            classified: classified, definitions: ComponentLoader.loadAll(),
+            screenHeight: screenHeight)
+        let componentPlan = ScreenPlanner.buildComponentPlan(
+            components: components, visitedElements: [], screenHeight: screenHeight)
+
+        let reason = componentPlan.first { $0.point.text == "General" }?.reason ?? ""
+        XCTAssertTrue(reason.hasSuffix("short +2, mid +1"),
+            "Component plan should end with the shared signals. Got: \(reason)")
     }
 
-    func testScoutNoChangePenalizesScore() {
-        let classified = [
-            navElement("Broken Link", y: 300, hasChevron: true),
-            navElement("Working Link", y: 400, hasChevron: false),
-        ]
-
-        let plan = ScreenPlanner.buildPlan(
-            classified: classified,
-            visitedElements: [],
-            scoutResults: ["Broken Link": .noChange],
-            screenHeight: screenHeight
-        )
-
-        // Y-sorted: Broken Link (y=300) before Working Link (y=400)
-        XCTAssertEqual(plan[0].point.text, "Broken Link")
-        XCTAssertLessThan(plan[0].score, 0,
-            "Scout noChange element should have negative score")
-        XCTAssertGreaterThan(plan[1].score, plan[0].score,
-            "Working link should score higher than broken link")
-    }
 
     // MARK: - Visited Elements
 
@@ -161,7 +146,6 @@ final class ScreenPlannerTests: XCTestCase {
         let plan = ScreenPlanner.buildPlan(
             classified: classified,
             visitedElements: ["General", "About"],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -184,7 +168,6 @@ final class ScreenPlannerTests: XCTestCase {
         let plan = ScreenPlanner.buildPlan(
             classified: classified,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -203,7 +186,6 @@ final class ScreenPlannerTests: XCTestCase {
         let plan = ScreenPlanner.buildPlan(
             classified: classified,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -222,7 +204,6 @@ final class ScreenPlannerTests: XCTestCase {
         let plan = ScreenPlanner.buildPlan(
             classified: classified,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -243,7 +224,6 @@ final class ScreenPlannerTests: XCTestCase {
         let plan = ScreenPlanner.buildPlan(
             classified: classified,
             visitedElements: [],
-            scoutResults: ["High": .navigated],
             screenHeight: screenHeight
         )
 
@@ -271,7 +251,6 @@ final class ScreenPlannerTests: XCTestCase {
         let plan = ScreenPlanner.buildPlan(
             classified: classified,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -296,13 +275,12 @@ final class ScreenPlannerTests: XCTestCase {
         let classified = ElementClassifier.classify(elements, screenHeight: screenHeight)
         let components = ComponentDetector.detect(
             classified: classified,
-            definitions: ComponentCatalog.definitions,
+            definitions: ComponentLoader.loadAll(),
             screenHeight: screenHeight
         )
         let plan = ScreenPlanner.buildComponentPlan(
             components: components,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -324,7 +302,6 @@ final class ScreenPlannerTests: XCTestCase {
         let plan = ScreenPlanner.buildPlan(
             classified: classified,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -353,7 +330,6 @@ final class ScreenPlannerTests: XCTestCase {
         let plan = ScreenPlanner.buildPlan(
             classified: classified,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 

@@ -138,12 +138,11 @@ target:
 /// which need no `target:` at all.
 #[test]
 fn web_and_ios_are_the_surfaces_a_block_opens() {
-    for kind in [TargetKind::Web, TargetKind::Ios] {
-        assert!(kind.runner_executes(), "{kind:?} opens a block");
-    }
+    assert_eq!(TargetKind::Web.block_surface(), Some(CaptureSurface::Web));
+    assert_eq!(TargetKind::Ios.block_surface(), Some(CaptureSurface::Ios));
     for kind in [TargetKind::Process, TargetKind::Http, TargetKind::Macos] {
         assert!(
-            !kind.runner_executes(),
+            kind.block_surface().is_none(),
             "{kind:?} names no executor a `target:` opens"
         );
     }

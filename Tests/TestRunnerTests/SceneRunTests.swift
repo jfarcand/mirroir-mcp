@@ -190,7 +190,7 @@ final class SceneRunTests: XCTestCase {
 
             - move: tap at 0.2,0.5
             """)
-        _ = try write("plain.yaml", "name: plain\napp: X\ndescription: d\nsteps:\n  - home\n")
+        _ = try write("plain.md", "---\nname: plain\napp: X\n---\n\n## Replay\n\n```yaml\nsteps:\n  - home\n```\n")
         let loaded = try SceneSkills.load(name: "reach", dirs: [tmpDir]).get()
         XCTAssertEqual(loaded.success, [.visible("GOAL")])
         guard case .failure(.notAGame) = SceneSkills.load(name: "plain", dirs: [tmpDir]) else {
@@ -255,7 +255,7 @@ final class SceneRunTests: XCTestCase {
     }
 
     func testASceneStepIsNeverRecorded() {
-        XCTAssertNotNil(MirroirMCP.recordProblem(.scene(skill: "reach", budget: budget)))
+        XCTAssertNotNil(RecordedStepRules.recordProblem(.scene(skill: "reach", budget: budget)))
     }
 
     // MARK: - Vision request

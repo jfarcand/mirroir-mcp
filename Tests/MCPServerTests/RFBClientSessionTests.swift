@@ -208,7 +208,7 @@ final class RFBClientSessionTests: XCTestCase {
         transport.deliver(RFBClientMessage.keyEvent(down: true, keysym: 0x31).serialized())
         let home = RecordingToolCaller.Call(
             tool: "press_key",
-            arguments: ["key": .string(ViewerInputBridge.homeShortcut), "modifiers": .array([.string("command")])],
+            arguments: ["key": .string(MirroringShortcutKeys.home), "modifiers": .array([.string("command")])],
             frameWindowSize: nil)
         XCTAssertTrue(waitUntil { self.caller.calls.contains(home) }, "Super+1 is Home, sent as iPhone Mirroring's Cmd+1")
         let typed = caller.calls.filter { $0.tool == "type_text" }.compactMap { $0.arguments["text"]?.asString() }
@@ -370,6 +370,23 @@ final class RFBClientSessionTests: XCTestCase {
 
         transport.deliver(RFBClientMessage.clientCutText("from the viewer").serialized())
         XCTAssertTrue(waitUntil { pasteboard.string() == "from the viewer" })
+    }
+
+    func testTheClipboardFollowsThePermissionPolicy() throws {
+        caller.forbidden = [ViewerHub.copyTool, ViewerInputBridge.pasteTool]
+        let pasteboard = MemoryPasteboard()
+        hub = ViewerFixtures.hub(stream: stream, caller: caller, pasteboard: pasteboard)
+        let (transport, client, _) = try connectedClient()
+        pasteboard.receiveFromPhone("from the phone")
+        // Several polls (50 ms each) pass; the copied text is never sent, so
+        // the first message the client reads is the frame it asks for.
+        usleep(300_000)
+        transport.deliver(request(incremental: false))
+        XCTAssertFalse(try client.update().isEmpty)
+
+        transport.deliver(RFBClientMessage.clientCutText("from the viewer").serialized())
+        XCTAssertTrue(waitUntil { self.hub.status.inputRefusal != nil })
+        XCTAssertEqual(pasteboard.string(), "from the phone", "the viewer's text never reached the pasteboard")
     }
 
     func testLeavingWithATouchHeldReleasesIt() throws {

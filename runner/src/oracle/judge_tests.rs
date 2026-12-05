@@ -29,6 +29,7 @@ use super::*;
 use crate::error::RunnerError;
 use crate::oracle::judge_profiles::SystemPrompt;
 use crate::oracle::llm_client::{ANTHROPIC_VERSION, ApiTarget, JUDGE_MAX_TOKENS};
+use crate::parser::drift_thresholds::RatioError;
 
 type TestResult = StdResult<(), Box<dyn StdError>>;
 
@@ -89,19 +90,18 @@ async fn read_request(sock: &mut TcpStream, request: &mut Vec<u8>) {
     }
 }
 
-fn judge_args(profile: &str) -> JudgeArgs {
-    JudgeArgs {
+fn judge_args(profile: &str) -> StdResult<JudgeArgs, RatioError> {
+    Ok(JudgeArgs {
         profile: profile.to_owned(),
         user_prompt_template_hash: user_prompt_template_hash(),
         response_selector: "[data-test=reply]".to_owned(),
-        pass_threshold: 0.8,
-        pass_threshold_tolerance: Some(0.05),
+        pass_threshold: UnitRatio::new(0.8)?,
+        pass_threshold_tolerance: Some(UnitRatio::new(0.05)?),
         expected_signal: Some("response correctly summarises the topic".to_owned()),
         response_drift: None,
-        response_text: None,
-        response_file: None,
+        response: None,
         drift_baseline_file: None,
-    }
+    })
 }
 
 fn stub_profile(name: &str, base_url: &str) -> JudgeProfile {
@@ -127,10 +127,9 @@ async fn judge_through(
     canned: &'static str,
 ) -> StdResult<(f64, String), Box<dyn StdError>> {
     let (port, server) = stub_server(canned).await?;
-    let base_url: &'static str =
-        Box::leak(format!("http://127.0.0.1:{port}/endpoint").into_boxed_str());
+    let base_url: &'static str = Box::leak(format!("http://127.0.0.1:{port}").into_boxed_str());
     let registry = JudgeRegistry::from_profiles(vec![target_profile("stub", base_url, api_target)]);
-    let outcome = run_judge(&registry, &judge_args("stub"), "Some response").await?;
+    let outcome = run_judge(&registry, &judge_args("stub")?, "Some response").await?;
     Ok((outcome.score, String::from_utf8(server.await?)?))
 }
 
@@ -147,6 +146,7 @@ async fn the_anthropic_client_speaks_the_messages_api() -> TestResult {
     let canned = r#"{"content":[{"type":"text","text":"0.85"}],"stop_reason":"end_turn"}"#;
     let (score, request) = judge_through(ApiTarget::Anthropic, canned).await?;
     assert!((score - 0.85).abs() < 1e-9);
+    assert!(request.starts_with("POST /v1/messages "), "{request}");
     let lower = request.to_ascii_lowercase();
     assert!(
         lower.contains(&format!("anthropic-version: {ANTHROPIC_VERSION}")),
@@ -180,6 +180,7 @@ async fn the_ollama_client_speaks_native_chat_without_streaming() -> TestResult 
     let canned = r#"{"message":{"role":"assistant","content":"0.6"},"done":true}"#;
     let (score, request) = judge_through(ApiTarget::Ollama, canned).await?;
     assert!((score - 0.6).abs() < 1e-9);
+    assert!(request.starts_with("POST /api/chat "), "{request}");
     let json = request_json(&request)?;
     assert_eq!(json["stream"], false);
     assert_eq!(json["messages"][0]["role"], "system");
@@ -191,10 +192,9 @@ async fn the_ollama_client_speaks_native_chat_without_streaming() -> TestResult 
 async fn run_judge_extracts_score_from_response() -> TestResult {
     let canned = r#"{"choices":[{"message":{"content":"0.95"}}]}"#;
     let (port, server) = stub_server(canned).await?;
-    let base_url: &'static str =
-        Box::leak(format!("http://127.0.0.1:{port}/v1/chat/completions").into_boxed_str());
+    let base_url: &'static str = Box::leak(format!("http://127.0.0.1:{port}").into_boxed_str());
     let registry = JudgeRegistry::from_profiles(vec![stub_profile("stub", base_url)]);
-    let outcome = run_judge(&registry, &judge_args("stub"), "Some response").await?;
+    let outcome = run_judge(&registry, &judge_args("stub")?, "Some response").await?;
     if (outcome.score - 0.95).abs() > 1e-9 {
         return Err(format!("wrong score: {}", outcome.score).into());
     }
@@ -203,13 +203,35 @@ async fn run_judge_extracts_score_from_response() -> TestResult {
 }
 
 #[tokio::test]
+async fn a_chat_completions_judge_posts_to_the_path_under_its_host() -> TestResult {
+    let canned = r#"{"choices":[{"message":{"content":"0.5"}}]}"#;
+    let (_, request) = judge_through(ApiTarget::OpenAi, canned).await?;
+    assert!(
+        request.starts_with("POST /v1/chat/completions "),
+        "{request}"
+    );
+    Ok(())
+}
+
+#[test]
+fn the_endpoint_is_the_host_and_the_protocol_path() {
+    let mut profile = target_profile("p", "https://api.anthropic.com/", ApiTarget::Anthropic);
+    assert_eq!(
+        profile.endpoint_url(),
+        "https://api.anthropic.com/v1/messages"
+    );
+    profile.base_url = "http://127.0.0.1:11434".to_owned();
+    profile.api_target = ApiTarget::Ollama;
+    assert_eq!(profile.endpoint_url(), "http://127.0.0.1:11434/api/chat");
+}
+
+#[tokio::test]
 async fn run_judge_sends_the_profile_system_prompt_before_the_user_prompt() -> TestResult {
     let canned = r#"{"choices":[{"message":{"content":"0.9"}}]}"#;
     let (port, server) = stub_server(canned).await?;
-    let base_url: &'static str =
-        Box::leak(format!("http://127.0.0.1:{port}/v1/chat/completions").into_boxed_str());
+    let base_url: &'static str = Box::leak(format!("http://127.0.0.1:{port}").into_boxed_str());
     let registry = JudgeRegistry::from_profiles(vec![stub_profile("stub", base_url)]);
-    run_judge(&registry, &judge_args("stub"), "Some response").await?;
+    run_judge(&registry, &judge_args("stub")?, "Some response").await?;
     let request = String::from_utf8(server.await?)?;
     let body = request
         .split("\r\n\r\n")
@@ -231,10 +253,9 @@ async fn run_judge_sends_the_profile_system_prompt_before_the_user_prompt() -> T
 async fn run_judge_tolerates_surrounding_whitespace_and_period() -> TestResult {
     let canned = r#"{"choices":[{"message":{"content":"  0.7.  "}}]}"#;
     let (port, server) = stub_server(canned).await?;
-    let base_url: &'static str =
-        Box::leak(format!("http://127.0.0.1:{port}/v1/chat/completions").into_boxed_str());
+    let base_url: &'static str = Box::leak(format!("http://127.0.0.1:{port}").into_boxed_str());
     let registry = JudgeRegistry::from_profiles(vec![stub_profile("stub", base_url)]);
-    let outcome = run_judge(&registry, &judge_args("stub"), "x").await?;
+    let outcome = run_judge(&registry, &judge_args("stub")?, "x").await?;
     if (outcome.score - 0.7).abs() > 1e-9 {
         return Err(format!("wrong score: {}", outcome.score).into());
     }
@@ -246,10 +267,9 @@ async fn run_judge_tolerates_surrounding_whitespace_and_period() -> TestResult {
 async fn run_judge_returns_decode_error_for_bad_score() -> TestResult {
     let canned = r#"{"choices":[{"message":{"content":"definitely not a number"}}]}"#;
     let (port, server) = stub_server(canned).await?;
-    let base_url: &'static str =
-        Box::leak(format!("http://127.0.0.1:{port}/v1/chat/completions").into_boxed_str());
+    let base_url: &'static str = Box::leak(format!("http://127.0.0.1:{port}").into_boxed_str());
     let registry = JudgeRegistry::from_profiles(vec![stub_profile("stub", base_url)]);
-    let res = run_judge(&registry, &judge_args("stub"), "x").await;
+    let res = run_judge(&registry, &judge_args("stub")?, "x").await;
     if !matches!(res, Err(RunnerError::Oracle(OracleError::Decode { .. }))) {
         return Err(format!("expected a decode error, got {res:?}").into());
     }
@@ -260,7 +280,7 @@ async fn run_judge_returns_decode_error_for_bad_score() -> TestResult {
 #[tokio::test]
 async fn run_judge_unknown_profile() -> TestResult {
     let registry = JudgeRegistry::default();
-    let res = run_judge(&registry, &judge_args("does-not-exist"), "x").await;
+    let res = run_judge(&registry, &judge_args("does-not-exist")?, "x").await;
     if !matches!(
         res,
         Err(RunnerError::Oracle(OracleError::UnknownProfile { .. }))
@@ -273,9 +293,9 @@ async fn run_judge_unknown_profile() -> TestResult {
 #[test]
 fn enforce_threshold_passes_within_tolerance() -> TestResult {
     let args = JudgeArgs {
-        pass_threshold: 0.9,
-        pass_threshold_tolerance: Some(0.05),
-        ..judge_args("stub")
+        pass_threshold: UnitRatio::new(0.9)?,
+        pass_threshold_tolerance: Some(UnitRatio::new(0.05)?),
+        ..judge_args("stub")?
     };
     let outcome = JudgeOutcome {
         score: 0.86,
@@ -288,9 +308,9 @@ fn enforce_threshold_passes_within_tolerance() -> TestResult {
 #[test]
 fn enforce_threshold_fails_below_tolerance() -> TestResult {
     let args = JudgeArgs {
-        pass_threshold: 0.9,
-        pass_threshold_tolerance: Some(0.05),
-        ..judge_args("stub")
+        pass_threshold: UnitRatio::new(0.9)?,
+        pass_threshold_tolerance: Some(UnitRatio::new(0.05)?),
+        ..judge_args("stub")?
     };
     let outcome = JudgeOutcome {
         score: 0.5,
@@ -321,7 +341,7 @@ fn parse_score_rejects_out_of_range() -> TestResult {
 #[tokio::test]
 async fn run_judge_rejects_template_hash_mismatch() -> TestResult {
     let registry = JudgeRegistry::default();
-    let mut args = judge_args("fast-ci");
+    let mut args = judge_args("fast-ci")?;
     args.user_prompt_template_hash = "sha256:stale-pinned-value".to_owned();
     let res = run_judge(&registry, &args, "x").await;
     if !matches!(

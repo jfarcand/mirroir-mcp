@@ -275,7 +275,7 @@ final class IconDetectorTests: XCTestCase {
         let zone = IconDetector.EmptyZone(yStart: 826, yEnd: 898)
 
         let result = IconDetector.interpolateEvenSpacing(
-            detected: detected, windowWidth: 410, zone: zone
+            detected: detected, windowWidth: 410, windowHeight: 898, zone: zone
         )
 
         XCTAssertEqual(result.count, 5,
@@ -294,7 +294,7 @@ final class IconDetectorTests: XCTestCase {
         let zone = IconDetector.EmptyZone(yStart: 826, yEnd: 898)
 
         let result = IconDetector.interpolateEvenSpacing(
-            detected: detected, windowWidth: 410, zone: zone
+            detected: detected, windowWidth: 410, windowHeight: 898, zone: zone
         )
 
         XCTAssertEqual(result.count, 1,
@@ -311,7 +311,7 @@ final class IconDetectorTests: XCTestCase {
         let zone = IconDetector.EmptyZone(yStart: 826, yEnd: 898)
 
         let result = IconDetector.interpolateEvenSpacing(
-            detected: detected, windowWidth: 410, zone: zone
+            detected: detected, windowWidth: 410, windowHeight: 898, zone: zone
         )
 
         XCTAssertEqual(result.count, 3,

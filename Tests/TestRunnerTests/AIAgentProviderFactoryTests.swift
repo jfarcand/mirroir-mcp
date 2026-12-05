@@ -177,36 +177,36 @@ extension AIAgentProviderTests {
 
     // MARK: - Provider Creation
 
-    @Test("createProvider returns AnthropicProvider for anthropic config")
+    @Test("createProvider returns the chat-completion provider for anthropic config")
     func createAnthropicProvider() {
         let config = AIAgentRegistry.builtInAgents["claude-opus-5-5"]!
         let provider = AIAgentRegistry.createProvider(config: config)
         #expect(provider != nil)
-        #expect(provider is AnthropicProvider)
+        #expect((provider as? ChatCompletionProvider)?.provider == .anthropic)
     }
 
-    @Test("createProvider returns OpenAIProvider for openai config")
+    @Test("createProvider returns the chat-completion provider for openai config")
     func createOpenAIProvider() {
         let config = AIAgentRegistry.builtInAgents["gpt-5.3"]!
         let provider = AIAgentRegistry.createProvider(config: config)
         #expect(provider != nil)
-        #expect(provider is OpenAIProvider)
+        #expect((provider as? ChatCompletionProvider)?.provider == .openai)
     }
 
-    @Test("createProvider returns OllamaProvider for ollama config")
+    @Test("createProvider returns the chat-completion provider for ollama config")
     func createOllamaProvider() {
         let config = AIAgentRegistry.resolve(name: "ollama:llama3")!
         let provider = AIAgentRegistry.createProvider(config: config)
         #expect(provider != nil)
-        #expect(provider is OllamaProvider)
+        #expect((provider as? ChatCompletionProvider)?.provider == .ollama)
     }
 
-    @Test("createProvider returns EmbacleProvider for embacle config")
+    @Test("createProvider returns the chat-completion provider for embacle config")
     func createEmbacleProvider() {
         let config = AIAgentRegistry.builtInAgents["embacle"]!
         let provider = AIAgentRegistry.createProvider(config: config)
         #expect(provider != nil)
-        #expect(provider is EmbacleProvider)
+        #expect((provider as? ChatCompletionProvider)?.provider == .embacle)
     }
 
     @Test("createProvider returns CommandProvider for command config")

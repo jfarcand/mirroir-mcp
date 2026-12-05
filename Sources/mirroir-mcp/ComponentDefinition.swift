@@ -162,15 +162,6 @@ enum ClickResult: String, Sendable {
             return false
         }
     }
-
-    /// Initialize from raw string, supporting legacy "navigates" and "toggles" values.
-    init(legacy rawValue: String) {
-        switch rawValue {
-        case "navigates": self = .pushesScreen
-        case "toggles": self = .mutatesInPlace
-        default: self = ClickResult(rawValue: rawValue) ?? .none
-        }
-    }
 }
 
 /// Exploration policy controlling how the BFS explorer treats this component.

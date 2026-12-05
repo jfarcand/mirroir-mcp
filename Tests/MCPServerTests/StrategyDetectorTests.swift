@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Unit tests for StrategyDetector: auto-detection of exploration strategy from target metadata.
-// ABOUTME: Covers explicit override, target type, app name matching, and default fallback.
+// ABOUTME: Covers explicit override, target profile, app name matching, and default fallback.
 
 import XCTest
 @testable import mirroir_mcp
@@ -25,7 +25,7 @@ final class StrategyDetectorTests: XCTestCase {
 
     func testExplicitOverrideMobile() {
         let result = StrategyDetector.detect(
-            targetType: "macos-app",
+            profile: MacOSAppTarget.profile,
             appName: "Reddit", explicitStrategy: "mobile")
         XCTAssertEqual(result, .mobile,
             "Explicit 'mobile' should override all other signals")
@@ -33,21 +33,21 @@ final class StrategyDetectorTests: XCTestCase {
 
     func testExplicitOverrideSocial() {
         let result = StrategyDetector.detect(
-            targetType: "iphone-mirroring",
+            profile: IPhoneMirroringTarget.profile,
             appName: "Settings", explicitStrategy: "social")
         XCTAssertEqual(result, .social)
     }
 
     func testExplicitOverrideDesktop() {
         let result = StrategyDetector.detect(
-            targetType: "iphone-mirroring",
+            profile: IPhoneMirroringTarget.profile,
             appName: "Settings", explicitStrategy: "desktop")
         XCTAssertEqual(result, .desktop)
     }
 
     func testInvalidExplicitOverrideFallsThrough() {
         let result = StrategyDetector.detect(
-            targetType: "iphone-mirroring",
+            profile: IPhoneMirroringTarget.profile,
             appName: "Settings", explicitStrategy: "invalid")
         XCTAssertEqual(result, .mobile,
             "Invalid explicit strategy should fall through to default detection")
@@ -57,14 +57,14 @@ final class StrategyDetectorTests: XCTestCase {
 
     func testGenericWindowDetectsDesktop() {
         let result = StrategyDetector.detect(
-            targetType: "macos-app",
+            profile: MacOSAppTarget.profile,
             appName: "Finder")
         XCTAssertEqual(result, .desktop)
     }
 
     func testIPhoneMirroringDefaultsMobile() {
         let result = StrategyDetector.detect(
-            targetType: "iphone-mirroring",
+            profile: IPhoneMirroringTarget.profile,
             appName: "Settings")
         XCTAssertEqual(result, .mobile)
     }
@@ -73,21 +73,21 @@ final class StrategyDetectorTests: XCTestCase {
 
     func testRedditAppNameDetectsSocial() {
         let result = StrategyDetector.detect(
-            targetType: "iphone-mirroring",
+            profile: IPhoneMirroringTarget.profile,
             appName: "Reddit")
         XCTAssertEqual(result, .social)
     }
 
     func testTikTokAppNameDetectsSocial() {
         let result = StrategyDetector.detect(
-            targetType: "iphone-mirroring",
+            profile: IPhoneMirroringTarget.profile,
             appName: "TikTok")
         XCTAssertEqual(result, .social)
     }
 
     func testAppNameIsCaseInsensitive() {
         let result = StrategyDetector.detect(
-            targetType: "iphone-mirroring",
+            profile: IPhoneMirroringTarget.profile,
             appName: "INSTAGRAM")
         XCTAssertEqual(result, .social)
     }
@@ -96,7 +96,7 @@ final class StrategyDetectorTests: XCTestCase {
 
     func testUnknownAppDefaultsToMobile() {
         let result = StrategyDetector.detect(
-            targetType: "iphone-mirroring",
+            profile: IPhoneMirroringTarget.profile,
             appName: "Calculator")
         XCTAssertEqual(result, .mobile)
     }

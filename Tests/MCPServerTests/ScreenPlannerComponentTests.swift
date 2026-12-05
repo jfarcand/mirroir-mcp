@@ -35,13 +35,12 @@ extension ScreenPlannerTests {
         let classified = ElementClassifier.classify(elements, screenHeight: screenHeight)
         let components = ComponentDetector.detect(
             classified: classified,
-            definitions: ComponentCatalog.definitions,
+            definitions: ComponentLoader.loadAll(),
             screenHeight: screenHeight
         )
         let plan = ScreenPlanner.buildComponentPlan(
             components: components,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -65,13 +64,12 @@ extension ScreenPlannerTests {
         let classified = ElementClassifier.classify(elements, screenHeight: screenHeight)
         let components = ComponentDetector.detect(
             classified: classified,
-            definitions: ComponentCatalog.definitions,
+            definitions: ComponentLoader.loadAll(),
             screenHeight: screenHeight
         )
         let plan = ScreenPlanner.buildComponentPlan(
             components: components,
             visitedElements: ["General"],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -139,7 +137,6 @@ extension ScreenPlannerTests {
         let plan = ScreenPlanner.buildComponentPlan(
             components: [comp1, comp2],
             visitedElements: ["O Activité"],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -159,13 +156,12 @@ extension ScreenPlannerTests {
         let classified = ElementClassifier.classify(elements, screenHeight: screenHeight)
         let components = ComponentDetector.detect(
             classified: classified,
-            definitions: ComponentCatalog.definitions,
+            definitions: ComponentLoader.loadAll(),
             screenHeight: screenHeight
         )
         let plan = ScreenPlanner.buildComponentPlan(
             components: components,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -187,7 +183,6 @@ extension ScreenPlannerTests {
         let plan = ScreenPlanner.buildPlan(
             classified: classified,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -207,7 +202,6 @@ extension ScreenPlannerTests {
         let plan = ScreenPlanner.buildPlan(
             classified: classified,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 
@@ -227,13 +221,12 @@ extension ScreenPlannerTests {
         let classified = ElementClassifier.classify(elements, screenHeight: screenHeight)
         let components = ComponentDetector.detect(
             classified: classified,
-            definitions: ComponentCatalog.definitions,
+            definitions: ComponentLoader.loadAll(),
             screenHeight: screenHeight
         )
         let plan = ScreenPlanner.buildComponentPlan(
             components: components,
             visitedElements: [],
-            scoutResults: [:],
             screenHeight: screenHeight
         )
 

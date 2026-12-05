@@ -105,6 +105,10 @@ final class ViewerInputBridge: @unchecked Sendable {
         lock.withLock { agentCalls -= 1 }
     }
 
+    /// The tool whose permission text pasted into the viewer needs: through
+    /// Universal Clipboard it reaches the phone as typed text would.
+    static let pasteTool = "type_text"
+
     /// Input that runs even behind an agent: it lifts a held touch or only
     /// touches the Mac's pasteboard.
     private static func alwaysRuns(_ action: ViewerInputAction) -> Bool {
@@ -172,27 +176,29 @@ final class ViewerInputBridge: @unchecked Sendable {
         // reaches the window without taking the Mac's front, where the
         // press_home family goes through the app's menu, which needs it.
         case .home:
-            report(pressShortcut(Self.homeShortcut))
+            report(pressShortcut(MirroringShortcutKeys.home))
         case .appSwitcher:
-            report(pressShortcut(Self.appSwitcherShortcut))
+            report(pressShortcut(MirroringShortcutKeys.appSwitcher))
         case .spotlight:
-            report(pressShortcut(Self.spotlightShortcut))
+            report(pressShortcut(MirroringShortcutKeys.spotlight))
         case .resume:
             report(caller.resume(admit: admission()))
         case .pasteboard(let text):
+            guard caller.permits(Self.pasteTool) else {
+                report(ViewerToolResult(
+                    text: "The viewer's copied text was not passed on: \(Self.pasteTool) is not allowed now "
+                        + "(permissions.json, or the owner's pause).",
+                    isError: true))
+                return
+            }
             if !pasteboard.replaceContents(with: text) {
                 report(ViewerToolResult(text: "The Mac's pasteboard refused the viewer's copied text.", isError: true))
             }
         }
     }
 
-    /// iPhone Mirroring's View menu shortcuts (Cmd+1, Cmd+2, Cmd+3).
-    static let homeShortcut = "1"
-    static let appSwitcherShortcut = "2"
-    static let spotlightShortcut = "3"
-
     private func pressShortcut(_ key: String) -> ViewerToolResult {
-        call("press_key", ["key": .string(key), "modifiers": .array([.string("command")])], nil)
+        call("press_key", ["key": .string(key), "modifiers": .array([.string(MirroringShortcutKeys.modifier)])], nil)
     }
 
     private func release(action: String) {
@@ -302,6 +308,10 @@ final class ViewerLoopToolCaller: ViewerToolCalling, @unchecked Sendable {
         }
     }
 
+    func permits(_ tool: String) -> Bool {
+        server.permits(tool)
+    }
+
     func resume(admit: @escaping @Sendable () -> Bool) -> ViewerToolResult {
         let bridge = self.bridge
         let outcome = loop.perform { () -> ViewerToolResult? in
@@ -332,8 +342,8 @@ final class ViewerLoopToolCaller: ViewerToolCalling, @unchecked Sendable {
         }
         // The overlay can give way to another screen, such as iPhone Mirroring
         // asking for the Mac's password, so only a connected session counts.
-        let deadline = Date().addingTimeInterval(TimeInterval(EnvConfig.resumeFromPausedUs) / 1_000_000)
-        while bridge.getState() != .connected, Date() < deadline { usleep(resumePollUs) }
+        let deadline = DispatchTime.now() + .microseconds(Int(EnvConfig.resumeFromPausedUs))
+        while bridge.getState() != .connected, DispatchTime.now() < deadline { usleep(resumePollUs) }
         guard bridge.getState() == .connected else {
             let next = mirroring.sessionBlock()
             return ViewerToolResult(

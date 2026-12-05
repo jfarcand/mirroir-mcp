@@ -31,9 +31,19 @@ steps:
   - <step>
 ```
 
-`${VAR}` and `${VAR:-default}` substitution runs over the raw YAML *before*
-parsing. POSIX semantics — unset or empty variables resolve to the default
-when one is given, else to the empty string.
+`${VAR}` and `${VAR:-default}` substitution runs after the YAML is parsed,
+over each string value, so a substituted value can never change the
+document's structure: a value holding `: `, `#` or a newline stays one
+string. POSIX semantics — unset or empty variables resolve to the default
+when one is given, else to the empty string. An environment entry whose name
+or value is not UTF-8 reads as unset.
+
+A name a `spawn:` step binds with `capture_stdout:` is the exception: its
+value exists only once the run reaches that step, so load-time substitution
+leaves `${name}` as written, and the steps after the spawn expand it when they
+run. Captured variables resolve in the runner-side steps — `spawn:`
+(`command`, `cwd`, `env` values), `kill:` (`cleanup`) and `http:` (`url`,
+`expect_body_contains`); a browser or `ios` step never sees them.
 
 In `--sample` mode the runner additionally exposes `${MIRROIR_SAMPLE_DIR}`
 so scenarios can reference baseline files relative to the sample directory.
@@ -87,33 +97,58 @@ cache's `.compose-manifest.json`. One seam gates them all
 ### `spawn`
 
 Start a subprocess. `command:` or `from: SAMPLE.md` is required; inline values
-win over manifest values when both are present.
+win over manifest values when both are present. The command is split with
+shell-words — quoting is honoured, but no shell runs, so signals reach the
+real process. Each subprocess leads its own process group: a `kill:`, a
+timeout, a failed run and Ctrl-C stop it together with everything it forked.
 
 ```yaml
 - spawn:
     id: server                       # required; later kill/assert_log/wait_port reference this id
     command: "java -jar foo.jar"     # required unless `from:` is set
-    from: SAMPLE.md                  # optional; pulls boot.command / cwd / env / timeout_s from SAMPLE.md
+    from: SAMPLE.md                  # optional; pulls boot.command / cwd / env from SAMPLE.md
     cwd: "samples/foo"               # optional; resolved relative to the sample dir in --sample mode
     env:                             # optional; merged with manifest env (inline wins per-key)
       SPRING_PROFILES_ACTIVE: ci
-    timeout_s: 60                    # optional ceiling on subprocess runtime
-    expect_exit: 0                   # optional required exit code (post-mortem check)
-    capture_stdout: var_name         # optional; capture stdout into a runner variable
 ```
 
-Errors: `DuplicateProcessId`, `SpawnMissingSource`, `ProcessSpawn`.
+A plain spawn leaves the process running in the background for later steps.
+A spawn that names any of the three fields below instead runs the command to
+its exit inside the step — a CLI under test, a setup command:
+
+```yaml
+- spawn:
+    id: tmpdir
+    command: "mktemp -d"
+    timeout_s: 30                    # killed with its group, and the step fails, past this (default 300)
+    expect_exit: 0                   # the exit code the step requires (default 0)
+    capture_stdout: tmpdir_path      # binds stdout, trailing newlines trimmed, as ${tmpdir_path}
+- kill: { id: tmpdir, cleanup: "rm -rf ${tmpdir_path}" }
+```
+
+`capture_stdout:` takes a variable name (`[A-Za-z_][A-Za-z0-9_]*`). An id may
+be reused once its process has exited or been killed; a live id is refused.
+
+Errors: `DuplicateProcessId`, `SpawnMissingSource`, `CommandLine`,
+`EmptyCommand`, `Spawn`, `Timeout`, `UnexpectedExit`, `LogPump`.
 
 ### `kill`
 
 Terminate a previously-spawned subprocess. Graceful: waits `grace_s` for
-natural exit, then SIGTERM, then SIGKILL.
+natural exit, then SIGTERMs its process group, waits `grace_s` again, then
+SIGKILLs the group. `cleanup:` runs once the process is gone — also when it
+had already exited — split like `command:`, with captured variables
+expanded; it must exit 0 within 60 s.
 
 ```yaml
-- kill: { id: server, grace_s: 5 }   # cleanup: optional shell command after exit
+- kill: { id: server, grace_s: 5, cleanup: "rm -rf ${tmpdir_path}" }
 ```
 
-Errors: `UnknownProcess`, `ProcessControl`.
+In a `boot_once` sample, a `kill:` of the live shared `session` id is a no-op,
+so scenarios stay portable between session-scoped and per-scenario runs; a
+`kill:` of any other id stops that process.
+
+Errors: `UnknownProcess`, `Control`, `LogPump`, `CleanupFailed`.
 
 ### `wait_port`
 
@@ -216,6 +251,13 @@ runner-side step before or after the web run instead.
 `remember:` is exempt: it records a note and drives nothing, so it is
 transparent to the web run and may sit anywhere outside an `ios` block — see
 [Annotation step](#annotation-step).
+
+The spec is bounded the way an `ios` block is: each web step earns 30 s, or its
+own longer ceiling (a `wait_for:` `timeout_s`, a `measure:` `max_seconds`), and
+the spec declares the sum with `test.setTimeout`. The `npx playwright test`
+invocation gets that budget once per browser plus five minutes for launch;
+past it, its process group is killed and the run fails with
+`PlaywrightError::Timeout`, carrying the tails of its stdout and stderr.
 
 ### `target`
 
@@ -429,7 +471,7 @@ no timing at all (`MeasureNotCaptured`).
     name: "first_token_latency"                     # key the latency is filed under
     action: "tap:send"                              # <verb>:<value> — tap|type|press_key|swipe|open_url|wait_visible
     until: "streaming-caret"                        # stops the clock when this becomes visible
-    max_seconds: 5                                  # optional ceiling; also the wait timeout
+    max_seconds: 5                                  # optional ceiling, at least 0.001; also the wait timeout
 ```
 
 `until` is optional when the action is itself a waiting verb. `wait_for` and
@@ -583,22 +625,24 @@ for the profile registry.
     profile: byte-stable                             # fast-ci | byte-stable | cheap-local
     user_prompt_template_hash: "sha256:abc123…"      # pinned; verified every run, hard-fails on mismatch
     response_selector: "[data-test=reply]"           # scraped from the live page into the captures attachment
-    pass_threshold: 0.85
-    pass_threshold_tolerance: 0.05                   # optional; effective = threshold - tolerance
+    pass_threshold: 0.85                             # in [0, 1]
+    pass_threshold_tolerance: 0.05                   # optional, in [0, 1) and below pass_threshold; effective = threshold - tolerance
     expected_signal: "summary covers transports"     # human-readable; not load-bearing
     response_text: "…"                               # optional: overrides the scrape
-    response_file: "${MIRROIR_SAMPLE_DIR}/captured.txt"   # optional: overrides the scrape
+    response_file: "${MIRROIR_SAMPLE_DIR}/captured.txt"   # optional: overrides the scrape; never with response_text
     response_drift:                                  # optional; the innermost drift layer
-      max_levenshtein_pct: 0.15                      # overrides response_levenshtein_pct for this step
+      max_levenshtein_pct: 0.15                      # in [0, 1]; overrides response_levenshtein_pct for this step
     drift_baseline_file: "${MIRROIR_SAMPLE_DIR}/baselines/judge.txt"   # optional; overrides last-green
 ```
 
-The response resolves in this order: `response_text`, then `response_file`,
-then the page. A judge step placed after the scenario's web run compiles a
+The response comes from `response_text` or `response_file` — a step naming
+both is refused when the scenario loads — and otherwise from the page. A
+threshold outside `[0, 1]`, or a tolerance that reaches the threshold (every
+score would pass), is refused the same way. A judge step placed after the scenario's web run compiles a
 scrape of `response_selector` at its own position in the flow; the text is
 filed under the step's index in the `mirroir-captures` attachment and read back
 by the post-hook. A judge step with none of the three available fails with
-`OracleError::Decode` naming the selector it wanted.
+`OracleError::NoResponseSource` naming the selector it wanted.
 
 Every judge step feeds the scenario's drift session: its score and its response
 are recorded in `.harness/last-green.json` on a green run, and compared against
@@ -611,8 +655,9 @@ threshold hierarchy for `response_levenshtein_pct`. Under `mirroir-run accept`
 the baseline file is rewritten with what the run judged rather than read — see
 [drift-and-accept.md](drift-and-accept.md).
 
-Errors: `OracleError::{UnknownProfile, MissingApiKey, Transport, Decode,
-BelowThreshold, TemplateMismatch, ThresholdUnspecified}`.
+Errors: `OracleError::{UnknownProfile, MissingApiKey, Transport, ProviderStatus,
+ReplyNotJson, Decode, NoResponseSource, BelowThreshold, TemplateMismatch,
+ThresholdUnspecified}`.
 
 ### `cross_surface`
 

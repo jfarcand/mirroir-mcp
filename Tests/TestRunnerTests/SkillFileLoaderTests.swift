@@ -139,14 +139,15 @@ final class SkillFileLoaderTests: XCTestCase {
         XCTAssertEqual(type, "teleport")
     }
 
-    func testSkillMdWithoutCompiledFileIsRefused() throws {
+    func testSkillMdWithNeitherCompiledFileNorReplayBlockIsRefused() throws {
         let path = try write("login.md", loginMd)
 
         XCTAssertThrowsError(try SkillFileLoader.load(filePath: path)) { error in
-            guard case SkillFileLoaderError.notCompiled(let failed) = error else {
-                return XCTFail("expected notCompiled, got \(error)")
+            guard case SkillFileLoaderError.noReplaySteps(let failed) = error else {
+                return XCTFail("expected noReplaySteps, got \(error)")
             }
             XCTAssertEqual(failed, path)
+            XCTAssertTrue(error.localizedDescription.contains("## Replay"))
             XCTAssertTrue(error.localizedDescription.contains("record_step"))
         }
     }
@@ -232,7 +233,7 @@ final class SkillFileLoaderTests: XCTestCase {
     func testBareNameResolvesASkillMd() throws {
         let path = try write("login.md", loginMd)
 
-        let (resolved, ambiguous) = MirroirMCP.resolveSkill(name: "login", dirs: [tmpDir])
+        let (resolved, ambiguous) = SkillLibrary.resolveSkill(name: "login", dirs: [tmpDir])
 
         XCTAssertEqual(resolved, path)
         XCTAssertTrue(ambiguous.isEmpty)

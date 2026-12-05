@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Defaults of serve's public mode: the public port, the TLS file locations, connection limits and the reload cadence.
-// ABOUTME: Split from TimingConstants.swift to stay under the 500-line limit.
+// ABOUTME: The serve* and tls* settings read these through EnvConfig.
 
 /// Public-mode defaults. Settings keys of the same name are read through `EnvConfig`.
 extension TimingConstants {

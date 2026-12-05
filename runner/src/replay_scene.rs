@@ -25,7 +25,7 @@ use crate::compile::report::ReporterOutcome;
 use crate::compile::report_error::ReportError;
 use crate::error::{Result, RunnerError};
 use crate::oracle::drift_session::DriftSession;
-use crate::oracle::thresholds::DriftMetric;
+use crate::parser::drift_thresholds::DriftMetric;
 use crate::parser::step::{SceneArgs, SkillStep};
 use crate::scene_error::SceneError;
 
