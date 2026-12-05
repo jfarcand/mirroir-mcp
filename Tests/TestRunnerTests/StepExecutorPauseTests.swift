@@ -26,11 +26,14 @@ private final class StateRecordingDescriber: ScreenDescribing, @unchecked Sendab
     let bridge: StubBridge
     var result: ScreenDescriber.DescribeResult?
     var statesAtRead: [WindowState] = []
+    /// After this many reads the session pauses, as when the phone is picked up.
+    var pauseAfterReads: Int?
 
     init(bridge: StubBridge) { self.bridge = bridge }
 
     func describe(settleTimeoutUs: UInt32?) -> ScreenDescriber.DescribeResult? {
         statesAtRead.append(bridge.getState())
+        if statesAtRead.count == pauseAfterReads { bridge.state = .paused }
         return result
     }
 }
@@ -99,5 +102,46 @@ final class StepExecutorPauseTests: XCTestCase {
         XCTAssertFalse(StepExecutor.freesPause(.waitFor(label: "OK", timeoutSeconds: nil)))
         XCTAssertFalse(StepExecutor.freesPause(.assertVisible(label: "OK")))
         XCTAssertFalse(StepExecutor.freesPause(.screenshot(label: "s")))
+        XCTAssertFalse(StepExecutor.freesPause(.tap(label: "@134,400")), "a point is refused, not freed")
+        XCTAssertTrue(StepExecutor.freesPause(.scene(
+            skill: "s", budget: SceneBudget(maxFrames: 1, maxTokens: 1, maxSeconds: 1))))
+        XCTAssertTrue(StepExecutor.freesPause(.repeatUntil(
+            check: ScreenCheck(label: "Done", visible: true), maxIterations: 2, body: .swipe(direction: "up"))))
+    }
+
+    func testADryRunPressesNothing() {
+        bridge.state = .paused
+        let dry = StepExecutor(
+            bridge: bridge, input: input, describer: describer, capture: StubCapture(),
+            config: StepExecutorConfig(waitForTimeoutSeconds: 1, settlingDelayMs: 0,
+                                       screenshotDir: NSTemporaryDirectory(), dryRun: true))
+        XCTAssertNil(dry.pauseRefusal(before: .tap(label: "Météo")))
+        XCTAssertTrue(input.ensureConnectedCalls.isEmpty)
+    }
+
+    /// A pause during a repeat is freed before the next check reads the screen.
+    func testARepeatFreesAPauseThatComesDuringTheLoop() {
+        describer.pauseAfterReads = 1
+        let result = executor.execute(
+            step: .repeatUntil(check: ScreenCheck(label: "Done", visible: true), maxIterations: 2, body: .swipe(direction: "up")),
+            stepIndex: 0, skillName: "t")
+        XCTAssertFalse(describer.statesAtRead.contains(.paused), "\(describer.statesAtRead)")
+        XCTAssertFalse(input.ensureConnectedCalls.isEmpty)
+        XCTAssertEqual(result.status, .failed, "Done never shows: the loop runs out")
+    }
+
+    func testACompiledTapFreesThePauseBeforeReadingTheScreen() {
+        bridge.state = .paused
+        let compiled = CompiledStepExecutor(
+            bridge: bridge, input: input, describer: describer, capture: StubCapture(),
+            config: StepExecutorConfig(waitForTimeoutSeconds: 1, settlingDelayMs: 0,
+                                       screenshotDir: NSTemporaryDirectory(), dryRun: false))
+        let hints = StepHints(compiledAction: .tap, tapX: 40, tapY: 120, matchStrategy: nil,
+                              observedDelayMs: nil, scrollCount: nil, scrollDirection: nil)
+        _ = compiled.execute(step: .tap(label: "Météo"),
+                             compiledStep: CompiledStep(index: 0, type: "tap", label: "Météo", hints: hints),
+                             stepIndex: 0, skillName: "t")
+        XCTAssertEqual(input.ensureConnectedCalls, ["tap"])
+        XCTAssertFalse(describer.statesAtRead.contains(.paused), "\(describer.statesAtRead)")
     }
 }

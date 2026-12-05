@@ -157,16 +157,19 @@ enum InlineStepRunner {
     }
 
     /// Run one step on `executor` behind the checks every step of a run
-    /// passes: driving mode first, then the blocked-app check. The actions a
-    /// condition, repeat or measure runs pass the same checks.
+    /// passes: a paused session freed first, so the checks judge the live screen
+    /// the step acts on, then driving mode, then the blocked-app check. The
+    /// actions a condition, repeat or measure runs pass the same checks.
     static func runStep(
         _ step: SkillStep, index: Int, executor: StepExecutor, policy: PermissionPolicy
     ) -> StepResult {
         executor.actionGuard = { action in
-            drivingStop(action, executor: executor, policy: policy)
+            executor.pauseStop(before: action)
+                ?? drivingStop(action, executor: executor, policy: policy)
                 ?? blockedTap(action, executor: executor, policy: policy)
         }
-        return drivingStop(step, executor: executor, policy: policy)
+        return executor.pauseStop(before: step)
+            ?? drivingStop(step, executor: executor, policy: policy)
             ?? blockedTap(step, executor: executor, policy: policy)
             ?? executor.execute(step: step, stepIndex: index, skillName: runName)
     }
