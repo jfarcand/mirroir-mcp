@@ -106,6 +106,26 @@ enum SpotlightDetector {
         return normalize(searchFieldText(query) ?? query)
     }
 
+    /// The names a search-field completion holds: the query, then the result's
+    /// title unless it is the word for open ("Wallet — Portefeuille" holds both,
+    /// "Q Horloge - Ouvrir" only the query). The field puts spaces around its
+    /// dash, so a hyphen inside a name ("Coca-Cola") splits nothing. Nil for
+    /// text that is no completion.
+    static func completionNames(_ text: String) -> [String]? {
+        let field = searchFieldText(text) ?? text
+        let parts = field
+            .replacingOccurrences(of: completionSeparator, with: "\n", options: .regularExpression)
+            .split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard parts.count == 2 else { return nil }
+        return openWords.contains(SystemPhrases.fold(parts[1])) ? [parts[0]] : parts
+    }
+
+    /// The search field's separator between the query and its completion: an
+    /// en or em dash, or a hyphen with spaces around it.
+    private static let completionSeparator = #"\s*[–—]\s*|\s+-\s+"#
+
     /// Text that indicates Spotlight search overlay is still visible: the
     /// top-hit headings and `## Spotlight Overlay` in `system-phrases.md`.
     static var indicators: [String] {

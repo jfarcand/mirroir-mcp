@@ -160,7 +160,9 @@ extension InputSimulation {
         // Return opens the top hit, which was not matched to the name: the app it
         // is must pass the same check the name did, or a blocked app opens under
         // a partial name.
-        if let policy = launchPolicy, let refused = BlockedAppTapGuard.refusedTopHit(in: results, policy: policy) {
+        if let policy = launchPolicy, let height = bridge.getWindowInfo()?.size.height,
+           let refused = BlockedAppTapGuard.refusedTopHit(
+               in: results, windowHeight: Double(height), policy: policy) {
             DebugLog.log("launchApp", "top hit '\(refused.app)' refused for '\(name)'")
             _ = menuBridge.triggerMenuAction(menu: "View", item: "Spotlight")
             return "Spotlight's top result for '\(name)' is '\(refused.app)', so Return was not pressed. "

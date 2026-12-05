@@ -217,10 +217,12 @@ enum InlineStepRunner {
                 target: .label(text), bridge: executor.bridge, describer: executor.describer, policy: policy)
         case .pressKey(let key, _):
             refusal = BlockedAppTapGuard.returnRefusal(
-                pressesReturn: BlockedAppTapGuard.pressesReturn(key: key), describer: executor.describer, policy: policy)
+                pressesReturn: BlockedAppTapGuard.pressesReturn(key: key), bridge: executor.bridge,
+                describer: executor.describer, policy: policy)
         case .type(let text):
             refusal = BlockedAppTapGuard.returnRefusal(
-                pressesReturn: BlockedAppTapGuard.typesReturn(text), describer: executor.describer, policy: policy)
+                pressesReturn: BlockedAppTapGuard.typesReturn(text), bridge: executor.bridge,
+                describer: executor.describer, policy: policy)
         default: return nil
         }
         guard let refusal else { return nil }
