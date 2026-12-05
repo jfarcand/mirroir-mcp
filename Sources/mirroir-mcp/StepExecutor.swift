@@ -187,6 +187,10 @@ final class StepExecutor {
             return StepResult(step: step, status: .failed, message: refusal,
                               durationSeconds: elapsed(startTime))
         }
+        if let refusal = pauseRefusal(before: step) {
+            return StepResult(step: step, status: .failed, message: refusal,
+                              durationSeconds: elapsed(startTime))
+        }
 
         let result: StepResult
 
