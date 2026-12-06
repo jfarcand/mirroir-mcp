@@ -127,7 +127,7 @@ jobs:
         with:
           ref: runner-v${{ needs.version.outputs.version }}
 
-      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: dtolnay/rust-toolchain@1.120.0
         with:
           targets: ${{ matrix.target }}
 
@@ -187,7 +187,7 @@ jobs:
         with:
           ref: runner-v${{ needs.version.outputs.version }}
 
-      - uses: dtolnay/rust-toolchain@1.100.0
+      - uses: dtolnay/rust-toolchain@1.120.0
 
       - name: Download artifacts
         uses: actions/download-artifact@v8
