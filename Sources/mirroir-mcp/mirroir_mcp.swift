@@ -31,6 +31,10 @@ struct MirroirMCP {
         // two do not take screen capture from each other (carnet#58).
         ExecutablePathIsolation.isolateIfShared()
 
+        // Each build keeps Vision's compiled text model in its own cache
+        // folder, so another build's read never evicts it (carnet#128).
+        VisionModelCacheIsolation.isolate()
+
         // The binary a stuck text recognizer re-runs to read in a fresh process.
         FreshProcessTextReader.executablePath = Bundle.main.executablePath
 

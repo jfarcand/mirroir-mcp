@@ -60,10 +60,13 @@ struct AppleVisionTextRecognizer: Sendable {
     /// machine where that path stays broken, at the cost of speed.
     ///
     /// None of that helps once the compiled model this process loaded has been
-    /// removed from its cache (`~/Library/Caches/<executable>/com.apple.e5rt.e5bundlecache`):
+    /// removed from its cache (`~/Library/Caches/<process name>/com.apple.e5rt.e5bundlecache`):
     /// every request in the process then fails with the same `e5rtError` within
     /// milliseconds, whatever the device or handler, while a new process reads
     /// the same image normally (carnet#90, measured on macOS 27.2.1). A
+    /// different build compiling into the same folder removes it
+    /// (carnet#128), which `VisionModelCacheIsolation` prevents by giving each
+    /// build its own folder; a cache cleared by hand still does. A
     /// long-running server would stay blind, so the last step reads the image
     /// in a fresh process.
     private func perform(on image: CGImage) throws -> [RecognizedTextLine] {
