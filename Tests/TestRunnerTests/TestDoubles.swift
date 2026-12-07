@@ -117,7 +117,15 @@ final class StubInput: InputProviding, @unchecked Sendable {
     }
     /// What `ensureConnected` answers: nil for a connected target, else the refusal.
     var ensureConnectedResult: String?
-    func ensureConnected(tag: String) -> String? { ensureConnectedResult }
+    /// The tag of every `ensureConnected` call, in order.
+    var ensureConnectedCalls: [String] = []
+    /// The bridge a successful `ensureConnected` reconnects, as freeing a pause does.
+    var resumes: StubBridge?
+    func ensureConnected(tag: String) -> String? {
+        ensureConnectedCalls.append(tag)
+        if ensureConnectedResult == nil { resumes?.state = .connected }
+        return ensureConnectedResult
+    }
     func launchApp(name: String) -> String? {
         launchAppCalls.append(name)
         return launchAppResult

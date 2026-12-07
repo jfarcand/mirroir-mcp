@@ -58,6 +58,11 @@ extension StepExecutor {
         let step = SkillStep.repeatUntil(check: check, maxIterations: maxIterations, body: body)
         var runs = 0
         while true {
+            // A pause during the loop would make the check read the overlay.
+            if let refusal = pauseRefusal(before: body) {
+                return StepResult(step: step, status: .failed, message: refusal,
+                                  durationSeconds: elapsed(startTime))
+            }
             guard let screen = describer.describe() else {
                 return StepResult(step: step, status: .failed, message: captureFailureMessage(),
                                   durationSeconds: elapsed(startTime))

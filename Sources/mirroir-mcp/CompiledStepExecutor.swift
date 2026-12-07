@@ -66,6 +66,11 @@ final class CompiledStepExecutor {
         if let stepType = step.aiOnlyStepType {
             return .notEvaluated(step, stepType: stepType)
         }
+        // A compiled step reads the screen before its tap or scroll as a live one does.
+        if let refusal = normalExecutor.pauseRefusal(before: step) {
+            return StepResult(step: step, status: .failed, message: refusal,
+                              durationSeconds: CFAbsoluteTimeGetCurrent() - startTime)
+        }
 
         guard let hints = compiledStep.hints else {
             // Nothing was recorded to replay it from, so the step runs live, as

@@ -79,11 +79,23 @@ enum SessionEscapeRegistry {
         ResumeOverlayEscape(),
     ]
 
+    /// Interstitials no plugin presses anything on. "iPhone in Use" and "Unlock
+    /// Your iPhone" carry a Connect button that would take over an iPhone in the
+    /// user's hand; a Mac prompt's OK would answer it for them. The other
+    /// user-only screens stay open to the plugins: a dialog no phrase names (the
+    /// camera trap) reads as `clearOnMac`, and its OK is what frees the session.
+    static let untouchedMoves: Set<SessionBlockMove> = [.lockIPhone, .unlockIPhone, .approveOnMac, .unlockMac]
+
     /// Run the first applicable plugin against the current interruption.
-    /// Returns true if a plugin recognized the state and acted.
+    /// Returns true if a plugin recognized the state and acted. An interstitial
+    /// in `untouchedMoves` is left for the user.
     static func attemptEscape(
         bridge: any WindowBridging, click: (CGPoint) -> Void, tag: String
     ) -> Bool {
+        if let block = (bridge as? MenuActionCapable)?.sessionBlock(), untouchedMoves.contains(block.move) {
+            DebugLog.log(tag, "escape: '\(block.move)' needs the user; nothing pressed")
+            return false
+        }
         for plugin in plugins
         where plugin.attemptEscape(bridge: bridge, click: click, tag: tag) {
             return true

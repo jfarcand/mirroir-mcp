@@ -84,6 +84,44 @@ final class SessionEscapeTests: XCTestCase {
         XCTAssertEqual(bridge.state, .connected)
     }
 
+    /// "iPhone in Use" carries a Connect button: clicking it would take over an
+    /// iPhone the user is holding, so no plugin presses anything on it.
+    func testRegistryLeavesIPhoneInUseAlone() {
+        for move in [SessionBlockMove.lockIPhone, .unlockIPhone] {
+            let bridge = StubBridge()
+            bridge.state = .paused
+            bridge.pausedButtonPoint = CGPoint(x: 1520, y: 701)
+            bridge.block = SessionBlock(quoted: ["iPhone in Use", "[Connect]"], move: move)
+            bridge.connectOnResume = true
+            var clicks: [CGPoint] = []
+
+            let acted = SessionEscapeRegistry.attemptEscape(
+                bridge: bridge, click: { clicks.append($0) }, tag: "test")
+
+            XCTAssertFalse(acted, "\(move)")
+            XCTAssertTrue(clicks.isEmpty, "\(move): no click on Connect")
+            XCTAssertEqual(bridge.pressResumeCount, 0, "\(move): no AX press either")
+            XCTAssertEqual(bridge.state, .paused)
+        }
+    }
+
+    /// A dialog no phrase names reads as `clearOnMac`; its OK is still clicked,
+    /// because that click is what frees the camera trap.
+    func testRegistryStillClicksAnUnnamedDialog() {
+        let bridge = StubBridge()
+        bridge.state = .paused
+        bridge.pausedButtonPoint = CGPoint(x: 205, y: 515)
+        bridge.block = SessionBlock(quoted: ["iPhone camera is not available from Mac", "[OK]"],
+                                    move: .clearOnMac)
+        var clicks: [CGPoint] = []
+
+        let acted = SessionEscapeRegistry.attemptEscape(
+            bridge: bridge, click: { clicks.append($0) }, tag: "test")
+
+        XCTAssertTrue(acted)
+        XCTAssertEqual(clicks, [CGPoint(x: 205, y: 515)])
+    }
+
     // MARK: - ResumeOverlayEscape
 
     func testResumeOverlayEscapePressesResume() {
