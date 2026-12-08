@@ -36,13 +36,16 @@ final class ScreenCapture: Sendable {
     private let bridge: any WindowBridging
     private let windowImages: any WindowImageProviding
     private let stats: CaptureStats
+    private let displayAsleep: @Sendable () -> Bool
 
     init(bridge: any WindowBridging,
          windowImages: any WindowImageProviding = ScreenCaptureKitProvider(),
-         stats: CaptureStats = .shared) {
+         stats: CaptureStats = .shared,
+         displayAsleep: @escaping @Sendable () -> Bool = DisplaySleep.everyDisplayIsAsleep) {
         self.bridge = bridge
         self.windowImages = windowImages
         self.stats = stats
+        self.displayAsleep = displayAsleep
     }
 
     /// Capture the target window returning both screenshot data and window info.
@@ -68,6 +71,14 @@ final class ScreenCapture: Sendable {
         case .unavailable(let reason):
             stats.recordFallback(reason)
             sckFailure = reason
+        }
+
+        // A sleeping display composites no window, so the CLI fallback has
+        // nothing to read either; say so instead of blaming the window's position.
+        if displayAsleep() {
+            DebugLog.log("ScreenCapture", "no fallback: every display is asleep")
+            stats.recordMiss(.displayAsleep(sckFailure))
+            return nil
         }
 
         // Fallback to the screencapture CLI, which cannot see another Space. A

@@ -43,6 +43,10 @@ enum DoctorCaptureCheck {
         let dimensions = windowSize.map { "\(Int($0.width))x\(Int($0.height))" } ?? "unknown size"
         guard let result else {
             let detail = miss.map { "no frame captured: \($0.explanation)" } ?? "no frame captured"
+            if let miss, case .displayAsleep = miss {
+                return DoctorCheck(name: name, status: .failed, detail: detail,
+                                   fixHint: CaptureHealthLine.wakeTheDisplay + ", then run doctor again.")
+            }
             return DoctorCheck(name: name, status: .failed, detail: detail,
                                fixHint: "Screen Recording is on but capture returned nothing: \(restart)")
         }

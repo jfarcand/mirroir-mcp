@@ -41,6 +41,11 @@ enum ScreenReadFailure {
             return "\(what) '\(targetName)' is not running, so there is no screen to read. "
                 + "The user must open iPhone Mirroring. " + AgentInstruction.waitForUser
         case .connected, .paused, .noWindow:
+            if let miss = capture.miss, case .displayAsleep = miss {
+                return "\(what) The capture returned no image: \(miss.explanation). "
+                    + "The user must wake the Mac's display, and unlock the Mac if it is locked. "
+                    + AgentInstruction.waitForUser
+            }
             if capture.screenRecordingGranted == false {
                 return "\(what) Screen Recording is not granted, so the screen cannot be read. "
                     + PermissionGuidance.hint(.screenRecording, grantee: capture.grantee) + " "

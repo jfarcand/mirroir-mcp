@@ -99,7 +99,7 @@ final class CaptureStatsTests: XCTestCase {
         let stats = CaptureStats()
         let bridge = ActivationRecordingBridge(windowID: 7)
         let capture = ScreenCapture(
-            bridge: bridge, windowImages: FixedProvider(reply: .windowNotShareable), stats: stats)
+            bridge: bridge, windowImages: FixedProvider(reply: .windowNotShareable), stats: stats, displayAsleep: { false })
 
         XCTAssertNil(capture.captureWithInfo())
 
@@ -127,7 +127,7 @@ final class CaptureStatsTests: XCTestCase {
     func testARegionIsNeverCapturedWhileTheTargetIsNotInFront() {
         let bridge = ActivationRecordingBridge(windowID: 0)
         let capture = ScreenCapture(
-            bridge: bridge, windowImages: FixedProvider(reply: .image(Data([0x89]))), stats: CaptureStats())
+            bridge: bridge, windowImages: FixedProvider(reply: .image(Data([0x89]))), stats: CaptureStats(), displayAsleep: { false })
 
         XCTAssertFalse(bridge.isFrontmost())
         XCTAssertNil(capture.captureWithInfo())
@@ -142,11 +142,35 @@ final class CaptureStatsTests: XCTestCase {
         let stats = CaptureStats()
         let capture = ScreenCapture(
             bridge: ActivationRecordingBridge(windowID: 7),
-            windowImages: FixedProvider(reply: .windowNotShareable), stats: stats)
+            windowImages: FixedProvider(reply: .windowNotShareable), stats: stats, displayAsleep: { false })
 
         XCTAssertNil(capture.captureWithInfo())
 
         XCTAssertEqual(stats.lastMiss(), .targetNotInFront(.windowNotShareable))
+    }
+
+    /// A sleeping display composites no window: the capture names it, and
+    /// never brings the target forward for a fallback that cannot work.
+    func testANoImageReadWhileEveryDisplaySleepsNamesTheSleep() {
+        let stats = CaptureStats()
+        let bridge = ActivationRecordingBridge(windowID: 0)
+        let capture = ScreenCapture(
+            bridge: bridge, windowImages: FixedProvider(reply: .failed("-3811")), stats: stats,
+            displayAsleep: { true })
+
+        XCTAssertNil(capture.captureWithInfo())
+
+        XCTAssertEqual(stats.lastMiss(), .displayAsleep(.noWindowID))
+        XCTAssertEqual(bridge.activationCount, 0, "nothing is activated while the display sleeps")
+    }
+
+    func testAnImageWhileTheDisplaySleepsIsStillUsed() {
+        let png = Data([0x89, 0x50])
+        let capture = ScreenCapture(
+            bridge: ActivationRecordingBridge(windowID: 7), windowImages: FixedProvider(reply: .image(png)),
+            stats: CaptureStats(), displayAsleep: { true })
+
+        XCTAssertEqual(capture.captureWithInfo()?.data, png)
     }
 
     func testAnImageClearsTheLastMiss() {

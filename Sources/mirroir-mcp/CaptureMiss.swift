@@ -29,6 +29,9 @@ enum CaptureMiss: Equatable, Sendable {
     case targetNotInFront(WindowShotFailure)
     /// ScreenCaptureKit gave no image, and `screencapture` gave none either.
     case screencaptureFailed(WindowShotFailure)
+    /// ScreenCaptureKit gave no image while every display was asleep: no
+    /// window can be captured until a display wakes, so no fallback runs.
+    case displayAsleep(WindowShotFailure)
 
     /// One clause for a health or doctor line.
     var explanation: String {
@@ -41,6 +44,9 @@ enum CaptureMiss: Equatable, Sendable {
         case .screencaptureFailed(let failure):
             return "ScreenCaptureKit returned no image (\(failure.rawValue)), "
                 + "and the screencapture fallback returned none either"
+        case .displayAsleep(let failure):
+            return "ScreenCaptureKit returned no image (\(failure.rawValue)) because the Mac's display "
+                + "is asleep, and nothing can be captured until it wakes"
         }
     }
 }
@@ -54,6 +60,10 @@ enum CaptureHealthLine {
     static func line(captureMs: Int, captured: Bool, miss: CaptureMiss?,
                      screenRecordingGranted: Bool?, grantee: HostApp.Grantee?) -> String {
         if captured { return "[ok] Screen capture working (\(captureMs) ms)" }
+        if let miss, case .displayAsleep = miss {
+            return "[FAIL] Screen capture returned no image: " + miss.explanation
+                + ". " + wakeTheDisplay + ", then run check_health again."
+        }
         guard screenRecordingGranted == true, let miss else {
             return "[FAIL] Screen capture failed — "
                 + PermissionGuidance.hint(.screenRecording, grantee: grantee)
@@ -68,8 +78,13 @@ enum CaptureHealthLine {
         case .screencaptureFailed:
             return base + " If Screen Recording was just turned on, "
                 + PermissionGuidance.restart(grantee) + "."
+        case .displayAsleep:
+            return base + " " + wakeTheDisplay + ", then run check_health again."
         }
     }
+
+    /// What the user does about a sleeping display.
+    static let wakeTheDisplay = "Wake the Mac's display (and unlock the Mac if it is locked)"
 
     /// Whether Screen Recording is granted to this process; nil where the
     /// pre-check is not available (before macOS 15).

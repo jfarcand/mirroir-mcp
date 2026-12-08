@@ -16,6 +16,7 @@
 // ABOUTME: Keeps the Mac's display awake while a run acts on the mirror: tool calls, test/compile/record runs, recordings.
 // ABOUTME: One reference-counted IOKit assertion (PreventUserIdleDisplaySleep), the same one `caffeinate -d` holds.
 
+import CoreGraphics
 import Foundation
 import HelperLib
 import IOKit.pwr_mgt
@@ -77,6 +78,24 @@ final class DisplayAwake: @unchecked Sendable {
         enter(reason: reason)
         defer { leave() }
         return try body()
+    }
+}
+
+/// Whether the Mac's displays are asleep.
+enum DisplaySleep {
+
+    /// The most displays asked for: more than a Mac drives.
+    static let maxDisplays: UInt32 = 32
+
+    /// True when every online display is asleep. macOS composites no window
+    /// then, so ScreenCaptureKit lists no display and captures nothing (measured
+    /// on macOS 27.2.1: -3811 while asleep, and an image behind the lock screen
+    /// once the display woke). A Mac with no display listed counts as awake.
+    static func everyDisplayIsAsleep() -> Bool {
+        var ids = [CGDirectDisplayID](repeating: 0, count: Int(maxDisplays))
+        var count: UInt32 = 0
+        guard CGGetOnlineDisplayList(maxDisplays, &ids, &count) == .success, count > 0 else { return false }
+        return ids.prefix(Int(count)).allSatisfy { CGDisplayIsAsleep($0) != 0 }
     }
 }
 

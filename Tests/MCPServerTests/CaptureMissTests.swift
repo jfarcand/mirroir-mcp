@@ -87,6 +87,41 @@ final class CaptureHealthLineTests: XCTestCase {
         XCTAssertFalse(line.contains(PermissionGuidance.hint(.screenRecording, grantee: grantee)), line)
     }
 
+    /// Measured on macOS 27.2.1 with the display asleep: ScreenCaptureKit lists
+    /// no display and fails with -3811, and the line used to say "bring iPhone
+    /// Mirroring to the front".
+    func testASleepingDisplayIsNamedWhateverTheGrantSays() {
+        for granted in [true, false, nil] as [Bool?] {
+            let line = CaptureHealthLine.line(
+                captureMs: 900, captured: false, miss: .displayAsleep(.captureError),
+                screenRecordingGranted: granted, grantee: grantee)
+
+            XCTAssertTrue(line.hasPrefix("[FAIL] Screen capture returned no image: "), line)
+            XCTAssertTrue(line.contains("the Mac's display is asleep"), line)
+            XCTAssertTrue(line.hasSuffix(CaptureHealthLine.wakeTheDisplay + ", then run check_health again."), line)
+            XCTAssertFalse(line.contains("Bring iPhone Mirroring to the front"), line)
+        }
+    }
+
+    func testAReadFailureWhileTheDisplaySleepsAsksToWakeIt() {
+        let message = ScreenReadFailure.message(
+            "Could not read the screen.", targetName: "iPhone Mirroring", state: .paused,
+            capture: CaptureDiagnosis(screenRecordingGranted: true, miss: .displayAsleep(.captureError),
+                                      grantee: grantee))
+
+        XCTAssertTrue(message.contains("the Mac's display is asleep"), message)
+        XCTAssertTrue(message.contains("The user must wake the Mac's display"), message)
+        XCTAssertTrue(message.hasSuffix(AgentInstruction.waitForUser), message)
+    }
+
+    func testDoctorAsksToWakeTheDisplayNotARestart() {
+        let check = DoctorCaptureCheck.verdict(nil, windowSize: nil, grantee: grantee,
+                                               miss: .displayAsleep(.timedOut))
+
+        XCTAssertEqual(check.fixHint, CaptureHealthLine.wakeTheDisplay + ", then run doctor again.")
+        XCTAssertTrue(check.detail.contains("(timeout)"), check.detail)
+    }
+
     func testAFailedFallbackWithTheGrantInPlaceSuggestsTheRestart() {
         let line = CaptureHealthLine.line(
             captureMs: 900, captured: false, miss: .screencaptureFailed(.windowNotShareable),
