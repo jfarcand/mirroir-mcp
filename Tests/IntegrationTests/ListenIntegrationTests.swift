@@ -69,7 +69,31 @@ final class ListenIntegrationTests: XCTestCase {
         }
     }
 
-    func testSilenceIsReportedAsSilence() {
+    /// Most seconds to wait for speech a previous test started to finish playing.
+    private let quietWaitLimit: Double = 30
+    /// Length of each probe recording while waiting for quiet.
+    private let quietProbeSeconds: Double = 1
+
+    /// Wait until FakeMirroring plays nothing: a sentence another test asked for can
+    /// outlast that test's own recording on a slow runner and leak into this one.
+    private func waitForQuiet() throws {
+        let pid = try XCTUnwrap(bridge.findProcess()?.processIdentifier, "FakeMirroring is not running")
+        let rule = ListenStopRule.fromSettings
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("quiet-\(UUID().uuidString).caf")
+        defer { try? FileManager.default.removeItem(at: file) }
+        var waited: Double = 0
+        while waited < quietWaitLimit {
+            let reply = ScreenCaptureKitAudio().captureAudio(
+                pid: pid, seconds: quietProbeSeconds, stopRule: rule, to: file)
+            guard case .recorded(let peak, _, _) = reply else { return XCTFail("expected a recording, got \(reply)") }
+            if peak < rule.silencePeak { return }
+            waited += quietProbeSeconds
+        }
+        XCTFail("FakeMirroring still played sound after \(quietWaitLimit) s")
+    }
+
+    func testSilenceIsReportedAsSilence() throws {
+        try waitForQuiet()
         let outcome = AudioListener.listen(
             bridge: bridge, seconds: 2, language: "en-US",
             capturer: ScreenCaptureKitAudio(), transcriber: OnDeviceTranscriber())
