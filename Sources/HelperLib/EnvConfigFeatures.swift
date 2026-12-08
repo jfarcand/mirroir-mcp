@@ -446,10 +446,17 @@ extension EnvConfig {
 
     /// Bundle ID of the process that draws notification banners. Its
     /// display-sized overlay window over the target means a banner is up, so a
-    /// click waits for it to clear instead of landing on the banner.
+    /// click waits for it to clear instead of landing on the banner; its
+    /// Accessibility tree holds the banners the notification tools read.
     public static var notificationCenterBundleID: String {
         readString("notificationCenterBundleID", envVar: "MIRROIR_NOTIFICATION_CENTER_BUNDLE_ID",
                    default: "com.apple.notificationcenterui")
+    }
+
+    /// The folder where macOS keeps the notifications the iPhone delivered.
+    public static var iphoneNotificationStore: String {
+        readString("iphoneNotificationStore", envVar: "MIRROIR_IPHONE_NOTIFICATION_STORE",
+                   default: IPhoneNotificationStore.defaultRoot)
     }
 
     /// launch_app on iPhone Mirroring opens the app from Mac Spotlight's

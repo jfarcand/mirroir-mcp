@@ -61,6 +61,7 @@ public struct ToolTraits: Sendable, Equatable {
         "classify_screen":    .reads,
         "get_notes":          .reads(closedWorld: true),
         "listen":             .reads,
+        "notifications":      .reads,
         "tap":                .changes,
         "swipe":              .changes,
         "drag":               .changes,
@@ -92,6 +93,7 @@ public struct ToolTraits: Sendable, Equatable {
         "generate_skill":     .changes,
         "run_steps":          .changes,
         "save_note":          .changes(destructive: false, closedWorld: true),
+        "open_notification":  .changes(destructive: false),
     ]
 
     /// The names of the tools whose traits satisfy `predicate`.

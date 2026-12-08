@@ -161,6 +161,8 @@ enum OperatingManual {
         - What is said rather than written (a reel's narration, a voice message): start it \
         playing, then `listen`, passing the iPhone's language as `language` (for example \
         `fr-CA`). It returns the words heard; silence means nothing played.
+        - A push that just arrived (a message, a code): `notifications` lists the iPhone's \
+        banners showing on the Mac for a few seconds; `open_notification` opens one.
 
         ## Acting
 

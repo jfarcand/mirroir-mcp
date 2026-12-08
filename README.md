@@ -74,7 +74,7 @@ What your agent does once stays: an exploration becomes a skill, and a skill com
 
 ## The framework
 
-- **[Tools](docs/tools.md).** 45 MCP tools: tap, type, swipe, read the screen, listen, and `run_steps` for a sequence in one call.
+- **[Tools](docs/tools.md).** 47 MCP tools: tap, type, swipe, read the screen, listen, and `run_steps` for a sequence in one call.
 - **[Skills](docs/skills-and-ci.md#skills).** Markdown your agent follows; `generate_skill` writes them by exploring an app.
 - **[Compiled replay](docs/compiled-skills.md).** `mirroir test` replays a skill with no AI in the loop.
 - **[mirroir-run](docs/mirroir-run.md).** One scenario across iPhone, browser and HTTP, with a `DRIFT` verdict.

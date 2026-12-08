@@ -45,6 +45,7 @@ The harness reports what it saw and did; you decide what it means. A tool that s
 - A value OCR can misread (a code, a URL, a long text): select it on the phone, or focus its field and pass `select_all: true`, then `read_clipboard` returns it exactly.
 - `screenshot` is for what text cannot tell: images, colors, layout. Its reply states the image's pixel size. To tap something only the image shows, give `tap` its position in the image as `x` and `y` with `image_size`.
 - What is said rather than written (a reel's narration, a voice message): start it playing, then `listen`, passing the iPhone's language as `language` (for example `fr-CA`). It returns the words heard; silence means nothing played.
+- A push that just arrived (a message, a code): `notifications` lists the iPhone's banners showing on the Mac for a few seconds; `open_notification` opens one.
 
 ## Acting
 
