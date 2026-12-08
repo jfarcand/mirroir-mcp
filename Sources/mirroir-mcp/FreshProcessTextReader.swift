@@ -14,10 +14,11 @@
  * the License.
  */
 // ABOUTME: Reads the text in an image by running this binary's `recognize-text` command in a new process.
-// ABOUTME: The recovery for a process whose Vision model was removed from its cache, where every in-process read fails.
+// ABOUTME: The way out for a process whose own Vision read failed, is slow, or is held behind one that is.
 
 import CoreGraphics
 import Foundation
+import HelperLib
 import ImageIO
 import UniformTypeIdentifiers
 
@@ -29,8 +30,8 @@ enum FreshProcessReadError: Error, CustomStringConvertible, Equatable {
     case imageNotWritten
     /// The child could not be started.
     case launchFailed(String)
-    /// The child ran longer than `FreshProcessTextReader.timeoutSeconds`.
-    case timedOut
+    /// The child ran longer than it may (`FreshProcessTextReader.timeout(for:)`).
+    case timedOut(seconds: Int)
     /// The child exited with a non-zero status; `message` is its stderr tail.
     case childFailed(status: Int32, message: String)
     /// The child's output was not the JSON `recognize-text` prints.
@@ -41,29 +42,39 @@ enum FreshProcessReadError: Error, CustomStringConvertible, Equatable {
         case .noExecutable: return "no mirroir executable to run"
         case .imageNotWritten: return "the image could not be written for the child process"
         case .launchFailed(let reason): return "the child process could not start: \(reason)"
-        case .timedOut: return "the child process took longer than \(Int(FreshProcessTextReader.timeoutSeconds)) s"
+        case .timedOut(let seconds): return "the child process took longer than \(seconds) s"
         case .childFailed(let status, let message): return "the child process exited \(status): \(message)"
         case .unreadableOutput: return "the child process printed no readable lines"
         }
     }
 }
 
-/// Runs `<this binary> recognize-text <png>` and decodes the lines it prints.
+/// Runs `<this binary> recognize-text --level <level> <png>` and decodes the lines it prints.
 enum FreshProcessTextReader {
 
     /// The binary to run, set by the entry point. Nil in a test host, where the
     /// running executable is not mirroir and must never be launched.
     nonisolated(unsafe) static var executablePath: String?
 
-    /// How long the child may take. A process whose Vision model is not yet in
-    /// the cache compiles it first, which took 45-56 s on macOS 27.2.1.
-    static let timeoutSeconds: TimeInterval = 120
+    /// How long a child reading at `level` may take. An accurate child whose
+    /// Vision model is not yet in the cache compiles it first.
+    static func timeout(for level: OCRLevel) -> TimeInterval {
+        switch level {
+        case .fast: return TimingConstants.ocrFastChildTimeoutSeconds
+        case .accurate: return TimingConstants.ocrAccurateCompileTimeoutSeconds
+        }
+    }
 
-    /// Read `image` in a new process.
+    /// The child's command line for reading the image at `path` at `level`.
+    static func arguments(imagePath path: String, level: OCRLevel) -> [String] {
+        [RecognizeTextCommand.commandName, RecognizeTextCommand.levelOption, level.rawValue, path]
+    }
+
+    /// Read `image` in a new process at `level`.
     ///
     /// - Throws: `FreshProcessReadError` when there is no binary to run, the
     ///   child fails or times out, or its output cannot be decoded.
-    static func read(_ image: CGImage) throws -> [RecognizedTextLine] {
+    static func read(_ image: CGImage, level: OCRLevel) throws -> [RecognizedTextLine] {
         guard let executablePath else { throw FreshProcessReadError.noExecutable }
         let imageURL = FileManager.default.temporaryDirectory
             .appendingPathComponent("mirroir-ocr-\(UUID().uuidString).png")
@@ -74,16 +85,17 @@ enum FreshProcessTextReader {
         var environment = ProcessInfo.processInfo.environment
         environment[ExecutablePathIsolation.isolatedEnvironmentKey] = "1"
         let started = DispatchTime.now()
+        let timeoutSeconds = Int(timeout(for: level))
         let outcome = ChildProcess.run(executable: URL(fileURLWithPath: executablePath),
-                                       arguments: [RecognizeTextCommand.commandName, imageURL.path],
-                                       environment: environment, timeoutSeconds: Int(timeoutSeconds))
+                                       arguments: arguments(imagePath: imageURL.path, level: level),
+                                       environment: environment, timeoutSeconds: timeoutSeconds)
         let elapsedMs = (DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000
         let stdout: Data
         switch outcome {
         case .cannotStart(let reason):
             throw FreshProcessReadError.launchFailed(reason)
         case .timedOut:
-            throw FreshProcessReadError.timedOut
+            throw FreshProcessReadError.timedOut(seconds: timeoutSeconds)
         case .exited(let status, let output, let errors):
             guard status == 0 else {
                 throw FreshProcessReadError.childFailed(
@@ -94,7 +106,7 @@ enum FreshProcessTextReader {
         guard let lines = try? JSONDecoder().decode([RecognizedTextLine].self, from: stdout) else {
             throw FreshProcessReadError.unreadableOutput
         }
-        DebugLog.persist("OCR", "fresh-process read: \(lines.count) lines in \(elapsedMs)ms")
+        DebugLog.persist("OCR", "fresh-process \(level.rawValue) read: \(lines.count) lines in \(elapsedMs)ms")
         return lines
     }
 

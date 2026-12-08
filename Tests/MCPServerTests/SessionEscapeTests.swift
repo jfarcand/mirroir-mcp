@@ -84,10 +84,26 @@ final class SessionEscapeTests: XCTestCase {
         XCTAssertEqual(bridge.state, .connected)
     }
 
+    /// "Unlock Your iPhone" shows on a locked iPhone: its Connect reconnects it
+    /// (iPhone 16, 2026-12-07), so it is clicked like any dialog button.
+    func testRegistryPressesConnectOnUnlockYourIPhone() {
+        let bridge = StubBridge()
+        bridge.state = .paused
+        bridge.pausedButtonPoint = CGPoint(x: 1517, y: 693)
+        bridge.block = SessionBlock(quoted: ["Unlock Your iPhone", "[Connect]"], move: .unlockIPhone)
+        var clicks: [CGPoint] = []
+
+        let acted = SessionEscapeRegistry.attemptEscape(
+            bridge: bridge, click: { clicks.append($0) }, tag: "test")
+
+        XCTAssertTrue(acted)
+        XCTAssertEqual(clicks, [CGPoint(x: 1517, y: 693)])
+    }
+
     /// "iPhone in Use" carries a Connect button: clicking it would take over an
     /// iPhone the user is holding, so no plugin presses anything on it.
     func testRegistryLeavesIPhoneInUseAlone() {
-        for move in [SessionBlockMove.lockIPhone, .unlockIPhone] {
+        for move in [SessionBlockMove.lockIPhone] {
             let bridge = StubBridge()
             bridge.state = .paused
             bridge.pausedButtonPoint = CGPoint(x: 1520, y: 701)

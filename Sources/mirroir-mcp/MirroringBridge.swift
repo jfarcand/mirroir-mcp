@@ -140,13 +140,24 @@ final class MirroringBridge: Sendable {
             // like a closed one unless the window list is asked.
             return probe.hasMinimizedWindow(pid: pid) ? .minimized : .noWindow
         }
-        return MirroringWindowResolver.state(of: window) {
+        return MirroringWindowResolver.state(of: window, frameIsBlank: {
             let windowID = MirroringWindowResolver.windowInfo(
                 pid: pid, axWindow: window, windowList: probe.windowList())?.windowID ?? 0
             let blank = probe.frameIsBlank(windowID: windowID)
             DebugLog.log("state", "unlabeled controls only; frame blank=\(blank)")
             return blank
-        }
+        }, frameVerdict: { frameVerdict(pid: pid, window: window) })
+    }
+
+    /// What the frame of the window shows, read by OCR, when Accessibility
+    /// reads no window for `pid` (GitHub #101).
+    private func frameVerdict(pid: pid_t, window: MirroringAXWindow) -> MirroringWindowResolver.FrameVerdict {
+        guard let info = MirroringWindowResolver.windowInfo(
+            pid: pid, axWindow: window, windowList: probe.windowList()) else { return .unreadable }
+        let verdict = MirroringWindowResolver.frameVerdict(
+            lines: probe.frameText(window: info), windowHeight: Double(info.size.height))
+        DebugLog.log("state", "Accessibility reads no window; its frame reads as \(verdict)")
+        return verdict
     }
 
     /// Press the resume control of the paused overlay.
@@ -190,6 +201,16 @@ final class MirroringBridge: Sendable {
     func sessionBlock() -> SessionBlock? {
         guard let pid = processID else {
             return wasQuit ? SessionBlock(quoted: [], move: .reopenAfterQuit) : nil
+        }
+        // Accessibility reads no window: the frame decides, read once here.
+        // A locked Mac is asked first; it makes every window unreadable.
+        if let window = probe.mainWindow(pid: pid), !window.isWindow {
+            if probe.isMacScreenLocked() { return SessionBlock(quoted: [], move: .unlockMac) }
+            switch frameVerdict(pid: pid, window: window) {
+            case .live: return probe.isAppHidden(pid: pid) ? SessionBlock(quoted: [], move: .showMirroring) : nil
+            case .interstitial(let block): return block
+            case .unreadable: return SessionBlock(quoted: [], move: .reopenMirroring)
+            }
         }
         let state = getState()
         // Measured on macOS 26.5: a hidden app still shows live frames, and a

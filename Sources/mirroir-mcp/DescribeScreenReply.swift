@@ -111,8 +111,11 @@ enum DescribeScreenReply {
                 + "interruption, not the app. Nothing was pressed to resume it.")
         }
         lines.append("")
-        lines.append("_meta: ocr_time_ms=\(result.ocrTimeMs) recognition_level=\(EnvConfig.ocrRecognitionLevel) element_count=\(result.elements.count)"
+        lines.append("_meta: ocr_time_ms=\(result.ocrTimeMs) "
+            + "recognition_level=\(result.textReading?.level.rawValue ?? EnvConfig.ocrRecognitionLevel) "
+            + "element_count=\(result.elements.count)"
             + DescribeScreenFilter.sourceCounts(result.elements, truncated: result.treeTruncated)
+            + (result.textReading?.fallback.map { " ocr_fallback=\"\($0)\"" } ?? "")
             + (result.ocrFailure == nil ? "" : " ocr_status=failed")
             + (result.screenBlank ? " screen_blank=true" : "")
             + (result.visionUsage.map {

@@ -373,6 +373,27 @@ public enum TimingConstants {
     /// Whether to enable language correction during OCR text recognition.
     public static let ocrLanguageCorrection: Bool = true
 
+    /// How long a tool waits for one in-process Vision read before reading in
+    /// a fresh process instead. A warm read takes well under a second; a cold
+    /// one compiles Vision's model first (45-56 s on macOS 27.2.1), and a
+    /// stuck compiler service never answers (GitHub #103).
+    public static let ocrReadTimeoutSeconds: Double = 15
+
+    /// How long an accurate read may take to compile Vision's text model on a
+    /// build's first read (45-56 s measured on macOS 27.2.1): the bound of an
+    /// accurate fresh-process read, and how long a CLI run waits for the compile
+    /// it started, since a process that exits mid-compile loses the work.
+    public static let ocrAccurateCompileTimeoutSeconds: Double = 120
+
+    /// How long a read waits for one already running before it gives up on
+    /// this process: a healthy read takes well under a second, so only a
+    /// parked one is still running after this.
+    public static let ocrBusyGraceSeconds: Double = 2
+
+    /// How long a fresh process may take to read at the fast level, which
+    /// compiles no model (0.09 s measured during another process's compile).
+    public static let ocrFastChildTimeoutSeconds: Double = 30
+
     /// Minimum screenshot pixel width for OCR. Images narrower than this are
     /// upscaled before text recognition so Apple Vision can resolve small labels.
     /// 600 ensures "Smaller" zoom mode (~424px @2x) is upscaled to match

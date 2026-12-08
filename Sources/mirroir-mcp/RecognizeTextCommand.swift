@@ -22,54 +22,77 @@ import ImageIO
 
 /// Reads the text in an image file.
 ///
-/// Usage: `mirroir-mcp recognize-text <image>`
+/// Usage: `mirroir-mcp recognize-text [--level fast|accurate] <image>`
 enum RecognizeTextCommand {
 
     /// The word after `mirroir-mcp`.
     static let commandName = "recognize-text"
 
+    /// The option naming the recognition level.
+    static let levelOption = "--level"
+
     static var usage: String {
         """
-            Usage: mirroir-mcp \(commandName) <image>
+            Usage: mirroir-mcp \(commandName) [\(levelOption) fast|accurate] <image>
 
             Reads the text in <image> (PNG or JPEG) with Apple Vision, using the OCR
             settings in settings.json, and prints one JSON array of lines: text,
-            normalized bounding box (origin bottom-left) and confidence. mirroir
-            runs it itself when its own text recognition stops working.
+            normalized bounding box (origin bottom-left) and confidence. \(levelOption)
+            overrides ocrRecognitionLevel. mirroir runs it itself when its own text
+            recognition fails, is slow, or is held behind a read that is.
             """
     }
 
-    /// The image path from a command line.
+    /// What a command line asks for: the image, and the level when one is named.
+    struct Request: Equatable {
+        let imagePath: String
+        let level: OCRLevel?
+    }
+
+    /// The request a command line makes.
     ///
-    /// - Throws: `CLIArgumentError` for no path, an option, or a second argument.
-    static func parseArguments(_ args: [String]) throws -> String {
-        guard let path = args.first else {
+    /// - Throws: `CLIArgumentError` for no path, an unknown option or level,
+    ///   or a second path.
+    static func parseArguments(_ args: [String]) throws -> Request {
+        var level: OCRLevel?
+        var rest = args[...]
+        if rest.first == levelOption {
+            rest = rest.dropFirst()
+            guard let name = rest.first else { throw CLIArgumentError.missingValue(flag: levelOption) }
+            guard let named = OCRLevel(rawValue: name) else {
+                throw CLIArgumentError.invalidValue(flag: levelOption, value: name, expected: "fast or accurate")
+            }
+            level = named
+            rest = rest.dropFirst()
+        }
+        guard let path = rest.first else {
             throw CLIArgumentError.missingArgument("an image path", command: commandName)
         }
         if path.hasPrefix("-") { throw CLIArgumentError.unknownOption(path, command: commandName) }
-        guard args.count == 1 else {
-            throw CLIArgumentError.unexpectedArgument(args[1], command: commandName)
+        guard rest.count == 1 else {
+            throw CLIArgumentError.unexpectedArgument(rest[rest.startIndex + 1], command: commandName)
         }
-        return path
+        return Request(imagePath: path, level: level)
     }
 
     /// Read the image and print its lines. Returns 0, or 1 when the image
     /// cannot be loaded or Vision fails.
     static func run(arguments: [String]) -> Int32 {
-        let path: String
+        let request: Request
         do {
-            path = try parseArguments(arguments)
+            request = try parseArguments(arguments)
         } catch {
             fputs("Error: \(error.localizedDescription)\n", stderr)
             return CLIDispatch.usageExitCode
         }
+        let path = request.imagePath
         guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
             fputs("Error: cannot read an image at \(path)\n", stderr)
             return 1
         }
         do {
-            let lines = try AppleVisionTextRecognizer().inProcessLines(in: image)
+            let lines = try AppleVisionTextRecognizer().inProcessLines(in: image, level: request.level ?? .configured)
             let data = try JSONEncoder().encode(lines)
             try FileHandle.standardOutput.write(contentsOf: data)
             return 0

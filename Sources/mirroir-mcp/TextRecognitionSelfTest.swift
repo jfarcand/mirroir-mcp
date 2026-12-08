@@ -79,7 +79,7 @@ enum TextRecognitionSelfTest {
 
     /// Draw `probeText` in black on white — maximum contrast, no dependency on
     /// whatever happens to be on the device's screen.
-    private static func renderProbeImage() -> CGImage? {
+    static func renderProbeImage() -> CGImage? {
         let width = Int(imageSize.width)
         let height = Int(imageSize.height)
         guard let context = CGContext(

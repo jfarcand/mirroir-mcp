@@ -66,8 +66,9 @@ enum SessionBlockMove: String, Sendable, CaseIterable, Codable {
             return "This needs the user: lock the iPhone (press its side button), then retry. "
                 + "iPhone Mirroring connects only while the iPhone is locked."
         case .unlockIPhone:
-            return "This needs the user: unlock the iPhone once with its passcode (needed after "
-                + "a restart), lock it again, then retry. A passcode is never typed for them."
+            return "Connect was pressed and the screen stayed, so this needs the user: unlock the "
+                + "iPhone once with its passcode (needed after a restart), lock it again, then "
+                + "retry. A passcode is never typed for them."
         case .pressConnect:
             return "Press Connect or Try Again in the mirroring window once, then retry. If the "
                 + "same screen comes back, the iPhone is unlocked or out of range."
@@ -95,9 +96,15 @@ enum SessionBlockMove: String, Sendable, CaseIterable, Codable {
             return "This needs the user: show iPhone Mirroring again (click its icon in the Dock), "
                 + "then retry. A hidden window can still be read, but input sent to it is lost."
         case .reopenMirroring:
-            return "Accessibility cannot read the iPhone Mirroring window, so whether it is "
+            // The restart sentence rests on one report (GitHub #101, macOS 27.0.1):
+            // after a WindowServer crash, Accessibility returned the application
+            // element for every app's windows until the Mac was restarted.
+            return "Accessibility cannot read the iPhone Mirroring window, and its frame shows "
+                + "neither the iPhone's status bar nor a known interruption, so whether it is "
                 + "connected cannot be told; a screenshot shows what it displays. This needs the "
-                + "user: quit and reopen iPhone Mirroring, then retry."
+                + "user: quit and reopen iPhone Mirroring, then retry. If it stays this way, "
+                + "Accessibility itself may be broken (seen after a WindowServer crash): logging "
+                + "out did not fix that, restarting the Mac did."
         }
     }
 }

@@ -19,6 +19,8 @@
 import AppKit
 import ApplicationServices
 import CoreGraphics
+import HelperLib
+import ImageIO
 
 /// Reads the iPhone Mirroring process and window from the live system.
 ///
@@ -129,6 +131,26 @@ struct LiveMirroringProbe: MirroringSystemProbing {
               case .captured(let data) = ScreenCaptureKitShot.capture(windowID: windowID)
         else { return true }
         return BlankFrameDetector.isBlank(pngData: data)
+    }
+
+    func frameText(window: WindowInfo) -> [TapPoint]? {
+        guard window.windowID != 0,
+              case .captured(let data) = ScreenCaptureKitShot.capture(windowID: window.windowID),
+              let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+        if BlankFrameDetector.isBlank(image) { return [] }
+        do {
+            // Text only, through the same bounded reads as every other one.
+            let lines = try AppleVisionTextRecognizer().recognizeText(
+                in: image, windowSize: window.size, contentBounds: ContentBoundsDetector.detect(image: image))
+            return lines.map { line in
+                TapPoint(text: line.text, tapX: line.tapX, tapY: (line.textTopY + line.textBottomY) / 2,
+                         confidence: line.confidence)
+            }
+        } catch {
+            DebugLog.persist("state", "the frame of window \(window.windowID) could not be read: \(error)")
+            return nil
+        }
     }
 
     func dismissControlPoint(pid: pid_t) -> CGPoint? {

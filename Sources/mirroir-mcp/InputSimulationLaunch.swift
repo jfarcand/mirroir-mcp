@@ -173,10 +173,44 @@ extension InputSimulation {
             DebugLog.log("launchApp", "ERROR: failed to press Return")
             return keyResult.error ?? "Failed to press Return"
         }
+        if spotlightClosed(after: results) == nil { closeSpotlightOverFrontApp(name: name) }
 
         DebugLog.log("launchApp", "launched '\(name)' OK")
         return nil
     }
+
+    /// The first screen with Spotlight gone and `spotlight` no longer showing,
+    /// polling for up to `pasteVerifyTimeoutUs`; nil when Spotlight stays open.
+    private func spotlightClosed(after spotlight: [TapPoint]) -> ScreenDescriber.DescribeResult? {
+        pollScreen { screen in
+            !SpotlightDetector.isSpotlightVisible(elements: screen.elements)
+                && !StructuralFingerprint.areEquivalent(spotlight, screen.elements)
+        }
+    }
+
+    /// iOS ignores opening the app already in front from Spotlight: Return and
+    /// the app's tile both leave Spotlight open over it (iPhone 16, iOS 26,
+    /// measured 2026-12-07; launching another app from the same screen worked).
+    /// Escape closes Spotlight back to that app: the first clears the query and
+    /// leaves the empty field over the app, the second closes it (measured).
+    /// Whether the app is the one asked for is left to the launch confirmation,
+    /// which fails on the Home Screen or a Spotlight still open. True when
+    /// Spotlight closed.
+    @discardableResult
+    private func closeSpotlightOverFrontApp(name: String) -> Bool {
+        DebugLog.log("launchApp", "Spotlight stayed open on '\(name)', the app in front: pressing Escape")
+        for _ in 0 ..< Self.spotlightEscapePresses {
+            guard let before = pasteVerifier?.describe(settleTimeoutUs: 0)?.elements,
+                  pressKey(keyName: "escape").success,
+                  let after = pollScreen(until: { !StructuralFingerprint.areEquivalent(before, $0.elements) })
+            else { return false }
+            if !SpotlightDetector.isSpotlightVisible(elements: after.elements) { return true }
+        }
+        return false
+    }
+
+    /// Escapes that close a Spotlight holding a query: one clears it, one closes it.
+    static let spotlightEscapePresses = 2
 
     /// Every text line on screen, read once through `pasteVerifier`. Nil when
     /// there is no reader or the screen cannot be read.
@@ -224,11 +258,7 @@ extension InputSimulation {
         if let tapError = tap(x: point.x, y: point.y) {
             return "Failed to tap the '\(name)' tile in Spotlight: \(tapError)"
         }
-        let closed = pollScreen { screen in
-            !SpotlightDetector.isSpotlightVisible(elements: screen.elements)
-                && !StructuralFingerprint.areEquivalent(spotlight, screen.elements)
-        }
-        if closed != nil { return nil }
+        if spotlightClosed(after: spotlight) != nil || closeSpotlightOverFrontApp(name: name) { return nil }
         return "Tapped the '\(name)' tile in Spotlight but Spotlight is still open, so " +
             "'\(name)' did not launch."
     }

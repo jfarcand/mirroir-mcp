@@ -162,6 +162,7 @@ enum RecordCommand {
         let capture = ScreenCapture(bridge: bridge)
         let describer = ScreenDescriber(
             bridge: bridge, capture: capture, textRecognizer: TargetAssembly.textRecognizer())
+        TestRunner.warmUpTextRecognition(recognizer: describer.recognizer)
         guard startApp(appName, bridge: bridge, describer: describer, capture: capture) else {
             return nil
         }

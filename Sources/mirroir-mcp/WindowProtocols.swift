@@ -117,6 +117,10 @@ protocol MirroringSystemProbing: Sendable {
     /// Whether window `windowID` shows a blank frame right now. True when it
     /// cannot be captured: an unreadable frame is no evidence of a live session.
     func frameIsBlank(windowID: CGWindowID) -> Bool
+    /// The text the frame of `window` shows, each line at its point in the
+    /// window: what decides the state when Accessibility reads no window.
+    /// Empty for a blank frame; nil when it cannot be captured or read.
+    func frameText(window: WindowInfo) -> [TapPoint]?
     /// Launch the app with `bundleID` without activating it. Returns whether
     /// Launch Services accepted the request.
     func launchInBackground(bundleID: String) -> Bool

@@ -79,12 +79,14 @@ enum SessionEscapeRegistry {
         ResumeOverlayEscape(),
     ]
 
-    /// Interstitials no plugin presses anything on. "iPhone in Use" and "Unlock
-    /// Your iPhone" carry a Connect button that would take over an iPhone in the
-    /// user's hand; a Mac prompt's OK would answer it for them. The other
-    /// user-only screens stay open to the plugins: a dialog no phrase names (the
-    /// camera trap) reads as `clearOnMac`, and its OK is what frees the session.
-    static let untouchedMoves: Set<SessionBlockMove> = [.lockIPhone, .unlockIPhone, .approveOnMac, .unlockMac]
+    /// Interstitials no plugin presses anything on. "iPhone in Use" carries a
+    /// Connect button that would take over an iPhone in the user's hand; a Mac
+    /// prompt's OK would answer it for them. The other screens stay open to the
+    /// plugins: a dialog no phrase names (the camera trap) reads as `clearOnMac`,
+    /// and its OK is what frees the session; "Unlock Your iPhone" shows on a
+    /// locked iPhone, and its Connect reconnected the iPhone 16 with no passcode
+    /// (2026-12-07), so it is pressed, and only a screen that stays needs the user.
+    static let untouchedMoves: Set<SessionBlockMove> = [.lockIPhone, .approveOnMac, .unlockMac]
 
     /// Run the first applicable plugin against the current interruption.
     /// Returns true if a plugin recognized the state and acted. An interstitial

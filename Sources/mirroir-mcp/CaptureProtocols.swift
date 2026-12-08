@@ -305,6 +305,9 @@ enum TextRecognitionError: Error, CustomStringConvertible {
     case visionRequestFailed(underlying: any Error)
     /// A backend inside a composite failed; the others may have succeeded.
     case backendFailed(name: String, underlying: any Error)
+    /// The read in this process did not answer in time, or could not start
+    /// behind one that had not, and the fresh-process read failed too.
+    case unanswered(reason: String)
 
     var description: String {
         switch self {
@@ -312,6 +315,8 @@ enum TextRecognitionError: Error, CustomStringConvertible {
             return "Vision text recognition failed: \(underlying)"
         case .backendFailed(let name, let underlying):
             return "\(name) failed: \(underlying)"
+        case .unanswered(let reason):
+            return "Vision text recognition did not answer: \(reason)"
         }
     }
 }

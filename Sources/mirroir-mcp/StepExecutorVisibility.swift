@@ -46,14 +46,15 @@ extension StepExecutor {
         }
 
         // Final check after deadline
-        if let describeResult = describer.describe(),
-           ElementMatcher.isVisible(label: label, in: describeResult.elements) {
+        let last = describer.describe()
+        if let last, ElementMatcher.isVisible(label: label, in: last.elements) {
             return StepResult(step: step, status: .passed, message: nil,
                               durationSeconds: elapsed(startTime))
         }
 
         return StepResult(step: step, status: .failed,
-                          message: "Timed out waiting for \"\(label)\" after \(timeoutSeconds)s",
+                          message: "Timed out waiting for \"\(label)\" after \(timeoutSeconds)s"
+                              + (last?.fallbackNote ?? ""),
                           durationSeconds: elapsed(startTime))
     }
 
@@ -73,7 +74,8 @@ extension StepExecutor {
 
         let available = describeResult.elements.map { $0.text }.joined(separator: ", ")
         return StepResult(step: step, status: .failed,
-                          message: "Expected \"\(label)\" to be visible. Found: [\(available)]",
+                          message: "Expected \"\(label)\" to be visible. Found: [\(available)]"
+                              + describeResult.fallbackNote,
                           durationSeconds: elapsed(startTime))
     }
 

@@ -116,6 +116,8 @@ enum CompileCommand {
             wrapping: IPhoneMirroringTarget.input(bridge: bridge, pasteVerifier: realDescriber, launchPolicy: nil),
             bridge: bridge)
         let recordingDescriber = RecordingDescriber(wrapping: realDescriber)
+        // A skill compiled from fast fallback reads would record garbled labels.
+        TestRunner.warmUpTextRecognition(recognizer: realDescriber.recognizer)
 
         let executorConfig = StepExecutorConfig(
             waitForTimeoutSeconds: config.timeoutSeconds,

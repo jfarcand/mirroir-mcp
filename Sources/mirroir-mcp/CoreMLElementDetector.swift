@@ -48,20 +48,30 @@ struct CoreMLElementDetector: Sendable {
         windowSize: CGSize,
         contentBounds: CGRect
     ) -> [RawTextElement] {
-        guard let model = loadModel() else { return [] }
-
-        let request = VNCoreMLRequest(model: model)
-        request.imageCropAndScaleOption = .scaleFill
-
-        let handler = VNImageRequestHandler(cgImage: image, options: [:])
-        do {
-            try handler.perform([request])
-        } catch {
+        // Through the gate: a CoreML request waits behind a Vision read parked
+        // on the compiler (GitHub #103), so a frame that cannot get one in
+        // time is described without detected icons rather than not at all.
+        let outcome = VisionReadGate.shared.run(waitingAtMost: EnvConfig.ocrReadTimeoutSeconds) {
+            () throws -> [VNRecognizedObjectObservation] in
+            guard let model = loadModel() else { return [] }
+            let request = VNCoreMLRequest(model: model)
+            request.imageCropAndScaleOption = .scaleFill
+            try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+            return request.results as? [VNRecognizedObjectObservation] ?? []
+        }
+        let results: [VNRecognizedObjectObservation]
+        switch outcome {
+        case .finished(.success(let observations)):
+            results = observations
+        case .finished(.failure(let error)):
             DebugLog.log("YOLO", "Inference failed: \(error.localizedDescription)")
             return []
-        }
-
-        guard let results = request.results as? [VNRecognizedObjectObservation] else {
+        case .timedOut(let seconds):
+            DebugLog.persist("YOLO", "icon detection took longer than \(Int(seconds)) s: this frame has no detected icons")
+            return []
+        case .busy(let runningFor):
+            DebugLog.persist("YOLO", "a Vision request has been running for \(Int(runningFor)) s: "
+                + "this frame has no detected icons")
             return []
         }
 

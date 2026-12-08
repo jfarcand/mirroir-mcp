@@ -17,6 +17,7 @@
 // ABOUTME: A scripted probe changes the system between two calls: rotation, resize, AX lag, restart.
 
 import CoreGraphics
+import HelperLib
 import XCTest
 @testable import mirroir_mcp
 
@@ -112,6 +113,20 @@ final class ScriptedMirroringProbe: MirroringSystemProbing, @unchecked Sendable 
         lock.withLock {
             frameChecks.append(windowID)
             return blankFrame
+        }
+    }
+
+    /// The text the scripted frame shows (nil: it cannot be read), and the
+    /// windows it was read for.
+    private var frameLines: [TapPoint]?
+    private var frameTextWindows: [CGWindowID] = []
+    func set(frameText: [TapPoint]?) { lock.withLock { frameLines = frameText } }
+    var frameTextReads: [CGWindowID] { lock.withLock { frameTextWindows } }
+
+    func frameText(window: WindowInfo) -> [TapPoint]? {
+        lock.withLock {
+            frameTextWindows.append(window.windowID)
+            return frameLines
         }
     }
 
@@ -484,6 +499,86 @@ final class MirroringBridgeLiveStateTests: XCTestCase {
     func testAnUnreadableWindowOnAnUnlockedMacStillAsksToReopenMirroring() {
         probe.set(pid: 300, axWindow: unreadableWindow, entries: windowList(pid: 300, mirroring: Self.portrait))
         XCTAssertEqual(bridge.sessionBlock()?.move, .reopenMirroring)
+    }
+
+    // MARK: - Accessibility hands back the application element (GitHub #101)
+
+    /// macOS 27.0.1 after a WindowServer crash: AXMainWindow and every entry of
+    /// AXWindows is the application element, titled like the app, for every app.
+    private var applicationElement: MirroringAXWindow {
+        MirroringAXWindow(title: Self.title, frame: nil, hostingView: nil, isWindow: false)
+    }
+
+    private func line(_ text: String, y: Double) -> TapPoint {
+        TapPoint(text: text, tapX: 205, tapY: y, confidence: 0.9)
+    }
+
+    /// The Home Screen as OCR reads it: the clock in the status bar.
+    private var homeScreenText: [TapPoint] {
+        [line("17:28", y: 30), line("Météo", y: 180), line("Calendrier", y: 180), line("Rechercher", y: 830)]
+    }
+
+    func testALiveFrameIsConnectedWhenAccessibilityReadsNoWindow() {
+        probe.set(pid: 300, axWindow: applicationElement, entries: windowList(pid: 300, mirroring: Self.portrait))
+        probe.set(frameText: homeScreenText)
+        XCTAssertEqual(bridge.getState(), .connected)
+        XCTAssertNil(bridge.sessionBlock(), "a live iPhone takes input")
+        XCTAssertEqual(probe.frameTextReads.last, 11, "the mirroring window is the one read")
+    }
+
+    func testAPauseInTheFrameIsPausedWithItsMove() {
+        probe.set(pid: 300, axWindow: applicationElement, entries: windowList(pid: 300, mirroring: Self.portrait))
+        probe.set(frameText: [line("Connection Paused", y: 450), line("Resume", y: 520)])
+        XCTAssertEqual(bridge.getState(), .paused)
+        let block = bridge.sessionBlock()
+        XCTAssertEqual(block?.move, .pressResume)
+        XCTAssertEqual(block?.quoted, ["Connection Paused", "Resume"])
+    }
+
+    /// An interstitial the phrase table does not list still shows a resume
+    /// action's button, so it is never taken for the iPhone (seen 2026-12-07).
+    func testAnUnlistedInterstitialWithAConnectButtonIsPaused() {
+        probe.set(pid: 300, axWindow: applicationElement, entries: windowList(pid: 300, mirroring: Self.portrait))
+        probe.set(frameText: [line("iPhone Changed", y: 430),
+                              line("Connect to the new iPhone you selected in", y: 465),
+                              line("System Settings.", y: 480), line("Connect", y: 524)])
+        XCTAssertEqual(bridge.getState(), .paused)
+        XCTAssertEqual(bridge.sessionBlock()?.move, .clearOnMac)
+    }
+
+    /// Text that proves neither, with no status-bar clock (a full-screen
+    /// video, or a misread interstitial), is never live: no input is sent.
+    func testAFrameWithoutTheClockIsNotProofOfALiveIPhone() {
+        probe.set(pid: 300, axWindow: applicationElement, entries: windowList(pid: 300, mirroring: Self.portrait))
+        probe.set(frameText: [line("Search", y: 120), line("Today", y: 300)])
+        XCTAssertEqual(bridge.getState(), .paused)
+        let block = bridge.sessionBlock()
+        XCTAssertEqual(block?.move, .reopenMirroring)
+        XCTAssertEqual(block?.move.advice.contains("restarting the Mac did"), true, block?.move.advice ?? "")
+    }
+
+    func testAFrameThatCannotBeReadIsPaused() {
+        probe.set(pid: 300, axWindow: applicationElement, entries: windowList(pid: 300, mirroring: Self.portrait))
+        probe.set(frameText: nil)
+        XCTAssertEqual(bridge.getState(), .paused)
+        XCTAssertEqual(bridge.sessionBlock()?.move, .reopenMirroring)
+    }
+
+    func testALockedMacIsAskedBeforeAnyFrameIsRead() {
+        probe.set(pid: 300, axWindow: applicationElement, entries: windowList(pid: 300, mirroring: Self.portrait))
+        probe.set(frameText: homeScreenText)
+        probe.set(screenLocked: true)
+        XCTAssertEqual(bridge.sessionBlock()?.move, .unlockMac)
+        XCTAssertEqual(probe.frameTextReads, [], "nothing is captured on a locked Mac")
+    }
+
+    /// With no title and no frame, no window of the list can be named: nothing
+    /// is captured, and the session reads as paused.
+    func testAnUntitledApplicationElementReadsNoFrame() {
+        probe.set(pid: 300, axWindow: unreadableWindow, entries: windowList(pid: 300, mirroring: Self.portrait))
+        probe.set(frameText: homeScreenText)
+        XCTAssertEqual(bridge.getState(), .paused)
+        XCTAssertEqual(probe.frameTextReads, [])
     }
 
     /// A window that can be read speaks for itself, locked Mac or not.

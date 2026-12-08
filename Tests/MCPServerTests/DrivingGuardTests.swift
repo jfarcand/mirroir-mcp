@@ -122,6 +122,22 @@ final class DrivingGuardTests: XCTestCase {
         XCTAssertTrue(refusal?.contains("could not be read") == true, refusal ?? "nil")
     }
 
+    /// GitHub #103: a frame read only by the fast fallback garbles the labels
+    /// navigation is recognized by, so it clears nothing while driving.
+    func testAFastFallbackReadRefusesTheInput() {
+        var fallback = homeScreen
+        fallback.textReading = VisionReadReport.Reading(
+            number: 1, level: .fast, fallback: "the accurate read took longer than 15 s")
+        let refusal = DrivingGuard.refusal(tool: "tap", policy: driving, read: { fallback })
+        XCTAssertTrue(refusal?.contains("read only at the fast level: the accurate read took longer than 15 s") == true,
+                      refusal ?? "nil")
+        XCTAssertTrue(refusal?.contains("No input was sent") == true, refusal ?? "nil")
+
+        var accurate = homeScreen
+        accurate.textReading = VisionReadReport.Reading(number: 2, level: .accurate, fallback: nil)
+        XCTAssertNil(DrivingGuard.refusal(tool: "tap", policy: driving, read: { accurate }))
+    }
+
     func testAnExplorationNeverRunsWhileDriving() {
         var reads = 0
         let refusal = DrivingGuard.refusal(tool: "generate_skill", policy: driving,

@@ -59,8 +59,21 @@ enum TestRunner {
     static func preflight(
         input: any InputProviding,
         recognizer: any TextRecognizing,
+        gate: VisionReadGate = .shared,
         report: (String) -> Void = { DebugLog.persist("startup", $0) }
     ) -> String? {
+        warmUpTextRecognition(recognizer: recognizer, gate: gate, report: report)
+        return input.ensureConnected(tag: "test")
+    }
+
+    /// Warm text recognition up for a command that reads the screen and then
+    /// exits (`test`, `compile`, `record`): read a probe, then wait for the
+    /// model compile that read started, so the command's own reads are made
+    /// at the configured level and the compiled model outlives the process.
+    static func warmUpTextRecognition(
+        recognizer: any TextRecognizing, gate: VisionReadGate = .shared,
+        report: (String) -> Void = { DebugLog.persist("startup", $0) }
+    ) {
         fputs("Warming up text recognition...\n", stderr)
         switch TextRecognitionSelfTest.run(using: recognizer) {
         case .passed(let milliseconds):
@@ -68,7 +81,22 @@ enum TestRunner {
         case .failed(let reason):
             report("OCR warm-up failed: \(reason)")
         }
-        return input.ensureConnected(tag: "test")
+        waitForModelCompile(gate: gate, report: report)
+    }
+
+    /// Wait for a Vision read the warm-up stopped waiting for. It is compiling
+    /// this build's text model; a run that exits first loses that work, and
+    /// every later run would start cold again and read at the fast level.
+    static func waitForModelCompile(gate: VisionReadGate, report: (String) -> Void) {
+        guard gate.isBusy else { return }
+        let bound = TimingConstants.ocrAccurateCompileTimeoutSeconds
+        fputs("Vision is compiling its text model for this build (about a minute, once)...\n", stderr)
+        let started = Date()
+        if gate.waitUntilIdle(atMost: bound) {
+            report("Vision's text model compiled in \(Int(Date().timeIntervalSince(started))) s more")
+        } else {
+            report("Vision's text model is still compiling after \(Int(bound)) s more: reads use the fast level")
+        }
     }
 
     /// Parse CLI arguments and run tests. Returns exit code (0 = all pass, 1 = any

@@ -72,8 +72,12 @@ enum DrivingGuard {
             return "'\(tool)' does not run while driving: it sends many inputs without reading the "
                 + "screen before each one. \(stop)"
         }
-        guard let screen = read(), screen.ocrFailure == nil else {
+        guard let screen = read() else {
             return "Driving mode is on and the phone's screen could not be read, so '\(tool)' was not sent. \(stop)"
+        }
+        if let reason = screen.unfitForSafetyCheck {
+            return "Driving mode is on and the phone's screen could not be read (\(reason)), "
+                + "so '\(tool)' was not sent. \(stop)"
         }
         if showsNavigation(screen.elements), !leaveScreenTools.contains(tool) {
             return "Driving mode is on and the phone shows navigation, so '\(tool)' was not sent: "

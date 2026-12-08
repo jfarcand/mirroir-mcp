@@ -113,6 +113,7 @@ extension EnvConfig {
             ("OCR", [
                 ("ocrBackend", ocrBackend),
                 ("ocrRecognitionLevel", ocrRecognitionLevel),
+                ("ocrReadTimeoutSeconds", "\(ocrReadTimeoutSeconds)"),
                 ("ocrLanguageCorrection", "\(ocrLanguageCorrection)"),
             ]),
             ("YOLO", [

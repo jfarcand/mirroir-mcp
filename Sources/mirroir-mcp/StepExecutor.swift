@@ -333,7 +333,7 @@ final class StepExecutor {
                 "Element \"\($0.label)\" does not show \($0.occurrence) times on screen"
             } ?? "Element \"\(label)\" not found on screen"
             return StepResult(step: step, status: .failed,
-                              message: "\(missing). Visible: [\(available)]",
+                              message: "\(missing). Visible: [\(available)]" + describeResult.fallbackNote,
                               durationSeconds: elapsed(startTime))
         }
 

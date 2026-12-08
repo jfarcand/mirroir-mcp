@@ -46,4 +46,23 @@ final class DescribeScreenReplyTests: XCTestCase {
         XCTAssertTrue(text(reply).contains("_meta: ocr_time_ms="), text(reply))
         XCTAssertEqual(reply.content.count, 2)
     }
+
+    /// GitHub #103: when the in-process read was slow and a fresh process
+    /// read the frame at fast, the reply's _meta says which level and why.
+    func testAFallbackReadIsNamedInMeta() {
+        var fellBack = read
+        fellBack.textReading = VisionReadReport.Reading(
+            number: 3, level: .fast, fallback: "the accurate read took longer than 15 s")
+        let reply = text(DescribeScreenReply.single(
+            fellBack, query: nil, textOnly: false, omitScreenshot: true, pausedTarget: nil))
+        XCTAssertTrue(reply.contains("recognition_level=fast "), reply)
+        XCTAssertTrue(reply.contains("ocr_fallback=\"the accurate read took longer than 15 s\""), reply)
+
+        var normal = read
+        normal.textReading = VisionReadReport.Reading(number: 4, level: .accurate, fallback: nil)
+        let plain = text(DescribeScreenReply.single(
+            normal, query: nil, textOnly: false, omitScreenshot: true, pausedTarget: nil))
+        XCTAssertTrue(plain.contains("recognition_level=accurate "), plain)
+        XCTAssertFalse(plain.contains("ocr_fallback"), plain)
+    }
 }

@@ -137,9 +137,15 @@ enum MirroringHealth {
         // 4. Text recognition, against known text rather than the
         // screen — a blank screen and a dead engine both read as zero
         // elements, so only a probe we drew ourselves tells them apart.
+        let readingBefore = VisionReadReport.shared.latest
         switch TextRecognitionSelfTest.run(using: makeTextRecognizer()) {
         case .passed(let ms):
             checks.append("[ok] Text recognition working (\(ms) ms)")
+            if let reading = VisionReadReport.shared.reading(after: readingBefore),
+               let fallback = reading.fallback {
+                checks.append("[WARN] Text recognition read in a fresh process at the "
+                    + "\(reading.level.rawValue) level: \(fallback)")
+            }
         case .failed(let reason):
             checks.append("[FAIL] Text recognition failed — \(reason)")
             allOk = false
@@ -174,7 +180,17 @@ enum MirroringHealth {
     static func status(ctx: TargetContext, updateNotice: () -> String?) -> String {
         let mirroringStatus = MirroringStateReading.read(ctx.bridge).statusLine(name: ctx.name)
         let notes = [OwnerPause.current().map(OwnerPause.statusLine),
-                     TextRecognitionWarmUp.shared.statusLine(), updateNotice()].compactMap { $0 }
+                     TextRecognitionWarmUp.shared.statusLine()
+                        ?? fallbackStatusLine(gate: .shared, report: .shared),
+                     updateNotice()].compactMap { $0 }
         return ([mirroringStatus] + notes).joined(separator: "\n\n")
+    }
+
+    /// The status line while reads fall back to the fast level behind a read
+    /// that is still running (a model compile, or a stuck compiler service).
+    static func fallbackStatusLine(gate: VisionReadGate, report: VisionReadReport) -> String? {
+        guard gate.isBusy, let fallback = report.latest?.fallback else { return nil }
+        return "Vision is still busy with an earlier read (\(fallback)): screen reads use the fast "
+            + "level, in a fresh process, until it ends."
     }
 }

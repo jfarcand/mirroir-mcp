@@ -17,6 +17,7 @@
 // ABOUTME: Picks the window server's bounds for the mirroring window and classifies the paused overlay.
 
 import ApplicationServices
+import HelperLib
 import CoreGraphics
 import Foundation
 
@@ -96,10 +97,15 @@ enum MirroringWindowResolver {
     /// live macOS 27 window exposes such buttons over the video. The frame
     /// decides them: `frameIsBlank` is asked only then, and a frame showing
     /// content reads as connected.
-    static func state(of window: MirroringAXWindow, frameIsBlank: () -> Bool) -> WindowState {
-        // An unreadable AX tree cannot show an interruption, so it cannot
-        // prove the session live: it reads as blocked, never as connected.
-        guard window.isWindow else { return .paused }
+    ///
+    /// When Accessibility hands back the application element in place of the
+    /// window (every app's, after a WindowServer crash on macOS 27.0.1:
+    /// GitHub #101), the tree cannot show an interruption, so the captured
+    /// frame decides: `frameVerdict` is asked only then, and only a frame
+    /// that shows the iPhone's own status-bar clock reads as connected.
+    static func state(of window: MirroringAXWindow, frameIsBlank: () -> Bool,
+                      frameVerdict: () -> FrameVerdict = { .unreadable }) -> WindowState {
+        guard window.isWindow else { return frameVerdict() == .live ? .connected : .paused }
         guard let hosting = window.hostingView else { return .noWindow }
         // A sheet attached to the window (a Mac password or Touch ID prompt)
         // takes every click until it is answered.
@@ -109,6 +115,39 @@ enum MirroringWindowResolver {
         case .labeled: return .paused
         case .unlabeledControls: return frameIsBlank() ? .paused : .connected
         }
+    }
+
+    /// What a captured frame shows, for a window Accessibility cannot read.
+    enum FrameVerdict: Equatable {
+        /// The iPhone's screen: its status-bar clock shows.
+        case live
+        /// An interruption iPhone Mirroring draws, and the move that frees it.
+        case interstitial(SessionBlock)
+        /// No frame, a blank one, or one that proves neither: never live.
+        case unreadable
+    }
+
+    /// The verdict on a frame whose text is `lines` (nil: it could not be read)
+    /// in a window `windowHeight` points tall. An interruption's words, or a
+    /// button naming a resume action (an interstitial this table does not
+    /// list, such as "iPhone Changed" and its Connect), read as paused; the
+    /// clock in the status-bar zone is the proof of a live iPhone, which no
+    /// interstitial shows. Anything else is unreadable, so input is never sent
+    /// on the strength of text that matched nothing.
+    static func frameVerdict(lines: [TapPoint]?, windowHeight: Double,
+                             phrases: InterstitialPhrases = .live) -> FrameVerdict {
+        guard let lines, !lines.isEmpty else { return .unreadable }
+        let texts = lines.map(\.text)
+        let quoted = Array(texts.prefix(SessionBlockClassifier.maxQuotedLabels))
+        if let move = phrases.move(for: texts) {
+            return .interstitial(SessionBlock(quoted: quoted, move: move))
+        }
+        if texts.contains(where: { phrases.isResumeControl(label: $0) }) {
+            return .interstitial(SessionBlock(quoted: quoted, move: .clearOnMac))
+        }
+        let clock = ScrollToTop.clockPoint(
+            in: lines, windowHeight: windowHeight, statusBarZone: ElementClassifier.statusBarZoneFraction)
+        return clock == nil ? .unreadable : .live
     }
 
     /// Whether a button with `label` resumes or dismisses an interruption.

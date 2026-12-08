@@ -199,6 +199,48 @@ final class BlockedAppTapGuardTests: XCTestCase {
             pressesReturn: true, bridge: bridge(height), describer: describer(home), policy: policy))
     }
 
+    /// A screen that cannot be read cannot clear a tap: with blockedApps set,
+    /// it is refused and nothing is sent (GitHub #103: a read that times out).
+    func testAnUnreadableScreenRefusesATapWhenAppsAreBlocked() {
+        let failing = StubDescriber()
+        failing.describeResult = ScreenDescriber.DescribeResult(
+            elements: [], screenshotBase64: "img",
+            ocrFailure: "Vision text recognition did not answer: the accurate read took longer than 15 s")
+        let refusal = BlockedAppTapGuard.refusal(
+            target: .point(CGPoint(x: 263, y: 345)), bridge: bridge(height), describer: failing,
+            policy: blocking(["Réglages"]))
+        XCTAssertTrue(refusal?.contains("could not be read (Vision text recognition did not answer") == true,
+                      refusal ?? "")
+        XCTAssertTrue(refusal?.contains("No input was sent") == true)
+
+        let noFrame = StubDescriber()
+        XCTAssertTrue(BlockedAppTapGuard.refusal(
+            target: .point(CGPoint(x: 263, y: 345)), bridge: bridge(height), describer: noFrame,
+            policy: blocking(["Réglages"]))?.contains("no frame was captured") == true)
+    }
+
+    /// The fast fallback read "alendrier" for "Calendrier" on this Home Screen
+    /// (2026-12-07): a blocked app's label may not be readable, so it clears nothing.
+    func testAFastFallbackReadRefusesATapWhenAppsAreBlocked() {
+        let stub = describer(home)
+        var fallback = ScreenDescriber.DescribeResult(elements: home, screenshotBase64: "img")
+        fallback.textReading = VisionReadReport.Reading(
+            number: 1, level: .fast, fallback: "an earlier accurate read has been running for 20 s")
+        stub.describeResult = fallback
+        let refusal = BlockedAppTapGuard.refusal(
+            target: .point(CGPoint(x: 72, y: 345)), bridge: bridge(height), describer: stub,
+            policy: blocking(["Réglages"]))
+        XCTAssertTrue(refusal?.contains("read only at the fast level") == true, refusal ?? "")
+    }
+
+    func testAnUnreadableScreenIsNotReadWithoutBlockedApps() {
+        let failing = StubDescriber()
+        XCTAssertNil(BlockedAppTapGuard.refusal(
+            target: .point(CGPoint(x: 263, y: 345)), bridge: bridge(height), describer: failing,
+            policy: PermissionPolicy(skipPermissions: false, config: nil)))
+        XCTAssertEqual(failing.describeCallCount, 0)
+    }
+
     func testReturnReadsNoScreenWithoutBlockedApps() {
         let stub = describer(spotlightHoldingWal)
         XCTAssertNil(BlockedAppTapGuard.returnRefusal(

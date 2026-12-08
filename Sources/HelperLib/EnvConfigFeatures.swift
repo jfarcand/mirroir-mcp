@@ -258,6 +258,12 @@ extension EnvConfig {
                    default: TimingConstants.ocrRecognitionLevel)
     }
 
+    /// How long a tool waits for one in-process Vision read before reading
+    /// in a fresh process at the fast level.
+    public static var ocrReadTimeoutSeconds: Double {
+        readDouble("ocrReadTimeoutSeconds", default: TimingConstants.ocrReadTimeoutSeconds)
+    }
+
     /// Whether to enable language correction during OCR text recognition.
     public static var ocrLanguageCorrection: Bool {
         readBool("ocrLanguageCorrection", envVar: "MIRROIR_OCR_LANGUAGE_CORRECTION",

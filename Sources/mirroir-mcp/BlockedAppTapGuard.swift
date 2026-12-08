@@ -69,7 +69,7 @@ enum BlockedAppTapGuard {
     }
 
     /// The refusal for a tap at `point` on `ctx`'s screen right now. Reads the
-    /// screen only when `policy` can refuse an app; nil when the screen cannot be read.
+    /// screen only when `policy` can refuse an app, and refuses when it cannot.
     static func refusal(at point: CGPoint, ctx: TargetContext, policy: PermissionPolicy) -> String? {
         refusal(target: .point(point), bridge: ctx.bridge, describer: ctx.ocrDescriber, policy: policy)
     }
@@ -82,15 +82,17 @@ enum BlockedAppTapGuard {
 
     /// The refusal for a tap at `target` on the screen `describer` reads now.
     /// A label is found the way a tap step finds it (`ElementMatcher`). Reads
-    /// the screen only when `policy` can refuse an app; nil when it cannot be read
-    /// or a label is not on it.
+    /// the screen only when `policy` can refuse an app. A screen that cannot
+    /// be read is refused: the tap could open a blocked app, and a read that
+    /// times out is no proof it would not. Nil when there is no window to
+    /// tap, or a label is not on the screen.
     static func refusal(
         target: Target, bridge: any WindowBridging, describer: any ScreenDescribing,
         policy: PermissionPolicy
     ) -> String? {
-        guard policy.restrictsApps,
-              let height = bridge.getWindowInfo()?.size.height,
-              let screen = describer.describe(), screen.ocrFailure == nil else { return nil }
+        guard policy.restrictsApps, let height = bridge.getWindowInfo()?.size.height else { return nil }
+        guard let screen = describer.describe() else { return unreadableRefusal(reason: "no frame was captured") }
+        if let reason = screen.unfitForSafetyCheck { return unreadableRefusal(reason: reason) }
         let point: CGPoint
         switch target {
         case .point(let given): point = given
@@ -104,6 +106,13 @@ enum BlockedAppTapGuard {
             }
         }
         return refusal(at: point, elements: screen.elements, windowHeight: Double(height), policy: policy)
+    }
+
+    /// The refusal for a tap whose screen could not be read for `reason`.
+    static func unreadableRefusal(reason: String) -> String {
+        "The screen could not be read (\(reason)), so the tap cannot be checked against blockedApps. "
+            + "No input was sent. Retry once the screen reads (describe_screen), or remove the app "
+            + "from blockedApps."
     }
 
     /// The names of the app Return could open from the Spotlight `elements`
