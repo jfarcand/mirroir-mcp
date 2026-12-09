@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Tests for PointCoverage over window lists shaped like ones measured on a real Mac.
-// ABOUTME: Pins that the Dock's display-sized overlay is ignored, a banner over the point is waited out, and a covering window refuses.
+// ABOUTME: Pins that the Dock overlay and click-through windows are ignored, a banner over the point is waited out, a covering window refuses.
 
 import CoreGraphics
 import Foundation
@@ -107,6 +107,43 @@ final class PointCoverageTests: XCTestCase {
         XCTAssertEqual(verdict([entry(otherPID, panel, layer: 3, name: "Picture in Picture"),
                                 entry(mirrorPID, mirror)]),
                        .covered(ownerPID: otherPID, ownerName: "Picture in Picture"))
+    }
+
+    /// Measured 2026-12-09: a screen-brightness app draws its tint as two
+    /// half-display windows at the display-shield level (2147483628) that
+    /// ignore the mouse. Neither half is display-sized, yet Accessibility
+    /// found iPhone Mirroring at the point, so the click reaches the mirror.
+    private var halfDisplayTint: [WindowListEntry] {
+        let lower = CGRect(x: 0, y: 0, width: 1710, height: 553)
+        let upper = CGRect(x: 0, y: 553, width: 1710, height: 554)
+        return [entry(otherPID, lower, layer: 2_147_483_628, name: "Tint"),
+                entry(otherPID, upper, layer: 2_147_483_628, name: "Tint"),
+                entry(dockPID, display, layer: 20), entry(mirrorPID, mirror)]
+    }
+
+    func testAClickThroughWindowOverThePointIsClear() {
+        XCTAssertEqual(verdict(halfDisplayTint, ownerAtPoint: mirrorPID), .clear)
+    }
+
+    /// When Accessibility finds the window in front, or cannot say, that window covers.
+    func testAWindowInFrontCoversUnlessAccessibilityFindsTheTarget() {
+        XCTAssertEqual(verdict(halfDisplayTint, ownerAtPoint: otherPID),
+                       .covered(ownerPID: otherPID, ownerName: "Tint"))
+        let unreadable = PointCoverage.verdict(
+            entries: halfDisplayTint, targetPID: mirrorPID, point: point, displays: [display],
+            isTransientOverlay: { _ in false }, ownerAtPoint: { nil })
+        XCTAssertEqual(unreadable, .covered(ownerPID: otherPID, ownerName: "Tint"))
+    }
+
+    /// Accessibility is asked once per verdict, however many windows are in front.
+    func testTheOwnerAtThePointIsAskedOnce() {
+        var asks = 0
+        let entries = [entry(bannerPID, display, layer: 21)] + halfDisplayTint
+        _ = PointCoverage.verdict(
+            entries: entries, targetPID: mirrorPID, point: point, displays: [display],
+            isTransientOverlay: { $0 == self.bannerPID },
+            ownerAtPoint: { asks += 1; return self.mirrorPID })
+        XCTAssertEqual(asks, 1)
     }
 
     func testANormalWindowInFrontOverThePointCovers() {
