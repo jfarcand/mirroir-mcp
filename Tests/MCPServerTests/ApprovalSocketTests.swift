@@ -262,7 +262,9 @@ final class ApprovalSocketTests: XCTestCase {
         let handle = try harness.open()
         XCTAssertEqual(try channel.receive(), .pending(harness.desk.owner.pending()))
         XCTAssertEqual(harness.desk.browser.submit(handle: handle, typed: try harness.code(of: handle)), .answered)
-        try channel.send(.refuseAll)
+        // The approval may have ended the connection before `no` reaches it:
+        // the send then fails, as the prompt allows, and the replies still read.
+        try? channel.send(.refuseAll)
         var replies: [ApprovalReply] = []
         while let reply = try channel.receive() { replies.append(reply) }
         XCTAssertEqual(replies, [.approved(clientName: "Example App", address: ApprovalDeskHarness.peer.host)],

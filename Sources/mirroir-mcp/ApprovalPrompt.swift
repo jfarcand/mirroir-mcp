@@ -74,10 +74,11 @@ enum ApprovalPrompt {
                     terminal.show(notHere)
                     continue
                 }
-                guard terminal.send(.refuseAll) else {
-                    terminal.show(stopped)
-                    return 1
-                }
+                // A `no` that crosses an approval finds the connection that
+                // approval already ended: the send fails, and the approval it
+                // ended with is still read next. A serve that is gone ends the
+                // reading with `channelClosed`.
+                _ = terminal.send(.refuseAll)
             case .reply(.waiting(let seconds)):
                 waitSeconds = seconds
                 terminal.show(waiting(seconds: seconds))

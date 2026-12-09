@@ -29,6 +29,8 @@ final class ApprovalPromptTests: XCTestCase {
         var shown: [String] = []
         var discarded = 0
         var sendSucceeds = true
+        /// Requests whose send fails while the others succeed.
+        var unsendable: [ApprovalRequest] = []
 
         init(_ events: [ApprovalPrompt.Event]) {
             self.events = events
@@ -38,7 +40,7 @@ final class ApprovalPromptTests: XCTestCase {
             ApprovalPrompt.run(ApprovalPrompt.Terminal(
                 send: { [self] in
                     sent.append($0)
-                    return sendSucceeds
+                    return sendSucceeds && !unsendable.contains($0)
                 },
                 next: { [self] in events.isEmpty ? .channelClosed : events.removeFirst() },
                 show: { [self] in shown.append($0) },
@@ -186,6 +188,21 @@ final class ApprovalPromptTests: XCTestCase {
         unsent.sendSucceeds = false
         XCTAssertEqual(unsent.run(), 1)
         XCTAssertEqual(unsent.shown, ["serve stopped answering. Nothing was approved."])
+    }
+
+    func testANoThatCrossesAnApprovalStillShowsTheApproval() throws {
+        let script = Script([waiting, .reply(.pending([try summary()])), .line("no"),
+                             .reply(.approved(clientName: "Claude", address: "203.0.113.7"))])
+        script.unsendable = [.refuseAll]
+        XCTAssertEqual(script.run(), 0, "the approval that ended the connection is the outcome")
+        XCTAssertEqual(script.shown.last, approvedLine)
+    }
+
+    func testANoThatCannotBeSentToAServeThatIsGoneEndsTheRun() throws {
+        let script = Script([waiting, .reply(.pending([try summary()])), .line("no"), .channelClosed])
+        script.unsendable = [.refuseAll]
+        XCTAssertEqual(script.run(), 1)
+        XCTAssertEqual(script.shown.last, "serve stopped answering. Nothing was approved.")
     }
 
     func testTheTerminalRunsAgainstARealSocket() throws {
