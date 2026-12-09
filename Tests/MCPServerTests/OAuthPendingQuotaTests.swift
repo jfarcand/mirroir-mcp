@@ -119,7 +119,7 @@ final class OAuthPendingQuotaTests: XCTestCase {
 
     func testADeniedRequestLeavesTheClientPending() throws {
         let id = try registered(from: Self.owner)
-        XCTAssertEqual(fixture.approve(["client_id": id], action: OAuthPages.denyAction).status, 303)
+        XCTAssertEqual(fixture.refuse(["client_id": id]).status, 303)
         XCTAssertTrue(try XCTUnwrap(fixture.context.clients.client(id: id)).isPending)
     }
 

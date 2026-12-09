@@ -46,17 +46,19 @@ final class LocalAuthorizationServer: AuthorizationServing, AccessTokenVerifying
     let issuer: URL
     let context: OAuthServerContext
     private let limiter: OAuthRateLimiter
+    /// Every path this server answers, with what answers it.
+    private let routes: [String: Route]
 
     /// - Parameters:
     ///   - issuer: The public URL: https, a host, no path.
     ///   - resources: What tokens are issued for; the first is the default.
     ///   - directory: The OAuth state directory (`OAuthStateFile.defaultDirectory` in production).
-    ///   - owner: How the owner proves themselves; the owner key in `directory` by default.
+    ///   - approvals: Where a checked authorization request waits for the code the owner's Mac shows.
     ///   - builtInClients: Clients that are part of the server, such as the viewer page.
     ///   - metadataFetcher: Reads client metadata documents once the owner approved.
     /// - Throws: `SetupError`, or a state-file error for files that cannot be trusted.
     init(issuer: URL, resources: [ProtectedResource], directory: String,
-         owner: (any OwnerAuthenticating)? = nil, builtInClients: [OAuthClient] = [],
+         approvals: ApprovalDesk.BrowserSide, builtInClients: [OAuthClient] = [],
          metadataFetcher: any ClientMetadataFetching = ClientMetadataFetcher(),
          limiter: OAuthRateLimiter = OAuthRateLimiter(),
          now: @escaping @Sendable () -> Date = { Date() },
@@ -75,7 +77,8 @@ final class LocalAuthorizationServer: AuthorizationServing, AccessTokenVerifying
             issuer: canonical.canonical, resources: resources,
             clients: try OAuthClientStore(directory: directory, builtIn: builtInClients, now: now, uptime: uptime),
             grants: try OAuthGrantStore(directory: directory, now: now, uptime: uptime),
-            owner: owner ?? OwnerKeyAuthenticator(directory: directory), metadataFetcher: metadataFetcher)
+            approvals: approvals, metadataFetcher: metadataFetcher)
+        self.routes = Self.routes(for: resources)
     }
 
     /// The gate a listener serving `resource` puts in front of it.
@@ -87,12 +90,14 @@ final class LocalAuthorizationServer: AuthorizationServing, AccessTokenVerifying
 
     // MARK: - AuthorizationServing
 
+    var paths: [String] { routes.keys.sorted() }
+
     func owns(path: String) -> Bool {
-        route(path) != nil
+        routes[path] != nil
     }
 
     func respond(to request: HTTPRequest, peer: PeerAddress) -> HTTPResponse {
-        guard let route = route(request.path) else {
+        guard let route = routes[request.path] else {
             return .text(404, "Not found.")
         }
         if case .limited(let retryAfter) = limiter.admit(route.limit, from: peer) {
@@ -107,6 +112,8 @@ final class LocalAuthorizationServer: AuthorizationServing, AccessTokenVerifying
             return metadata(request, OAuthMetadata.protectedResource(resource, issuer: context.issuer))
         case .authorize:
             return OAuthAuthorizeEndpoint.respond(to: request, peer: peer, context: context)
+        case .approval:
+            return OAuthApprovalEndpoint.respond(to: request, context: context)
         case .token:
             return allowingOwnOrigin(request, OAuthTokenEndpoint.respond(to: request, context: context))
         case .revoke:
@@ -151,6 +158,8 @@ final class LocalAuthorizationServer: AuthorizationServing, AccessTokenVerifying
         case authorizationServerMetadata
         case protectedResourceMetadata(ProtectedResource)
         case authorize
+        /// The page of one stored authorization request.
+        case approval
         case token
         case revoke
         case register
@@ -159,25 +168,32 @@ final class LocalAuthorizationServer: AuthorizationServing, AccessTokenVerifying
             switch self {
             case .authorizationServerMetadata, .protectedResourceMetadata: return .metadata
             case .authorize: return .authorize
+            case .approval: return .approval
             case .token, .revoke: return .token
             case .register: return .register
             }
         }
     }
 
-    private func route(_ path: String) -> Route? {
-        switch path {
-        case OAuthMetadata.authorizationServerPath: return .authorizationServerMetadata
-        case OAuthMetadata.authorizePath: return .authorize
-        case OAuthMetadata.tokenPath: return .token
-        case OAuthMetadata.revokePath: return .revoke
-        case OAuthMetadata.registerPath: return .register
-        case OAuthMetadata.protectedResourcePath: return context.resources.first.map { .protectedResourceMetadata($0) }
-        default:
-            return context.resources
-                .first { OAuthMetadata.protectedResourcePath(for: $0.identifier) == path }
-                .map { .protectedResourceMetadata($0) }
+    /// The one table `paths`, `owns(path:)` and `respond(to:peer:)` read. The
+    /// root metadata document describes the first resource; each resource
+    /// also has its own.
+    private static func routes(for resources: [ProtectedResource]) -> [String: Route] {
+        var routes: [String: Route] = [
+            OAuthMetadata.authorizationServerPath: .authorizationServerMetadata,
+            OAuthMetadata.authorizePath: .authorize,
+            OAuthMetadata.approvalPath: .approval,
+            OAuthMetadata.tokenPath: .token,
+            OAuthMetadata.revokePath: .revoke,
+            OAuthMetadata.registerPath: .register,
+        ]
+        for resource in resources.reversed() {
+            routes[OAuthMetadata.protectedResourcePath(for: resource.identifier)] = .protectedResourceMetadata(resource)
         }
+        if let first = resources.first {
+            routes[OAuthMetadata.protectedResourcePath] = .protectedResourceMetadata(first)
+        }
+        return routes
     }
 
     /// A well-known document: public, cacheable for a few minutes, readable cross-origin.

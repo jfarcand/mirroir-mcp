@@ -124,24 +124,43 @@ final class LocalAuthorizationServerTests: XCTestCase {
     func testSetupRefusesABadIssuerOrResources() throws {
         let directory = fixture.directory
         let mcp = fixture.mcp
+        let approvals = fixture.approvals.desk.browser
         for issuer in ["https://phone.example.com/path", "http://phone.example.com", "https://"] {
             XCTAssertThrowsError(try LocalAuthorizationServer(
-                issuer: try XCTUnwrap(URL(string: issuer)), resources: [mcp], directory: directory), issuer)
+                issuer: try XCTUnwrap(URL(string: issuer)), resources: [mcp], directory: directory,
+                approvals: approvals), issuer)
         }
         let issuer = try XCTUnwrap(URL(string: OAuthTestServer.issuer))
-        XCTAssertThrowsError(try LocalAuthorizationServer(issuer: issuer, resources: [], directory: directory)) {
+        XCTAssertThrowsError(try LocalAuthorizationServer(issuer: issuer, resources: [], directory: directory,
+                                                          approvals: approvals)) {
             XCTAssertEqual($0 as? LocalAuthorizationServer.SetupError, .noResource)
         }
         let elsewhere = ProtectedResource(identifier: try XCTUnwrap(ResourceIdentifier("https://other.example/mcp")),
                                           scope: "mcp")
         XCTAssertThrowsError(try LocalAuthorizationServer(issuer: issuer, resources: [elsewhere],
-                                                          directory: directory)) {
+                                                          directory: directory, approvals: approvals)) {
             XCTAssertEqual($0 as? LocalAuthorizationServer.SetupError,
                            .resourceOnAnotherHost("https://other.example/mcp"))
         }
         let trailing = try LocalAuthorizationServer(issuer: try XCTUnwrap(URL(string: "https://Phone.example.com/")),
-                                                    resources: [mcp], directory: directory)
+                                                    resources: [mcp], directory: directory, approvals: approvals)
         XCTAssertEqual(trailing.issuer.absoluteString, "https://phone.example.com", "no trailing slash")
+    }
+
+    func testPathsAreExactlyTheRoutes() {
+        XCTAssertEqual(fixture.server.paths, [
+            "/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource",
+            "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource/rfb",
+            "/oauth/authorize", "/oauth/authorize/pending", "/oauth/register", "/oauth/revoke", "/oauth/token",
+        ])
+        for path in fixture.server.paths {
+            XCTAssertTrue(fixture.server.owns(path: path), path)
+            XCTAssertNotEqual(String(decoding: fixture.get(path).body, as: UTF8.self), "Not found.", path)
+        }
+        for path in ["/", "/oauth", "/oauth/authorize/", "/oauth/authorize/pending/x", "/oauth/approve", "/mcp"] {
+            XCTAssertFalse(fixture.server.owns(path: path), path)
+            XCTAssertEqual(fixture.get(path).status, 404, path)
+        }
     }
 
     // MARK: - The gate

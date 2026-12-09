@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: The bytes a device signs to attach or enrol on a relay tunnel, its RFC 7638 key thumbprint, and ES256 checks.
+// ABOUTME: The bytes a device signs to attach or enrol on a relay tunnel, its RFC 7638 key thumbprint and fingerprint, and ES256 checks.
 // ABOUTME: Pure: the signing key sits behind RelayDeviceKey, so this never holds private key material.
 
 import CryptoKit
@@ -44,6 +44,22 @@ enum RelayTunnelSignature {
     /// The thumbprint of `key` as an enrolment record writes it: base64url, no padding.
     static func thumbprintText(of key: any RelayDeviceKey) -> String {
         OAuthSecret.base64URL(thumbprint(publicKey: key.publicKey) ?? [])
+    }
+
+    /// How many bytes of the thumbprint a fingerprint shows, and in groups of how many.
+    static let fingerprintBytes = 8
+    static let fingerprintGroupBytes = 2
+
+    /// The fingerprint a person compares on two screens: the first bytes of the thumbprint
+    /// of `publicKey` in lowercase hexadecimal, in groups (`0ceb-f1bc-9880-748a`). Nil when
+    /// the key is not an uncompressed SEC 1 point.
+    static func fingerprint(publicKey: [UInt8]) -> String? {
+        guard let thumbprint = thumbprint(publicKey: publicKey) else { return nil }
+        let shown = Array(thumbprint.prefix(fingerprintBytes))
+        return stride(from: 0, to: shown.count, by: fingerprintGroupBytes).map { start in
+            shown[start..<min(start + fingerprintGroupBytes, shown.count)]
+                .map { String(format: "%02x", $0) }.joined()
+        }.joined(separator: "-")
     }
 
     /// The bytes the device signs, or nil when a field has the wrong size.

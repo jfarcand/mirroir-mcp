@@ -1,0 +1,16 @@
+{
+  "description": "One pairing as a connector sees it, field by field: the device authorization request, the fingerprint both ends show, the device code and the user code it is answered, the token request, and the enrolment token the grant delivers; then the body a device endpoint answers with 429 and the one it answers with 503",
+  "test_only_warning": "The key is the public test key of RFC 6979 appendix A.2.5. Never pair or enrol it on a relay.",
+  "public_key_x963_hex": "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
+  "device_public_key_param": "BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk",
+  "jwk_thumbprint_sha256_hex": "0cebf1bc9880748a95588905b79843b42ba75cb174055e3e246bf87fe00b4a6d",
+  "fingerprint": "0ceb-f1bc-9880-748a",
+  "device_name": "studio (Mac mini)",
+  "device_authorization_request_body": "client_id=mirroir-connector&device_public_key=BGD-1LolWp0xyWHrdMY1bWjASbiSO2H6bOZpYi5g8p-2eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk&device_name=studio+%28Mac+mini%29",
+  "device_code": "mrd1_wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t8",
+  "user_code_display": "WDJB-MJHT",
+  "token_request_body": "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Adevice_code&device_code=mrd1_wMHCw8TFxsfIycrLzM3Oz9DR0tPU1dbX2Nna29zd3t8&client_id=mirroir-connector",
+  "enrolment_token": "mre1_dGVzdC1vbmx5LWVucm9sbWVudC10b2tlbi0wMDAwMDAwMQ",
+  "rate_limited_response_body": "{\"error\":\"rate_limited\"}",
+  "temporarily_unavailable_response_body": "{\"error\":\"temporarily_unavailable\"}"
+}

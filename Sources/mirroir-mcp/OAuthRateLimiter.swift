@@ -20,8 +20,8 @@ import Darwin
 import Foundation
 import HelperLib
 
-/// Caps how often one address may call each OAuth endpoint, so the owner-key
-/// form and the token endpoint cannot be hammered. One IPv6 host usually owns
+/// Caps how often one address may call each OAuth endpoint, so the authorize
+/// page and the token endpoint cannot be hammered. One IPv6 host usually owns
 /// a whole /64, so its addresses share one count.
 ///
 /// Session accumulator: all state is under `lock`; the clock is injected.
@@ -31,6 +31,8 @@ final class OAuthRateLimiter: @unchecked Sendable {
     enum Endpoint: Hashable, Sendable, CaseIterable {
         case metadata
         case authorize
+        /// The page of one stored authorization request: its loads and the codes it sends.
+        case approval
         /// `/oauth/token` and `/oauth/revoke`.
         case token
         /// `/oauth/register`.
@@ -47,6 +49,7 @@ final class OAuthRateLimiter: @unchecked Sendable {
     static let standardLimits: [Endpoint: Int] = [
         .metadata: TimingConstants.oauthMetadataRequestsPerWindow,
         .authorize: TimingConstants.oauthAuthorizeRequestsPerWindow,
+        .approval: TimingConstants.oauthApprovalRequestsPerWindow,
         .token: TimingConstants.oauthTokenRequestsPerWindow,
         .register: TimingConstants.oauthRegisterRequestsPerWindow,
     ]

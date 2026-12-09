@@ -66,9 +66,9 @@ final class StubMetadataFetcher: ClientMetadataFetching, @unchecked Sendable {
     }
 }
 
-/// One authorization server over a fresh temporary directory, with an owner
-/// key set, a public client registered for the code flow, and helpers that
-/// build the requests a client sends.
+/// One authorization server over a fresh temporary directory, with its
+/// approval desk, a public client registered for the code flow, and helpers
+/// that build the requests a client sends and give the owner's answer.
 final class OAuthTestServer {
 
     static let issuer = "https://phone.example.com"
@@ -80,7 +80,8 @@ final class OAuthTestServer {
 
     let directory: String
     let clock = OAuthTestClock()
-    let ownerKey: String
+    /// The desk the server's authorize endpoint opens requests on, with its owner side.
+    let approvals = ApprovalDeskHarness()
     let server: LocalAuthorizationServer
     let mcp: ProtectedResource
     let rfb: ProtectedResource
@@ -88,18 +89,13 @@ final class OAuthTestServer {
 
     var context: OAuthServerContext { server.context }
 
-    init(limiter: OAuthRateLimiter = OAuthRateLimiter(limits: [:]),
-         throttle: @escaping @Sendable () -> AuthThrottle = { AuthThrottle(baseDelay: 0, maxDelay: 0, maxPending: 1) })
-        throws {
+    init(limiter: OAuthRateLimiter = OAuthRateLimiter(limits: [:])) throws {
         directory = NSTemporaryDirectory() + "oauth-" + UUID().uuidString
-        ownerKey = OwnerKey.generate()
-        try OwnerKey.store(ownerKey, in: directory)
         mcp = ProtectedResource(identifier: try XCTUnwrap(ResourceIdentifier(Self.issuer + "/mcp")), scope: "mcp")
         rfb = ProtectedResource(identifier: try XCTUnwrap(ResourceIdentifier(Self.issuer + "/rfb")), scope: "viewer")
         server = try LocalAuthorizationServer(
             issuer: try XCTUnwrap(URL(string: Self.issuer)), resources: [mcp, rfb], directory: directory,
-            owner: OwnerKeyAuthenticator(directory: directory,
-                                         throttles: PeerAuthThrottles(maxPeers: 16, make: throttle)), metadataFetcher: metadata,
+            approvals: approvals.desk.browser, metadataFetcher: metadata,
             limiter: limiter, now: clock.source, uptime: clock.uptime)
         try context.clients.add(Self.publicClient(redirects: [Self.redirectURI, Self.loopbackRedirect]))
     }
@@ -143,9 +139,29 @@ final class OAuthTestServer {
         return fields
     }
 
-    func get(_ path: String, query: [String: String] = [:]) -> HTTPResponse {
-        server.respond(to: HTTPRequest(method: "GET", path: path, query: Self.form(query), headers: [:], body: Data()),
-                       peer: Self.peer)
+    /// GET `path` as the tests' browser, which sends its cookie unless `headers` holds another.
+    func get(_ path: String, query: [String: String] = [:], headers: [String: String] = [:],
+             peer: PeerAddress = OAuthTestServer.peer) -> HTTPResponse {
+        let all = Self.browserCookie.merging(headers) { _, given in given }
+        return server.respond(to: HTTPRequest(method: "GET", path: path, query: Self.form(query), headers: all,
+                                              body: Data()), peer: peer)
+    }
+
+    /// GET the page a redirect to the pending page names.
+    func follow(_ redirect: HTTPResponse) -> HTTPResponse {
+        guard let handle = Self.handle(in: redirect) else { return redirect }
+        return get(OAuthMetadata.approvalPath, query: [OAuthApprovalEndpoint.handleParameter: handle])
+    }
+
+    /// The `cookie` header of the one browser most tests are: it already holds the cookie a
+    /// stored request is tied to, so the desk harness reads the same requests.
+    static let browserCookie = ["cookie": "\(ApprovalCookie.name)=\(ApprovalDeskHarness.browser)"]
+
+    /// The handle in a redirect to the pending page; nil for any other answer.
+    static func handle(in response: HTTPResponse) -> String? {
+        guard response.status == 303, let location = response.headers["Location"],
+              let parts = URLComponents(string: location), parts.path == OAuthMetadata.approvalPath else { return nil }
+        return parts.queryItems?.first { $0.name == OAuthApprovalEndpoint.handleParameter }?.value
     }
 
     func post(_ path: String, _ fields: [String: String], headers: [String: String] = [:],
@@ -158,12 +174,23 @@ final class OAuthTestServer {
             peer: Self.peer)
     }
 
-    /// The owner's POST to the authorize endpoint.
-    func approve(_ overrides: [String: String?] = [:], key: String? = nil, action: String = "approve") -> HTTPResponse {
-        var fields = Self.authorizeParameters(overrides)
-        fields[OwnerKeyAuthenticator.fieldName] = key ?? ownerKey
-        fields[OAuthPages.actionField] = action
-        return post(OAuthMetadata.authorizePath, fields)
+    /// The whole approval of one request: someone waits on the Mac, the
+    /// browser asks, the owner types the code the Mac shows on the request's
+    /// page, and the page's next load collects the answer. Returns that
+    /// answer; or the authorize endpoint's own, when the request fails a
+    /// check and is never stored.
+    func approve(_ overrides: [String: String?] = [:], file: StaticString = #filePath, line: UInt = #line)
+        -> HTTPResponse {
+        ApprovalFlow.run(query: Self.authorizeParameters(overrides), desk: approvals, file: file, line: line) {
+            server.respond(to: $0, peer: Self.peer)
+        }
+    }
+
+    /// As `approve`, but the owner types `no`.
+    func refuse(_ overrides: [String: String?] = [:], file: StaticString = #filePath, line: UInt = #line)
+        -> HTTPResponse {
+        ApprovalFlow.run(query: Self.authorizeParameters(overrides), desk: approvals, refusing: true,
+                         file: file, line: line) { server.respond(to: $0, peer: Self.peer) }
     }
 
     /// The query parameters of a redirect's `Location`.

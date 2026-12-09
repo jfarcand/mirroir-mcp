@@ -24,6 +24,8 @@ import Foundation
 protocol AuthorizationServing: Sendable {
     /// Exactly the issuer clients discover; the first `authorization_servers` entry.
     var issuer: URL { get }
+    /// Every path it answers: what `owns(path:)` accepts, and nothing else.
+    var paths: [String] { get }
     /// Whether `path` is one of its endpoints, judged from the request head alone.
     func owns(path: String) -> Bool
     /// Answer a request for one of its endpoints. Runs on the `.authorization`
@@ -41,34 +43,26 @@ protocol AccessTokenVerifying: Sendable {
     func onRevoke(_ hook: @escaping @Sendable (String) -> Void)
 }
 
-/// Proves that the person at `/oauth/authorize` is the owner. The local
-/// implementation asks for the owner key; another could ask for something else.
-protocol OwnerAuthenticating: Sendable {
-    /// The fields the authorize page asks the owner to fill in.
-    var formFields: [OwnerFormField] { get }
-    /// Judge the submitted form fields. Runs on the `.authorization` lane, so
-    /// it must answer without waiting out a failure delay.
-    func authenticate(_ fields: [String: String], peer: PeerAddress) -> OwnerAuthentication
+/// Opens the prompt's end of the local approval channel. Boundary: a Unix
+/// socket in a directory only this Mac's user can open, answered by the
+/// serve that owns the public listener.
+protocol ApprovalChannelOpening: Sendable {
+    /// Connect to serve.
+    ///
+    /// - Throws: `ApprovalSocketError` when no serve answers.
+    func open() throws -> any ApprovalChannel
 }
 
-/// One secret field of the owner's part of the authorize form.
-struct OwnerFormField: Equatable, Sendable {
-    /// The form field name.
-    let name: String
-    /// What the page calls it.
-    let label: String
-    /// The HTML `autocomplete` token, so a password manager can fill it.
-    let autocomplete: String
-}
-
-/// The verdict on an owner's proof.
-enum OwnerAuthentication: Equatable, Sendable {
-    case owner
-    case refused
-    /// Too many recent failures: try again after `retryAfter` seconds.
-    case throttled(retryAfter: Int)
-    /// No proof can succeed until the owner sets one up; names the fix.
-    case unavailable(String)
+/// One connection of `mirroir-mcp auth approve` to serve. The connection is
+/// the wait: serve ends the wait when it closes.
+protocol ApprovalChannel: Sendable {
+    /// - Throws: `ApprovalSocketError` when the line could not be written.
+    func send(_ request: ApprovalRequest) throws
+    /// The next reply, waited for. Nil once serve closed the channel.
+    ///
+    /// - Throws: `ApprovalSocketError` for a line that is not a reply.
+    func receive() throws -> ApprovalReply?
+    func close()
 }
 
 /// Reads a client metadata document, the JSON an `https` client id names.

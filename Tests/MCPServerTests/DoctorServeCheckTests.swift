@@ -25,9 +25,8 @@ final class DoctorServeCheckTests: XCTestCase {
     private var files: TLSTestCertificates!
 
     override func setUpWithError() throws {
-        directory = NSTemporaryDirectory() + "doctor-serve-" + UUID().uuidString
-        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true,
-                                                attributes: [.posixPermissions: 0o700])
+        // Short and private, as the approval socket in it needs.
+        directory = try ApprovalSocketDirectory.make()
         files = try TLSTestCertificates()
         try files.makeChain()
     }
@@ -62,9 +61,10 @@ final class DoctorServeCheckTests: XCTestCase {
         let checks = DoctorServeCheck.checks(options: try options(), oauthDirectory: directory, now: Date(),
                                              probe: probe(addresses: ["127.0.0.1", "::1"], answers: false))
         XCTAssertEqual(try check(checks, " URL").status, .passed)
-        let owner = try check(checks, " owner key")
-        XCTAssertEqual(owner.status, .failed)
-        XCTAssertTrue(owner.fixHint?.contains("auth owner-key") ?? false)
+        let approval = try check(checks, " approval")
+        XCTAssertEqual(approval.status, .warned, "no serve runs here")
+        XCTAssertEqual(approval.detail, "no serve answers at \(directory)/approval.sock")
+        XCTAssertEqual(approval.fixHint, "Start serve in public mode; `mirroir-mcp auth approve` needs it.")
         let certificate = try check(checks, " certificate")
         XCTAssertEqual(certificate.status, .warned, "a private CA is not trusted by this Mac: \(certificate.detail)")
         XCTAssertTrue(certificate.detail.contains("covers localhost"), certificate.detail)
@@ -74,14 +74,41 @@ final class DoctorServeCheckTests: XCTestCase {
     }
 
     func testAGoodSetupPassesWhereItCanBeProvenHere() throws {
-        try OwnerKey.store(OwnerKey.generate(), in: directory)
+        let harness = ApprovalDeskHarness()
+        let socket = ApprovalSocketServer(path: ApprovalSocket.path(in: directory), owner: harness.desk.owner)
+        try socket.start()
+        defer { socket.stop() }
+        let waiter = try ApprovalSocketOwner(path: socket.path)
+        defer { waiter.close() }
+        let handle = try harness.open()
         let checks = DoctorServeCheck.checks(options: try options(), oauthDirectory: directory, now: Date(),
                                              probe: probe(addresses: ["160.79.104.10"], answers: true))
-        XCTAssertEqual(try check(checks, " owner key").status, .passed)
+        let approval = try check(checks, " approval")
+        XCTAssertEqual(approval.status, .passed)
+        XCTAssertEqual(approval.detail, "serve answers at \(socket.path)")
+        XCTAssertNotEqual(harness.desk.browser.outcome(handle: handle), .gone, "doctor's probe ends no one's wait")
         XCTAssertEqual(try check(checks, " DNS").status, .passed)
         let reach = try check(checks, " reachability")
         XCTAssertEqual(reach.status, .passed)
         XCTAssertTrue(reach.detail.contains("proves nothing about reachability from Anthropic"), reach.detail)
+    }
+
+    func testAnApprovalSocketThatCannotBeBoundFails() throws {
+        let long = directory + "/" + String(repeating: "d", count: 80)
+        let tooLong = DoctorServeCheck.approvalCheck(oauthDirectory: long)
+        XCTAssertEqual(tooLong.status, .failed)
+        XCTAssertTrue(tooLong.detail.contains("the system takes at most 103"), tooLong.detail)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: long), "doctor makes no directory")
+
+        let open = directory + "/open"
+        try FileManager.default.createDirectory(atPath: open, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o755])
+        let notPrivate = DoctorServeCheck.approvalCheck(oauthDirectory: open)
+        XCTAssertEqual(notPrivate.status, .failed)
+        XCTAssertEqual(notPrivate.detail, "\(open) must belong to you and have mode 0700.")
+
+        let missing = DoctorServeCheck.approvalCheck(oauthDirectory: directory + "/none")
+        XCTAssertEqual(missing.status, .warned, "a directory serve has not made yet is no failure")
     }
 
     func testAPortInTheURLWarnsThatClaudeNeeds443() throws {

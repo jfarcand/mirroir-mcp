@@ -185,7 +185,10 @@ enum RemoteClientCredentials {
     private static func token(from endpoint: URL, clientID: String, secret: String, resource: ResourceIdentifier,
                               target: String, transport: any RemoteTransport,
                               now: Date) -> Result<RemoteAccessTokens.Issued, RemoteTargetError> {
-        let form = "grant_type=\(OAuthGrantType.clientCredentials.rawValue)&resource=\(URLFormCodec.encode(resource.canonical))"
+        let form = URLFormCodec.encodeForm([
+            (name: "grant_type", value: OAuthGrantType.clientCredentials.rawValue),
+            (name: "resource", value: resource.canonical),
+        ])
         let request = RemoteRequest(url: endpoint, headers: [
             "Content-Type": OAuthHTTP.formMediaType, "Accept": "application/json",
             "Authorization": basicAuthorization(clientID: clientID, secret: secret),

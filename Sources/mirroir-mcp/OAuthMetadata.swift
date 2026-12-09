@@ -29,6 +29,8 @@ enum OAuthMetadata {
     static let protectedResourcePath = "/.well-known/oauth-protected-resource"
 
     static let authorizePath = "/oauth/authorize"
+    /// The page a stored authorization request waits on, with its code.
+    static let approvalPath = authorizePath + "/pending"
     static let tokenPath = "/oauth/token"
     static let revokePath = "/oauth/revoke"
     static let registerPath = "/oauth/register"

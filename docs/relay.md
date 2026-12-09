@@ -2,17 +2,29 @@
 
 [Public mode](public-mode.md) needs an inbound port on your Mac: a public IPv4 address and a port forward. A relay removes that need. Your Mac dials out to the relay and holds one connection to it; the relay sends each client that asks for your Mac's hostname down that connection.
 
-The relay forwards TLS as it is. The certificate and its private key, the OAuth sign-in, the owner key and the phone's screen stay on your Mac, and the relay sees only encrypted bytes and the hostname a client asked for. Everything [public mode](public-mode.md) says about OAuth, the owner key and `permissions.json` applies unchanged.
+The relay forwards TLS as it is. The certificate and its private key, the OAuth sign-in, the approval of each application and the phone's screen stay on your Mac, and the relay sees only encrypted bytes and the hostname a client asked for. Everything [public mode](public-mode.md) says about OAuth, approval and `permissions.json` applies unchanged.
 
-**Status: the Mac side is built and unit-tested against the relay's wire specification. On macOS 27 it has run against a relay on the internet: enrolment, the tunnel, an OAuth token, and MCP calls that read, opened an app and tapped on a real iPhone. The viewer through a relay, the launchd agent with `--relay` and macOS 26 have not been measured.**
+**Status: the Mac side is built and unit-tested against the relay's wire specification. On macOS 27 the tunnel has run against a relay on the internet: enrolment with a token, an OAuth token, and MCP calls that read, opened an app and tapped on a real iPhone, approved with the owner key that this version no longer has. Pairing with an account is tested against a scripted relay only, and approval (the Mac shows a code, the browser that asked types it) by unit tests only; neither has run against a relay, a real browser or claude.ai. The viewer through a relay, the launchd agent with `--relay` and macOS 26 have not been measured.**
 
 ## What you need
 
-- A relay, its URL and a one-time enrolment token, both from the relay's operator.
+- A relay and its URL, and either an account on it or a one-time enrolment token from its operator.
 - A certificate on your Mac for the hostname the relay assigns you, in the same files public mode uses (`~/.mirroir-mcp/tls/`). The relay does not hold it and cannot issue it for you.
 - Nothing else: the device key is made in the Secure Enclave when the Mac has one, otherwise in software, and is kept in `~/.mirroir-mcp/relay/` in a file only you can read. With a Secure Enclave the file is useless on another Mac.
 
 ## Enrol
+
+**With an account.**
+
+```bash
+mirroir-mcp relay enroll --relay https://tunnel.relay.example
+```
+
+The command shows an address on the relay, a code and a fingerprint. Open the address, sign in, type the code, and check that the page shows the same fingerprint. The command then shows the account the relay names and asks you to type `yes`. The relay supplies that name; your Mac cannot check it.
+
+If the relay is busy the command waits and tries again; the code stays good. If the Mac sleeps meanwhile the code may run out: run the command again. The command opens no link, and shows nothing if the address is not on the relay you named. It needs a terminal and a relay on port 443. A Mac that is already enrolled does not pair again. A relay without accounts says so: use a token.
+
+**With a token.**
 
 ```bash
 printf '%s' '<token>' | mirroir-mcp relay enroll --relay https://tunnel.relay.example --token-stdin
@@ -27,7 +39,7 @@ Enrolling makes this Mac's device key, proves it to the relay, and prints the ho
 | `--relay <url>` | The relay: `https`, a host and an optional port. |
 | `--token <token>` / `--token-stdin` | The one-time token, as an argument or on standard input. |
 | `--ca-file <path>` | PEM certificates trusted for a self-hosted relay's own certificate, beside the system roots. Remembered for `serve`. |
-| `--new-key` | Enrol with a new device key. Needed after the operator revoked this Mac. The old key keeps working until the relay has accepted the new one, so an enrolment that fails changes nothing. |
+| `--new-key` | Enrol with a new device key. Needed after this Mac was revoked. The old key keeps working until the relay has accepted the new one, so an enrolment that fails changes nothing. |
 
 ## Serve
 
@@ -48,4 +60,4 @@ A relay certificate that does not validate (expired, unknown authority, wrong na
 - **Each client keeps its own address.** The tunnel tells the public listener which address the relay saw for each client, so the per-address limits and the log count relayed clients one by one. Only the tunnel can do that: the same claim from any other connection is a refused connection.
 - **The public listener still binds every interface**, on `--public-port`. A relay makes the inbound port unnecessary; your firewall or router decides whether it is reachable.
 - **The connection to the relay is TLS 1.3**, checked against the system roots (and `--ca-file`). There is no option to skip that check. A certificate that fails it gets no HELLO, no token and no key material.
-- **To remove it:** delete `~/.mirroir-mcp/relay/` and ask the operator to revoke the device. `uninstall-mirroir.sh` removes the directory too.
+- **To remove it:** delete `~/.mirroir-mcp/relay/` and revoke the device on the relay's site, or ask its operator. `uninstall-mirroir.sh` removes the directory too.

@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Doctor's checks of serve's public mode: the URL, the owner key, the certificate, DNS, and a handshake from this Mac.
+// ABOUTME: Doctor's checks of serve's public mode: the URL, the approval socket, the certificate, DNS, a handshake from this Mac.
 // ABOUTME: Read-only: it never creates a key, binds a port or changes a file; the network probes are injected for tests.
 
 import Foundation
@@ -69,7 +69,7 @@ enum DoctorServeCheck {
                                 detail: "off (serve --public-url, or install-agent --public-url, turns it on)",
                                 fixHint: nil)]
         }
-        return [urlCheck(options), ownerKeyCheck(oauthDirectory: oauthDirectory),
+        return [urlCheck(options), approvalCheck(oauthDirectory: oauthDirectory),
                 certificateCheck(options, now: now), dnsCheck(options.publicURL.host, probe: probe),
                 reachabilityCheck(options.publicURL, probe: probe)]
     }
@@ -85,15 +85,24 @@ enum DoctorServeCheck {
         return DoctorCheck(name: name + " URL", status: .passed, detail: detail, fixHint: nil)
     }
 
-    static func ownerKeyCheck(oauthDirectory: String) -> DoctorCheck {
-        let check = name + " owner key"
+    /// Whether `mirroir-mcp auth approve` can reach a serve: the approval
+    /// socket's path fits, its directory is private, and something answers.
+    /// The probe connects and sends nothing, so a wait in progress goes on.
+    static func approvalCheck(oauthDirectory: String) -> DoctorCheck {
+        let check = name + " approval"
+        let path = ApprovalSocket.path(in: oauthDirectory)
         do {
-            _ = try OwnerKey.storedHash(in: oauthDirectory)
-            return DoctorCheck(name: check, status: .passed, detail: "set", fixHint: nil)
+            _ = try ApprovalSocket.address(of: path)
+            try ApprovalSocket.requirePrivate(oauthDirectory)
         } catch {
             return DoctorCheck(name: check, status: .failed, detail: error.localizedDescription,
-                               fixHint: "Run `mirroir-mcp auth owner-key` and keep the key it prints.")
+                               fixHint: "The approval socket needs a short path in a directory only you can open.")
         }
+        guard ApprovalSocket.answers(at: path) else {
+            return DoctorCheck(name: check, status: .warned, detail: "no serve answers at \(path)",
+                               fixHint: "Start serve in public mode; `mirroir-mcp auth approve` needs it.")
+        }
+        return DoctorCheck(name: check, status: .passed, detail: "serve answers at \(path)", fixHint: nil)
     }
 
     static func certificateCheck(_ options: PublicServe.Options, now: Date) -> DoctorCheck {

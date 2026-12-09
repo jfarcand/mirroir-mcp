@@ -104,4 +104,26 @@ final class DebugLogTests: XCTestCase {
             XCTFail("a bare value as an argument is refused, which is why the option is not an argument")
         }
     }
+
+    func testRecordWritesTheFileAndNotStandardError() throws {
+        let directory = NSTemporaryDirectory() + "debug-record-\(UUID().uuidString)"
+        defer { try? FileManager.default.removeItem(atPath: directory) }
+        try FileManager.default.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        let captured = directory + "/stderr"
+        let log = directory + "/made/debug.log"
+        let saved = dup(STDERR_FILENO)
+        let capture = open(captured, O_RDWR | O_CREAT | O_TRUNC, S_IRUSR | S_IWUSR)
+        XCTAssertGreaterThanOrEqual(capture, 0)
+        fflush(stderr)
+        dup2(capture, STDERR_FILENO)
+        DebugLog.record("relay", "a line for the file alone", path: log)
+        fflush(stderr)
+        dup2(saved, STDERR_FILENO)
+        close(capture)
+        close(saved)
+        XCTAssertEqual(try String(contentsOfFile: captured, encoding: .utf8), "", "nothing goes to standard error")
+        let written = try String(contentsOfFile: log, encoding: .utf8)
+        XCTAssertTrue(written.hasPrefix("[relay "), written)
+        XCTAssertTrue(written.hasSuffix("pid \(getpid())] a line for the file alone\n"), written)
+    }
 }

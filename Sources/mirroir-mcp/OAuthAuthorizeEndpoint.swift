@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: GET and POST /oauth/authorize: validate the request in a fixed order, show the owner's form, answer with a code.
+// ABOUTME: GET /oauth/authorize: validate the request in a fixed order, then open an approval if someone waits on the Mac.
 // ABOUTME: Until the client and its redirect URI are verified, every error is a page; after, it goes back with `iss`.
 
 import Foundation
@@ -27,7 +27,9 @@ struct OAuthServerContext: Sendable {
     let resources: [ProtectedResource]
     let clients: OAuthClientStore
     let grants: OAuthGrantStore
-    let owner: any OwnerAuthenticating
+    /// Where a checked request waits for the owner. This side never reads a
+    /// code: it approves a request only with the code its browser sends back.
+    let approvals: ApprovalDesk.BrowserSide
     /// Reads the metadata document of a client whose id is a URL.
     let metadataFetcher: any ClientMetadataFetching
 
@@ -54,12 +56,6 @@ struct OAuthServerContext: Sendable {
 /// The authorization endpoint (RFC 6749 §4.1.1, OAuth 2.1, RFC 9207 `iss`).
 enum OAuthAuthorizeEndpoint {
 
-    /// The authorization request's own parameters, carried through the form.
-    static let requestParameters: Set<String> = [
-        "client_id", "redirect_uri", "response_type", "scope", "state",
-        "code_challenge", "code_challenge_method", "resource",
-    ]
-
     /// A request that passed every check.
     struct Approved: Equatable, Sendable {
         /// The client; for a metadata document not fetched yet, a stand-in
@@ -73,8 +69,13 @@ enum OAuthAuthorizeEndpoint {
         let scope: Set<String>
         let resource: ProtectedResource
         let codeChallenge: String
-        /// The request's parameters, for the form's hidden fields.
-        let parameters: [String: String]
+
+        /// The host the browser goes back to, which the owner must recognise.
+        var redirectHost: String { RedirectURIRules.host(of: redirectURI) ?? redirectURI }
+
+        /// Every redirect the client registered is on the machine its browser
+        /// runs on: a local app, not a web service, receives the authorization.
+        var loopbackOnly: Bool { client.redirectURIs.allSatisfy(RedirectURIRules.isLoopback) }
     }
 
     /// The outcome of the checks.
@@ -86,27 +87,64 @@ enum OAuthAuthorizeEndpoint {
         case redirect(OAuthError, redirectURI: String, state: String?)
     }
 
-    /// Answer `request`, a GET (show the form) or a POST (the owner's answer).
+    /// Answer `request`. A request that passes every check is stored only
+    /// when someone waits on the Mac, and only for a browser window's own
+    /// navigation: a page's image, script request, frame or prefetch opens nothing.
+    /// The answer that stores it gives the browser the cookie its page will
+    /// ask for; a browser that already holds one keeps it, so its other
+    /// pages stay good.
     static func respond(to request: HTTPRequest, peer: PeerAddress, context: OAuthServerContext) -> HTTPResponse {
-        switch request.method {
-        case "GET":
-            let parameters: [String: String]
-            do {
-                parameters = try URLFormCodec.decode(request.query)
-            } catch {
-                return OAuthPages.message(400, title: "Invalid request", text: error.localizedDescription)
+        guard request.method == "GET" else { return OAuthHTTP.methodNotAllowed(["GET"]) }
+        let parameters: [String: String]
+        do {
+            parameters = try URLFormCodec.decode(request.query)
+        } catch {
+            return OAuthPages.message(400, title: "Invalid request", text: error.localizedDescription)
+        }
+        switch check(parameters, context: context) {
+        case .page(let page): return page
+        case .redirect(let error, let uri, let state):
+            return redirect(to: uri, status: 302, error: error, state: state, issuer: context.issuer)
+        case .approved(let approved):
+            guard isTopLevelNavigation(request), !isPrefetch(request) else {
+                return OAuthPages.message(400, title: "Invalid request", text: "Open this address in a browser window.")
             }
-            switch check(parameters, context: context) {
-            case .page(let page): return page
-            case .redirect(let error, let uri, let state):
-                return redirect(to: uri, status: 302, error: error, state: state, issuer: context.issuer)
-            case .approved(let approved):
-                return OAuthPages.consent(consent(approved, context: context, notice: nil))
+            let browser = ApprovalCookie.value(in: request) ?? ApprovalCookie.freshValue()
+            switch context.approvals.open(approved, peer: peer, browser: browser) {
+            case .nobodyWaiting:
+                return OAuthPages.waiting(OAuthPages.Consent(approved))
+            case .full:
+                let minutes = TimingConstants.oauthApprovalLifetimeSeconds / ApprovalPrompt.secondsPerMinute
+                return OAuthPages.message(
+                    503, title: "Too many requests",
+                    text: "Too many requests are waiting for approval on this Mac. Each one clears when it is "
+                        + "answered on the Mac, or after \(minutes) minutes. Then start again from the application.",
+                    headers: ["Retry-After": String(TimingConstants.oauthApprovalFullRetrySeconds)])
+            case .opened(let handle):
+                var stored = seeOther(OAuthApprovalEndpoint.location(of: handle), status: 303)
+                stored.headers["Set-Cookie"] = ApprovalCookie.header(browser)
+                return stored
             }
-        case "POST":
-            return decide(request, peer: peer, context: context)
-        default:
-            return OAuthHTTP.methodNotAllowed(["GET", "POST"])
+        }
+    }
+
+    /// Whether a browser says `request` is a window's own navigation. A
+    /// browser that sends neither header, or a client that is not one, passes.
+    static func isTopLevelNavigation(_ request: HTTPRequest) -> Bool {
+        let mode = request.headers["sec-fetch-mode"]
+        let destination = request.headers["sec-fetch-dest"]
+        return (mode == nil || mode == "navigate") && (destination == nil || destination == "document")
+    }
+
+    /// Whether a browser fetches `request` ahead of a navigation that may
+    /// never happen: `Sec-Purpose: prefetch` (or `prefetch;prerender`), or
+    /// the older `Purpose: prefetch`. Such a request stores nothing, so it
+    /// cannot take one of an address's places.
+    static func isPrefetch(_ request: HTTPRequest) -> Bool {
+        [request.headers["sec-purpose"], request.headers["purpose"]].contains { header in
+            guard let header else { return false }
+            let first = header.split(whereSeparator: { $0 == ";" || $0 == "," }).first ?? ""
+            return first.trimmingCharacters(in: .whitespaces).lowercased() == "prefetch"
         }
     }
 
@@ -125,7 +163,10 @@ enum OAuthAuthorizeEndpoint {
         let verified: Bool
         if let known = context.clients.client(id: clientID) {
             guard known.mayUse(.authorizationCode) else { return unknown }
-            guard RedirectURIRules.matchesAny(requested: redirectURI, registered: known.redirectURIs) else {
+            // A redirect stored under older rules matches by its text: it must still be one that
+            // may be registered now, so the host the owner is shown is whole and is what it looks like.
+            guard RedirectURIRules.matchesAny(requested: redirectURI, registered: known.redirectURIs),
+                  RedirectURIRules.isAcceptable(redirectURI) else {
                 return invalidRedirect
             }
             (client, verified) = (known, true)
@@ -176,96 +217,12 @@ enum OAuthAuthorizeEndpoint {
         }
         return .approved(Approved(
             client: client, verified: verified, redirectURI: redirectURI, state: state, scope: scope,
-            resource: resource, codeChallenge: challenge,
-            parameters: parameters.filter { requestParameters.contains($0.key) }))
+            resource: resource, codeChallenge: challenge))
     }
 
     private static var invalidRedirect: Check {
         .page(OAuthPages.message(400, title: "Invalid redirect",
                                  text: "The redirect_uri is not one this application registered."))
-    }
-
-    /// The owner's POST: check the origin, re-run every check, then deny, or
-    /// authenticate the owner and issue a code.
-    private static func decide(_ request: HTTPRequest, peer: PeerAddress, context: OAuthServerContext) -> HTTPResponse {
-        guard let origin = request.headers["origin"].flatMap(RedirectURIRules.origin(of:)),
-              origin == RedirectURIRules.origin(of: context.issuer) else {
-            return OAuthPages.message(403, title: "Refused",
-                                      text: "The form must be sent from this server's own page.")
-        }
-        let fields: [String: String]
-        switch OAuthHTTP.formFields(of: request) {
-        case .success(let decoded): fields = decoded
-        case .failure(let error):
-            return OAuthPages.message(400, title: "Invalid request", text: error.description)
-        }
-        let approved: Approved
-        switch check(fields.filter { requestParameters.contains($0.key) }, context: context) {
-        case .page(let page): return page
-        case .redirect(let error, let uri, let state):
-            return redirect(to: uri, status: 303, error: error, state: state, issuer: context.issuer)
-        case .approved(let checked): approved = checked
-        }
-        switch fields[OAuthPages.actionField] {
-        case OAuthPages.denyAction where !approved.verified:
-            return OAuthPages.message(200, title: "Denied", text: "The application was not given access.")
-        case OAuthPages.denyAction:
-            return redirect(to: approved.redirectURI, status: 303,
-                            error: OAuthError(.accessDenied, "The owner denied the request."),
-                            state: approved.state, issuer: context.issuer)
-        case OAuthPages.approveAction:
-            return approve(approved, fields: fields, peer: peer, context: context)
-        default:
-            return OAuthPages.message(400, title: "Invalid request", text: "Choose Approve or Deny.")
-        }
-    }
-
-    private static func approve(_ approved: Approved, fields: [String: String], peer: PeerAddress,
-                                context: OAuthServerContext) -> HTTPResponse {
-        switch context.owner.authenticate(fields, peer: peer) {
-        case .owner:
-            if let page = MetadataDocumentClients.confirm(approved, context: context) { return page }
-            if approved.client.isPending { recordApproval(of: approved.client, context: context) }
-            let code = context.grants.issueCode(
-                clientID: approved.client.clientID, redirectURI: approved.redirectURI,
-                codeChallenge: approved.codeChallenge, scope: approved.scope,
-                resource: approved.resource.identifier)
-            var parameters = [("code", code)]
-            if let state = approved.state { parameters.append(("state", state)) }
-            parameters.append(("iss", context.issuer))
-            return seeOther(appending(parameters, to: approved.redirectURI), status: 303)
-        case .refused:
-            return OAuthPages.consent(consent(approved, context: context, notice: "That key is not right."),
-                                      status: 403)
-        case .throttled(let retryAfter):
-            return OAuthPages.message(429, title: "Too many attempts",
-                                      text: "Wait \(retryAfter) seconds, then try again.",
-                                      headers: ["Retry-After": String(retryAfter)])
-        case .unavailable(let reason):
-            return OAuthPages.message(503, title: "Not set up", text: reason)
-        }
-    }
-
-    /// The owner approved a waiting client: it stops being pending now, not
-    /// at its code exchange, so no registration flood can push it out while
-    /// the client is on its way to the token endpoint.
-    private static func recordApproval(of client: OAuthClient, context: OAuthServerContext) {
-        do {
-            try context.clients.recordUse(id: client.clientID)
-        } catch {
-            DebugLog.persist("oauth", "the approval of client \(client.clientID) could not be recorded: \(error)")
-        }
-    }
-
-    private static func consent(_ approved: Approved, context: OAuthServerContext,
-                                notice: String?) -> OAuthPages.Consent {
-        OAuthPages.Consent(
-            clientName: approved.client.name, clientID: approved.client.clientID,
-            redirectHost: RedirectURIRules.host(of: approved.redirectURI) ?? approved.redirectURI,
-            resource: approved.resource.identifier.canonical, scope: OAuthScope.render(approved.scope),
-            loopbackOnly: approved.client.redirectURIs.allSatisfy(RedirectURIRules.isLoopback),
-            hiddenFields: approved.parameters, ownerFields: context.owner.formFields, notice: notice,
-            redirectOrigin: RedirectURIRules.origin(of: approved.redirectURI) ?? "")
     }
 
     /// An error sent back to the client, always with `iss` (RFC 9207).
@@ -283,8 +240,8 @@ enum OAuthAuthorizeEndpoint {
         return uri + (uri.contains("?") ? "&" : "?") + query
     }
 
-    private static func seeOther(_ location: String, status: Int) -> HTTPResponse {
+    static func seeOther(_ location: String, status: Int) -> HTTPResponse {
         HTTPResponse(status: status, headers: ["Location": location, "Cache-Control": "no-store",
-                                               "Referrer-Policy": "same-origin"])
+                                               "Referrer-Policy": "no-referrer"])
     }
 }

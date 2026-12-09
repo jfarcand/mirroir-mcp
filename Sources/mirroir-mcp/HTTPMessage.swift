@@ -185,7 +185,7 @@ enum HTTPRequestParser {
     /// Headers the endpoint decides on. Sent twice, the request is refused
     /// instead of one of the two values being picked.
     static let singleValuedHeaders: Set<String> = [
-        "content-length", "content-type", "authorization", "origin", "host",
+        "content-length", "content-type", "authorization", "origin", "host", "cookie",
         "mcp-protocol-version", "mcp-method", "mcp-name",
         "upgrade", "sec-websocket-key", "sec-websocket-version", "sec-websocket-protocol",
     ]

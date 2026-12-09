@@ -76,4 +76,17 @@ final class URLFormCodecTests: XCTestCase {
         XCTAssertEqual(encoded, "a%20b%2Bc%26d%3De%2F%C3%A9~._-")
         XCTAssertEqual(try URLFormCodec.decode("v=\(encoded)"), ["v": value])
     }
+
+    func testEncodeFormWritesASpaceAsPlus() {
+        XCTAssertEqual(URLFormCodec.encodeForm([(name: "a b", value: "c d (e)"), (name: "u", value: "x:y+z%20")]),
+                       "a+b=c+d+%28e%29&u=x%3Ay%2Bz%2520")
+        XCTAssertEqual(URLFormCodec.encodeForm([]), "")
+    }
+
+    func testEncodeFormThenDecodeGivesTheFieldsBack() throws {
+        let fields = [(name: "name", value: "studio (Mac mini)"), (name: "plus", value: "1+1=2 & more"),
+                      (name: "é", value: "~ %20 +")]
+        let decoded = try URLFormCodec.decode(URLFormCodec.encodeForm(fields))
+        XCTAssertEqual(decoded, Dictionary(uniqueKeysWithValues: fields.map { ($0.name, $0.value) }))
+    }
 }

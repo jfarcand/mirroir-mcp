@@ -109,7 +109,7 @@ done
 echo ""
 echo "--- Public mode ---"
 
-# Public mode's OAuth state: the owner key's hash, the clients and their grants.
+# Public mode's OAuth state: the clients and their grants.
 SERVE_OAUTH="$HOME/.mirroir-mcp/oauth"
 if [ -d "$SERVE_OAUTH" ]; then
     rm -rf "$SERVE_OAUTH"

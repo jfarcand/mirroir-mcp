@@ -36,19 +36,59 @@ final class OAuthPagesAndLimitsTests: XCTestCase {
         let hash = Data(SHA256.hash(data: Data(OAuthPages.stylesheet.utf8))).base64EncodedString()
         XCTAssertTrue(csp.contains("style-src 'sha256-\(hash)'"), csp)
         XCTAssertTrue(String(decoding: page.body, as: UTF8.self).contains("<style>\(OAuthPages.stylesheet)</style>"))
-        XCTAssertTrue(csp.contains("form-action 'self';"), "a message page posts nowhere else")
+        XCTAssertTrue(csp.contains("form-action 'none';"), "a page with no form posts nowhere")
         XCTAssertTrue(csp.contains("base-uri 'none'"))
     }
 
-    func testEveryPageIsUncacheableUnframeableAndKeepsItsOriginOnPost() {
-        let headers = OAuthPages.headers(formAction: "https://app.example.com")
+    func testEveryPageIsUncacheableAndUnframeableAndOnlyTheFormPostsToItsOwnOrigin() throws {
+        let request = OAuthPages.Consent(try ApprovalDeskHarness.request())
+        let pages = [OAuthPages.message(400, title: "T", text: "x"), OAuthPages.waiting(request),
+                     OAuthPages.continuing()]
+        for page in pages {
+            XCTAssertEqual(page.headers, OAuthPages.headers)
+        }
+        let headers = OAuthPages.headers
         XCTAssertEqual(headers["Cache-Control"], "no-store")
         XCTAssertEqual(headers["X-Frame-Options"], "DENY")
         XCTAssertEqual(headers["X-Content-Type-Options"], "nosniff")
-        XCTAssertEqual(headers["Referrer-Policy"], "same-origin",
-                       "no-referrer would make the browser send Origin: null on the form POST")
-        XCTAssertTrue(headers["Content-Security-Policy"]?.contains("form-action 'self' https://app.example.com;")
-                      ?? false)
+        XCTAssertEqual(headers["Referrer-Policy"], "no-referrer", "the address of a request's page names its request")
+        XCTAssertTrue(headers["Content-Security-Policy"]?.contains("form-action 'none';") ?? false)
+
+        for form in [OAuthPages.pending(request, triesLeft: 5), OAuthPages.pending(request, triesLeft: 1, wrongCode: true)] {
+            var expected = headers
+            expected["Content-Security-Policy"] = headers["Content-Security-Policy"]?
+                .replacingOccurrences(of: "form-action 'none';", with: "form-action 'self';")
+            expected["Referrer-Policy"] = "same-origin"
+            XCTAssertEqual(form.headers, expected,
+                           "the form posts to this origin only, and sends this origin as its Origin")
+        }
+    }
+
+    func testThePageOfAWaitingRequestAsksForTheCodeAndShowsNone() throws {
+        let request = OAuthPages.Consent(try ApprovalDeskHarness.request())
+        let page = String(decoding: OAuthPages.pending(request, triesLeft: 5).body, as: UTF8.self)
+        XCTAssertTrue(page.contains("<form method=\"post\"><label for=\"code\">Code</label> <input id=\"code\" "
+            + "name=\"code\" required maxlength=\"32\" autocomplete=\"off\" autocapitalize=\"characters\" "
+            + "autocorrect=\"off\" spellcheck=\"false\"><button type=\"submit\">Allow</button></form>"), page)
+        XCTAssertTrue(page.contains("<p>On your Mac, <code>mirroir-mcp auth approve</code> lists this request with "
+            + "a code. Type that code here to allow it.</p>"))
+        XCTAssertTrue(page.contains("<p>This request waits 5 minutes.</p>"))
+        XCTAssertFalse(page.contains("action="), "the form posts to its own address and names no handle")
+        XCTAssertFalse(page.contains("http-equiv"), "the page does not reload over what is being typed")
+        XCTAssertFalse(page.lowercased().contains("<script"))
+        let wrong = OAuthPages.pending(request, triesLeft: 1, wrongCode: true)
+        XCTAssertEqual(wrong.status, 400)
+        XCTAssertTrue(String(decoding: wrong.body, as: UTF8.self).contains(
+            "<p class=\"warn\">That is not this request's code. 1 try left before the request is refused.</p>"))
+    }
+
+    func testTheContinuingPageLoadsItsOwnAddressAgain() {
+        let page = OAuthPages.continuing()
+        XCTAssertEqual(page.status, 200)
+        let html = String(decoding: page.body, as: UTF8.self)
+        XCTAssertTrue(html.contains("<meta http-equiv=\"refresh\" content=\"0\">"), "no address: this page's own")
+        XCTAssertFalse(html.contains("url="))
+        XCTAssertFalse(html.lowercased().contains("<script") || html.contains("<form"))
     }
 
     func testAMessagePageEscapesItsTextAndKeepsExtraHeaders() {

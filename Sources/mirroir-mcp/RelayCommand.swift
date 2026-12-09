@@ -14,14 +14,14 @@
  * the License.
  */
 // ABOUTME: CLI command that enrols this Mac with a relay and shows the enrolment: `relay enroll` and `relay status`.
-// ABOUTME: The one-time token comes from an option, standard input or the environment, and is never stored, printed or logged.
+// ABOUTME: With no token it pairs with an account on the relay; a token comes from an option, standard input or the environment, and is never stored, printed or logged.
 
 import Darwin
 import Foundation
 import HelperLib
 
 /// `mirroir-mcp relay enroll --relay <url> [--token <token> | --token-stdin] [--ca-file <path>] [--new-key]`
-/// and `mirroir-mcp relay status`.
+/// and `mirroir-mcp relay status`. With no token, `enroll` pairs this Mac with an account on the relay.
 enum RelayCommand {
 
     /// The word after `mirroir-mcp`.
@@ -39,6 +39,8 @@ enum RelayCommand {
         case argument(String)
         case standardInput
         case environment
+        /// No token: this Mac pairs with an account on the relay, which delivers one.
+        case pairing
     }
 
     /// What `relay enroll` was asked.
@@ -60,6 +62,13 @@ enum RelayCommand {
     enum Failure: LocalizedError, Equatable {
         case noToken
         case tokenTooLong(Int)
+        case noTerminalToPair
+        case alreadyEnrolled(url: String, hostname: String)
+        case pairingNeedsPort443(url: String)
+        case notConfirmed
+        /// Nobody answered the confirmation within that many seconds.
+        case noAnswer(seconds: Int)
+        case enrolmentRefusedAfterPairing
 
         var errorDescription: String? {
             switch self {
@@ -68,6 +77,12 @@ enum RelayCommand {
                     + "or set \(tokenVariable)."
             case .tokenTooLong(let count):
                 return "The enrolment token is \(count) bytes; a relay takes at most \(RelayTunnelLimits.maxToken)."
+            case .noTerminalToPair: return RelayPairingText.noTerminal
+            case .alreadyEnrolled(let url, let hostname): return RelayPairingText.alreadyEnrolled(url: url, hostname: hostname)
+            case .pairingNeedsPort443(let url): return RelayPairingText.needsPort443(url: url)
+            case .notConfirmed: return RelayPairingText.notConfirmed
+            case .noAnswer(let seconds): return RelayPairingText.noAnswer(within: seconds)
+            case .enrolmentRefusedAfterPairing: return RelayPairingText.enrolmentRefused
             }
         }
     }
@@ -81,6 +96,25 @@ enum RelayCommand {
         var dialer: (String?) throws -> any RelayTransportDialing = { try RelayWebSocketDialer(trustedCAFile: $0) }
         var scheduler: any RelayScheduling = RelaySystemScheduler()
         var now: () -> Date = { Date() }
+        /// Opens the pairing requests' connection to a relay, with the CA file given.
+        var pairingExchange: (RelayEndpoint, String?) throws -> any RelayPairingExchanging = {
+            try RelayPairingHTTPClient(endpoint: $0, trustedCAFile: $1)
+        }
+        /// Whether a person can be shown a code and asked a question.
+        var isTerminal: () -> Bool = { isatty(STDIN_FILENO) == 1 }
+        /// Prints one message of a pairing at once, also when standard output is not a terminal.
+        var show: (String) -> Void = {
+            print($0)
+            fflush(stdout)
+        }
+        /// Asks a question on the terminal and waits that many seconds for one line.
+        var ask: (String, TimeInterval) -> String? = { TerminalPrompt.ask($0, timeout: $1) }
+        /// Writes a line of a pairing to the log file, never to the terminal. The flag marks a verbose line.
+        var log: (String, Bool) -> Void = { line, verbose in
+            if !verbose || DebugLog.enabled { DebugLog.record(commandName, line) }
+        }
+        /// This Mac's name, as its owner set it.
+        var computerName: () -> String = { Host.current().localizedName ?? "" }
     }
 
     static var usage: String {
@@ -92,17 +126,20 @@ enum RelayCommand {
         certificate, the OAuth sign-in and the phone stay on this Mac.
 
           enroll \(relayOption) <url>   Enrol this Mac with the relay at <url>, e.g.
-                                https://tunnel.relay.example, using a one-time token from
-                                the relay's operator. Makes this Mac's device key (in the
-                                Secure Enclave when there is one), and stores the hostname
-                                the relay assigns in \(RelayEnrolmentStore.defaultDirectory).
+                                https://tunnel.relay.example: by pairing with your account
+                                there, or with a one-time token from its operator. With no
+                                token it shows an address, a code and a fingerprint, and
+                                waits for you to approve them on the relay's site. Makes
+                                this Mac's device key (in the Secure Enclave when there is
+                                one), and stores the hostname the relay assigns in
+                                \(RelayEnrolmentStore.defaultDirectory).
               \(tokenOption) <token>   The token. It ends up in your shell history; prefer:
               \(tokenStdinOption)     Read the token from standard input, or set \(tokenVariable).
               \(caFileOption) <path>   PEM certificates trusted for a self-hosted relay's own
                                 certificate, beside the system roots.
-              \(newKeyOption)         Enrol with a new device key: needed after the relay's
-                                operator revoked this Mac. The old key is kept until the
-                                relay has accepted the new one.
+              \(newKeyOption)         Enrol with a new device key: needed after this Mac was
+                                revoked. The old key is kept until the relay has accepted
+                                the new one.
           status                Show the relay, the assigned hostname and the device key.
         """
     }
@@ -183,43 +220,72 @@ enum RelayCommand {
 
     /// Carry out `action`, and return what to print. The token is in none of it.
     ///
-    /// - Throws: `Failure`, `RelayEnroller.Failure`, or a key store or file error.
+    /// - Throws: `Failure`, `RelayPairer.Failure`, `RelayEnroller.Failure`, or a key store or file error.
     static func perform(_ action: Action, environment: Environment) throws -> String {
         switch action {
         case .status:
             return try status(environment)
         case .enrol(let request):
+            if isPairing(request.token, environment: environment) {
+                return try RelayEnrolPairing.enrol(request, environment: environment)
+            }
             let token = try token(from: request.token, environment: environment)
             let dialer = try environment.dialer(request.caFile)
-            // A --new-key enrolment the relay accepted, cut short before its last step, is finished first.
-            if let record = try RelayEnrolmentStore.load(from: environment.directory) {
-                _ = try environment.keyStore.enrolledKey(thumbprint: record.keyThumbprint)
-            }
-            // The key is stored before the first ENROL leaves: an enrolment whose answer is lost is found again by it.
-            // A new key waits beside the active one, which keeps working until the relay has accepted the new one.
-            let slot: RelayKeySlot = request.newKey ? .candidate : .active
-            let key = try environment.keyStore.existingKey(slot) ?? environment.keyStore.createKey(slot)
-            let setup = RelayTunnelSetup(
-                endpoint: request.endpoint, key: key,
-                dependencies: .init(dialer: dialer, localTarget: NoLocalTarget(), scheduler: environment.scheduler),
-                proxyHeader: false, random: { TimeInterval.random(in: $0) })
-            let ready = try RelayEnroller.enrol(token: token, setup: setup)
-            try RelayEnrolmentStore.save(
-                RelayEnrolment(relayURL: request.endpoint.url, deviceHostname: ready.deviceHostname,
-                               trustedCAFile: request.caFile, keyThumbprint: RelayTunnelSignature.thumbprintText(of: key),
-                               enrolledAt: environment.now()),
-                to: environment.directory)
-            // The record names the new key, so a promotion cut short here is finished by the next command.
-            if request.newKey { try environment.keyStore.promoteCandidate() }
-            return """
-                Enrolled with \(request.endpoint.url).
-
-                This Mac's address through the relay: https://\(ready.deviceHostname)
-
-                Serve it with a certificate for that name:
-                    mirroir-mcp serve --relay --public-url https://\(ready.deviceHostname)
-                """
+            try finishInterruptedPromotion(environment)
+            let key = try deviceKey(newKey: request.newKey, environment: environment)
+            return try enrol(request, token: token, key: key, dialer: dialer, environment: environment)
         }
+    }
+
+    /// Whether `source` names no token at all: no option, and no variable in the environment.
+    /// A variable that is set and empty is still a token source, and fails as one.
+    static func isPairing(_ source: TokenSource, environment: Environment) -> Bool {
+        switch source {
+        case .pairing: return true
+        case .environment: return environment.variables[tokenVariable] == nil
+        case .argument, .standardInput: return false
+        }
+    }
+
+    /// A --new-key enrolment the relay accepted, cut short before its last step, is finished first.
+    static func finishInterruptedPromotion(_ environment: Environment) throws {
+        if let record = try RelayEnrolmentStore.load(from: environment.directory) {
+            _ = try environment.keyStore.enrolledKey(thumbprint: record.keyThumbprint)
+        }
+    }
+
+    /// The key an enrolment uses, made when its slot is empty.
+    ///
+    /// The key is stored before the first request leaves: an enrolment whose answer is lost is found again by it.
+    /// A new key waits beside the active one, which keeps working until the relay has accepted the new one.
+    static func deviceKey(newKey: Bool, environment: Environment) throws -> any RelayDeviceKey {
+        let slot: RelayKeySlot = newKey ? .candidate : .active
+        return try environment.keyStore.existingKey(slot) ?? environment.keyStore.createKey(slot)
+    }
+
+    /// Send ENROL with `token`, store the record, and return what to print.
+    static func enrol(_ request: Enrol, token: [UInt8], key: any RelayDeviceKey, dialer: any RelayTransportDialing,
+                      environment: Environment) throws -> String {
+        let setup = RelayTunnelSetup(
+            endpoint: request.endpoint, key: key,
+            dependencies: .init(dialer: dialer, localTarget: NoLocalTarget(), scheduler: environment.scheduler),
+            proxyHeader: false, random: { TimeInterval.random(in: $0) })
+        let ready = try RelayEnroller.enrol(token: token, setup: setup)
+        try RelayEnrolmentStore.save(
+            RelayEnrolment(relayURL: request.endpoint.url, deviceHostname: ready.deviceHostname,
+                           trustedCAFile: request.caFile, keyThumbprint: RelayTunnelSignature.thumbprintText(of: key),
+                           enrolledAt: environment.now()),
+            to: environment.directory)
+        // The record names the new key, so a promotion cut short here is finished by the next command.
+        if request.newKey { try environment.keyStore.promoteCandidate() }
+        return """
+            Enrolled with \(request.endpoint.url).
+
+            This Mac's address through the relay: https://\(ready.deviceHostname)
+
+            Serve it with a certificate for that name:
+                mirroir-mcp serve --relay --public-url https://\(ready.deviceHostname)
+            """
     }
 
     /// The token's bytes, with surrounding whitespace dropped.
@@ -229,6 +295,7 @@ enum RelayCommand {
         case .argument(let value): raw = value
         case .standardInput: raw = environment.readLine()
         case .environment: raw = environment.variables[tokenVariable]
+        case .pairing: raw = nil
         }
         let token = Array((raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines).utf8)
         guard !token.isEmpty else { throw Failure.noToken }
@@ -248,8 +315,7 @@ enum RelayCommand {
             keyLines = ["Device key: none"]
         }
         if try environment.keyStore.existingKey(.candidate) != nil {
-            keyLines.append("A new device key waits for its enrolment: run `relay enroll \(newKeyOption)` again "
-                + "with the token it was made for, or a new one.")
+            keyLines.append("A new device key waits for its enrolment: run `relay enroll \(newKeyOption)` again.")
         }
         guard let enrolment else {
             return (["Not enrolled with a relay. Run `mirroir-mcp relay enroll \(relayOption) <url>`."] + keyLines)

@@ -352,7 +352,7 @@ final class RelayLoopbackTunnelTests: XCTestCase {
         try "not a certificate".write(toFile: path, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(atPath: path) }
         XCTAssertThrowsError(try RelayWebSocketDialer(trustedCAFile: path)) {
-            XCTAssertEqual($0 as? RelayWebSocketDialer.TrustError, .noCertificate(path))
+            XCTAssertEqual($0 as? RelayServerTrust.TrustError, .noCertificate(path))
         }
         XCTAssertEqual(try RelayWebSocketDialer(trustedCAFile: nil).extraAnchors.count, 0)
     }

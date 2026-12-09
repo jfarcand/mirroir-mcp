@@ -143,13 +143,13 @@ What to know before relying on it:
 
 #### Public mode
 
-`serve --public-url https://phone.example.com` (or `install-agent --public-url …`) adds one HTTPS listener, port 443 of every interface, for clients that reach the Mac without SSH: claude.ai as a custom connector at `https://phone.example.com/mcp`, or a CI job. It takes OAuth access tokens only, never the serve token; mirroir is its own OAuth 2.1 server, and you approve each application by typing the owner key on its authorize page. The loopback ports keep working as above. Setup (DNS, port forward, certificate, claude.ai) is in [Public mode](public-mode.md).
+`serve --public-url https://phone.example.com` (or `install-agent --public-url …`) adds one HTTPS listener, port 443 of every interface, for clients that reach the Mac without SSH: claude.ai as a custom connector at `https://phone.example.com/mcp`, or a CI job. It takes OAuth access tokens only, never the serve token; mirroir is its own OAuth 2.1 server, and you approve each application on the Mac with `mirroir-mcp auth approve`. The loopback ports keep working as above. Setup (DNS, port forward, certificate, claude.ai) is in [Public mode](public-mode.md).
 
 `mirroir-mcp auth` manages who may use it:
 
 | Command | Does |
 |---|---|
-| `auth owner-key [--rotate]` | Make the owner key and print it once; `--rotate` replaces it (existing grants stay valid) |
+| `auth approve` | Wait for an application to ask and list it with a code; type that code on its page, in the browser that opened it, to approve it, or `no` to refuse |
 | `auth list` | The grants applications hold |
 | `auth revoke <grant-id>` / `--all` | Withdraw one grant, or all; their tokens stop working and their viewer sessions close |
 | `auth client add <name>` | Make a machine client (client credentials) and print its `client_id` and `client_secret` once |
@@ -157,7 +157,7 @@ What to know before relying on it:
 
 #### Relay
 
-`mirroir-mcp relay enroll --relay <url> --token-stdin` enrols this Mac with a relay, and `mirroir-mcp relay status` shows the hostname it was assigned; `serve --relay` then holds the tunnel. The relay forwards TLS as it is, so the certificate, OAuth and the phone stay on the Mac. See [Relay](relay.md).
+`mirroir-mcp relay enroll --relay <url>` pairs this Mac with your account on a relay (or enrols it with `--token-stdin`), and `mirroir-mcp relay status` shows the hostname it was assigned; `serve --relay` then holds the tunnel. The relay forwards TLS as it is, so the certificate, OAuth and the phone stay on the Mac. See [Relay](relay.md).
 
 #### Live viewer
 
@@ -177,7 +177,7 @@ The screen comes back the other way: H.264 in Safari and Chrome (WebCodecs), JPE
 
 **On the Mac:** open `http://127.0.0.1:8766/` and paste the token from `~/.mirroir-mcp/serve-token`. The page keeps it in that tab only, never in the URL. Or open `vnc://127.0.0.1:5901` in macOS Screen Sharing with the VNC password.
 
-**From another Mac:** both ports listen on loopback, so tunnel them over SSH, or, in [public mode](#public-mode), open `https://<host>/viewer/` and sign in with the owner key (VNC still needs the tunnel). Over Tailscale, use the Mac's tailnet name as the SSH host:
+**From another Mac:** both ports listen on loopback, so tunnel them over SSH, or, in [public mode](#public-mode), open `https://<host>/viewer/` and sign in; you approve it on the Mac (VNC still needs the tunnel). Over Tailscale, use the Mac's tailnet name as the SSH host:
 
 ```bash
 ssh -N -L 8766:127.0.0.1:8766 -L 5901:127.0.0.1:5901 you@your-mac
@@ -207,4 +207,4 @@ Text copied on the phone shows in the page. Shift+Escape moves the keyboard off 
 - **Keyboard layout:** keys typed into the iPhone Mirroring window itself, at the Mac or through a Screen Sharing session of the whole Mac, use the iPhone's own hardware-keyboard layout (on a French CSA phone a US `/` types `é`). The viewer instead sends characters, which `type_text` types for the layout in `keyboardLayout`; `press_key` chords use US key positions.
 - **First read after an upgrade:** on macOS 27 the first screen read of a new build compiles Vision's text model, from about 45 seconds to several minutes. The viewer keeps streaming meanwhile; an agent's call waits for it.
 
-Security in short: on loopback the page needs the serve token and the VNC port its own password; in public mode the page needs an OAuth sign-in with the owner key, and VNC stays on loopback; input is limited by `permissions.json`. Whoever holds the token controls the phone. Read [Security](security.md#network-exposure) before turning this on.
+Security in short: on loopback the page needs the serve token and the VNC port its own password; in public mode the page needs an OAuth sign-in approved on the Mac, and VNC stays on loopback; input is limited by `permissions.json`. Whoever holds the token controls the phone. Read [Security](security.md#network-exposure) before turning this on.

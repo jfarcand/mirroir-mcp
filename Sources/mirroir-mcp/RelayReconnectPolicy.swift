@@ -64,10 +64,10 @@ enum RelayReconnectPolicy {
                 return "the relay does not know this Mac's device key, or refused its signature; "
                     + "enrol again with `mirroir-mcp relay enroll`"
             case .deviceRevoked:
-                return "the relay's operator revoked this device; enrol again with a new token and "
+                return "this device was revoked at the relay; enrol again with "
                     + "`mirroir-mcp relay enroll --new-key`"
             case .enrolmentRejected:
-                return "the relay refused the enrolment; ask its operator for a new token"
+                return "the relay refused the enrolment; pair again, or ask its operator for a new token"
             case .replaced:
                 return "another connector attached with this Mac's device key; stop it, then start serve again"
             case .unsupportedVersion:

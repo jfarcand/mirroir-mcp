@@ -125,9 +125,9 @@ enum CLIDispatch {
             run: ServeCommand.run(arguments:)),
         CLISubcommand(
             name: AuthCommand.commandName,
-            summary: "Make the owner key and manage the OAuth machine clients of serve's public mode",
+            summary: "Approve applications and manage the grants and machine clients of serve's public mode",
             usage: { AuthCommand.usage },
-            validate: { _ = try AuthCommand.parseArguments($0) },
+            validate: { _ = try AuthCommand.parse($0) },
             run: { AuthCommand.run(arguments: $0) }),
         CLISubcommand(
             name: RelayCommand.commandName,

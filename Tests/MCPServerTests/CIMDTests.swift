@@ -126,8 +126,7 @@ final class CIMDTests: XCTestCase {
         XCTAssertTrue(html.contains("claude.ai"), "the page shows the client's host")
         XCTAssertNil(page.headers["Location"])
 
-        XCTAssertEqual(fixture.approve(Self.request, key: "WRONG-KEY").status, 403)
-        let denied = fixture.approve(Self.request, action: OAuthPages.denyAction)
+        let denied = fixture.refuse(Self.request)
         XCTAssertNil(denied.headers["Location"], "an unconfirmed redirect URI is never followed, not even to deny")
         let invalid = fixture.get(OAuthMetadata.authorizePath, query: OAuthTestServer.authorizeParameters(
             Self.request.merging(["response_type": "token"]) { _, given in given }))

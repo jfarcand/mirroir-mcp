@@ -38,7 +38,8 @@ enum DoctorRelayCheck {
     /// The check for a relay that serve uses (`enabled`) or not, with the enrolment in `directory`.
     static func verdict(enabled: Bool, directory: String, keyStore: any RelayDeviceKeyStoring,
                         now: Date) -> DoctorCheck {
-        let enrolFix = "Run `mirroir-mcp relay enroll --relay <url> --token-stdin` with a token from the relay's operator."
+        let enrolFix = "Run `mirroir-mcp relay enroll --relay <url>` to pair, or add --token-stdin with a token "
+            + "from the relay's operator."
         let enrolment: RelayEnrolment?
         do {
             enrolment = try RelayEnrolmentStore.load(from: directory)
@@ -58,8 +59,8 @@ enum DoctorRelayCheck {
                                fixHint: enrolFix)
         }
         let enrolled = "enrolled with \(enrolment.relayURL) as \(enrolment.deviceHostname)"
-        let newKeyFix = "Run `mirroir-mcp relay enroll --relay \(enrolment.relayURL) --token-stdin --new-key` "
-            + "with a new token from the relay's operator."
+        let newKeyFix = "Run `mirroir-mcp relay enroll --relay \(enrolment.relayURL) --new-key` to pair again, "
+            + "or add --token-stdin with a new token from the relay's operator."
         let key: (any RelayDeviceKey)?
         do {
             key = try keyStore.existingKey(.active)

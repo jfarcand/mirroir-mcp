@@ -216,3 +216,14 @@ struct RelaySystemScheduler: RelayScheduling {
         return Timer(source)
     }
 }
+
+extension RelayScheduling {
+    /// Block the calling thread for `delay` seconds of this clock. Never call it on a
+    /// queue the timers run on.
+    func wait(_ delay: TimeInterval) {
+        let elapsed = DispatchSemaphore(value: 0)
+        // Held until it has run: a timer nobody holds is called off, and the wait would never end.
+        let timer = schedule(after: delay) { elapsed.signal() }
+        withExtendedLifetime(timer) { elapsed.wait() }
+    }
+}

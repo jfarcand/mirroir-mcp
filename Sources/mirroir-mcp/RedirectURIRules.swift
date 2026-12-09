@@ -17,6 +17,7 @@
 // ABOUTME: Only https, or http on a loopback address whose port may vary (RFC 8252 §7.3); never a fragment, user info or wildcard.
 
 import Foundation
+import HelperLib
 
 /// Where an authorization server may send a browser back to. A redirect to a
 /// URI the client did not register is how a code is stolen, so registration
@@ -29,14 +30,17 @@ enum RedirectURIRules {
 
     /// Whether `uri` may be registered: an absolute `https` URI with a host,
     /// or `http` on a loopback host; no fragment, user info, wildcard,
-    /// backslash, whitespace or control character. The host must be a DNS
+    /// backslash, whitespace, control character or character outside ASCII,
+    /// so no host is shown that only looks like another. The host must be a DNS
     /// name (letters, digits, dots, hyphens; an internationalized name in its
-    /// `xn--` form) or an IP address, so its origin is always a valid CSP source.
+    /// `xn--` form) or an IP address, so its origin is always a valid CSP source,
+    /// and short enough to be shown whole to the owner, who judges a request by it.
     static func isAcceptable(_ uri: String) -> Bool {
         guard !uri.unicodeScalars.contains(where: forbidden), !uri.contains("#"),
               let components = URLComponents(string: uri),
               let scheme = components.scheme?.lowercased(),
               let host = components.host, !host.isEmpty,
+              host.count <= TimingConstants.oauthApprovalMaxFieldCharacters,
               let wireHost = URL(string: uri)?.host, isSourceHost(wireHost),
               components.user == nil, components.password == nil else { return false }
         switch scheme {
@@ -108,7 +112,7 @@ enum RedirectURIRules {
 
     /// A character no redirect URI may hold.
     private static func forbidden(_ scalar: Unicode.Scalar) -> Bool {
-        scalar.value < 0x21 || scalar.value == 0x7F || scalar == "\\" || scalar == "*"
+        scalar.value < 0x21 || scalar.value >= 0x7F || scalar == "\\" || scalar == "*"
             || CharacterSet.whitespacesAndNewlines.contains(scalar)
     }
 }

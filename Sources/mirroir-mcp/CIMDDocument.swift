@@ -45,18 +45,24 @@ enum CIMDDocument {
 
     /// The rules on a document URL that need no network: `https` on the
     /// default port, a host, a path that is not `/` and holds no dot segment,
-    /// no credentials or fragment, written exactly as it parses.
+    /// no credentials or fragment, written exactly as it parses. Every
+    /// character is printable ASCII, tested before any parser reads the text,
+    /// and the host is short enough to be shown whole: the owner judges a
+    /// request by the host of this URL.
     static func checkURL(_ text: String) -> Result<URL, Refusal> {
         guard text.utf8.count <= TimingConstants.oauthMaxClientIDURLLength else { return .failure(Refusal("too long")) }
         guard !text.unicodeScalars.contains(where: {
-            $0.value <= 0x20 || $0.value == 0x7F || CharacterSet.whitespacesAndNewlines.contains($0)
-        }) else { return .failure(Refusal("whitespace or a control character")) }
+            $0.value <= 0x20 || $0.value >= 0x7F || CharacterSet.whitespacesAndNewlines.contains($0)
+        }) else { return .failure(Refusal("whitespace, a control character or a character outside ASCII")) }
         guard let components = URLComponents(string: text), let url = components.url else {
             return .failure(Refusal("not a URL"))
         }
         guard components.scheme == ResourceIdentifier.scheme else { return .failure(Refusal("not https")) }
         guard let host = components.host, !host.isEmpty, host == host.lowercased() else {
             return .failure(Refusal("no lower-case host"))
+        }
+        guard host.count <= TimingConstants.oauthApprovalMaxFieldCharacters else {
+            return .failure(Refusal("a host too long to be shown whole"))
         }
         guard components.user == nil, components.password == nil else {
             return .failure(Refusal("credentials in the URL"))

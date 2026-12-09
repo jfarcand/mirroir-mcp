@@ -22,17 +22,6 @@ import Security
 /// Dials relays with URLSession.
 struct RelayWebSocketDialer: RelayTransportDialing {
 
-    /// Why the extra CA file is refused.
-    enum TrustError: LocalizedError, Equatable {
-        case noCertificate(String)
-
-        var errorDescription: String? {
-            switch self {
-            case .noCertificate(let path): return "\(path) holds no PEM certificate."
-            }
-        }
-    }
-
     /// Certificates trusted beside the system roots, each in DER; empty for a public relay.
     /// Held as bytes: a dialer is shared between queues, and `SecCertificate` is not
     /// `Sendable` in every SDK this builds with.
@@ -42,16 +31,9 @@ struct RelayWebSocketDialer: RelayTransportDialing {
 
     /// - Parameter trustedCAFile: A PEM file of CA certificates of a
     ///   self-hosted relay, or nil to trust the system roots alone.
-    /// - Throws: `TrustError`, or the file's read error.
+    /// - Throws: `RelayServerTrust.TrustError`, or the file's read error.
     init(trustedCAFile: String?) throws {
-        guard let trustedCAFile else {
-            extraAnchors = []
-            return
-        }
-        let pem = try String(contentsOfFile: trustedCAFile, encoding: .utf8)
-        let anchors = (try? TLSIdentityLoader.parseCertificates(pem)) ?? []
-        guard !anchors.isEmpty else { throw TrustError.noCertificate(trustedCAFile) }
-        extraAnchors = anchors.map { SecCertificateCopyData($0) as Data }
+        extraAnchors = try RelayServerTrust.anchors(trustedCAFile: trustedCAFile)
     }
 
     func dial(_ endpoint: RelayEndpoint, onEvent: @escaping @Sendable (RelayTransportEvent) -> Void) -> any RelayTransport {
@@ -230,31 +212,11 @@ final class RelayWebSocketTransport: NSObject, RelayTransport, URLSessionWebSock
 
     private static let switchingProtocols = 101
 
-    /// Validate the relay's certificate for the name dialled: against the
-    /// system roots, and the operator's own anchors when there are any.
-    ///
-    /// The refusal is made here, with or without anchors of the operator: the error
-    /// URLSession completes with after its own refusal does not always name the
-    /// certificate (a chain under an unknown root can end as a plain TLS failure).
+    /// The relay's certificate is checked by `RelayServerTrust`; a refusal is kept, so the dial ends on it.
     func urlSession(_ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
                     completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
-        guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
-              let trust = challenge.protectionSpace.serverTrust else {
-            return completionHandler(.performDefaultHandling, nil)
-        }
-        let anchors = extraAnchors.compactMap { SecCertificateCreateWithData(nil, $0 as CFData) }
-        if !anchors.isEmpty {
-            SecTrustSetAnchorCertificates(trust, anchors as CFArray)
-            SecTrustSetAnchorCertificatesOnly(trust, false)
-        }
-        var failure: CFError?
-        guard SecTrustEvaluateWithError(trust, &failure) else {
-            let detail = failure.map { CFErrorCopyDescription($0) as String } ?? "the certificate chain is not trusted"
-            lock.withLock { certificateFailure = detail }
-            return completionHandler(.cancelAuthenticationChallenge, nil)
-        }
-        // With the system roots alone, URLSession's own checks still run on a chain that passed here.
-        if anchors.isEmpty { return completionHandler(.performDefaultHandling, nil) }
-        completionHandler(.useCredential, URLCredential(trust: trust))
+        let answer = RelayServerTrust.evaluate(challenge, extraAnchors: extraAnchors)
+        if let failure = answer.failure { lock.withLock { certificateFailure = failure } }
+        completionHandler(answer.disposition, answer.credential)
     }
 }

@@ -94,6 +94,11 @@ enum ViewerHTTPRoutes {
         }
     }
 
+    /// Every path the loopback viewer port answers with anything but 404: the page's files and its WebSocket.
+    static func loopbackPaths(assets: [String: ViewerAsset]) -> [String] {
+        ([ViewerUpgradeCheck.socketPath] + assets.keys).sorted()
+    }
+
     /// The responder of the loopback viewer port. `/rfb` is judged whole by
     /// `ViewerUpgradeCheck.judge` (method, Host, Origin, upgrade headers,
     /// token); any other path has its method and Host judged on the head,

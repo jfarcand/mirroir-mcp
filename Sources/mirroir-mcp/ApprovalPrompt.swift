@@ -1,0 +1,184 @@
+/*
+ * Copyright 2026 Async-IO.org
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not
+ * use this file except in compliance with the License. You may obtain a copy of
+ * the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+ * WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+ * License for the specific language governing permissions and limitations under
+ * the License.
+ */
+// ABOUTME: What `mirroir-mcp auth approve` shows and asks: the waiting requests, each with its code, and no to refuse them.
+// ABOUTME: Pure but for its closures. Showing a code is the owner's consent; typing it on the request's page binds it to that browser.
+
+import Foundation
+import HelperLib
+
+/// The terminal side of an approval. The loop reads two things: a line the
+/// owner typed and a reply from serve. Both arrive as events, so tests script them.
+enum ApprovalPrompt {
+
+    /// What the loop waits for.
+    enum Event: Equatable, Sendable {
+        /// A line typed, without its line break.
+        case line(String)
+        case reply(ApprovalReply)
+        /// Serve closed the channel, or sent a line that is not a reply.
+        case channelClosed
+        /// The terminal's input ended.
+        case inputClosed
+    }
+
+    /// What the loop is given.
+    struct Terminal {
+        /// Send one request to serve; false when it could not be sent.
+        let send: (ApprovalRequest) -> Bool
+        /// Wait for the next event.
+        let next: () -> Event
+        /// Print one line, or several.
+        let show: (String) -> Void
+        /// Forget what was typed and not yet read, so nothing typed before a
+        /// list was shown can answer it.
+        let discardTyped: () -> Void
+    }
+
+    /// The word that refuses every waiting request.
+    static let refusal = "no"
+
+    static let secondsPerMinute = 60
+    private static let labelWidth = 13
+
+    /// Wait for requests and list them with their codes, until a request's
+    /// page sends its code or the owner types `no`. Nothing else typed here
+    /// is sent: a code is typed in the browser, never on the Mac.
+    ///
+    /// - Returns: 0 when a request was approved or the requests were refused, else 1.
+    static func run(_ terminal: Terminal) -> Int32 {
+        guard terminal.send(.wait) else {
+            terminal.show(stopped)
+            return 1
+        }
+        var waitSeconds = 0
+        var listed = 0
+        while true {
+            switch terminal.next() {
+            case .line(let typed):
+                let answer = typed.trimmingCharacters(in: .whitespaces)
+                guard listed > 0, !answer.isEmpty else { continue }
+                guard answer.lowercased() == refusal else {
+                    terminal.show(notHere)
+                    continue
+                }
+                guard terminal.send(.refuseAll) else {
+                    terminal.show(stopped)
+                    return 1
+                }
+            case .reply(.waiting(let seconds)):
+                waitSeconds = seconds
+                terminal.show(waiting(seconds: seconds))
+            case .reply(.pending(let requests)):
+                if requests.isEmpty {
+                    if listed > 0 { terminal.show("\nNo application is waiting any more.") }
+                } else {
+                    terminal.discardTyped()
+                    terminal.show(listing(requests))
+                }
+                listed = requests.count
+            case .reply(.approved(let clientName, let address)):
+                terminal.show("Approved: \(printable(clientName)), asked from \(printable(address)). "
+                    + "Its browser page goes on to the application.")
+                return 0
+            case .reply(.refused(let count)):
+                terminal.show("Refused \(self.count(count, "request", "requests")).")
+                return 0
+            case .reply(.timeLimit):
+                terminal.show("No request was approved in \(minutes(waitSeconds)). "
+                    + "Run the command again when you are ready.")
+                return 1
+            case .reply(.tooManyWrongCodes):
+                terminal.show(tooManyWrongCodes)
+                return 1
+            case .reply(.busy):
+                terminal.show("Another mirroir-mcp auth approve is already waiting on this Mac.")
+                return 1
+            case .channelClosed:
+                terminal.show(stopped)
+                return 1
+            case .inputClosed:
+                terminal.show("The terminal's input ended. Nothing was approved.")
+                return 1
+            }
+        }
+    }
+
+    static let stopped = "serve stopped answering. Nothing was approved."
+
+    /// What the terminal is told when the pages sent too many wrong codes.
+    static let tooManyWrongCodes = "Request pages sent \(TimingConstants.oauthApprovalMaxWrongCodesPerWait) wrong codes "
+        + "in this wait, so every request was refused and nothing was approved. Someone may be guessing codes. "
+        + "Run the command again when you are ready."
+
+    static let question = "Type \(refusal) here to refuse every request above."
+
+    /// What a line other than `no` is told.
+    static let notHere = "Type the code on the request's page, in the browser that opened it, not here. " + question
+
+    static func waiting(seconds: Int) -> String {
+        """
+        Waiting for an application to ask. Open or reload its sign-in page now.
+        This stops by itself in \(minutes(seconds)), or with Ctrl-C.
+        """
+    }
+
+    /// The waiting requests and the question, as the terminal shows them.
+    static func listing(_ requests: [ApprovalSummary]) -> String {
+        let verb = requests.count == 1 ? "is" : "are"
+        var lines = ["", "\(count(requests.count, "application", "applications")) \(verb) waiting for access "
+            + "to this Mac's iPhone."]
+        for request in requests {
+            let returnsTo = request.loopbackOnly
+                ? "\(printable(request.redirectHost)), on the computer where that browser runs (not necessarily this Mac)"
+                : printable(request.redirectHost)
+            lines += [
+                "",
+                "  " + printable(request.clientName),
+                row("client id", printable(request.clientID)),
+                row("returns to", returnsTo),
+                row("access to", "\(printable(request.resource)) (\(printable(request.scope)))"),
+                row("asked from", "\(printable(request.address)) (as reported, not verified)"),
+                row("asked", "\(request.ageSeconds) s ago"),
+                row("code", printable(request.code)),
+            ]
+        }
+        lines += [
+            "",
+            "Approving gives that application this Mac's iPhone, within what permissions.json allows.",
+            "To approve a request you started yourself, just now, type its code on its page in that browser.",
+            "Never read a code out or type it on a page someone sent you: whoever types it gets the access.",
+            question,
+        ]
+        return lines.joined(separator: "\n")
+    }
+
+    private static func row(_ label: String, _ value: String) -> String {
+        "    " + label.padding(toLength: labelWidth, withPad: " ", startingAt: 0) + value
+    }
+
+    /// A value a client supplied, safe to print: no control or format character, cut short.
+    private static func printable(_ text: String) -> String {
+        TerminalText.clean(text, max: TimingConstants.oauthApprovalMaxFieldCharacters)
+    }
+
+    private static func count(_ number: Int, _ one: String, _ many: String) -> String {
+        "\(number) \(number == 1 ? one : many)"
+    }
+
+    private static func minutes(_ seconds: Int) -> String {
+        count(seconds / secondsPerMinute, "minute", "minutes")
+    }
+}

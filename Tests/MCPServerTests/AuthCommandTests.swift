@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Tests for `mirroir-mcp auth`: parsing, the owner key, and adding, listing and removing machine clients.
+// ABOUTME: Tests for `mirroir-mcp auth`: parsing, `approve`, and adding, listing and removing machine clients.
 // ABOUTME: Also checks that server/discover names the client-credentials extension only when the server is built with it.
 
 import HelperLib
@@ -35,8 +35,6 @@ final class AuthCommandTests: XCTestCase {
     // MARK: - Parsing
 
     func testParsing() throws {
-        XCTAssertEqual(try AuthCommand.parseArguments(["owner-key"]), .ownerKey(rotate: false))
-        XCTAssertEqual(try AuthCommand.parseArguments(["owner-key", "--rotate"]), .ownerKey(rotate: true))
         XCTAssertEqual(try AuthCommand.parseArguments(["client", "add", "  GitHub CI "]), .addClient(name: "GitHub CI"))
         XCTAssertEqual(try AuthCommand.parseArguments(["client", "list"]), .listClients)
         XCTAssertEqual(try AuthCommand.parseArguments(["client", "remove", "id-1"]), .removeClient(id: "id-1"))
@@ -47,15 +45,12 @@ final class AuthCommandTests: XCTestCase {
 
     func testRefusals() {
         let refused: [([String], CLIArgumentError)] = [
-            ([], .missingArgument("a command: owner-key, list, revoke or client", command: "auth")),
-            (["--rotate"], .missingArgument("a command: owner-key, list, revoke or client", command: "auth")),
-            (["--all"], .missingArgument("a command: owner-key, list, revoke or client", command: "auth")),
+            ([], .missingArgument("a command: approve, list, revoke or client", command: "auth")),
+            (["--all"], .missingArgument("a command: approve, list, revoke or client", command: "auth")),
             (["list", "x"], .unexpectedArgument("x", command: "auth")),
             (["revoke"], .missingArgument("a grant id, or --all", command: "auth")),
             (["revoke", "--everything"], .unknownOption("--everything", command: "auth")),
             (["revoke", "a", "b"], .unexpectedArgument("b", command: "auth")),
-            (["owner-key", "--rotat"], .unknownOption("--rotat", command: "auth")),
-            (["owner-key", "extra"], .unexpectedArgument("extra", command: "auth")),
             (["client"], .missingArgument("add, list or remove after client", command: "auth")),
             (["client", "add"], .missingArgument("a client name", command: "auth")),
             (["client", "add", "a", "b"], .unexpectedArgument("b", command: "auth")),
@@ -79,27 +74,46 @@ final class AuthCommandTests: XCTestCase {
         XCTAssertEqual(AuthCommand.run(arguments: ["bogus"], directory: directory), CLIDispatch.usageExitCode)
     }
 
-    // MARK: - Owner key
+    // MARK: - Approve
 
-    func testTheOwnerKeyIsPrintedOnceAndOnlyItsHashKept() throws {
-        let output = try AuthCommand.perform(.ownerKey(rotate: false), directory: directory)
-        let key = try XCTUnwrap(output.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
-            .first { $0.split(separator: "-").count == 7 })
-        XCTAssertTrue(OwnerKey.matches(typed: key, storedHash: try OwnerKey.storedHash(in: directory)))
-        XCTAssertThrowsError(try AuthCommand.perform(.ownerKey(rotate: false), directory: directory)) {
-            XCTAssertEqual($0 as? AuthCommand.Failure, .ownerKeyExists)
+    func testApproveParses() throws {
+        XCTAssertEqual(try AuthCommand.parse(["approve"]), .approve)
+        XCTAssertEqual(try AuthCommand.parse(["list"]), .state(.listGrants))
+        XCTAssertEqual(try AuthCommand.parse(["client", "list"]), .state(.listClients))
+        let refused: [([String], CLIArgumentError)] = [
+            (["approve", "WDJ-BMJ"], .unexpectedArgument("WDJ-BMJ", command: "auth")),
+            (["approve", "--all"], .unknownOption("--all", command: "auth")),
+            ([], .missingArgument("a command: approve, list, revoke or client", command: "auth")),
+            (["confirm"], .unexpectedArgument("confirm", command: "auth")),
+        ]
+        for (arguments, error) in refused {
+            XCTAssertThrowsError(try AuthCommand.parse(arguments), "\(arguments)") {
+                XCTAssertEqual($0 as? CLIArgumentError, error, "\(arguments)")
+            }
         }
-        XCTAssertEqual(AuthCommand.run(arguments: ["owner-key"], directory: directory), 1,
-                       "an existing key is never replaced by accident")
+        XCTAssertTrue(AuthCommand.usage.contains("  approve  "))
     }
 
-    func testRotationReplacesTheKey() throws {
-        _ = try AuthCommand.perform(.ownerKey(rotate: false), directory: directory)
-        let before = try OwnerKey.storedHash(in: directory)
-        let output = try AuthCommand.perform(.ownerKey(rotate: true), directory: directory)
-        XCTAssertNotEqual(try OwnerKey.storedHash(in: directory), before)
-        XCTAssertTrue(output.contains("The old key no longer works."))
-        XCTAssertEqual(AuthCommand.run(arguments: ["owner-key", "--rotate"], directory: directory), 0)
+    func testApproveRunsAgainstTheSocketOfTheStateDirectory() {
+        var asked: [String] = []
+        let code = AuthCommand.run(arguments: ["approve"], directory: directory) {
+            asked.append($0)
+            return 7
+        }
+        XCTAssertEqual(code, 7, "the prompt's exit code is the command's")
+        XCTAssertEqual(asked, [directory + "/approval.sock"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory), "waiting to approve writes no state")
+    }
+
+    func testApproveWithNoServeSaysSo() throws {
+        let short = try ApprovalSocketDirectory.make()
+        defer { try? FileManager.default.removeItem(atPath: short) }
+        XCTAssertEqual(AuthCommand.run(arguments: ["approve"], directory: short), 1)
+        let path = ApprovalSocket.path(in: short)
+        XCTAssertThrowsError(try ApprovalSocketClient(path: path).open()) {
+            XCTAssertEqual($0.localizedDescription,
+                           "No serve in public mode is running on this Mac: nothing answers at \(path).")
+        }
     }
 
     // MARK: - Machine clients

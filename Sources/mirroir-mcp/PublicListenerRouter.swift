@@ -56,6 +56,17 @@ enum PublicListenerRouter {
     /// One year, the HSTS lifetime browsers expect of a site that is https only.
     static let strictTransportSecurity = "max-age=31536000"
 
+    /// Every path the public listener answers with anything but 404: the
+    /// authorization server's, `/mcp`, and with the viewer on its page, its
+    /// files and its WebSocket.
+    static func servedPaths(_ routes: PublicRoutes) -> [String] {
+        var paths = routes.authorization.paths + [MCPHTTPEndpoint.path]
+        if routes.viewer != nil {
+            paths += [viewerPrefix, ViewerUpgradeCheck.socketPath] + ViewerAssets.files(under: viewerPrefix).keys
+        }
+        return paths.sorted()
+    }
+
     static func responder(_ routes: PublicRoutes) -> HTTPResponder {
         let assets = routes.viewer == nil ? [:] : ViewerAssets.files(under: viewerPrefix)
         return HTTPResponder(

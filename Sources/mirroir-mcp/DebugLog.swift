@@ -99,6 +99,14 @@ enum DebugLog {
         appendToFile(text, path: logPath)
     }
 
+    /// Write a tagged line to the log file alone, unconditionally. Use for a command a
+    /// person runs in a terminal, where the terminal shows only what the command says.
+    static func record(_ tag: String, _ message: String, path: String = logPath) {
+        try? FileManager.default.createDirectory(atPath: (path as NSString).deletingLastPathComponent,
+                                                 withIntermediateDirectories: true)
+        appendToFile(line(tag: tag, time: timestamp, pid: getpid(), message: message), path: path)
+    }
+
     /// Write a tagged debug line to stderr and the log file when verbose logging is on.
     /// Use for per-request diagnostic messages gated by --debug.
     static func log(_ tag: String, _ message: String) {

@@ -20,44 +20,6 @@ import XCTest
 @testable import HelperLib
 @testable import mirroir_mcp
 
-/// A key store in memory. Stands in for the key files, so a test can see the order of what the command does.
-private final class InMemoryKeyStore: RelayDeviceKeyStoring, @unchecked Sendable {
-    // @unchecked Sendable: every property is guarded by `lock`.
-    private let lock = NSLock()
-    private var keys: [RelayKeySlot: InMemoryDeviceKey] = [:]
-    private var log: [String] = []
-
-    var events: [String] { lock.withLock { log } }
-    var current: InMemoryDeviceKey? { key(.active) }
-    func key(_ slot: RelayKeySlot) -> InMemoryDeviceKey? { lock.withLock { keys[slot] } }
-
-    func existingKey(_ slot: RelayKeySlot) throws -> (any RelayDeviceKey)? { key(slot) }
-
-    func createKey(_ slot: RelayKeySlot) throws -> any RelayDeviceKey {
-        let made = InMemoryDeviceKey()
-        lock.withLock {
-            keys[slot] = made
-            log.append("create \(slot.rawValue)")
-        }
-        return made
-    }
-
-    func deleteKey(_ slot: RelayKeySlot) throws {
-        lock.withLock {
-            keys[slot] = nil
-            log.append("delete \(slot.rawValue)")
-        }
-    }
-
-    func promoteCandidate() throws {
-        lock.withLock {
-            guard let candidate = keys.removeValue(forKey: .candidate) else { return }
-            keys[.active] = candidate
-            log.append("promote")
-        }
-    }
-}
-
 final class RelayCommandTests: XCTestCase {
 
     private var directory = ""
@@ -159,46 +121,7 @@ final class RelayCommandTests: XCTestCase {
 
     // MARK: - Enrolment
 
-    /// A relay that follows its handshake rules for one dial after another.
-    private final class Relay: @unchecked Sendable {
-        // @unchecked Sendable: every property is guarded by `lock`.
-        private let lock = NSLock()
-        private var relay = TestRelay()
-        private var hellos: [ObjectIdentifier: RelayTunnelFrame.Hello] = [:]
-        private var tokens: [[UInt8]] = []
-
-        private var answers = 0
-
-        var presentedTokens: [[UInt8]] { lock.withLock { tokens } }
-        /// The operator issues another one-time token.
-        func allow(token: [UInt8]) { lock.withLock { _ = relay.validTokens.insert(token) } }
-        /// How many AUTH frames have had their answer delivered.
-        var answered: Int { lock.withLock { answers } }
-
-        func handle(_ frame: RelayTunnelFrame, _ transport: FakeRelayTransport) {
-            switch frame {
-            case .hello(let hello):
-                transport.deliver(lock.withLock { () -> RelayTunnelFrame in
-                    hellos[ObjectIdentifier(transport)] = hello
-                    return relay.challenge
-                })
-            case .auth(let auth):
-                let answer = lock.withLock { () -> RelayTunnelFrame? in
-                    tokens.append(auth.enrolmentToken)
-                    return hellos[ObjectIdentifier(transport)].map { relay.answer(hello: $0, auth: auth) }
-                }
-                if let answer { transport.deliver(answer) }
-                if case .goaway? = answer { transport.deliver(.ended(.lost)) }
-                lock.withLock { answers += 1 }
-            case .goaway:
-                transport.deliver(.ended(.lost))
-            default:
-                break
-            }
-        }
-    }
-
-    private func environment(relay: Relay, keyStore: InMemoryKeyStore, dialer: FakeRelayDialer,
+    private func environment(relay: EnrolmentRelay, keyStore: InMemoryKeyStore, dialer: FakeRelayDialer,
                              caFiles: Collected<String?> = Collected()) -> RelayCommand.Environment {
         dialer.onDial = { transport, _ in
             transport.onFrame = { frame, transport in relay.handle(frame, transport) }
@@ -225,7 +148,7 @@ final class RelayCommandTests: XCTestCase {
     }
 
     func testEnrolmentStoresTheHostnameInAPrivateFileAndNeverTheToken() throws {
-        let relay = Relay()
+        let relay = EnrolmentRelay()
         let keyStore = InMemoryKeyStore()
         let caFiles = Collected<String?>()
         let environment = environment(relay: relay, keyStore: keyStore, dialer: FakeRelayDialer(), caFiles: caFiles)
@@ -259,7 +182,7 @@ final class RelayCommandTests: XCTestCase {
     }
 
     func testEnrollingAgainWithASpentTokenFindsTheExistingEnrolment() throws {
-        let relay = Relay()
+        let relay = EnrolmentRelay()
         let keyStore = InMemoryKeyStore()
         let environment = environment(relay: relay, keyStore: keyStore, dialer: FakeRelayDialer())
         _ = try RelayCommand.perform(try enrolAction(), environment: environment)
@@ -273,7 +196,7 @@ final class RelayCommandTests: XCTestCase {
     }
 
     func testARefusedTokenStoresNothing() throws {
-        let environment = environment(relay: Relay(), keyStore: InMemoryKeyStore(), dialer: FakeRelayDialer())
+        let environment = environment(relay: EnrolmentRelay(), keyStore: InMemoryKeyStore(), dialer: FakeRelayDialer())
         XCTAssertThrowsError(try RelayCommand.perform(try enrolAction(token: "mre1_wrong"), environment: environment)) {
             XCTAssertEqual($0 as? RelayEnroller.Failure, .tokenRefused)
             XCTAssertFalse($0.localizedDescription.contains("mre1_wrong"))
@@ -283,7 +206,7 @@ final class RelayCommandTests: XCTestCase {
 
     func testNewKeyKeepsTheOldKeyUntilTheRelayAcceptsTheNewOne() throws {
         let keyStore = InMemoryKeyStore()
-        let relay = Relay()
+        let relay = EnrolmentRelay()
         let environment = environment(relay: relay, keyStore: keyStore, dialer: FakeRelayDialer())
         _ = try RelayCommand.perform(try enrolAction(), environment: environment)
         let first = try XCTUnwrap(keyStore.current?.publicKey)
@@ -313,7 +236,7 @@ final class RelayCommandTests: XCTestCase {
 
     func testAPromotionCutShortIsFinishedByTheNextCommand() throws {
         let keyStore = InMemoryKeyStore()
-        let environment = environment(relay: Relay(), keyStore: keyStore, dialer: FakeRelayDialer())
+        let environment = environment(relay: EnrolmentRelay(), keyStore: keyStore, dialer: FakeRelayDialer())
         _ = try keyStore.createKey(.active)
         let candidate = try keyStore.createKey(.candidate)
         // The record names the candidate: the relay accepted it and the process died before the promotion.
@@ -334,7 +257,7 @@ final class RelayCommandTests: XCTestCase {
 
     func testStatusBeforeAndAfterEnrolment() throws {
         let keyStore = InMemoryKeyStore()
-        let environment = environment(relay: Relay(), keyStore: keyStore, dialer: FakeRelayDialer())
+        let environment = environment(relay: EnrolmentRelay(), keyStore: keyStore, dialer: FakeRelayDialer())
         let before = try RelayCommand.perform(.status, environment: environment)
         XCTAssertTrue(before.contains("Not enrolled"), before)
         XCTAssertTrue(before.contains("Device key: none"), before)
@@ -404,7 +327,7 @@ final class RelayCommandTests: XCTestCase {
                                                     directory: directory, keyStore: keyStore)) {
             XCTAssertEqual($0 as? RelayServe.SetupError, .notEnrolled)
         }
-        let environment = environment(relay: Relay(), keyStore: keyStore, dialer: FakeRelayDialer())
+        let environment = environment(relay: EnrolmentRelay(), keyStore: keyStore, dialer: FakeRelayDialer())
         _ = try RelayCommand.perform(try enrolAction(), environment: environment)
 
         XCTAssertThrowsError(try RelayServe.prepare(options, publicHost: "phone.example.com",
@@ -426,7 +349,7 @@ final class RelayCommandTests: XCTestCase {
 
     func testServeClosesItsTunnelWithAGoawayWhenAskedToStop() throws {
         let keyStore = InMemoryKeyStore()
-        let relay = Relay()
+        let relay = EnrolmentRelay()
         let dialer = FakeRelayDialer()
         let environment = environment(relay: relay, keyStore: keyStore, dialer: dialer)
         _ = try RelayCommand.perform(try enrolAction(), environment: environment)

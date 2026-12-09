@@ -165,7 +165,7 @@ enum RelayEnroller {
             switch self {
             case .tokenRefused:
                 return "The relay refused the enrolment token: it is unknown, expired or already used. "
-                    + "Ask the relay's operator for a new one."
+                    + "Pair again, or ask the relay's operator for a new one."
             case .stopped(let reason):
                 return "The enrolment stopped: \(reason.explanation)."
             case .gaveUp(let end):
@@ -204,7 +204,7 @@ enum RelayEnroller {
                     throw Failure.stopped(.certificateInvalid(detail))
                 case .reconnect(let delay):
                     // Nothing follows the last attempt, so nothing is waited for after it.
-                    if number < maxAttempts { wait(delay, on: setup.dependencies.scheduler) }
+                    if number < maxAttempts { setup.dependencies.scheduler.wait(delay) }
                 }
             }
         }
@@ -234,13 +234,6 @@ enum RelayEnroller {
         done.wait()
         holder.connection = nil
         return outcome.value ?? .ended(.transport(.lost), authSent: false)
-    }
-
-    private static func wait(_ delay: TimeInterval, on scheduler: any RelayScheduling) {
-        let elapsed = DispatchSemaphore(value: 0)
-        // Held until it has run: a timer nobody holds is called off, and the wait would never end.
-        let timer = scheduler.schedule(after: delay) { elapsed.signal() }
-        withExtendedLifetime(timer) { elapsed.wait() }
     }
 
     /// The first outcome of an attempt: READY wins over the end that follows it.

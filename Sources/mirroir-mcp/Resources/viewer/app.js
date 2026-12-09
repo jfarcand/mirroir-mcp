@@ -110,7 +110,7 @@ async function signIn() {
 function showSignIn(message) {
   setState('idle', 'Not signed in');
   ui.signIn.hidden = false;
-  ui.signInMessage.textContent = message || 'Sign in with the owner key to see the phone.';
+  ui.signInMessage.textContent = message || 'Sign in to see the phone. You approve it on the Mac, with mirroir-mcp auth approve.';
 }
 
 /** Trade the stored refresh token for new tokens; false when there is none or it is refused. */
@@ -184,7 +184,7 @@ async function connect() {
   if (PUBLIC && currentToken && Number(readStored(EXPIRY_KEY)) <= Date.now()) await refreshAccess();
   if (!currentToken) {
     if (PUBLIC) {
-      showSignIn('The session ended. Sign in again with the owner key.');
+      showSignIn('The session ended. Sign in again.');
       return;
     }
     setState('idle', 'Not connected');
@@ -228,7 +228,7 @@ function closed(which, established, reason) {
     // The access token may have expired or been revoked: refresh once, then ask for a sign-in.
     if (refreshTried) {
       storeTokens(null);
-      showSignIn(`The viewer did not connect (${reason}). Sign in again with the owner key.`);
+      showSignIn(`The viewer did not connect (${reason}). Sign in again.`);
       return;
     }
     refreshTried = true;

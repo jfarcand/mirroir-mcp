@@ -13,28 +13,35 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: CLI command `mirroir-mcp auth`: the owner key, the grants applications hold (list, revoke), and machine clients.
-// ABOUTME: Secrets are printed once and only their hashes are stored, under the OAuth state directory.
+// ABOUTME: CLI command `mirroir-mcp auth`: approving an application, the grants applications hold (list, revoke), machine clients.
+// ABOUTME: A client secret is printed once and only its hash is stored, under the OAuth state directory.
 
 import Darwin
 import Foundation
 
-/// `mirroir-mcp auth owner-key [--rotate]`, `auth list`, `auth revoke <grant-id>|--all`
+/// `mirroir-mcp auth approve`, `auth list`, `auth revoke <grant-id>|--all`
 /// and `mirroir-mcp auth client add|list|remove`.
 enum AuthCommand {
 
     /// The word after `mirroir-mcp`.
     static let commandName = "auth"
-    /// Replaces an existing owner key.
-    static let rotateOption = "--rotate"
+    /// The verb that waits for an application and approves it.
+    static let approveVerb = "approve"
     /// Revokes every grant.
     static let allOption = "--all"
     /// Longest client name accepted, in characters.
     static let maxClientNameLength = 200
 
     /// What a command line asks for.
+    enum Command: Equatable {
+        /// Wait on the terminal for an application to ask, and approve it.
+        case approve
+        /// Read or change the stored state.
+        case state(Action)
+    }
+
+    /// A command that reads or changes the stored state, and prints its result.
     enum Action: Equatable {
-        case ownerKey(rotate: Bool)
         case addClient(name: String)
         case listClients
         case removeClient(id: String)
@@ -45,7 +52,6 @@ enum AuthCommand {
 
     /// Why an accepted command line could not be carried out.
     enum Failure: LocalizedError, Equatable {
-        case ownerKeyExists
         case noSuchClient(String)
         case noSuchGrant(String)
 
@@ -53,8 +59,6 @@ enum AuthCommand {
             switch self {
             case .noSuchGrant(let id):
                 return "No grant \(id). `mirroir-mcp auth list` shows the grants."
-            case .ownerKeyExists:
-                return "An owner key already exists. `mirroir-mcp auth owner-key \(rotateOption)` replaces it."
             case .noSuchClient(let id):
                 return "No client \(id). `mirroir-mcp auth client list` shows the clients."
             }
@@ -67,15 +71,16 @@ enum AuthCommand {
 
         Manages who may use serve's public mode (OAuth 2.1).
 
-          owner-key [\(rotateOption)]  Make the owner key and print it once. Type it on the
-                                authorize page to approve an application. \(rotateOption) replaces
-                                an existing key; grants made with the old one stay valid.
+          \(approveVerb)               Wait for an application to ask for access and list it
+                                with a code; type that code on its page in your browser
+                                to approve it. Needs a running serve in public mode on
+                                this Mac.
           list                  List the grants: which application may use the phone, for
                                 what, since when, last used, and until when at most.
           revoke <grant-id>     Withdraw one grant: its tokens stop working and its open
                                 viewer sessions close. The application must ask again.
-          revoke \(allOption)          Withdraw every grant. With a new owner key, this locks
-                                everyone out. Machine clients keep working until removed.
+          revoke \(allOption)          Withdraw every grant. Machine clients keep working until
+                                removed.
           client add <name>     Make a machine client for unattended use (CI, scripts),
                                 allowed the client_credentials grant. Prints its
                                 client_id and client_secret once.
@@ -87,14 +92,18 @@ enum AuthCommand {
     /// Parse the arguments after `auth`.
     ///
     /// - Throws: `CLIArgumentError` for a command line the command refuses.
+    static func parse(_ args: [String]) throws -> Command {
+        guard args.first == approveVerb else { return .state(try parseArguments(args)) }
+        if let stray = args.dropFirst().first { throw CLIArguments.unrecognized(stray, command: commandName) }
+        return .approve
+    }
+
+    /// Parse the arguments of a command that reads or changes the stored state.
+    ///
+    /// - Throws: `CLIArgumentError` for a command line the command refuses.
     static func parseArguments(_ args: [String]) throws -> Action {
         guard let first = args.first else { throw missingCommand }
         switch first {
-        case "owner-key":
-            let rest = Array(args.dropFirst())
-            try CLIArguments.requireOnly([rotateOption], in: rest, command: commandName)
-            guard rest.count <= 1 else { throw CLIArguments.unrecognized(rest[1], command: commandName) }
-            return .ownerKey(rotate: rest == [rotateOption])
         case "client":
             return try parseClient(Array(args.dropFirst()))
         case "list":
@@ -109,7 +118,7 @@ enum AuthCommand {
             if target == allOption { return .revoke(grantID: nil) }
             if target.hasPrefix("-") { throw CLIArguments.unrecognized(target, command: commandName) }
             return .revoke(grantID: target)
-        case rotateOption, allOption:
+        case allOption:
             throw missingCommand
         default:
             throw CLIArguments.unrecognized(first, command: commandName)
@@ -117,10 +126,17 @@ enum AuthCommand {
     }
 
     /// Run `auth`. Returns 0, 1 when the action failed, or the usage exit code.
-    static func run(arguments: [String], directory: String = OAuthStateFile.defaultDirectory) -> Int32 {
+    ///
+    /// - Parameter approve: Runs `auth approve` against the serve whose approval socket is at the path given.
+    static func run(arguments: [String], directory: String = OAuthStateFile.defaultDirectory,
+                    approve: (String) -> Int32 = { ApprovalTerminal.run(opener: ApprovalSocketClient(path: $0)) })
+        -> Int32 {
         let action: Action
         do {
-            action = try parseArguments(arguments)
+            switch try parse(arguments) {
+            case .approve: return approve(ApprovalSocket.path(in: directory))
+            case .state(let parsed): action = parsed
+            }
         } catch {
             fputs("Error: \(error.localizedDescription)\n", stderr)
             return CLIDispatch.usageExitCode
@@ -139,17 +155,6 @@ enum AuthCommand {
     /// - Throws: `Failure`, or a state-file error.
     static func perform(_ action: Action, directory: String, now: Date = Date()) throws -> String {
         switch action {
-        case .ownerKey(let rotate):
-            if OwnerKey.exists(in: directory), !rotate { throw Failure.ownerKeyExists }
-            let key = OwnerKey.generate()
-            try OwnerKey.store(key, in: directory)
-            return """
-                Owner key (shown once; keep it in your password manager):
-
-                    \(key)
-
-                Type it on the authorize page when an application asks to use this Mac's iPhone.
-                """ + (rotate ? "\nThe old key no longer works. Existing grants stay valid." : "")
         case .addClient(let name):
             let made = OAuthClient.machine(named: name, now: now)
             try OAuthClientStore(directory: directory).add(made.client)
@@ -198,7 +203,7 @@ enum AuthCommand {
     }
 
     private static var missingCommand: CLIArgumentError {
-        .missingArgument("a command: owner-key, list, revoke or client", command: commandName)
+        .missingArgument("a command: \(approveVerb), list, revoke or client", command: commandName)
     }
 
     private static func parseClient(_ args: [String]) throws -> Action {

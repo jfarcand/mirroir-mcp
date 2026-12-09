@@ -27,21 +27,18 @@ final class OAuthViewerClientTests: XCTestCase {
     private static let verifier = String(repeating: "v1ewer-", count: 7)
 
     private var directory = ""
-    private var ownerKey = ""
+    private var approvals = ApprovalDeskHarness()
     private var server: LocalAuthorizationServer!
 
     override func setUpWithError() throws {
         directory = NSTemporaryDirectory() + "oauth-viewer-" + UUID().uuidString
-        ownerKey = OwnerKey.generate()
-        try OwnerKey.store(ownerKey, in: directory)
+        approvals = ApprovalDeskHarness()
         let publicURL = try PublicURL(Self.origin)
         XCTAssertEqual(PublicServe.viewerPageURL(for: publicURL), Self.page)
         server = try LocalAuthorizationServer(
             issuer: try XCTUnwrap(URL(string: Self.origin)),
             resources: PublicServe.resources(for: publicURL, viewer: true), directory: directory,
-            owner: OwnerKeyAuthenticator(directory: directory, throttles: PeerAuthThrottles(maxPeers: 16) {
-                AuthThrottle(baseDelay: 0, maxDelay: 0, maxPending: 1)
-            }),
+            approvals: approvals.desk.browser,
             builtInClients: [OAuthClient.viewer(redirectURI: Self.page)],
             limiter: OAuthRateLimiter(limits: [:]))
     }
@@ -66,10 +63,11 @@ final class OAuthViewerClientTests: XCTestCase {
             "client_id": OAuthClient.viewerClientID, "redirect_uri": Self.page, "response_type": "code",
             "scope": "viewer", "state": "s", "code_challenge": PKCE.challenge(for: Self.verifier),
             "code_challenge_method": "S256", "resource": Self.origin + "/rfb",
-            OwnerKeyAuthenticator.fieldName: ownerKey, OAuthPages.actionField: OAuthPages.approveAction,
         ]
         for (name, value) in overrides { fields[name] = value }
-        return post(OAuthMetadata.authorizePath, fields, origin: Self.origin)
+        return ApprovalFlow.run(query: fields, desk: approvals) { [server] in
+            server?.respond(to: $0, peer: OAuthTestServer.peer) ?? .text(500, "no server")
+        }
     }
 
     /// The viewer page's whole sign-in: approve, then exchange from the page's origin.

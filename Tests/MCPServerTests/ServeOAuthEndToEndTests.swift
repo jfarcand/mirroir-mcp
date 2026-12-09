@@ -13,132 +13,20 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Starts serve's public mode as `serve --public-url` assembles it, on an ephemeral port with a throwaway CA, and
-// ABOUTME: drives OAuth end to end over HTTPS: code+PKCE, /mcp, refresh, revoke, client credentials, DCR, CIMD, viewer.
+// ABOUTME: Serve's public mode end to end over HTTPS for one client: code+PKCE with the Mac's code typed on the page, /mcp, refresh,
+// ABOUTME: revoke, client credentials, the static token, the viewer, a renewed certificate, and the cookie a stored request needs.
 
 import XCTest
 import HelperLib
 @testable import mirroir_mcp
 
-/// Everything here is the production path except the port, the state
-/// directory and the CA, which a test cannot take from the owner's Mac. No
-/// tool reaches a phone: `tools/list` and the viewer's handshake are enough
-/// to prove a request got through each gate.
-final class ServeOAuthEndToEndTests: XCTestCase {
-
-    private var certificates: TLSTestCertificates!
-    private var directory = ""
-    private var ownerKey = ""
-    private var loop: SerialJobLoop!
-    private var publicServe: PublicServe?
-    private var viewerHub: ViewerHub!
-    private var loopback: NetworkHTTPServer?
-    private var session: URLSession!
-    private var origin = ""
-    private var port: UInt16 = 0
-    private let serveToken = ServeToken.generate()
-
-    private static let redirectURI = "https://app.example.com/callback"
-    private static let clientID = "https://app.example.com/client.json"
-    private static let verifier = String(repeating: "pkce-v3rifier-", count: 4)
-
-    override func setUpWithError() throws {
-        certificates = try TLSTestCertificates()
-        try certificates.makeChain()
-        directory = NSTemporaryDirectory() + "serve-oauth-" + UUID().uuidString
-        ownerKey = OwnerKey.generate()
-        try OwnerKey.store(ownerKey, in: directory)
-
-        port = try Self.freePort()
-        origin = "https://localhost:\(port)"
-        let options = PublicServe.Options(publicURL: try PublicURL(origin), port: port,
-                                          certificatePath: certificates.path("fullchain.pem"),
-                                          keyPath: certificates.path("leaf.key"))
-        let prepared = try PublicServe.prepare(options, oauthDirectory: directory, viewer: true)
-        try prepared.authorization.context.clients.add(OAuthClient(
-            clientID: Self.clientID, name: "Example App", registration: .dynamic, authMethod: .none, secretHash: nil,
-            grantTypes: [.authorizationCode, .refreshToken], redirectURIs: [Self.redirectURI], createdAt: Date()))
-
-        let server = MCPServer(policy: PermissionPolicy(skipPermissions: false, config: nil), transport: .http,
-                               extensions: [OAuthMetadata.clientCredentialsExtension])
-        let jobs = SerialJobLoop()
-        loop = jobs
-        Thread { jobs.runUntilClosed() }.start()
-        let hub = ViewerFixtures.hub(stream: FedFrameStream(), caller: RecordingToolCaller())
-        viewerHub = hub
-        publicServe = try PublicServe.start(
-            prepared, allowedOrigins: [],
-            mcpReply: { ServeCommand.mcpReply(for: server, endpoint: $0, on: jobs) },
-            viewerHub: hub, onFailure: { _ in })
-
-        // The loopback listener serve runs beside it, with the static token.
-        let listener = NetworkHTTPServer(mode: .loopback(port: 0)) { _ in }
-        try listener.start(responder: ServeCommand.responder(
-            for: server, endpoint: MCPHTTPEndpoint.Config(gate: AccessGate(credential: .serveToken(serveToken)),
-                                                          allowedOrigins: []), on: jobs))
-        loopback = listener
-
-        let root = try XCTUnwrap(TLSIdentityLoader.parseCertificates(certificates.text("root.pem")).first)
-        session = URLSession(configuration: .ephemeral, delegate: AnchoredSessionDelegate(anchor: root),
-                             delegateQueue: nil)
-    }
-
-    override func tearDown() {
-        session?.invalidateAndCancel()
-        publicServe?.stop()
-        loopback?.stop()
-        loop?.close()
-        certificates?.remove()
-        try? FileManager.default.removeItem(atPath: directory)
-    }
-
-    /// A port nothing listens on: bound once by the system's choice, then released.
-    private static func freePort() throws -> UInt16 {
-        let probe = try ListenerMode.loopback(port: 0).start(queue: DispatchQueue(label: "free-port"),
-                                                              newConnection: { $0.cancel() }, onFailure: { _ in })
-        let port = try XCTUnwrap(probe.port?.rawValue)
-        ListenerMode.stopAndWait(probe)
-        return port
-    }
-
-    // MARK: - Requests
-
-    private func send(_ method: String, _ path: String, base: String? = nil, body: Data? = nil,
-                      headers: [String: String] = [:]) async throws -> (HTTPURLResponse, Data) {
-        var request = URLRequest(url: try XCTUnwrap(URL(string: (base ?? origin) + path)))
-        request.httpMethod = method
-        request.httpBody = body
-        request.timeoutInterval = 10
-        headers.forEach { request.setValue($0.value, forHTTPHeaderField: $0.key) }
-        let (data, response) = try await session.data(for: request)
-        return (try XCTUnwrap(response as? HTTPURLResponse), data)
-    }
-
-    private func form(_ path: String, _ fields: [String: String],
-                      headers: [String: String] = [:]) async throws -> (HTTPURLResponse, [String: Any]) {
-        var all = headers
-        all["Content-Type"] = OAuthHTTP.formMediaType
-        let (response, data) = try await send("POST", path, body: Data(OAuthTestServer.form(fields).utf8), headers: all)
-        return (response, (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:])
-    }
-
-    /// `tools/list` on `/mcp` with `token`, on the public listener or at `base`.
-    private func listTools(_ token: String?, base: String? = nil) async throws -> (HTTPURLResponse, Data) {
-        var headers = ["Content-Type": "application/json"]
-        headers["Authorization"] = token.map { "Bearer \($0)" }
-        return try await send("POST", MCPHTTPEndpoint.path, base: base,
-                              body: Data(#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#.utf8), headers: headers)
-    }
-
-    private var authorizeFields: [String: String] {
-        ["client_id": Self.clientID, "redirect_uri": Self.redirectURI, "response_type": "code",
-         "scope": "mcp offline_access", "state": "st4te", "code_challenge": PKCE.challenge(for: Self.verifier),
-         "code_challenge_method": "S256", "resource": origin + MCPHTTPEndpoint.path]
-    }
+/// The flows of one client over the public listener: the Mac's code typed on
+/// the request's page, client credentials, the static token, the viewer and a renewed certificate.
+final class ServeOAuthEndToEndTests: ServeOAuthEndToEndCase {
 
     // MARK: - Flows
 
-    func testTheCodeFlowWithTheOwnerKeyThenRefreshAndRevoke() async throws {
+    func testTheCodeFlowWithTheMacsCodeTypedOnThePageThenRefreshAndRevoke() async throws {
         let (challenge, _) = try await listTools(nil)
         XCTAssertEqual(challenge.statusCode, 401)
         XCTAssertEqual(challenge.value(forHTTPHeaderField: "Strict-Transport-Security"),
@@ -154,11 +42,11 @@ final class ServeOAuthEndToEndTests: XCTestCase {
         XCTAssertEqual((try JSONSerialization.jsonObject(with: asm) as? [String: Any])?["issuer"] as? String, origin)
 
         let (page, _) = try await send("GET", OAuthMetadata.authorizePath + "?" + OAuthTestServer.form(authorizeFields))
-        XCTAssertEqual(page.statusCode, 200)
-        var approval = authorizeFields
-        approval[OwnerKeyAuthenticator.fieldName] = ownerKey
-        approval[OAuthPages.actionField] = OAuthPages.approveAction
-        let (redirect, _) = try await form(OAuthMetadata.authorizePath, approval, headers: ["Origin": origin])
+        XCTAssertEqual(page.statusCode, 200, "with nobody waiting on the Mac the request is shown and not stored")
+        let (posted, _) = try await form(OAuthMetadata.authorizePath, authorizeFields, headers: ["Origin": origin])
+        XCTAssertEqual(posted.statusCode, 405, "nothing is ever posted to the authorize endpoint")
+        XCTAssertEqual(posted.value(forHTTPHeaderField: "Allow"), "GET")
+        let (redirect, _) = try await approve(authorizeFields)
         XCTAssertEqual(redirect.statusCode, 303)
         let location = try XCTUnwrap(redirect.value(forHTTPHeaderField: "Location"))
         let returned = try URLFormCodec.decode(try XCTUnwrap(URLComponents(string: location)?.percentEncodedQuery))
@@ -191,6 +79,33 @@ final class ServeOAuthEndToEndTests: XCTestCase {
         let (afterRevoke, _) = try await listTools(fresh)
         XCTAssertEqual(afterRevoke.statusCode, 401)
         XCTAssertTrue(afterRevoke.value(forHTTPHeaderField: "WWW-Authenticate")?.contains("invalid_token") ?? false)
+    }
+
+    func testAStoredRequestsPageIsShownOnlyToTheBrowserTheListenerGaveItsCookie() async throws {
+        let owner = try ApprovalSocketOwner(path: ApprovalSocket.path(in: directory))
+        defer { owner.close() }
+        let (asked, _) = try await send("GET", OAuthMetadata.authorizePath + "?" + OAuthTestServer.form(authorizeFields))
+        XCTAssertEqual(asked.statusCode, 303)
+        let pending = try XCTUnwrap(asked.value(forHTTPHeaderField: "Location"))
+        let cookie = try XCTUnwrap(asked.value(forHTTPHeaderField: "Set-Cookie"))
+        XCTAssertTrue(cookie.hasPrefix(ApprovalCookie.name + "="), "the listener sends the cookie")
+        for attribute in ["Path=/", "Secure", "HttpOnly", "SameSite=Lax"] {
+            XCTAssertTrue(cookie.contains("; " + attribute), attribute)
+        }
+
+        // Someone who learned the page's address asks from a client of their own, which holds no cookie.
+        let root = try XCTUnwrap(TLSIdentityLoader.parseCertificates(certificates.text("root.pem")).first)
+        let stranger = URLSession(configuration: .ephemeral, delegate: AnchoredSessionDelegate(anchor: root),
+                                  delegateQueue: nil)
+        defer { stranger.invalidateAndCancel() }
+        let (strangersPage, answer) = try await stranger.data(from: try XCTUnwrap(URL(string: origin + pending)))
+        XCTAssertEqual((answer as? HTTPURLResponse)?.statusCode, 404)
+        XCTAssertFalse(ApprovalPageText.asksForACode(String(decoding: strangersPage, as: UTF8.self)))
+
+        // The client that was redirected kept the cookie and sends it back by itself.
+        let (page, html) = try await send("GET", pending)
+        XCTAssertEqual(page.statusCode, 200)
+        XCTAssertTrue(ApprovalPageText.asksForACode(String(decoding: html, as: UTF8.self)))
     }
 
     func testAMachineClientUsesClientCredentials() async throws {
@@ -256,37 +171,6 @@ final class ServeOAuthEndToEndTests: XCTestCase {
         XCTAssertTrue(client.readUntilClosed().hasPrefix("HTTP/1.1 200 "), "the listener serves on after the swap")
     }
 
-    /// The raw upgrade request for `/rfb` with `token` in the subprotocol.
-    private func upgrade(origin: String, token: String) throws -> String {
-        let client = try TLSTestClient(port: port)
-        defer { client.close() }
-        client.send("GET /rfb HTTP/1.1\r\nHost: localhost:\(port)\r\nOrigin: \(origin)\r\nUpgrade: websocket\r\n"
-            + "Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
-            + "Sec-WebSocket-Protocol: \(ViewerUpgradeCheck.protocolName), \(ViewerUpgradeCheck.tokenPrefix)\(token)\r\n\r\n")
-        return client.readSome()
-    }
-
-    /// A viewer token as the viewer page gets one: its built-in client, the
-    /// owner key, and the code sent back to the page.
-    private func viewerToken() async throws -> String {
-        let page = origin + PublicListenerRouter.viewerPrefix + "/"
-        var request = ["client_id": OAuthClient.viewerClientID, "redirect_uri": page, "response_type": "code",
-                       "scope": "viewer", "state": "v1ew", "code_challenge": PKCE.challenge(for: Self.verifier),
-                       "code_challenge_method": "S256", "resource": origin + ViewerUpgradeCheck.socketPath]
-        request[OwnerKeyAuthenticator.fieldName] = ownerKey
-        request[OAuthPages.actionField] = OAuthPages.approveAction
-        let (redirect, _) = try await form(OAuthMetadata.authorizePath, request, headers: ["Origin": origin])
-        let location = try XCTUnwrap(redirect.value(forHTTPHeaderField: "Location"))
-        XCTAssertTrue(location.hasPrefix(page + "?"), location)
-        let returned = try URLFormCodec.decode(try XCTUnwrap(URLComponents(string: location)?.percentEncodedQuery))
-        let (exchanged, tokens) = try await form(OAuthMetadata.tokenPath, [
-            "grant_type": "authorization_code", "code": try XCTUnwrap(returned["code"]), "redirect_uri": page,
-            "client_id": OAuthClient.viewerClientID, "code_verifier": Self.verifier,
-        ], headers: ["Origin": origin])
-        XCTAssertEqual(exchanged.value(forHTTPHeaderField: "Access-Control-Allow-Origin"), origin)
-        return try XCTUnwrap(tokens["access_token"] as? String)
-    }
-
     func testTheViewerSocketTakesAViewerTokenFromThePublicOriginOnly() async throws {
         let viewerToken = try await viewerToken()
 
@@ -297,146 +181,5 @@ final class ServeOAuthEndToEndTests: XCTestCase {
 
         let (mcpToken, _) = try await listTools(viewerToken)
         XCTAssertEqual(mcpToken.statusCode, 401, "a viewer token is not an /mcp token")
-    }
-
-    // MARK: - Clients that enrol themselves, and the remote target
-
-    func testARegisteredClientRunsTheCodeFlow() async throws {
-        var request = URLRequest(url: try XCTUnwrap(URL(string: origin + OAuthMetadata.registerPath)))
-        request.httpMethod = "POST"
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONSerialization.data(withJSONObject: [
-            "redirect_uris": [Self.redirectURI], "token_endpoint_auth_method": "none", "client_name": "Registered"])
-        let (data, response) = try await session.data(for: request)
-        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 201)
-        let registered = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
-        let clientID = try XCTUnwrap(registered["client_id"] as? String)
-        XCTAssertNil(registered["client_secret"])
-
-        var approval = authorizeFields
-        approval["client_id"] = clientID
-        approval[OwnerKeyAuthenticator.fieldName] = ownerKey
-        approval[OAuthPages.actionField] = OAuthPages.approveAction
-        let (redirect, _) = try await form(OAuthMetadata.authorizePath, approval, headers: ["Origin": origin])
-        XCTAssertEqual(redirect.statusCode, 303)
-        let location = try XCTUnwrap(redirect.value(forHTTPHeaderField: "Location"))
-        let returned = try URLFormCodec.decode(try XCTUnwrap(URLComponents(string: location)?.percentEncodedQuery))
-        let (exchanged, tokens) = try await form(OAuthMetadata.tokenPath, [
-            "grant_type": "authorization_code", "code": try XCTUnwrap(returned["code"]),
-            "redirect_uri": Self.redirectURI, "client_id": clientID, "code_verifier": Self.verifier])
-        XCTAssertEqual(exchanged.statusCode, 200)
-        let (listed, _) = try await listTools(try XCTUnwrap(tokens["access_token"] as? String))
-        XCTAssertEqual(listed.statusCode, 200)
-        XCTAssertFalse(try XCTUnwrap(publicServe).authorization.context.clients.client(id: clientID)?.isPending ?? true,
-                       "a used registration is no longer pending")
-    }
-
-    func testAMetadataDocumentOnALoopbackHostIsRefusedByTheDenyList() async throws {
-        let documentURL = "https://localhost/client.json"
-        var approval = authorizeFields
-        approval["client_id"] = documentURL
-        approval["redirect_uri"] = "https://localhost/callback"
-        approval[OwnerKeyAuthenticator.fieldName] = ownerKey
-        approval[OAuthPages.actionField] = OAuthPages.approveAction
-        let (refused, body) = try await send("POST", OAuthMetadata.authorizePath,
-                                             body: Data(OAuthTestServer.form(approval).utf8),
-                                             headers: ["Content-Type": OAuthHTTP.formMediaType, "Origin": origin])
-        XCTAssertEqual(refused.statusCode, 400)
-        XCTAssertNil(refused.value(forHTTPHeaderField: "Location"), "an unconfirmed client gets a page, never a redirect")
-        let page = String(decoding: body, as: UTF8.self)
-        XCTAssertTrue(page.contains("not public"), page)
-        XCTAssertNil(try XCTUnwrap(publicServe).authorization.context.clients.client(id: documentURL))
-    }
-
-    func testARemoteTargetWithClientCredentialsListsTheTools() throws {
-        let machine = OAuthClient.machine(named: "other-mac", now: Date())
-        try XCTUnwrap(publicServe).authorization.context.clients.add(machine.client)
-        let config = TargetConfig(type: RemoteTarget.configTypeName, bundleID: nil, processName: nil,
-                                  windowTitleContains: nil, url: origin + MCPHTTPEndpoint.path,
-                                  clientIDEnv: "XR_ID", clientSecretEnv: "XR_SECRET")
-        let target = try RemoteTarget.make(config: config, name: "xr").get()
-        let environment = ["XR_ID": machine.client.clientID, "XR_SECRET": machine.secret]
-        let transport = URLSessionRemoteTransport(session: session)
-        let listed = try target.request(method: "tools/list", environment: environment, transport: transport).get()
-        guard case .array? = listed["tools"] else { return XCTFail("no tools/list result: \(listed)") }
-
-        XCTAssertTrue(try XCTUnwrap(publicServe).authorization.context.clients.remove(id: machine.client.clientID))
-        guard case .failure(let error) = target.request(method: "tools/list", environment: environment,
-                                                        transport: transport) else {
-            return XCTFail("a removed client still reached /mcp")
-        }
-        XCTAssertTrue(error.message.contains("invalid_client"), error.message)
-    }
-
-    func testRevokingAGrantFromTheCommandLineClosesItsViewerSocket() async throws {
-        let viewerToken = try await viewerToken()
-        let client = try TLSTestClient(port: port)
-        defer { client.close() }
-        client.send("GET /rfb HTTP/1.1\r\nHost: localhost:\(port)\r\nOrigin: \(origin)\r\nUpgrade: websocket\r\n"
-            + "Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
-            + "Sec-WebSocket-Protocol: \(ViewerUpgradeCheck.protocolName), \(ViewerUpgradeCheck.tokenPrefix)\(viewerToken)\r\n\r\n")
-        XCTAssertTrue(client.readSome().hasPrefix("HTTP/1.1 101 "))
-
-        XCTAssertTrue(try AuthCommand.perform(.revoke(grantID: nil), directory: directory).hasPrefix("Revoked"))
-        let started = Date()
-        _ = client.readUntilClosed()
-        XCTAssertLessThan(Date().timeIntervalSince(started), TLSTestClient.timeout / 2,
-                          "serve noticed the revocation and closed the socket, with no request in between")
-    }
-
-    func testThePublicModeCloserNeverClosesAServeTokenOrVNCSession() async throws {
-        // A loopback /rfb session opened with the static serve token, with the authority the upgrade check gives it.
-        let loopbackGate = AccessGate(credential: .serveToken(serveToken))
-        let upgrade = HTTPRequest(method: "GET", path: ViewerUpgradeCheck.socketPath, headers: [
-            "host": "localhost:8766", "origin": "http://localhost:8766", "upgrade": "websocket",
-            "connection": "Upgrade", "sec-websocket-version": "13", "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
-            "sec-websocket-protocol": "\(ViewerUpgradeCheck.protocolName), \(ViewerUpgradeCheck.tokenPrefix)\(serveToken)",
-        ], body: Data())
-        let config = ViewerEndpointConfig(port: 8766, gate: loopbackGate, allowedOrigins: [])
-        guard case .upgrade(_, let authority) = ViewerUpgradeCheck.judge(upgrade, config: config) else {
-            return XCTFail("the serve token does not open the loopback socket")
-        }
-        XCTAssertNil(authority, "a serve-token session has no OAuth authority")
-        let loopbackPipe = InMemoryTransport()
-        try RFBClientSession(hub: viewerHub, transport: loopbackPipe, auth: .preAuthenticatedToken, kind: "web",
-                             throttle: nil, authority: authority).start()
-        XCTAssertTrue(loopbackPipe.waitStarted())
-        XCTAssertEqual(try loopbackPipe.read(12), Array("RFB 003.008\n".utf8), "attached, then greeted")
-
-        // A native VNC session, authenticated so it is attached to the hub as the VNC listener's are.
-        let vncPipe = InMemoryTransport()
-        try RFBClientSession(hub: viewerHub, transport: vncPipe, auth: .vncPassword(ViewerFixtures.password),
-                             kind: "vnc", throttle: AuthThrottle(baseDelay: 0.01, maxDelay: 0.02)).start()
-        XCTAssertTrue(vncPipe.waitStarted())
-        XCTAssertEqual(try vncPipe.read(12), Array("RFB 003.008\n".utf8))
-        vncPipe.deliver(Array("RFB 003.008\n".utf8))
-        XCTAssertEqual(try vncPipe.read(2), [1, RFBSecurityType.vncAuthentication.rawValue])
-        vncPipe.deliver([RFBSecurityType.vncAuthentication.rawValue])
-        vncPipe.deliver(try RFBVNCAuth.response(challenge: try vncPipe.read(16), password: ViewerFixtures.password))
-        XCTAssertEqual(try vncPipe.read(4), [0, 0, 0, 0], "SecurityResult OK")
-
-        // The control: an OAuth socket in the same hub, revoked, is closed by the running 1-second closer.
-        let viewerToken = try await viewerToken()
-        let client = try TLSTestClient(port: port)
-        defer { client.close() }
-        client.send("GET /rfb HTTP/1.1\r\nHost: localhost:\(port)\r\nOrigin: \(origin)\r\nUpgrade: websocket\r\n"
-            + "Connection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n"
-            + "Sec-WebSocket-Protocol: \(ViewerUpgradeCheck.protocolName), \(ViewerUpgradeCheck.tokenPrefix)\(viewerToken)\r\n\r\n")
-        XCTAssertTrue(client.readSome().hasPrefix("HTTP/1.1 101 "))
-        XCTAssertTrue(try AuthCommand.perform(.revoke(grantID: nil), directory: directory).hasPrefix("Revoked"))
-        let started = Date()
-        _ = client.readUntilClosed()
-        XCTAssertLessThan(Date().timeIntervalSince(started), TLSTestClient.timeout / 2, "the closer ran and closed it")
-
-        // More passes: the timer's own, then explicit ones with the public listener's gate.
-        let rfb = try XCTUnwrap(publicServe?.authorization.context.resources.first {
-            $0.identifier.canonical.hasSuffix(ViewerUpgradeCheck.socketPath) })
-        let gate = try XCTUnwrap(publicServe?.authorization.gate(for: rfb))
-        XCTAssertFalse(waitUntil(timeout: TimeInterval(TimingConstants.oauthStateReloadIntervalSeconds) * 2.5) {
-            loopbackPipe.isClosed || vncPipe.isClosed
-        }, "the running closer passes over both sessions")
-        for _ in 0..<3 { viewerHub.closeSessions(failing: gate) }
-        XCTAssertFalse(waitUntil(timeout: 0.5) { loopbackPipe.isClosed }, "a serve-token session is never closed")
-        XCTAssertFalse(vncPipe.isClosed, "a VNC session is never closed")
     }
 }

@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: The system boundaries of the relay tunnel: the device key, the WebSocket transport, the local target and time.
+// ABOUTME: The system boundaries of the relay tunnel and of pairing: the device key, the two transports, the local target and time.
 // ABOUTME: The tunnel's state machine sees only these, so tests drive it with an in-memory key, peer, socket and clock.
 
 import Foundation
@@ -173,4 +173,41 @@ protocol RelayScheduling: Sendable {
     func schedule(after delay: TimeInterval, _ work: @escaping @Sendable () -> Void) -> any RelayScheduled
     /// Run `work` every `interval` seconds until cancelled.
     func repeating(every interval: TimeInterval, _ work: @escaping @Sendable () -> Void) -> any RelayScheduled
+}
+
+/// The two endpoints of a pairing, on the relay's own hostname.
+enum RelayPairingPath: String, Sendable {
+    /// Asks for a device code and a user code (RFC 8628 section 3.1).
+    case deviceAuthorization = "/pair/device_authorization"
+    /// Asks whether the user code was approved (RFC 8628 section 3.4).
+    case token = "/pair/token"
+}
+
+/// One answer of a pairing endpoint, as the wire gave it.
+struct RelayPairingReply: Equatable, Sendable {
+    let status: Int
+    /// The text of the Retry-After header, or nil. Wire text: never logged, never shown.
+    let retryAfter: String?
+    /// The body, or nothing when it was larger than a pairing answer can be.
+    let body: Data
+    /// Whether the request went out on a connection an earlier request had used.
+    let reusedConnection: Bool
+}
+
+/// How one pairing request ended.
+enum RelayPairingExchangeResult: Equatable, Sendable {
+    case reply(RelayPairingReply)
+    /// The relay's certificate did not validate for the name dialled; nothing was sent.
+    case certificateInvalid(String)
+    /// No answer: the connection failed, or the answer did not arrive in time.
+    case failed(String)
+}
+
+/// Sends pairing requests to one relay. Boundary: the network.
+protocol RelayPairingExchanging: Sendable {
+    /// POST `form`, an `application/x-www-form-urlencoded` body, to `path`, and wait for
+    /// the answer. No redirect is followed: a redirect is returned as the reply it is.
+    func post(_ path: RelayPairingPath, form: Data) -> RelayPairingExchangeResult
+    /// Close every connection. Nothing is sent afterwards.
+    func close()
 }

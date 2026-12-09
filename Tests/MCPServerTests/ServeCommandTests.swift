@@ -79,7 +79,7 @@ final class ServeCommandTests: XCTestCase {
         XCTAssertThrowsError(try ServeCommand.parseArguments(["--public-url"]))
     }
 
-    func testPublicModeRefusesToStartWithoutAnOwnerKeyOrAServableCertificate() throws {
+    func testPublicModeRefusesToStartWithoutAServableCertificate() throws {
         let directory = NSTemporaryDirectory() + "public-prepare-" + UUID().uuidString
         defer { try? FileManager.default.removeItem(atPath: directory) }
         let files = try TLSTestCertificates()
@@ -89,17 +89,15 @@ final class ServeCommandTests: XCTestCase {
             PublicServe.Options(publicURL: try PublicURL(url), port: 443,
                                 certificatePath: files.path("fullchain.pem"), keyPath: files.path("leaf.key"))
         }
-        XCTAssertThrowsError(try PublicServe.prepare(try options("https://localhost"), oauthDirectory: directory,
-                                                     viewer: false)) {
-            XCTAssertEqual($0 as? PublicServe.SetupError, .ownerKeyMissing(directory))
-        }
-        try OwnerKey.store(OwnerKey.generate(), in: directory)
         XCTAssertThrowsError(try PublicServe.prepare(try options("https://phone.example.com"),
                                                      oauthDirectory: directory, viewer: false)) {
             XCTAssertEqual($0 as? TLSListener.ServeError, .doesNotCover(host: "phone.example.com"))
         }
         let prepared = try PublicServe.prepare(try options("https://localhost"), oauthDirectory: directory, viewer: true)
         XCTAssertNotNil(prepared.viewerGate)
+        XCTAssertEqual(prepared.approvalSocket.path, directory + "/approval.sock")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: prepared.approvalSocket.path),
+                       "nothing binds before serve starts")
         XCTAssertEqual(PublicServe.resources(for: try PublicURL("https://localhost"), viewer: true).map(\.scope),
                        ["mcp", "viewer"], "/mcp first: the root metadata document describes the first resource")
         XCTAssertEqual(PublicServe.resources(for: try PublicURL("https://localhost"), viewer: false).count, 1)

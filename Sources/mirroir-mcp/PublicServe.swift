@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Starts serve's public mode: checks the owner key and certificate, builds the authorization server and its gates,
+// ABOUTME: Starts serve's public mode: checks the certificate, builds the authorization server, its gates and its approval socket,
 // ABOUTME: binds the one HTTPS listener on every interface, and swaps its certificate when the files are renewed.
 
 import Foundation
@@ -36,14 +36,10 @@ final class PublicServe: @unchecked Sendable {
 
     /// Why public mode refuses to start. Each description names the fix.
     enum SetupError: LocalizedError, Equatable {
-        case ownerKeyMissing(String)
         case gateUnavailable(String)
 
         var errorDescription: String? {
             switch self {
-            case .ownerKeyMissing(let directory):
-                return "Public mode needs an owner key, and there is none in \(directory). "
-                    + "Run `mirroir-mcp auth owner-key` and keep the key it prints."
             case .gateUnavailable(let resource):
                 return "No access gate can be built for \(resource)."
             }
@@ -56,6 +52,9 @@ final class PublicServe: @unchecked Sendable {
         let options: Options
         let identity: TLSIdentity
         let authorization: LocalAuthorizationServer
+        /// The approval socket, not bound yet. It alone holds the side of the
+        /// desk that approves; the authorization server holds the other.
+        let approvalSocket: ApprovalSocketServer
         /// Guards `/mcp`.
         let mcpGate: AccessGate
         /// Guards `/rfb`, when the viewer runs.
@@ -70,14 +69,17 @@ final class PublicServe: @unchecked Sendable {
     let authorization: LocalAuthorizationServer
     let listener: NetworkHTTPServer
     let watcher: TLSIdentityWatcher
+    /// Where `mirroir-mcp auth approve` reaches this serve.
+    let approvalSocket: ApprovalSocketServer
     /// Closes viewer sessions whose access token stopped admitting them.
     private let revocationWatch: DispatchSourceTimer?
 
     private init(authorization: LocalAuthorizationServer, listener: NetworkHTTPServer, watcher: TLSIdentityWatcher,
-                 revocationWatch: DispatchSourceTimer?) {
+                 approvalSocket: ApprovalSocketServer, revocationWatch: DispatchSourceTimer?) {
         self.authorization = authorization
         self.listener = listener
         self.watcher = watcher
+        self.approvalSocket = approvalSocket
         self.revocationWatch = revocationWatch
     }
 
@@ -101,13 +103,13 @@ final class PublicServe: @unchecked Sendable {
         publicURL.origin + PublicListenerRouter.viewerPrefix + "/"
     }
 
-    /// Check what public mode needs, before anything binds: an owner key in
-    /// `oauthDirectory`, and a certificate and key that load and name the host.
+    /// Check what public mode needs, before anything binds: a certificate and
+    /// key that load and name the host. The approval socket will live in
+    /// `oauthDirectory`.
     ///
     /// - Throws: `SetupError`, the certificate's load or serve errors, or the
     ///   authorization server's setup errors.
     static func prepare(_ options: Options, oauthDirectory: String, viewer: Bool) throws -> Prepared {
-        guard OwnerKey.exists(in: oauthDirectory) else { throw SetupError.ownerKeyMissing(oauthDirectory) }
         let identity = try TLSListener.loadServable(certificatePath: options.certificatePath,
                                                     keyPath: options.keyPath, host: options.publicURL.host)
         guard let issuer = options.publicURL.issuer else {
@@ -115,8 +117,10 @@ final class PublicServe: @unchecked Sendable {
         }
         let resources = resources(for: options.publicURL, viewer: viewer)
         let builtIn = viewer ? [OAuthClient.viewer(redirectURI: viewerPageURL(for: options.publicURL))] : []
+        let desk = ApprovalDesk()
         let authorization = try LocalAuthorizationServer(issuer: issuer, resources: resources, directory: oauthDirectory,
-                                                         builtInClients: builtIn)
+                                                         approvals: desk.browser, builtInClients: builtIn)
+        let approvalSocket = ApprovalSocketServer(path: ApprovalSocket.path(in: oauthDirectory), owner: desk.owner)
         guard let mcp = resources.first, let mcpGate = authorization.gate(for: mcp) else {
             throw SetupError.gateUnavailable(options.publicURL.origin + MCPHTTPEndpoint.path)
         }
@@ -128,10 +132,10 @@ final class PublicServe: @unchecked Sendable {
             viewerGate = gate
         }
         return Prepared(options: options, identity: identity, authorization: authorization,
-                        mcpGate: mcpGate, viewerGate: viewerGate)
+                        approvalSocket: approvalSocket, mcpGate: mcpGate, viewerGate: viewerGate)
     }
 
-    /// Bind the public listener and start watching its certificate.
+    /// Bind the public listener, then the approval socket, and start watching the certificate.
     ///
     /// - Parameters:
     ///   - allowedOrigins: Browser origins `/mcp` accepts, as on loopback.
@@ -140,7 +144,8 @@ final class PublicServe: @unchecked Sendable {
     ///   - relayed: Where a relay tunnel announces its loopback connections, when serve holds one:
     ///     the listener then reads the PROXY header of those, and names their client by it.
     ///   - onFailure: Called when the listener stops serving or cannot be bound again after a renewal.
-    /// - Throws: `HTTPServerError` when the port cannot be bound.
+    /// - Throws: `HTTPServerError` when the port cannot be bound, `ApprovalSocketError`
+    ///   when the approval socket cannot be.
     static func start(_ prepared: Prepared, allowedOrigins: Set<String>,
                       mcpReply: (MCPHTTPEndpoint.Config) -> @Sendable (HTTPRequest, any HTTPExchangeChannel) -> HTTPReply,
                       viewerHub: ViewerHub?, relayed: RelayedPeers? = nil,
@@ -162,6 +167,12 @@ final class PublicServe: @unchecked Sendable {
             mode: .publicTLS(port: options.port, identity: prepared.identity, relayed: relayed),
             limits: limits, onFailure: onFailure)
         try listener.start(responder: PublicListenerRouter.responder(routes))
+        do {
+            try prepared.approvalSocket.start()
+        } catch {
+            listener.stop()
+            throw error
+        }
         let watcher = TLSIdentityWatcher(
             certificatePath: options.certificatePath, keyPath: options.keyPath, host: options.publicURL.host,
             onReload: { identity in
@@ -177,7 +188,7 @@ final class PublicServe: @unchecked Sendable {
             revocationWatch = watchSessions(prepared.authorization, gate: viewer.gate, closing: viewer.hub)
         }
         return PublicServe(authorization: prepared.authorization, listener: listener, watcher: watcher,
-                           revocationWatch: revocationWatch)
+                           approvalSocket: prepared.approvalSocket, revocationWatch: revocationWatch)
     }
 
     /// Close a viewer session once its access token stops admitting it: at
@@ -204,6 +215,7 @@ final class PublicServe: @unchecked Sendable {
     func stop() {
         revocationWatch?.cancel()
         watcher.stop()
+        approvalSocket.stop()
         listener.stop()
     }
 }

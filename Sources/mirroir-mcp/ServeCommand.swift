@@ -98,7 +98,8 @@ enum ServeCommand {
           --public-url <url>      Also serve https://<host>/mcp on every interface, for a
                                   client such as claude.ai that reaches this Mac directly.
                                   It takes OAuth access tokens only (never the token above):
-                                  run `mirroir-mcp auth owner-key` first. With --viewer, the
+                                  run `mirroir-mcp auth approve` on this Mac when an
+                                  application asks. With --viewer, the
                                   page is at https://<host>\(PublicListenerRouter.viewerPrefix)/.
           --public-port <n>       Port of the public listener (default: \(TimingConstants.servePublicPort))
           --tls-cert <path>       Certificate chain it serves (default: \(EnvConfig.serveTLSCertificate))
@@ -317,6 +318,9 @@ enum ServeCommand {
     /// While an agent's tool call runs, the viewer's clients are told an agent
     /// is driving. A tool call that arrives while the OCR warm-up runs waits
     /// for it before taking its turn, so the loop stays free for the viewer.
+    /// Every path the loopback MCP listener answers with anything but 404.
+    static let loopbackPaths = [MCPHTTPEndpoint.path]
+
     static func responder(
         for server: MCPServer, endpoint: MCPHTTPEndpoint.Config, on loop: SerialJobLoop, viewer: ViewerHub? = nil,
         warmUp: TextRecognitionWarmUp = .shared

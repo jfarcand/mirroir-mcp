@@ -103,13 +103,29 @@ final class OAuthHTTPRoundTripTests: XCTestCase {
 
         let query = OAuthTestServer.form(OAuthTestServer.authorizeParameters())
         let (page, _) = try await send("GET", OAuthMetadata.authorizePath + "?" + query)
-        XCTAssertEqual(page.statusCode, 200)
+        XCTAssertEqual(page.statusCode, 200, "with nobody waiting on the Mac the request is shown and not stored")
 
-        var approval = OAuthTestServer.authorizeParameters()
-        approval[OwnerKeyAuthenticator.fieldName] = fixture.ownerKey
-        approval[OAuthPages.actionField] = OAuthPages.approveAction
-        let (redirect, _) = try await send("POST", OAuthMetadata.authorizePath, form: approval,
-                                           headers: ["Origin": OAuthTestServer.issuer])
+        let owner = fixture.approvals.desk.owner
+        guard case .waiting(let waiter) = owner.enter() else { return XCTFail("the desk was busy") }
+        let (asked, _) = try await send("GET", OAuthMetadata.authorizePath + "?" + query)
+        XCTAssertEqual(asked.statusCode, 303)
+        let pending = try XCTUnwrap(asked.value(forHTTPHeaderField: "Location"))
+        XCTAssertTrue(pending.hasPrefix(OAuthMetadata.approvalPath + "?"), pending)
+        // This listener is plain HTTP, where no client keeps a Secure cookie: the test carries it by hand.
+        let cookie = ["Cookie": String(try XCTUnwrap(asked.value(forHTTPHeaderField: "Set-Cookie")).prefix { $0 != ";" })]
+        let (bare, _) = try await send("GET", pending)
+        XCTAssertEqual(bare.statusCode, 404, "the address of the page is not enough")
+        let (shown, html) = try await send("GET", pending, headers: cookie)
+        XCTAssertEqual(shown.statusCode, 200)
+        XCTAssertTrue(ApprovalPageText.asksForACode(String(decoding: html, as: UTF8.self)))
+        let macCode = try XCTUnwrap(owner.pending().first?.code, "the Mac lists the request with its code")
+        var posted = cookie
+        posted["Origin"] = OAuthTestServer.issuer
+        let (sent, continuing) = try await send("POST", pending, form: [OAuthPages.codeField: macCode], headers: posted)
+        XCTAssertEqual(sent.statusCode, 200)
+        XCTAssertTrue(ApprovalPageText.continues(String(decoding: continuing, as: UTF8.self)))
+        XCTAssertEqual(owner.refuseAll(as: waiter), .timeLimit, "the code from the page ended the owner's wait")
+        let (redirect, _) = try await send("GET", pending, headers: cookie)
         XCTAssertEqual(redirect.statusCode, 303)
         let location = try XCTUnwrap(redirect.value(forHTTPHeaderField: "Location"))
         let returned = try URLFormCodec.decode(try XCTUnwrap(URLComponents(string: location)?.percentEncodedQuery))

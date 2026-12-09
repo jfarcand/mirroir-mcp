@@ -1,0 +1,132 @@
+{
+  "description": "Answers of a device endpoint with 429 or 503, and the least time a connector waits before its next request. The connector goes on after every one of them: none ends a pairing",
+  "wait": "The larger of twice interval_secs and retry_after read as the delay-seconds of RFC 9110 section 10.2.3: one or more ASCII digits and nothing else. A retry_after that is missing or is not in that form counts as 0; a value above 600, or too long for an integer type, counts as 600. The body is not an input",
+  "cases": [
+    {
+      "name": "retry-after-above-twice-interval",
+      "description": "A Retry-After that is larger than twice the interval",
+      "status": 429,
+      "retry_after": "60",
+      "body": "{\"error\":\"rate_limited\"}",
+      "interval_secs": 5,
+      "wait_secs": 60
+    },
+    {
+      "name": "retry-after-below-twice-interval",
+      "description": "A short Retry-After: twice the interval is larger",
+      "status": 429,
+      "retry_after": "1",
+      "body": "{\"error\":\"rate_limited\"}",
+      "interval_secs": 5,
+      "wait_secs": 10
+    },
+    {
+      "name": "interval-10-after-slow-down",
+      "description": "A 429 after one slow_down made the interval 10: twice that interval is larger than its Retry-After",
+      "status": 429,
+      "retry_after": "8",
+      "body": "{\"error\":\"rate_limited\"}",
+      "interval_secs": 10,
+      "wait_secs": 20
+    },
+    {
+      "name": "503-with-retry-after",
+      "description": "A 503 with a Retry-After: the same rule as for a 429",
+      "status": 503,
+      "retry_after": "8",
+      "body": "{\"error\":\"temporarily_unavailable\"}",
+      "interval_secs": 5,
+      "wait_secs": 10
+    },
+    {
+      "name": "503-no-retry-after",
+      "description": "A 503 with no Retry-After header",
+      "status": 503,
+      "retry_after": null,
+      "body": "{\"error\":\"temporarily_unavailable\"}",
+      "interval_secs": 5,
+      "wait_secs": 10
+    },
+    {
+      "name": "429-empty-body",
+      "description": "A 429 with an empty body: the same wait as with the code",
+      "status": 429,
+      "retry_after": "30",
+      "body": "",
+      "interval_secs": 5,
+      "wait_secs": 30
+    },
+    {
+      "name": "429-body-not-json",
+      "description": "A 429 whose body is not JSON",
+      "status": 429,
+      "retry_after": "30",
+      "body": "<html><body>Too Many Requests</body></html>",
+      "interval_secs": 5,
+      "wait_secs": 30
+    },
+    {
+      "name": "429-body-access-denied",
+      "description": "A 429 that carries a code which ends a pairing when it comes with 400: the status decides, and polling goes on",
+      "status": 429,
+      "retry_after": "30",
+      "body": "{\"error\":\"access_denied\"}",
+      "interval_secs": 5,
+      "wait_secs": 30
+    },
+    {
+      "name": "retry-after-http-date",
+      "description": "A Retry-After that is a date and not a number of seconds counts as 0",
+      "status": 429,
+      "retry_after": "Fri, 04 Dec 2026 20:00:00 GMT",
+      "body": "{\"error\":\"rate_limited\"}",
+      "interval_secs": 5,
+      "wait_secs": 10
+    },
+    {
+      "name": "retry-after-fraction",
+      "description": "A Retry-After with a fraction is not delay-seconds and counts as 0",
+      "status": 429,
+      "retry_after": "1.5",
+      "body": "{\"error\":\"rate_limited\"}",
+      "interval_secs": 5,
+      "wait_secs": 10
+    },
+    {
+      "name": "retry-after-minus-sign",
+      "description": "A Retry-After with a minus sign is not delay-seconds and counts as 0",
+      "status": 429,
+      "retry_after": "-5",
+      "body": "{\"error\":\"rate_limited\"}",
+      "interval_secs": 5,
+      "wait_secs": 10
+    },
+    {
+      "name": "retry-after-plus-sign",
+      "description": "A Retry-After with a plus sign is not delay-seconds and counts as 0: an integer parser that accepts a sign must not be the test",
+      "status": 429,
+      "retry_after": "+30",
+      "body": "{\"error\":\"rate_limited\"}",
+      "interval_secs": 5,
+      "wait_secs": 10
+    },
+    {
+      "name": "retry-after-above-600",
+      "description": "A Retry-After above the lifetime of a pairing counts as 600",
+      "status": 429,
+      "retry_after": "86400",
+      "body": "{\"error\":\"rate_limited\"}",
+      "interval_secs": 5,
+      "wait_secs": 600
+    },
+    {
+      "name": "retry-after-30-digits",
+      "description": "A Retry-After of 30 digits, too long for a 64-bit integer, counts as 600",
+      "status": 429,
+      "retry_after": "999999999999999999999999999999",
+      "body": "{\"error\":\"rate_limited\"}",
+      "interval_secs": 5,
+      "wait_secs": 600
+    }
+  ]
+}

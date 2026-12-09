@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Lifetimes, caps and rate limits of serve's OAuth authorization server: codes, tokens, grants, the owner-key brake.
+// ABOUTME: Lifetimes, caps and rate limits of serve's OAuth authorization server: codes, tokens, grants, approvals on the Mac.
 // ABOUTME: The oauth* settings read these through EnvConfig.
 
 /// The OAuth authorization server's defaults. Every lifetime is in seconds.
@@ -57,29 +57,6 @@ extension TimingConstants {
     /// Seconds between two looks at a state file the other process may have
     /// changed (the CLI writes while the server runs).
     public static let oauthStateReloadIntervalSeconds: Int = 1
-
-    /// First delay, in milliseconds, during which a wrong owner key blocks the
-    /// next attempt; it doubles with each consecutive failure.
-    public static let oauthOwnerKeyFailureBaseDelayMs: Int = 1_000
-
-    /// Longest such delay, in milliseconds.
-    public static let oauthOwnerKeyFailureMaxDelayMs: Int = 16_000
-
-    /// Consecutive wrong owner keys from one address after which every
-    /// attempt from it is refused for a while.
-    public static let oauthOwnerKeyLockoutThreshold: Int = 5
-
-    /// First owner-key lockout of an address, in seconds; each further lockout
-    /// in a row doubles it. Short: a 128-bit key needs no long lockout to stay
-    /// out of reach, and a typo should not keep the owner waiting.
-    public static let oauthOwnerKeyLockoutSeconds: Int = 15
-
-    /// Longest owner-key lockout of an address, in seconds.
-    public static let oauthOwnerKeyLockoutMaxSeconds: Int = 60
-
-    /// Addresses whose owner-key brake is remembered at once; past this, the
-    /// address used least recently is forgotten.
-    public static let oauthOwnerKeyMaxTrackedPeers: Int = 1_024
 
     /// Requests per window and address to `/oauth/register`.
     public static let oauthRegisterRequestsPerWindow: Int = 10
@@ -127,9 +104,73 @@ extension TimingConstants {
     /// Longest client name kept, in characters.
     public static let oauthMaxClientNameLength: Int = 200
 
-    /// Owner-key attempts judged at once per address: one, so a failure's
-    /// delay holds back every parallel guess from that address.
-    public static let oauthOwnerKeyMaxPending: Int = 1
+    /// Letters in the code `auth approve` shows on the Mac and the owner types on
+    /// the request's page: two groups of four, as a relay's user code. With
+    /// twenty letters that is 20^8, about 2.6e10 codes.
+    public static let oauthApprovalCodeLength: Int = 8
+
+    /// How long a request waits for the owner's code, in seconds.
+    public static let oauthApprovalLifetimeSeconds: Int = 300
+
+    /// Requests waiting for the owner's code at once.
+    public static let oauthApprovalMaxPending: Int = 5
+
+    /// Requests waiting at once from one address (an IPv4 address, an IPv6
+    /// /64); past it that address's next request is refused. A waiting
+    /// request is never replaced.
+    public static let oauthApprovalMaxPendingPerAddress: Int = 2
+
+    /// Wrong codes a request's page may send before the request is refused.
+    /// One guess of a request's code succeeds with probability 1 in 20^8, so
+    /// these tries together with probability 5 / 20^8, about 2e-10.
+    public static let oauthApprovalMaxWrongCodes: Int = 5
+
+    /// Wrong codes every request's page together may send in one wait: the
+    /// one that reaches it ends the wait, and every waiting request is
+    /// refused. It bounds guessing in one wait from any number of addresses:
+    /// 20 / 20^8, about 7.8e-10.
+    public static let oauthApprovalMaxWrongCodesPerWait: Int = 20
+
+    /// How long one `auth approve` waits for a request, in seconds.
+    public static let oauthApprovalWaitSeconds: Int = 600
+
+    /// How long an approved request waits for its page to collect the answer,
+    /// in seconds. No grant exists before that, so `auth list` cannot show
+    /// it and `auth revoke` cannot withdraw it: the time is kept short.
+    public static let oauthApprovalCollectApprovedSeconds: Int = 60
+
+    /// How long a request that was dropped still answers its page as refused, in seconds.
+    public static let oauthApprovalCollectDroppedSeconds: Int = 300
+
+    /// Requests per window and address to the page of a stored request: its
+    /// loads and the codes it sends.
+    public static let oauthApprovalRequestsPerWindow: Int = 60
+
+    /// What a request that found every place taken is told to wait, in seconds.
+    public static let oauthApprovalFullRetrySeconds: Int = 60
+
+    /// Random bytes in the handle that names one waiting request in its page's address.
+    public static let oauthApprovalHandleBytes: Int = 32
+
+    /// Random bytes in the cookie that names the browser a waiting request was opened in.
+    public static let oauthApprovalBrowserBytes: Int = 32
+
+    /// Longest line serve reads from the approval socket, in bytes.
+    public static let oauthApprovalMaxLineBytes: Int = 4_096
+
+    /// Longest line `auth approve` reads from the approval socket, in bytes:
+    /// room for every waiting request's description.
+    public static let oauthApprovalMaxReplyBytes: Int = 64 * 1_024
+
+    /// Characters kept of each value a client supplied, in a request's description.
+    public static let oauthApprovalMaxFieldCharacters: Int = 128
+
+    /// Connections the approval socket serves at once.
+    public static let oauthApprovalMaxConnections: Int = 8
+
+    /// How long a new connection to the approval socket may take to send its
+    /// first line, and how long a write to it may block, in seconds.
+    public static let oauthApprovalSocketTimeoutSeconds: Int = 5
 
     /// How long before its expiry a remote target's cached access token is
     /// replaced, so a call never starts with a token about to lapse.

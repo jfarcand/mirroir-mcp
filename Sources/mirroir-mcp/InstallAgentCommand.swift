@@ -325,13 +325,13 @@ enum InstallAgentCommand {
         """
         Relay: the agent also holds a tunnel to the relay this Mac is enrolled with, so step 2 needs no \
         port forward: clients reach the hostname the relay assigned, which the public URL must name. \
-        Enrol before starting the agent (mirroir-mcp relay enroll --relay <url> --token-stdin); \
+        Enrol before starting the agent (mirroir-mcp relay enroll --relay <url>); \
         `mirroir-mcp relay status` and `mirroir-mcp doctor` show the enrolment and the tunnel.
         """
     }
 
-    /// What the owner sets up once for public mode: the owner key, the port
-    /// forward, the certificate and its renewal hook, and the connector URL.
+    /// What the owner sets up once for public mode: the approval command, the
+    /// port forward, the certificate and its renewal hook, and the connector URL.
     static func publicModeText(_ publicMode: PublicServe.Options, viewer: Bool) -> String {
         let url = publicMode.publicURL
         let certificate = publicMode.certificatePath
@@ -341,8 +341,8 @@ enum InstallAgentCommand {
         var text = """
             Public mode: the agent also serves \(url.origin)\(MCPHTTPEndpoint.path) on port \(publicMode.port) \
             of every interface, with OAuth access tokens only (the token above is refused there).
-            1. Run `mirroir-mcp auth owner-key` once and keep the key it prints in your password manager: \
-            the authorize page asks for it.
+            1. When an application asks for access, run `mirroir-mcp auth approve` on this Mac and type \
+            the code it shows on the application's page.
             2. Give \(url.host) a public A record, and forward TCP 443 on your router to port \(publicMode.port) \
             of this Mac.
             3. Put an EC certificate for \(url.host) at \(certificate) and its key at \(key) (mode 0600), \
