@@ -263,6 +263,13 @@ final class SpotlightDetectorTests: XCTestCase {
                       "the Home Screen's pill sits above the Dock")
     }
 
+    func testTheHomeScreenPillIsReadInJapaneseChineseAndKorean() {
+        for label in ["\u{691C}\u{7D22}", "\u{641C}\u{7D22}", "\u{641C}\u{5C0B}", "\u{AC80}\u{C0C9}"] {
+            XCTAssertTrue(SpotlightDetector.isHomeScreenVisible(
+                elements: [point("Q \(label)", 205, 736)], windowHeight: 898), label)
+        }
+    }
+
     func testTheIdlePageHoldsNoQuery() {
         let screen = [point("Suggestions de Siri", 97, 109), point(icon, 171, 189), point("Notes", 170, 218)]
         XCTAssertFalse(SpotlightDetector.holdsQuery(elements: screen))

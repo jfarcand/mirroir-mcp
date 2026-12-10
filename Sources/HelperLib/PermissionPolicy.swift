@@ -150,11 +150,18 @@ public struct PermissionPolicy: Sendable {
     /// The MCP tool annotations for `name`, so a host can run observation
     /// without asking and ask before anything that changes the iPhone. A tool
     /// in neither set is annotated as destructive: an unknown tool is assumed
-    /// to change something, and to act on the outside world.
+    /// to change something, and to act on the outside world. Every hint is
+    /// written out, read-only tools included: a connector directory review
+    /// flags a tool that leaves one to its default.
     public static func annotations(for name: String) -> [String: JSONValue] {
         let openWorld: JSONValue = .bool(!closedWorldTools.contains(name))
         if readonlyTools.contains(name) {
-            return ["readOnlyHint": .bool(true), "openWorldHint": openWorld]
+            return [
+                "readOnlyHint": .bool(true),
+                "destructiveHint": .bool(false),
+                "idempotentHint": .bool(true),
+                "openWorldHint": openWorld,
+            ]
         }
         return [
             "readOnlyHint": .bool(false),

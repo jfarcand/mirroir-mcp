@@ -142,7 +142,33 @@ final class MCPServerRoutingTests: XCTestCase {
         }
         XCTAssertEqual(tool["name"], .string("test_tool"))
         XCTAssertEqual(tool["description"], .string("A test tool"))
-        XCTAssertEqual(tool["annotations"], .object(PermissionPolicy.annotations(for: "test_tool")))
+        var expected = PermissionPolicy.annotations(for: "test_tool")
+        expected["title"] = .string("Test Tool")
+        XCTAssertEqual(tool["annotations"], .object(expected))
+    }
+
+    func testEveryListedToolCarriesItsTitleAndEveryHint() {
+        let server = MCPServer(policy: PermissionPolicy(skipPermissions: true, config: nil), transport: .stdio)
+        for name in ["describe_screen", "tap", "press_home", "get_skill"] {
+            server.registerTool(MCPToolDefinition(
+                name: name, description: name, inputSchema: ["type": .string("object")],
+                handler: { _ in .text("ok") }))
+        }
+        guard let response = server.handleRequest(makeRequest(method: "tools/list")),
+              case .object(let result) = response.result,
+              case .array(let tools) = result["tools"] else {
+            return XCTFail("Expected tools array")
+        }
+        XCTAssertEqual(tools.count, 4)
+        for case .object(let tool) in tools {
+            guard case .object(let annotations) = tool["annotations"] else {
+                return XCTFail("\(tool["name"] ?? .null) has no annotations")
+            }
+            XCTAssertEqual(annotations["title"], tool["title"])
+            for hint in ["readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"] {
+                XCTAssertNotNil(annotations[hint], "\(tool["name"] ?? .null) leaves \(hint) to its default")
+            }
+        }
     }
 
     func testToolsListRespectsPermissionPolicy() {

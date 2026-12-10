@@ -50,6 +50,8 @@ struct SystemPhrases: Sendable, Equatable {
         case alertDismiss = "Alert Dismiss"
         /// Fragments of a system alert's title, `.*` standing for any text.
         case alertTitle = "Alert Title"
+        /// Fragments of the alert asking whether an app may paste.
+        case pastePermission = "Paste Permission"
         /// The Settings app's name, which set_network opens.
         case settingsApp = "Settings App"
         /// The Settings row holding the Airplane Mode switch.

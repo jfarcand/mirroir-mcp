@@ -91,6 +91,10 @@ The whole label, not a fragment.
 - rechercher
 - buscar
 - suchen
+- 検索
+- 搜索
+- 搜尋
+- 검색
 
 ## Alert Dismiss
 
@@ -121,6 +125,15 @@ between two parts.
 - rate
 - enjoying
 - allow.*to track
+
+## Paste Permission
+
+Fragments of the alert iOS shows when an app asks to paste what another
+device copied ("“App” would like to paste from “Mac”"). The paste is held
+until someone answers it. `.*` stands for any text between two parts.
+
+- would like to paste from
+- allow paste
 
 ## Settings App
 

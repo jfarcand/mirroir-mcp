@@ -214,6 +214,39 @@ final class VerifiedTextEntryTests: XCTestCase {
                        "one baseline read, then one read per poll until the bounded wait ends")
     }
 
+    func testAPasteHeldByThePastePermissionAlertNamesTheAlert() {
+        let screen = ScriptedField()
+        let alert = ["\u{201C}Muse\u{201D} would like to paste from \u{201C}MacBook Pro\u{201D}",
+                     "Do you want to allow this?", "Don\u{2019}t Allow Paste", "Allow Paste"]
+        // The paste brings up the alert instead of the text.
+        screen.pasteArrives = { _ in screen.otherLines = alert; return false }
+        let result = screen.entry().enter(segments([("\u{4e16}\u{754c}", .paste)]))
+        XCTAssertFalse(result.success, "a held paste is not delivered")
+        let error = result.error ?? ""
+        XCTAssertTrue(error.contains("\"Allow Paste\" alert is on screen"), error)
+        XCTAssertTrue(error.contains("Ask the user before tapping Allow Paste"), error)
+        XCTAssertFalse(error.contains("Universal Clipboard"), "the alert, not the sync, held it: \(error)")
+        XCTAssertFalse(screen.log.contains { $0.hasPrefix("tap") }, "nothing answers the prompt")
+    }
+
+    func testTheAlertsWordsAlreadyOnScreenDoNotHideAClipboardFailure() {
+        // "Allow paste " is typed into the field, then the paste never arrives.
+        let screen = ScriptedField()
+        screen.pasteArrives = { _ in false }
+        let result = screen.entry().enter(segments([("Allow paste ", .keyEvent), ("\u{4e16}\u{754c}", .paste)]))
+        let error = result.error ?? ""
+        XCTAssertTrue(error.contains("Universal Clipboard"), error)
+        XCTAssertFalse(error.contains("alert is on screen"), error)
+    }
+
+    func testThePastePermissionAlertIsReadInEveryLineButNotInOrdinaryText() {
+        XCTAssertEqual(VerifiedTextEntry.pastePermissionLines(in: ["Allow Paste"]), 1)
+        XCTAssertEqual(VerifiedTextEntry.pastePermissionLines(
+            in: ["\u{201C}Notes\u{201D} would like to paste from \u{201C}iPad\u{201D}", "Allow Paste"]), 2)
+        XCTAssertEqual(VerifiedTextEntry.pastePermissionLines(in: ["Paste", "Copy", "Select All"]), 0)
+        XCTAssertEqual(VerifiedTextEntry.pastePermissionLines(in: []), 0)
+    }
+
     func testStalePasteOfAnotherValueIsNotMistakenForDelivery() {
         // A lagging sync pastes the device's previous clipboard: something
         // arrives, but not the run that was sent.

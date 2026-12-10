@@ -356,12 +356,17 @@ final class MCPServer: Sendable {
                 .filter { policy.isToolVisible($0.name) }
                 .sorted { $0.name < $1.name }
                 .map { tool in
+                    let title = Self.title(for: tool.name)
+                    // The title is repeated inside the annotations, where Claude's
+                    // connector directory looks for it.
+                    var annotations = PermissionPolicy.annotations(for: tool.name)
+                    annotations["title"] = .string(title)
                     var entry: [String: JSONValue] = [
                         "name": .string(tool.name),
-                        "title": .string(Self.title(for: tool.name)),
+                        "title": .string(title),
                         "description": .string(tool.description),
                         "inputSchema": .object(tool.inputSchema),
-                        "annotations": .object(PermissionPolicy.annotations(for: tool.name)),
+                        "annotations": .object(annotations),
                     ]
                     if Self.alwaysLoadedTools.contains(tool.name) {
                         entry["_meta"] = .object([Self.alwaysLoadKey: .bool(true)])

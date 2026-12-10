@@ -71,7 +71,8 @@ struct PermissionClassificationTests {
     @Test("observation is annotated read-only")
     func readonlyAnnotations() {
         #expect(PermissionPolicy.annotations(for: "describe_screen") == [
-            "readOnlyHint": .bool(true), "openWorldHint": .bool(true),
+            "readOnlyHint": .bool(true), "destructiveHint": .bool(false), "idempotentHint": .bool(true),
+            "openWorldHint": .bool(true),
         ])
     }
 

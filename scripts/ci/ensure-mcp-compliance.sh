@@ -157,9 +157,9 @@ for name, tool in tools.items():
     schema = tool['inputSchema']
     assert isinstance(schema, dict), f'{name}: inputSchema must be object'
     hints = tool.get('annotations', {})
-    assert isinstance(hints.get('readOnlyHint'), bool), f'{name}: missing annotations.readOnlyHint'
-    if not hints['readOnlyHint']:
-        assert isinstance(hints.get('destructiveHint'), bool), f'{name}: missing annotations.destructiveHint'
+    for hint in ('readOnlyHint', 'destructiveHint', 'idempotentHint', 'openWorldHint'):
+        assert isinstance(hints.get(hint), bool), f'{name}: missing annotations.{hint}'
+    assert hints.get('title') == tool.get('title') and hints.get('title'), f'{name}: annotations.title must repeat the title'
 
 assert tools['describe_screen']['annotations']['readOnlyHint'] is True, 'describe_screen must be read-only'
 assert tools['reset_app']['annotations']['destructiveHint'] is True, 'reset_app must be destructive'

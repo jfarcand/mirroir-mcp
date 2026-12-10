@@ -160,12 +160,20 @@ struct VerifiedTextEntry {
         guard result.success else { return result.error ?? "Cmd+V paste failed" }
 
         let attempts = max(1, Int(verifyTimeoutUs / max(1, verifyPollUs)))
+        var lastRead: [String]?
         for _ in 0 ..< attempts {
             sleep(verifyPollUs)
-            if let lines = readScreen(),
-               PasteNeedle.occurrences(of: needle, in: lines) > baseline {
-                return nil
-            }
+            guard let lines = readScreen() else { continue }
+            if PasteNeedle.occurrences(of: needle, in: lines) > baseline { return nil }
+            lastRead = lines
+        }
+        // The alert is named only when it appeared after the paste: the same words
+        // already on screen (typed into the field, or quoted on a page) prove nothing.
+        if let lastRead, Self.pastePermissionLines(in: lastRead) > Self.pastePermissionLines(in: before) {
+            return "\(run.count) character(s) were pasted with Cmd+V, but iOS is asking whether "
+                + "the app may paste (its \"Allow Paste\" alert is on screen), so the paste is "
+                + "held. Ask the user before tapping Allow Paste: it answers a permission prompt "
+                + "for them."
         }
         let seconds = Double(verifyTimeoutUs) / 1_000_000
         return "\(run.count) character(s) pasted with Cmd+V were not seen on screen " +
@@ -174,6 +182,16 @@ struct VerifiedTextEntry {
             "a lagging sync pastes the device's previous clipboard instead. Non-Latin " +
             "scripts are only readable when OCR reads their language: the Mac's " +
             "preferred languages, or `ocrLanguages` when set."
+    }
+
+    /// How many of `lines` read as the alert in which iOS asks whether an app may
+    /// paste. Pattern data: `## Paste Permission` in `system-phrases.md`.
+    static func pastePermissionLines(in lines: [String]) -> Int {
+        let phrases = SystemPhrases.live.phrases(.pastePermission)
+        return lines.filter { line in
+            let folded = SystemPhrases.fold(line)
+            return phrases.contains { SystemPhrases.matches(folded, pattern: $0) }
+        }.count
     }
 
     /// A failure naming what was confirmed delivered and what was not.
