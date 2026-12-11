@@ -221,8 +221,8 @@ enum OAuthAuthorizeEndpoint {
     }
 
     private static var invalidRedirect: Check {
-        .page(OAuthPages.message(400, title: "Invalid redirect",
-                                 text: "The redirect_uri is not one this application registered."))
+        .page(OAuthPages.message(400, title: "Unregistered return address",
+                                 text: "This application asked to return to an address it did not register."))
     }
 
     /// An error sent back to the client, always with `iss` (RFC 9207).

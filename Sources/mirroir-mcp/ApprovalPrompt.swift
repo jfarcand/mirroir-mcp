@@ -179,7 +179,8 @@ enum ApprovalPrompt {
         "\(number) \(number == 1 ? one : many)"
     }
 
-    private static func minutes(_ seconds: Int) -> String {
+    /// `seconds` in whole minutes, `1 minute` or `N minutes`.
+    static func minutes(_ seconds: Int) -> String {
         count(seconds / secondsPerMinute, "minute", "minutes")
     }
 }

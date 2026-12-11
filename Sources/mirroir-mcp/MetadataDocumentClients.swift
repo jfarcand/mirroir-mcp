@@ -59,7 +59,7 @@ enum MetadataDocumentClients {
                 fetched = valid
             }
             guard RedirectURIRules.matchesAny(requested: approved.redirectURI, registered: fetched.redirectURIs) else {
-                return refused("The redirect_uri is not one the application's description lists.")
+                return refused("This application asked to return to an address its description does not list.")
             }
             do {
                 try context.clients.storeMetadataDocument(fetched)

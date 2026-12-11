@@ -73,6 +73,10 @@ final class OAuthAuthorizeEndpointTests: XCTestCase {
             XCTAssertNil(response.headers["Location"], "\(overrides)")
             XCTAssertEqual(response.headers["Content-Type"], "text/html; charset=utf-8")
         }
+        let unregistered = page(authorize(["redirect_uri": "https://evil.example/cb"]))
+        XCTAssertTrue(unregistered.contains("<h1>Unregistered return address</h1><p>This application asked to "
+            + "return to an address it did not register.</p>"), unregistered)
+        XCTAssertFalse(unregistered.contains("redirect_uri"), "the page speaks to a person, not in parameter names")
     }
 
     func testAMachineClientCannotAskForAuthorization() throws {

@@ -157,6 +157,8 @@ final class CIMDTests: XCTestCase {
         let unlisted = fixture.approve(Self.request)
         XCTAssertEqual(unlisted.status, 400)
         XCTAssertNil(unlisted.headers["Location"])
+        XCTAssertTrue(String(decoding: unlisted.body, as: UTF8.self).contains(
+            "<p>This application asked to return to an address its description does not list.</p>"))
 
         fixture.metadata.answer(.refused("the document URL redirects"))
         XCTAssertEqual(fixture.approve(Self.request).status, 400)

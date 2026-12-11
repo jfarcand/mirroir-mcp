@@ -102,7 +102,7 @@ final class OAuthApprovalEndpointTests: XCTestCase {
             XCTAssertFalse(text.lowercased().contains(code.lowercased()), "the page shows the code")
             XCTAssertFalse(location.lowercased().contains(code.lowercased()), "the address holds the code")
         }
-        XCTAssertFalse(text.contains("class=\"warn\""), "a web application's request carries no local-app warning")
+        XCTAssertFalse(text.contains("class=\"notice warning\""), "a web application's request carries no local-app warning")
         XCTAssertFalse(text.contains(handle), "the page does not repeat its handle")
     }
 
@@ -190,9 +190,15 @@ final class OAuthApprovalEndpointTests: XCTestCase {
         XCTAssertEqual(pages.map(\.status), [200, 200, 404, 400, 400, 200])
         for page in pages {
             let text = html(page).lowercased()
-            for forbidden in ["<script", "<a ", "<select", "<textarea", "<iframe", "javascript:", "onclick", "onload",
+            for forbidden in ["<script", "<select", "<textarea", "<iframe", "javascript:", "onclick", "onload",
                               "action="] {
                 XCTAssertFalse(text.contains(forbidden), "\(forbidden) in a page answered \(page.status)")
+            }
+            // The only links are the footer's two, to a fixed address: nothing of a request is ever a link.
+            let links = text.components(separatedBy: "<a ").dropFirst()
+            XCTAssertEqual(links.count, 2, "links in a page answered \(page.status)")
+            for link in links {
+                XCTAssertTrue(link.hasPrefix("href=\"\(OAuthPages.asyncIO)\">"), link)
             }
             XCTAssertTrue(page.headers["Content-Security-Policy"]?.hasPrefix("default-src 'none'") ?? false)
             let hasForm = page == pending
@@ -208,7 +214,7 @@ final class OAuthApprovalEndpointTests: XCTestCase {
                                                                     redirects: ["http://127.0.0.1/callback"]))
         let (_, handle) = try asked(["client_id": "local-tool", "redirect_uri": "http://127.0.0.1:8123/callback"])
         let text = html(pendingPage(handle))
-        XCTAssertTrue(text.contains("<p class=\"warn\">This application receives the authorization on the computer "
+        XCTAssertTrue(text.contains("<p class=\"notice warning\">This application receives the authorization on the computer "
             + "it runs on. Approve only if you started it yourself.</p>"), text)
         XCTAssertEqual(desk.owner.pending().map(\.loopbackOnly), [true])
     }

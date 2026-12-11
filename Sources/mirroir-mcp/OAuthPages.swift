@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: The HTML the authorize endpoint shows: wait on the Mac, type the Mac's code, continuing, and the error page.
-// ABOUTME: No script; one form, posted to its own page; every reflected value escaped; every page uncacheable and unframeable.
+// ABOUTME: Logo, card, Async-IO footer; no script; one form, posted to its own page; values escaped; never framed.
 
 import CryptoKit
 import Foundation
@@ -23,7 +23,7 @@ import HelperLib
 /// The authorization pages. They run no script. The page of a waiting
 /// request has one form, which sends the code `auth approve` shows on the
 /// Mac back to that same page; no page ever shows a code. The one
-/// stylesheet is inline and allowed by its hash.
+/// stylesheet, `OAuthPageStyle.stylesheet`, is inline and allowed by its hash.
 enum OAuthPages {
 
     /// What a page shows of an authorization request.
@@ -54,24 +54,18 @@ enum OAuthPages {
     /// The command the owner runs on the Mac.
     static let approveCommand = "mirroir-mcp \(AuthCommand.commandName) \(AuthCommand.approveVerb)"
 
+    /// The company behind mirroir, where the footer's two links go.
+    static let asyncIO = "https://async-io.live"
+
     /// The name of the form field that carries the code.
     static let codeField = "code"
 
     /// Characters the code field takes: the code, its hyphen and spaces a person may add.
     static let codeFieldMaxLength = 32
 
-    /// The page's whole stylesheet.
-    static let stylesheet = """
-        body{font-family:-apple-system,system-ui,sans-serif;max-width:32rem;margin:2rem auto;padding:0 1rem;\
-        color:#1d1d1f}h1{font-size:1.4rem}dl{display:grid;grid-template-columns:auto 1fr;gap:.3rem 1rem}\
-        dt{color:#6e6e73}dd{margin:0;word-break:break-all}.warn{padding:.6rem;border-radius:6px;background:#fff4ce}\
-        input{font:600 1.4rem ui-monospace,monospace;letter-spacing:.15rem;width:12rem;text-transform:uppercase}\
-        button{font-size:1.1rem;margin-left:.5rem}code{font-family:ui-monospace,monospace}
-        """
-
-    /// `'sha256-…'`, the CSP source that allows exactly `stylesheet`.
+    /// `'sha256-…'`, the CSP source that allows exactly `OAuthPageStyle.stylesheet`.
     static var stylesheetHashSource: String {
-        "'sha256-" + Data(SHA256.hash(data: Data(stylesheet.utf8))).base64EncodedString() + "'"
+        "'sha256-" + Data(SHA256.hash(data: Data(OAuthPageStyle.stylesheet.utf8))).base64EncodedString() + "'"
     }
 
     /// Nobody waits on the Mac: say how to, and that nothing was stored. The
@@ -96,14 +90,14 @@ enum OAuthPages {
     ///     was typed is never shown back.
     static func pending(_ page: Consent, triesLeft: Int, wrongCode: Bool = false) -> HTTPResponse {
         let warning = page.loopbackOnly
-            ? "<p class=\"warn\">This application receives the authorization on the computer it runs on. "
+            ? "<p class=\"notice warning\">This application receives the authorization on the computer it runs on. "
                 + "Approve only if you started it yourself.</p>"
             : ""
         let wrong = wrongCode
-            ? "<p class=\"warn\">That is not this request's code. \(triesLeft) "
+            ? "<p class=\"notice error\">That is not this request's code. \(triesLeft) "
                 + "\(triesLeft == 1 ? "try" : "tries") left before the request is refused.</p>"
             : ""
-        let minutes = TimingConstants.oauthApprovalLifetimeSeconds / ApprovalPrompt.secondsPerMinute
+        let lifetime = ApprovalPrompt.minutes(TimingConstants.oauthApprovalLifetimeSeconds)
         let body = """
             <h1>Allow access to this Mac's iPhone?</h1>\(rows(page))\(warning)\(wrong)\
             <p>On your Mac, <code>\(escape(approveCommand))</code> lists this request with a code. \
@@ -112,7 +106,7 @@ enum OAuthPages {
             <input id="\(codeField)" name="\(codeField)" required maxlength="\(codeFieldMaxLength)" \
             autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false">\
             <button type="submit">Allow</button></form>\
-            <p>This request waits \(minutes) minutes.</p>
+            <p class="hint">This request expires in \(lifetime).</p>
             """
         return html(wrongCode ? 400 : 200, title: "Authorize mirroir", body: body, headers: formHeaders)
     }
@@ -122,13 +116,8 @@ enum OAuthPages {
     /// browser applies the form's `form-action 'self'` to every redirect
     /// that follows a form; a refresh is a navigation of its own.
     static func continuing() -> HTTPResponse {
-        let document = """
-            <!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0">\
-            <meta name="viewport" content="width=device-width,initial-scale=1">\
-            <title>Continuing</title><style>\(stylesheet)</style></head>\
-            <body><h1>Continuing</h1><p>This page goes on to the application.</p></body></html>
-            """
-        return HTTPResponse(status: 200, headers: headers, body: Data(document.utf8))
+        html(200, title: "Continuing", body: "<h1>Continuing</h1><p>This page goes on to the application.</p>",
+             headers: headers, head: "<meta http-equiv=\"refresh\" content=\"0\">")
     }
 
     /// A page that only says what happened, for a request that cannot be
@@ -197,11 +186,19 @@ enum OAuthPages {
         return "<dl>\(rows)</dl>"
     }
 
-    private static func html(_ status: Int, title: String, body: String, headers: [String: String]) -> HTTPResponse {
+    /// The page around `body`: the logo and wordmark above the card that holds it, the
+    /// footer below. `head` goes into the head after the charset.
+    private static func html(_ status: Int, title: String, body: String, headers: [String: String],
+                             head: String = "") -> HTTPResponse {
         let document = """
-            <!DOCTYPE html><html lang="en"><head><meta charset="utf-8">\
+            <!DOCTYPE html><html lang="en"><head><meta charset="utf-8">\(head)\
             <meta name="viewport" content="width=device-width,initial-scale=1">\
-            <title>\(escape(title))</title><style>\(stylesheet)</style></head><body>\(body)</body></html>
+            <title>\(escape(title))</title><style>\(OAuthPageStyle.stylesheet)</style></head><body>\
+            <div class="shell"><header class="brand">\(OAuthPageStyle.logo)\
+            <span class="wordmark">mirroir</span></header>\
+            <main class="card">\(body)</main>\
+            <footer class="site-footer"><a href="\(asyncIO)">&copy; 2026 Async-IO</a>\
+            <span aria-hidden="true"> &middot; </span><a href="\(asyncIO)">Support</a></footer></div></body></html>
             """
         return HTTPResponse(status: status, headers: headers, body: Data(document.utf8))
     }

@@ -33,11 +33,28 @@ final class OAuthPagesAndLimitsTests: XCTestCase {
     func testTheCSPAllowsExactlyTheInlineStylesheet() throws {
         let page = OAuthPages.message(400, title: "T", text: "x")
         let csp = try XCTUnwrap(page.headers["Content-Security-Policy"])
-        let hash = Data(SHA256.hash(data: Data(OAuthPages.stylesheet.utf8))).base64EncodedString()
+        let hash = Data(SHA256.hash(data: Data(OAuthPageStyle.stylesheet.utf8))).base64EncodedString()
         XCTAssertTrue(csp.contains("style-src 'sha256-\(hash)'"), csp)
-        XCTAssertTrue(String(decoding: page.body, as: UTF8.self).contains("<style>\(OAuthPages.stylesheet)</style>"))
+        XCTAssertTrue(String(decoding: page.body, as: UTF8.self)
+            .contains("<style>\(OAuthPageStyle.stylesheet)</style>"))
         XCTAssertTrue(csp.contains("form-action 'none';"), "a page with no form posts nowhere")
         XCTAssertTrue(csp.contains("base-uri 'none'"))
+    }
+
+    func testTheStylesheetCarriesTheSiteTokensAndLoadsNothing() {
+        let css = OAuthPageStyle.stylesheet
+        // The colors of mirroir.dev's :root, website/src/styles/global.css.
+        for token in ["--color-bg:#2e1f0f", "--color-text:#f5f0eb", "--color-muted:#c8b8a0",
+                      "--color-border:#4a3828", "--color-code-bg:#241a0d", "--color-accent:#4da3ff",
+                      "--color-brand:#4ade80", "--color-brand-hover:#6ee7a0", "--color-on-brand:#1a1008",
+                      // The two notice colours global.css does not have, each AA on the card.
+                      "--color-error:#ff8a7a", "--color-warning:#fbbf24"] {
+            XCTAssertTrue(css.contains(token), token)
+        }
+        // The CSP is default-src 'none': nothing the stylesheet names could load.
+        for loading in ["url(", "@import", "@font-face", "http"] {
+            XCTAssertFalse(css.contains(loading), loading)
+        }
     }
 
     func testEveryPageIsUncacheableAndUnframeableAndOnlyTheFormPostsToItsOwnOrigin() throws {
@@ -72,14 +89,39 @@ final class OAuthPagesAndLimitsTests: XCTestCase {
             + "autocorrect=\"off\" spellcheck=\"false\"><button type=\"submit\">Allow</button></form>"), page)
         XCTAssertTrue(page.contains("<p>On your Mac, <code>mirroir-mcp auth approve</code> lists this request with "
             + "a code. Type that code here to allow it.</p>"))
-        XCTAssertTrue(page.contains("<p>This request waits 5 minutes.</p>"))
+        XCTAssertTrue(page.contains("<p class=\"hint\">This request expires in 5 minutes.</p>"), page)
         XCTAssertFalse(page.contains("action="), "the form posts to its own address and names no handle")
         XCTAssertFalse(page.contains("http-equiv"), "the page does not reload over what is being typed")
         XCTAssertFalse(page.lowercased().contains("<script"))
         let wrong = OAuthPages.pending(request, triesLeft: 1, wrongCode: true)
         XCTAssertEqual(wrong.status, 400)
         XCTAssertTrue(String(decoding: wrong.body, as: UTF8.self).contains(
-            "<p class=\"warn\">That is not this request's code. 1 try left before the request is refused.</p>"))
+            "<p class=\"notice error\">That is not this request's code. 1 try left before the request is refused.</p>"))
+    }
+
+    func testEveryPageHasTheInlineLogoAndTheFooterAndLoadsNothing() throws {
+        let request = OAuthPages.Consent(try ApprovalDeskHarness.request())
+        let pages = [OAuthPages.message(400, title: "T", text: "x"), OAuthPages.waiting(request),
+                     OAuthPages.continuing(), OAuthPages.pending(request, triesLeft: 5)]
+        for page in pages {
+            let html = String(decoding: page.body, as: UTF8.self)
+            XCTAssertTrue(html.contains("<header class=\"brand\">\(OAuthPageStyle.logo)"), html)
+            XCTAssertTrue(html.contains("<span class=\"wordmark\">mirroir</span>"))
+            XCTAssertTrue(html.contains("<main class=\"card\">"))
+            XCTAssertTrue(html.contains("<a href=\"https://async-io.live\">&copy; 2026 Async-IO</a>"))
+            XCTAssertTrue(html.contains("<a href=\"https://async-io.live\">Support</a>"))
+            // The CSP loads nothing and runs nothing: no image, no script, no inline style attribute.
+            for absent in ["<img", "<script", "style=", "xlink", "http://"] {
+                XCTAssertFalse(html.lowercased().contains(absent), absent)
+            }
+        }
+        XCTAssertTrue(OAuthPageStyle.logo.hasPrefix("<svg class=\"logo\""))
+        XCTAssertTrue(OAuthPageStyle.logo.hasSuffix("</svg>"))
+    }
+
+    func testTheLifetimeOfARequestIsSaidInTheSingularAndThePlural() {
+        XCTAssertEqual(ApprovalPrompt.minutes(60), "1 minute")
+        XCTAssertEqual(ApprovalPrompt.minutes(600), "10 minutes")
     }
 
     func testTheContinuingPageLoadsItsOwnAddressAgain() {
