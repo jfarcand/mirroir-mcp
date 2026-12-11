@@ -148,7 +148,12 @@ runs:
         unpack_dir="${download_dir}/unpacked"
         mkdir -p "$unpack_dir"
         if [ "$ARCHIVE" = "zip" ]; then
-          unzip -o -q "${download_dir}/${ASSET}" -d "$unpack_dir"
+          # Only the Windows target ships a zip. Windows runner images do not all carry
+          # unzip, and Git Bash's tar reads no zip: Windows PowerShell is on every one.
+          zip_path=$(cygpath -w "${download_dir}/${ASSET}")
+          out_path=$(cygpath -w "$unpack_dir")
+          powershell.exe -NoProfile -NonInteractive -Command \
+            "Expand-Archive -LiteralPath '${zip_path}' -DestinationPath '${out_path}' -Force"
         else
           tar xzf "${download_dir}/${ASSET}" -C "$unpack_dir"
         fi
