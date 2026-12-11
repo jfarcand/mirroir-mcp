@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Decides from the window server's list whether another window sits over a screen point on the target.
-// ABOUTME: Ignores display-sized system overlays, flags a banner overlay that holds the point, and names any window that covers it.
+// ABOUTME: Ignores display-sized system overlays and click-through windows, flags a banner over the point, names any window that covers it.
 
 import CoreGraphics
 import Foundation
@@ -51,14 +51,24 @@ enum PointCoverage {
     ///   - isTransientOverlay: whether a display-sized overlay's owner shows
     ///     transient content (notification banners), which is waited out.
     ///   - ownerAtPoint: the process Accessibility finds at `point`, or nil
-    ///     when it cannot say. Asked only when a transient overlay is in
-    ///     front. A banner fills one corner of its display-sized window and
-    ///     the rest lets clicks through, so the overlay is waited out only
-    ///     when it owns the point itself, or when that cannot be read.
+    ///     when it cannot say. Asked at most once, and only when a transient
+    ///     overlay or another window is in front. A banner fills one corner of
+    ///     its display-sized window and the rest lets clicks through, so the
+    ///     overlay is waited out only when it owns the point itself, or when
+    ///     that cannot be read. A window that ignores the mouse is listed but
+    ///     skipped by the window server's hit test, so a window in front covers
+    ///     the point unless Accessibility finds the target there.
     static func verdict(entries: [WindowListEntry], targetPID: pid_t, point: CGPoint,
                         displays: [CGRect],
                         isTransientOverlay: (pid_t) -> Bool,
                         ownerAtPoint: () -> pid_t?) -> PointCoverageVerdict {
+        var ownerRead: pid_t??
+        func owner() -> pid_t? {
+            if let ownerRead { return ownerRead }
+            let read = ownerAtPoint()
+            ownerRead = .some(read)
+            return read
+        }
         // An empty display list is a failed read, not proof the point is off-screen.
         if !displays.isEmpty && !displays.contains(where: { $0.contains(point) }) {
             return .offDisplay
@@ -70,13 +80,16 @@ enum PointCoverage {
         for entry in entries[..<targetIndex] where entry.layer >= 0 && entry.bounds.contains(point) {
             if entry.layer > 0 && isDisplaySized(entry.bounds, displays: displays) {
                 if isTransientOverlay(entry.ownerPID) {
-                    let owner = ownerAtPoint()
-                    if owner == nil || owner == entry.ownerPID {
+                    let holder = owner()
+                    if holder == nil || holder == entry.ownerPID {
                         return .transientOverlay(ownerPID: entry.ownerPID)
                     }
                 }
                 continue
             }
+            // A click-through window (a screen tint drawn as several pieces,
+            // for one) lets the click reach the target under it.
+            if owner() == targetPID { continue }
             return .covered(ownerPID: entry.ownerPID, ownerName: entry.ownerName)
         }
         return .clear
