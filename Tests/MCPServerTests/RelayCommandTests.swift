@@ -86,10 +86,10 @@ final class RelayCommandTests: XCTestCase {
         let standard = try RelayEndpoint("https://Tunnel.Relay.Example/")
         XCTAssertEqual(standard.host, "tunnel.relay.example")
         XCTAssertEqual(standard.url, "https://tunnel.relay.example")
-        XCTAssertEqual(standard.tunnelURL?.absoluteString, "wss://tunnel.relay.example:443/tunnel/v1")
+        XCTAssertEqual(standard.tunnelURL?.absoluteString, "wss://tunnel.relay.example:443/tunnel/v2")
         let custom = try RelayEndpoint("https://localhost:8443")
         XCTAssertEqual(custom.url, "https://localhost:8443")
-        XCTAssertEqual(custom.tunnelURL?.absoluteString, "wss://localhost:8443/tunnel/v1")
+        XCTAssertEqual(custom.tunnelURL?.absoluteString, "wss://localhost:8443/tunnel/v2")
         XCTAssertLessThanOrEqual(RelayEndpoint.agent.utf8.count, RelayTunnelLimits.maxAgent)
         XCTAssertTrue(RelayEndpoint.agent.hasPrefix("mirroir-mcp/"))
     }

@@ -84,18 +84,18 @@ final class PublicListenerRouterTests: XCTestCase {
 
     func testEveryRefusalCarriesHSTSAndAWrongHostIsMisdirected() throws {
         let responder = PublicListenerRouter.responder(try routes(viewer: false))
-        let misdirected = try XCTUnwrap(responder.refuse(request("GET", "/mcp", headers: ["host": "evil.example"])))
+        let misdirected = try XCTUnwrap(responder.refuse(request("GET", "/mcp", headers: ["host": "evil.example"]), .ignored))
         XCTAssertEqual(misdirected.status, 421)
         XCTAssertEqual(misdirected.headers["Strict-Transport-Security"], PublicListenerRouter.strictTransportSecurity)
-        XCTAssertEqual(responder.refuse(request("GET", "/nowhere"))?.status, 404)
-        XCTAssertEqual(responder.refuse(request("POST", "/mcp"))?.status, 401, "/mcp keeps the endpoint's own checks")
+        XCTAssertEqual(responder.refuse(request("GET", "/nowhere"), .ignored)?.status, 404)
+        XCTAssertEqual(responder.refuse(request("POST", "/mcp"), .ignored)?.status, 401, "/mcp keeps the endpoint's own checks")
     }
 
     func testAnOversizedOAuthBodyIsRefusedFromItsHead() throws {
         let responder = PublicListenerRouter.responder(try routes(viewer: false))
         let big = request("POST", OAuthMetadata.tokenPath, headers: ["content-length": "70000"])
-        XCTAssertEqual(responder.refuse(big)?.status, 413)
-        XCTAssertNil(responder.refuse(request("POST", OAuthMetadata.tokenPath, headers: ["content-length": "100"])))
+        XCTAssertEqual(responder.refuse(big, .ignored)?.status, 413)
+        XCTAssertNil(responder.refuse(request("POST", OAuthMetadata.tokenPath, headers: ["content-length": "100"]), .ignored))
         XCTAssertEqual(responder.lane(big), .authorization)
         XCTAssertEqual(responder.lane(request("POST", "/mcp")), .device)
     }
@@ -110,18 +110,18 @@ final class PublicListenerRouterTests: XCTestCase {
 
     func testWithoutTheViewerItsRoutesDoNotExist() throws {
         let responder = PublicListenerRouter.responder(try routes(viewer: false))
-        XCTAssertEqual(responder.refuse(request("GET", "/viewer/"))?.status, 404)
-        XCTAssertEqual(responder.refuse(request("GET", "/viewer"))?.status, 404)
-        XCTAssertNil(responder.upgrade(request("GET", "/rfb")))
-        XCTAssertEqual(responder.refuse(request("GET", "/rfb"))?.status, 404)
+        XCTAssertEqual(responder.refuse(request("GET", "/viewer/"), .ignored)?.status, 404)
+        XCTAssertEqual(responder.refuse(request("GET", "/viewer"), .ignored)?.status, 404)
+        XCTAssertNil(responder.upgrade(request("GET", "/rfb"), .ignored))
+        XCTAssertEqual(responder.refuse(request("GET", "/rfb"), .ignored)?.status, 404)
     }
 
     func testTheViewerPageTakesGETOnTheAuthorizationLane() throws {
         let responder = PublicListenerRouter.responder(try routes(viewer: true))
-        XCTAssertNil(responder.refuse(request("GET", "/viewer/app.js")))
+        XCTAssertNil(responder.refuse(request("GET", "/viewer/app.js"), .ignored))
         XCTAssertEqual(responder.lane(request("GET", "/viewer/app.js")), .authorization)
-        XCTAssertEqual(responder.refuse(request("POST", "/viewer/"))?.status, 405)
-        XCTAssertEqual(responder.refuse(request("GET", "/viewer/missing.js"))?.status, 404)
+        XCTAssertEqual(responder.refuse(request("POST", "/viewer/"), .ignored)?.status, 405)
+        XCTAssertEqual(responder.refuse(request("GET", "/viewer/missing.js"), .ignored)?.status, 404)
     }
 
     private func refusedStatus(_ upgrade: HTTPUpgrade?) -> Int? {
@@ -136,12 +136,12 @@ final class PublicListenerRouterTests: XCTestCase {
                                         "sec-websocket-protocol": "mirroir.rfb, mirroir.token.nope"]
         var headers = socket
         headers["origin"] = "https://phone.example.com.evil.example"
-        XCTAssertEqual(refusedStatus(responder.upgrade(request("GET", "/rfb", headers: headers))), 403)
+        XCTAssertEqual(refusedStatus(responder.upgrade(request("GET", "/rfb", headers: headers), .ignored)), 403)
         headers["origin"] = OAuthTestServer.issuer
-        XCTAssertEqual(refusedStatus(responder.upgrade(request("GET", "/rfb", headers: headers))), 401,
+        XCTAssertEqual(refusedStatus(responder.upgrade(request("GET", "/rfb", headers: headers), .ignored)), 401,
                        "the right origin reaches the gate, which refuses an unknown token")
         headers["host"] = "evil.example"
-        XCTAssertEqual(refusedStatus(responder.upgrade(request("GET", "/rfb", headers: headers))), 421)
-        XCTAssertNil(responder.upgrade(request("GET", "/mcp")))
+        XCTAssertEqual(refusedStatus(responder.upgrade(request("GET", "/rfb", headers: headers), .ignored)), 421)
+        XCTAssertNil(responder.upgrade(request("GET", "/mcp"), .ignored))
     }
 }

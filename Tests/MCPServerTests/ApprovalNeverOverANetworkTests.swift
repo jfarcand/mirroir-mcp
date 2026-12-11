@@ -188,13 +188,13 @@ final class ApprovalNeverOverANetworkTests: XCTestCase {
     private func answer(_ responder: HTTPResponder, _ request: HTTPRequest,
                         file: StaticString = #filePath, line: UInt = #line) -> HTTPResponse {
         let answer: HTTPResponse
-        switch responder.upgrade(request) {
+        switch responder.upgrade(request, .ignored) {
         case .refused(let response): answer = response
         case .accepted: return HTTPResponse(status: 101, headers: [:], body: Data())
         case nil:
             let head = HTTPRequest(method: request.method, path: request.path, query: request.query,
                                    headers: request.headers, body: Data())
-            if let refusal = responder.refuse(head) {
+            if let refusal = responder.refuse(head, .ignored) {
                 answer = refusal
             } else if case .whole(let response) = responder.respond(request, RecordingExchangeChannel()) {
                 answer = response

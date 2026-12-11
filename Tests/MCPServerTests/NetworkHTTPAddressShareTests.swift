@@ -36,7 +36,7 @@ final class NetworkHTTPAddressShareTests: XCTestCase {
     private func start(_ limits: NetworkHTTPServer.ConnectionLimits) throws -> UInt16 {
         let listener = NetworkHTTPServer(mode: .loopback(port: 0), limits: limits) { _ in }
         try listener.start(responder: HTTPResponder(
-            refuse: { _ in nil },
+            refuse: { _, _ in nil },
             respond: { request, _ in .whole(.text(200, "http \(request.path)")) }))
         server = listener
         return try XCTUnwrap(listener.boundPort)

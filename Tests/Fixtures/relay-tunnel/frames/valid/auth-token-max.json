@@ -3,7 +3,7 @@
   "valid": true,
   "sender": "connector",
   "frame": {
-    "version": 1,
+    "version": 2,
     "type": "AUTH",
     "type_code": 3,
     "stream_id": 0,

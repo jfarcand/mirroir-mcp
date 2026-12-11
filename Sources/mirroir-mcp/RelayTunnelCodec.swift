@@ -97,7 +97,7 @@ enum RelayTunnelCodec {
             return bytes
         case .window(_, let increment):
             return bigEndian(increment)
-        case .close:
+        case .close, .authenticated:
             return []
         case .reset(_, let code):
             return bigEndian(code)
@@ -131,6 +131,8 @@ enum RelayTunnelCodec {
             return .window(streamID: streamID, increment: increment)
         case .close:
             return .close(streamID: streamID)
+        case .authenticated:
+            return .authenticated(streamID: streamID)
         case .reset:
             return reader.u16().map { .reset(streamID: streamID, code: $0) }
         case .ping:

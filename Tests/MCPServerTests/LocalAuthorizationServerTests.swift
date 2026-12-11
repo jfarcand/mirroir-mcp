@@ -203,7 +203,7 @@ final class LocalAuthorizationServerTests: XCTestCase {
                                             allowedOrigins: [])
         let request = HTTPRequest(method: "POST", path: MCPHTTPEndpoint.path,
                                   headers: ["content-type": "application/json"], body: Data())
-        let refusal = MCPHTTPEndpoint.refusalBeforeBody(request, config: config)
+        let refusal = MCPHTTPEndpoint.refusalBeforeBody(request, config: config, report: .ignored)
         XCTAssertEqual(refusal?.status, 401)
         XCTAssertEqual(refusal?.headers["WWW-Authenticate"], challenge)
     }

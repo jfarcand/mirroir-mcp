@@ -82,7 +82,8 @@ final class LoopbackLocalConnection: LocalTargetConnection, @unchecked Sendable 
                         guard let source = RelayedPeers.Source(self.connection.currentPath?.localEndpoint) else {
                             return self.fail()
                         }
-                        relayed.announce(source)
+                        // A request the listener authenticates on this connection reaches the stream.
+                        relayed.announce(source) { [weak self] in self?.reportAuthenticated() }
                         self.announced = source
                     }
                     // Like every callback of the connection, this one runs on `queue`.
@@ -103,6 +104,15 @@ final class LoopbackLocalConnection: LocalTargetConnection, @unchecked Sendable 
             }
         }
         connection.start(queue: queue)
+    }
+
+    /// The public listener admitted a request on this connection with a valid
+    /// access token. Called on the listener's queue; reported on `queue`.
+    private func reportAuthenticated() {
+        queue.async { [self] in
+            guard !finished else { return }
+            onEvent(.authenticated)
+        }
     }
 
     /// Report the failure once and drop the connection.

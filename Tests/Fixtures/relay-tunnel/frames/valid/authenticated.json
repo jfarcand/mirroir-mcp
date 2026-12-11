@@ -1,0 +1,13 @@
+{
+  "description": "AUTHENTICATED: the device vouches that the client of stream 1 is authenticated",
+  "valid": true,
+  "sender": "connector",
+  "frame": {
+    "version": 2,
+    "type": "AUTHENTICATED",
+    "type_code": 13,
+    "stream_id": 1,
+    "payload_length": 0,
+    "fields": {}
+  }
+}

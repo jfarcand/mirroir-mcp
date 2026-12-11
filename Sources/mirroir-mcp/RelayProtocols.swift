@@ -136,6 +136,8 @@ enum LocalTargetEvent: Equatable, Sendable {
     case failed
     /// That many bytes of earlier writes reached the socket.
     case wrote(Int)
+    /// Serve admitted a request on the connection with a valid OAuth access token.
+    case authenticated
 }
 
 /// One TCP connection to the local target. Boundary: the loopback network.

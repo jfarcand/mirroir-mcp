@@ -3,7 +3,7 @@
   "valid": true,
   "sender": "relay",
   "frame": {
-    "version": 1,
+    "version": 2,
     "type": "GOAWAY",
     "type_code": 12,
     "stream_id": 0,

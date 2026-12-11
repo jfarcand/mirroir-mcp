@@ -99,7 +99,7 @@ final class TLSListenerTests: XCTestCase {
     private func startPublic(_ identity: TLSIdentity) throws -> UInt16 {
         let listener = NetworkHTTPServer(mode: .publicTLS(port: 0, identity: identity)) { _ in }
         try listener.start(responder: HTTPResponder(
-            refuse: { _ in nil },
+            refuse: { _, _ in nil },
             respond: { _, channel in .whole(.text(200, "peer \(channel.peer.host)")) }))
         server = listener
         return try XCTUnwrap(listener.boundPort)
@@ -152,7 +152,7 @@ final class TLSListenerTests: XCTestCase {
         let second = try identity(try chain())
         for _ in 0..<5 {
             let listener = NetworkHTTPServer(mode: .publicTLS(port: 0, identity: first)) { _ in }
-            try listener.start(responder: HTTPResponder(refuse: { _ in nil },
+            try listener.start(responder: HTTPResponder(refuse: { _, _ in nil },
                                                          respond: { _, _ in .whole(.text(200, "ok")) }))
             let swapped = DispatchSemaphore(value: 0)
             DispatchQueue.global().async {
@@ -164,7 +164,7 @@ final class TLSListenerTests: XCTestCase {
             XCTAssertNil(listener.boundPort, "a swap racing stop never leaves a listener serving")
         }
         let stopped = NetworkHTTPServer(mode: .publicTLS(port: 0, identity: first)) { _ in }
-        try stopped.start(responder: HTTPResponder(refuse: { _ in nil },
+        try stopped.start(responder: HTTPResponder(refuse: { _, _ in nil },
                                                          respond: { _, _ in .whole(.text(200, "ok")) }))
         stopped.stop()
         XCTAssertThrowsError(try stopped.replaceIdentity(second)) {

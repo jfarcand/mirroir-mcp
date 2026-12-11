@@ -41,8 +41,8 @@ final class OAuthHTTPRoundTripTests: XCTestCase {
                                             allowedOrigins: [])
         let server = NetworkHTTPServer(mode: .loopback(port: 0)) { _ in }
         try server.start(responder: HTTPResponder(
-            refuse: { request in
-                authorization.owns(path: request.path) ? nil : MCPHTTPEndpoint.refusalBeforeBody(request, config: config)
+            refuse: { request, _ in
+                authorization.owns(path: request.path) ? nil : MCPHTTPEndpoint.refusalBeforeBody(request, config: config, report: .ignored)
             },
             respond: { request, _ in
                 guard authorization.owns(path: request.path) else {

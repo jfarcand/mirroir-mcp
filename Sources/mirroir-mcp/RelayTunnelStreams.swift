@@ -49,6 +49,8 @@ extension RelayTunnelSession {
         var reading = false
         /// A CLOSE that arrived before the local target accepted.
         var closeAfterConnect = false
+        /// AUTHENTICATED went out: the relay is told once per stream.
+        var authenticated = false
     }
 
     // MARK: - Frames from the relay
@@ -117,7 +119,7 @@ extension RelayTunnelSession {
         case .reset:
             streams[streamID] = nil
             actions.append(.closeLocal(streamID: streamID, graceful: false))
-        case .hello, .challenge, .auth, .ready, .open, .ping, .pong, .goaway:
+        case .hello, .challenge, .auth, .ready, .open, .ping, .pong, .goaway, .authenticated:
             break
         }
     }
@@ -164,6 +166,12 @@ extension RelayTunnelSession {
             }
         case .failed:
             reset(streamID, .cancelled, into: &actions)
+        case .authenticated:
+            // Like WINDOW, it may go out in every state but Closed, after this side's CLOSE too.
+            guard stream.connected, !stream.authenticated else { return }
+            stream.authenticated = true
+            streams[streamID] = stream
+            actions.append(.send(.authenticated(streamID: streamID)))
         case .wrote(let count):
             stream.heldBytes -= count
             stream.unreturned += count

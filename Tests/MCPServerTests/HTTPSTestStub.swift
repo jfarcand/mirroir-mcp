@@ -43,9 +43,11 @@ final class HTTPSTestStub: @unchecked Sendable {
     /// - Parameters:
     ///   - relayed: Where a relay tunnel announces its connections; nil for a listener that reads no PROXY header.
     ///   - limits: The handshake and idle limits of the listener.
+    ///   - refuse: Judges a request head, with the report of its connection.
     ///   - respond: Answers a request, given the client address the listener names.
     init(relayed: RelayedPeers?, limits: NetworkHTTPServer.ConnectionLimits,
-         upgrade: @escaping @Sendable (HTTPRequest) -> HTTPUpgrade? = { _ in nil },
+         refuse: @escaping @Sendable (HTTPRequest, HTTPAuthenticationReport) -> HTTPResponse? = { _, _ in nil },
+         upgrade: @escaping @Sendable (HTTPRequest, HTTPAuthenticationReport) -> HTTPUpgrade? = { _, _ in nil },
          respond: @escaping @Sendable (HTTPRequest, PeerAddress) -> HTTPResponse) throws {
         certificates = try TLSTestCertificates()
         try certificates.makeChain()
@@ -56,7 +58,7 @@ final class HTTPSTestStub: @unchecked Sendable {
                                          limits: limits) { _ in }
         let box = RequestLog()
         try listener.start(responder: HTTPResponder(
-            refuse: { _ in nil },
+            refuse: refuse,
             respond: { request, channel in
                 box.append(request)
                 return .whole(respond(request, channel.peer))

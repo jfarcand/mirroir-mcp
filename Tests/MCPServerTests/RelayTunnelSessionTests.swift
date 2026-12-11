@@ -154,7 +154,7 @@ final class RelayTunnelSessionTests: XCTestCase {
 
     func testOtherUndecodableMessagesNameTheirOwnCode() throws {
         let version = TunnelHarness.ready()
-        XCTAssertEqual(version.feed(.binary(try RelayFixtures.load("frames/invalid/version-two").bytes)).first,
+        XCTAssertEqual(version.feed(.binary(try RelayFixtures.load("frames/invalid/version-one").bytes)).first,
                        .send(goaway(.unsupportedVersion)))
         let unknown = TunnelHarness.ready()
         XCTAssertEqual(unknown.feed(.binary(try RelayFixtures.load("frames/invalid/type-unknown").bytes)).first,

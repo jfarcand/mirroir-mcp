@@ -1,7 +1,7 @@
 # Relay tunnel golden fixtures
 
-Byte-exact test vectors of the relay tunnel protocol, version 1, copied unchanged from the
-relay's specification at commit `d859954` (`docs/spec/fixtures/`).
+Byte-exact test vectors of the relay tunnel protocol, version 2, copied unchanged from the
+relay's specification at commit `faf89ca` (`docs/spec/fixtures/`).
 
 `RelayTunnelFixtureTests` loads every case in `frames/valid`, `frames/invalid`, `signature`
 and `proxy-v2`, and fails when a file here belongs to no case it runs. A fixture is never

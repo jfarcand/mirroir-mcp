@@ -34,7 +34,10 @@ final class PrefaceSplice: @unchecked Sendable {
     ///   - preface: The bytes written first on every upstream connection.
     ///   - peers: When given, each upstream connection announces its source port there
     ///     before it writes, as the tunnel does.
-    init(upstream: UInt16, preface: [UInt8], announcingTo peers: RelayedPeers?) throws {
+    ///   - onAuthenticated: What an announced connection runs when the listener
+    ///     admits a request on it with a valid access token.
+    init(upstream: UInt16, preface: [UInt8], announcingTo peers: RelayedPeers?,
+         onAuthenticated: @escaping @Sendable () -> Void = {}) throws {
         listener = try NWListener(using: LoopbackListener.parameters(port: 0))
         let ready = DispatchSemaphore(value: 0)
         let queue = self.queue
@@ -45,7 +48,7 @@ final class PrefaceSplice: @unchecked Sendable {
                 switch state {
                 case .ready:
                     if let peers, let source = RelayedPeers.Source(server.currentPath?.localEndpoint) {
-                        peers.announce(source)
+                        peers.announce(source, onAuthenticated: onAuthenticated)
                     }
                     if !preface.isEmpty { server.send(content: Data(preface), completion: .idempotent) }
                     client.start(queue: queue)

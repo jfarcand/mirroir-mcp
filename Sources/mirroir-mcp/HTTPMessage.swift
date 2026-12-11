@@ -103,27 +103,49 @@ enum HTTPLane: Sendable, Equatable {
     case authorization
 }
 
+/// Where a head check says that a request on one connection proved a valid
+/// OAuth access token. On the public listener behind a relay tunnel it
+/// reaches the tunnel stream the connection belongs to; on every other
+/// connection nobody hears it.
+struct HTTPAuthenticationReport: Sendable {
+    private let report: @Sendable () -> Void
+
+    init(_ report: @escaping @Sendable () -> Void) {
+        self.report = report
+    }
+
+    /// The report of a connection no tunnel made.
+    static let ignored = HTTPAuthenticationReport {}
+
+    /// The request presented a valid OAuth access token.
+    func authenticated() {
+        report()
+    }
+}
+
 /// How a listener answers what it reads.
 struct HTTPResponder: Sendable {
     /// Called once, when the headers are in and before any body is read, with
-    /// an empty body. A response here refuses the request and closes.
-    let refuse: @Sendable (HTTPRequest) -> HTTPResponse?
+    /// an empty body and the report of the connection it came on. A response
+    /// here refuses the request and closes.
+    let refuse: @Sendable (HTTPRequest, HTTPAuthenticationReport) -> HTTPResponse?
     /// Called with the whole request and the connection it came on, which says
     /// when the client leaves and can stream events before the reply ends.
     let respond: @Sendable (HTTPRequest, any HTTPExchangeChannel) -> HTTPReply
     /// The queue a whole request is answered on.
     let lane: @Sendable (HTTPRequest) -> HTTPLane
-    /// Called first, on the request head: nil keeps the request in HTTP;
-    /// otherwise it is a protocol switch, refused or taken over.
-    let upgrade: @Sendable (HTTPRequest) -> HTTPUpgrade?
+    /// Called first, on the request head and the report of its connection:
+    /// nil keeps the request in HTTP; otherwise it is a protocol switch,
+    /// refused or taken over.
+    let upgrade: @Sendable (HTTPRequest, HTTPAuthenticationReport) -> HTTPUpgrade?
 
     /// - Parameters:
     ///   - lane: Every request goes to `.device` unless this says otherwise.
     ///   - upgrade: No request leaves HTTP unless this says otherwise.
-    init(refuse: @escaping @Sendable (HTTPRequest) -> HTTPResponse?,
+    init(refuse: @escaping @Sendable (HTTPRequest, HTTPAuthenticationReport) -> HTTPResponse?,
          respond: @escaping @Sendable (HTTPRequest, any HTTPExchangeChannel) -> HTTPReply,
          lane: @escaping @Sendable (HTTPRequest) -> HTTPLane = { _ in .device },
-         upgrade: @escaping @Sendable (HTTPRequest) -> HTTPUpgrade? = { _ in nil }) {
+         upgrade: @escaping @Sendable (HTTPRequest, HTTPAuthenticationReport) -> HTTPUpgrade? = { _, _ in nil }) {
         self.refuse = refuse
         self.respond = respond
         self.lane = lane

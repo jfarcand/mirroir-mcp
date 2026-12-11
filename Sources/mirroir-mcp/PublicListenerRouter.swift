@@ -70,7 +70,9 @@ enum PublicListenerRouter {
     static func responder(_ routes: PublicRoutes) -> HTTPResponder {
         let assets = routes.viewer == nil ? [:] : ViewerAssets.files(under: viewerPrefix)
         return HTTPResponder(
-            refuse: { request in refusal(request, routes: routes, assets: assets).map(secured) },
+            refuse: { request, report in
+                refusal(request, routes: routes, assets: assets, report: report).map(secured)
+            },
             respond: { request, channel in
                 switch answer(request, routes: routes, assets: assets, channel: channel) {
                 case .whole(let response): return .whole(secured(response))
@@ -81,12 +83,13 @@ enum PublicListenerRouter {
                 routes.authorization.owns(path: request.path) || isViewerPage(request.path, assets: assets)
                     ? .authorization : .device
             },
-            upgrade: { request in upgrade(request, routes: routes) })
+            upgrade: { request, report in upgrade(request, routes: routes, report: report) })
     }
 
-    /// The refusal a request earns from its head, or nil to read its body.
-    static func refusal(_ request: HTTPRequest, routes: PublicRoutes,
-                        assets: [String: ViewerAsset]) -> HTTPResponse? {
+    /// The refusal a request earns from its head, or nil to read its body. A
+    /// valid access token on `/mcp` is told to `report`.
+    static func refusal(_ request: HTTPRequest, routes: PublicRoutes, assets: [String: ViewerAsset],
+                        report: HTTPAuthenticationReport) -> HTTPResponse? {
         guard routes.publicURL.accepts(hostHeader: request.headers["host"]) else {
             return .text(421, "This listener answers for \(routes.publicURL.authority) only.")
         }
@@ -96,7 +99,7 @@ enum PublicListenerRouter {
             return nil
         }
         if request.path == MCPHTTPEndpoint.path {
-            return MCPHTTPEndpoint.refusalBeforeBody(request, config: routes.mcp)
+            return MCPHTTPEndpoint.refusalBeforeBody(request, config: routes.mcp, report: report)
         }
         if isViewerPage(request.path, assets: assets) {
             return request.method == "GET" ? nil : ViewerHTTPRoutes.getOnly
@@ -120,7 +123,9 @@ enum PublicListenerRouter {
     }
 
     /// The WebSocket to the viewer: nil for any other path, or when the viewer is off.
-    static func upgrade(_ request: HTTPRequest, routes: PublicRoutes) -> HTTPUpgrade? {
+    /// A valid access token is told to `report`.
+    static func upgrade(_ request: HTTPRequest, routes: PublicRoutes,
+                        report: HTTPAuthenticationReport) -> HTTPUpgrade? {
         guard request.path == ViewerUpgradeCheck.socketPath, let viewer = routes.viewer else { return nil }
         guard routes.publicURL.accepts(hostHeader: request.headers["host"]) else {
             return .refused(secured(.text(421, "This listener answers for \(routes.publicURL.authority) only.")))
@@ -131,8 +136,8 @@ enum PublicListenerRouter {
         guard request.headers["origin"] == routes.publicURL.origin else {
             return .refused(secured(.text(403, "A WebSocket is accepted from \(routes.publicURL.origin) only.")))
         }
-        return ViewerHTTPRoutes.handOff(ViewerUpgradeCheck.upgrade(request, gate: viewer.gate), hub: viewer.hub,
-                                        logLabel: "public WebSocket", wrap: secured)
+        return ViewerHTTPRoutes.handOff(ViewerUpgradeCheck.upgrade(request, gate: viewer.gate, report: report),
+                                        hub: viewer.hub, logLabel: "public WebSocket", wrap: secured)
     }
 
     private static func isViewerPage(_ path: String, assets: [String: ViewerAsset]) -> Bool {

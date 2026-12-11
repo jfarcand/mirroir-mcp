@@ -71,7 +71,9 @@ enum MCPHTTPEndpoint {
     /// origin, a missing or wrong token, a body that is not JSON. The listener
     /// asks this before reading any body, so a caller without the token costs
     /// the server one set of headers and learns nothing about what it parses.
-    static func refusalBeforeBody(_ request: HTTPRequest, config: Config) -> HTTPResponse? {
+    /// A valid OAuth access token is told to `report`; the static serve token is not.
+    static func refusalBeforeBody(_ request: HTTPRequest, config: Config,
+                                  report: HTTPAuthenticationReport) -> HTTPResponse? {
         guard request.path == path else {
             return .text(404, "The MCP endpoint is \(path).")
         }
@@ -83,9 +85,12 @@ enum MCPHTTPEndpoint {
         }
         let bearer = request.headers["authorization"]
             .flatMap { $0.hasPrefix(bearerPrefix) ? String($0.dropFirst(bearerPrefix.count)) : nil }
-        if case .refused(let challenge) = config.gate.admit(bearer: bearer) {
+        switch config.gate.admit(bearer: bearer) {
+        case .refused(let challenge):
             return .text(401, "Send the header Authorization: Bearer <token>.",
                          headers: ["WWW-Authenticate": challenge])
+        case .admitted(let grant):
+            if grant != nil { report.authenticated() }
         }
         let contentType = request.headers["content-type"]?
             .split(separator: ";").first?.trimmingCharacters(in: .whitespaces).lowercased()
@@ -178,7 +183,8 @@ enum MCPHTTPEndpoint {
 
     /// Every check a request passes before it is dispatched, in order.
     static func check(_ request: HTTPRequest, config: Config) -> Result<CheckedRequest, Refusal> {
-        if let refusal = refusalBeforeBody(request, config: config) { return refused(refusal) }
+        // The listener's head check reported the token already.
+        if let refusal = refusalBeforeBody(request, config: config, report: .ignored) { return refused(refusal) }
         guard nestingDepth(of: request.body) <= maxNestingDepth else {
             return refused(rpcError(400, code: ErrorCode.invalidRequest,
                             message: "Invalid request: nested deeper than \(maxNestingDepth) levels"))

@@ -166,6 +166,13 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
         return Self.peer(of: connection.endpoint)
     }
 
+    /// Where a request on `connection` that proves an access token is
+    /// reported: the relay tunnel that made the connection, when one did.
+    private func authenticationReport(of connection: NWConnection) -> HTTPAuthenticationReport {
+        guard case .publicTLS(_, _, let relayed?) = requestedMode else { return .ignored }
+        return relayed.authenticationReport(for: connection.endpoint)
+    }
+
     /// One connection's request as it arrives. Every field but `departure` is
     /// touched on `queue` only; `peer` is set there once, before the responder reads it.
     private final class Exchange: @unchecked Sendable {
@@ -359,7 +366,8 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
                     // Path, method, origin and token are judged now, so a
                     // request that will be refused never has its body read.
                     let request = head.request(body: Data())
-                    switch responder.upgrade(request) {
+                    let report = self.authenticationReport(of: exchange.connection)
+                    switch responder.upgrade(request, report) {
                     case .refused(let response)?:
                         return self.finish(exchange, with: response)
                     case .accepted(let takeOver)?:
@@ -368,7 +376,7 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
                     case nil:
                         break
                     }
-                    if let refusal = responder.refuse(request) {
+                    if let refusal = responder.refuse(request, report) {
                         return self.finish(exchange, with: refusal)
                     }
                     exchange.head = head

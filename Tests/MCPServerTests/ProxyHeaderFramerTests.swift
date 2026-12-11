@@ -18,6 +18,7 @@
 
 import HelperLib
 import Network
+import os
 import XCTest
 @testable import mirroir_mcp
 
@@ -97,8 +98,13 @@ final class ProxyHeaderFramerTests: XCTestCase {
 
         let peers = RelayedPeers()
         XCTAssertFalse(peers.isAnnounced(v4))
-        peers.announce(v4)
+        let reports = OSAllocatedUnfairLock(initialState: 0)
+        peers.announce(v4) { reports.withLock { $0 += 1 } }
         XCTAssertTrue(peers.isAnnounced(v4))
+        peers.authenticated(v4)
+        // A source nobody announced reaches no tunnel.
+        peers.authenticated(v6)
+        XCTAssertEqual(reports.withLock { $0 }, 1)
         // The same port number on the other loopback family belongs to another program.
         XCTAssertNotEqual(v4, v6)
         XCTAssertFalse(peers.isAnnounced(v6))
@@ -108,6 +114,8 @@ final class ProxyHeaderFramerTests: XCTestCase {
         XCTAssertNil(peers.client(behind: v6))
         peers.forget(v4)
         XCTAssertFalse(peers.isAnnounced(v4))
+        peers.authenticated(v4)
+        XCTAssertEqual(reports.withLock { $0 }, 1, "a forgotten connection's port may be another program's")
         XCTAssertNil(peers.client(behind: v4), "the port may belong to another program next")
     }
 
@@ -183,7 +191,7 @@ final class ProxyHeaderFramerTests: XCTestCase {
         }, 0)
         let sourcePort = try XCTUnwrap(NWEndpoint.Port(rawValue: UInt16(bigEndian: local.sin6_port)))
         // The tunnel announced that port number, from IPv4 loopback.
-        peers.announce(try XCTUnwrap(RelayedPeers.Source(.hostPort(host: .ipv4(.loopback), port: sourcePort))))
+        peers.announce(try XCTUnwrap(RelayedPeers.Source(.hostPort(host: .ipv4(.loopback), port: sourcePort)))) {}
 
         var remote = sockaddr_in6()
         remote.sin6_family = sa_family_t(AF_INET6)
@@ -290,7 +298,7 @@ final class ProxyHeaderFramerTests: XCTestCase {
     func testAnUpgradedConnectionIsNotHeldToTheIdleLimit() throws {
         let stub = try HTTPSTestStub(
             relayed: nil, limits: .init(establish: 0.3, idle: 0.3),
-            upgrade: { _ in
+            upgrade: { _, _ in
                 .accepted { connection, _, queue in
                     // The new owner speaks long after the idle limit, then closes.
                     queue.asyncAfter(deadline: .now() + 1.2) {
