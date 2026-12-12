@@ -247,6 +247,18 @@ final class VerifiedTextEntryTests: XCTestCase {
         XCTAssertEqual(VerifiedTextEntry.pastePermissionLines(in: []), 0)
     }
 
+    func testTheLoggedShapeOfTypedTextHoldsNoLetterOfIt() {
+        XCTAssertEqual(VerifiedTextEntry.shape("Ail 2é!"), "Aaa.9a.")
+        XCTAssertEqual(VerifiedTextEntry.shape(""), "")
+    }
+
+    func testAMissingPasteNamesAStaleLinkAsAFix() {
+        let screen = ScriptedField()
+        screen.pasteArrives = { _ in false }
+        let error = screen.entry().enter(segments([("\u{4e16}\u{754c}", .paste)])).error ?? ""
+        XCTAssertTrue(error.contains("lock and unlock the iPhone, or turn Handoff off and on"), error)
+    }
+
     func testStalePasteOfAnotherValueIsNotMistakenForDelivery() {
         // A lagging sync pastes the device's previous clipboard: something
         // arrives, but not the run that was sent.

@@ -120,6 +120,9 @@ struct VerifiedTextEntry {
             }
         }
         guard screenRead else { return (nil, false) }
+        // Its shape only: the text itself may be a password.
+        DebugLog.log("typeText", "keyed text not shown as typed: \(Self.shape(typed)), "
+            + "case changed \(recased), other layout \(misread)")
         if recased {
             return ("Every keystroke was sent, but the iPhone changed the capitalization of "
                 + "\"\(typed)\" (it capitalizes the start of a sentence, for example). Read the "
@@ -179,7 +182,9 @@ struct VerifiedTextEntry {
         return "\(run.count) character(s) pasted with Cmd+V were not seen on screen " +
             "within \(seconds)s. The clipboard path needs Universal Clipboard (Handoff " +
             "on the Mac and the iPhone, Bluetooth and Wi-Fi on, same iCloud account); " +
-            "a lagging sync pastes the device's previous clipboard instead. Non-Latin " +
+            "a lagging sync pastes the device's previous clipboard instead. When pasting " +
+            "worked before, the link between the Mac and the iPhone may be stale: lock " +
+            "and unlock the iPhone, or turn Handoff off and on, then retry. Non-Latin " +
             "scripts are only readable when OCR reads their language: the Mac's " +
             "preferred languages, or `ocrLanguages` when set."
     }
@@ -192,6 +197,17 @@ struct VerifiedTextEntry {
             let folded = SystemPhrases.fold(line)
             return phrases.contains { SystemPhrases.matches(folded, pattern: $0) }
         }.count
+    }
+
+    /// The shape of `text` for the log, with no letter of it: "A" for an
+    /// uppercase letter, "a" for a lowercase one, "9" for a digit, "." for
+    /// anything else. Enough to see that a lost character was a capital.
+    static func shape(_ text: String) -> String {
+        String(text.map { char -> Character in
+            if char.isUppercase { return "A" }
+            if char.isLowercase { return "a" }
+            return char.isNumber ? "9" : "."
+        })
     }
 
     /// A failure naming what was confirmed delivered and what was not.

@@ -89,7 +89,10 @@ final class ScreenCapture: Sendable {
             bridge.activate()
             usleep(EnvConfig.cursorSettleUs)
         } else if !bridge.isFrontmost() {
-            DebugLog.log("ScreenCapture", "no fallback: '\(bridge.targetName)' is not in front")
+            // Recorded, not debug-only: which branch an empty capture took is what
+            // a report from a Mac we cannot test on needs to show.
+            DebugLog.record("ScreenCapture", "no fallback: '\(bridge.targetName)' (pid \(info.pid), window "
+                + "\(info.windowID)) is not in front; ScreenCaptureKit: \(String(describing: sckFailure))")
             stats.recordMiss(.targetNotInFront(sckFailure))
             return nil
         }
@@ -112,11 +115,14 @@ final class ScreenCapture: Sendable {
         // the target forward, so a window the user is working in can cover it;
         // reading that window as the target's screen would be a lie.
         guard bridge.isFrontmost() else {
-            DebugLog.log("ScreenCapture", "region capture refused: '\(bridge.targetName)' is not in front")
+            DebugLog.record("ScreenCapture", "region capture refused: '\(bridge.targetName)' (pid \(info.pid), "
+                + "window \(info.windowID)) is not in front; ScreenCaptureKit: \(String(describing: sckFailure))")
             stats.recordMiss(.targetNotInFront(sckFailure))
             return nil
         }
         guard let data = captureByRegion(info, to: tempPath) else {
+            DebugLog.record("ScreenCapture", "window-ID and region capture both failed for window "
+                + "\(info.windowID); ScreenCaptureKit: \(String(describing: sckFailure))")
             stats.recordMiss(.screencaptureFailed(sckFailure))
             return nil
         }

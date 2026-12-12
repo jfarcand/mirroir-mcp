@@ -16,6 +16,7 @@
 // ABOUTME: Unit tests for CoverageMonitor: phase detection, discovery tracking, plateau/exhaustion.
 // ABOUTME: Verifies the session accumulator lifecycle and rolling rate computation.
 
+import HelperLib
 import XCTest
 @testable import mirroir_mcp
 
@@ -143,5 +144,13 @@ final class CoverageMonitorTests: XCTestCase {
         let monitor = CoverageMonitor()
         monitor.start()
         XCTAssertGreaterThanOrEqual(monitor.elapsedSeconds, 0)
+    }
+
+    /// The coverage hit test gives a hung app the Accessibility request limit,
+    /// well under the several seconds macOS would otherwise wait.
+    func testTheCoverageHitTestIsBoundedByTheAccessibilityRequestLimit() {
+        XCTAssertEqual(InputSimulation.hitTestTimeoutSeconds, Float(EnvConfig.axTreeMessagingTimeoutMs) / 1000)
+        XCTAssertGreaterThan(InputSimulation.hitTestTimeoutSeconds, 0)
+        XCTAssertLessThan(InputSimulation.hitTestTimeoutSeconds, 6)
     }
 }

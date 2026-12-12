@@ -199,9 +199,14 @@ extension InputSimulation {
                 success: false,
                 error: "Failed to place \(run.count) character(s) on the pasteboard")
         }
+        let written = pasteboard.changeCount
         usleep(EnvConfig.pasteboardSyncUs)
 
-        DebugLog.log("typeText", "pasting \(run.count) char(s) via Cmd+V")
+        // Another process writing the pasteboard during the sync wait would make
+        // Cmd+V carry its contents instead: the log names it when it happens.
+        let atPaste = pasteboard.changeCount
+        DebugLog.log("typeText", "pasting \(run.count) char(s) via Cmd+V (pasteboard change \(written)"
+            + (atPaste == written ? ")" : ", now \(atPaste): another process replaced it during the sync wait)"))
         let result = pressKey(keyName: "v", modifiers: ["command"])
         guard result.success else {
             return TypeResult(success: false, error: result.error ?? "Cmd+V paste failed")

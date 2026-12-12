@@ -152,6 +152,8 @@ final class StubInput: InputProviding, @unchecked Sendable {
 
     /// Records every swipe() invocation for coordinate verification.
     var swipeCalls: [SwipeCall] = []
+    /// Whether each swipe was sent inside `SwipeRoute.hidOnly`.
+    var swipeHIDOnly: [Bool] = []
     /// Records every tap() invocation for verification.
     var tapCalls: [(x: Double, y: Double)] = []
     /// Records every typeText() invocation.
@@ -167,6 +169,7 @@ final class StubInput: InputProviding, @unchecked Sendable {
                durationMs: Int, cursorMode: CursorMode? = nil) -> String? {
         swipeCalls.append(SwipeCall(fromX: fromX, fromY: fromY,
                                     toX: toX, toY: toY, durationMs: durationMs))
+        swipeHIDOnly.append(SwipeRoute.hidOnly)
         return swipeResult
     }
     /// Records every drag() invocation as from and to points.

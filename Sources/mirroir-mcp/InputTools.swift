@@ -44,7 +44,10 @@ extension MirroirMCP {
                 the action does not lead to another screen; a short scroll of a long list \
                 can stay the same screen, so check a scroll with `expect`. With neither, \
                 a swipe that moves nothing is sent once more, and the reply says when the \
-                screen still did not move (end of the content, or a dropped gesture).
+                screen still did not move (end of the content, or a dropped gesture). \
+                A horizontal swipe is judged on the row it crosses, and one slower \
+                than a flick that moves nothing is sent again as a flick: a carousel \
+                of full-width cards pages only on one.
                 """,
             inputSchema: [
                 "type": .string("object"),
@@ -83,23 +86,25 @@ extension MirroirMCP {
                 if let refusal = parsedMode.refusal { return refusal }
                 let cursorMode = parsedMode.mode
 
-                let send = {
+                let send = { (durationMs: Int) in
                     input.swipe(fromX: fromX, fromY: fromY, toX: toX, toY: toY,
-                                durationMs: duration, cursorMode: cursorMode)
+                                durationMs: durationMs, cursorMode: cursorMode)
                 }
                 // Formatted, not converted: `Int(_:)` traps on a value no integer holds.
                 let reply = "Swiped from (\(ScreenshotGeometry.whole(fromX)),\(ScreenshotGeometry.whole(fromY))) "
                     + "to (\(ScreenshotGeometry.whole(toX)),\(ScreenshotGeometry.whole(toY)))"
                 // The viewer's next frame shows what its swipe did: no reads, no second swipe.
                 if ViewerCallScope.current != nil, expectation == nil {
-                    if let error = send() { return .error(error) }
+                    if let error = send(duration) { return .error(error) }
                     return .text(reply)
                 }
                 // With expect or expect_change, its check is the authority on what the swipe did.
                 guard let expectation else {
-                    return swipeCheckingMovement(ctx: ctx, reply: reply, swipe: send)
+                    return swipeCheckingMovement(
+                        ctx: ctx, from: (fromX, fromY), to: (toX, toY), durationMs: duration,
+                        reply: reply, swipe: send)
                 }
-                if let error = send() { return .error(error) }
+                if let error = send(duration) { return .error(error) }
                 return ActionExpectation.check(
                     expectation, after: reply, ctx: ctx, registry: registry, policy: policy)
             }

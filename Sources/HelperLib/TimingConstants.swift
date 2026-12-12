@@ -283,7 +283,8 @@ public enum TimingConstants {
     public static let axTreeMaxNodes: Int = 2000
 
     /// Milliseconds an app has to answer one accessibility request before the
-    /// tree is given up as unreadable.
+    /// tree is given up as unreadable, and before the hit test that asks which
+    /// app a click would reach counts as unreadable.
     public static let axTreeMessagingTimeoutMs: Int = 1000
 
     /// Earlier reads the current one must agree with for scroll_to to call the

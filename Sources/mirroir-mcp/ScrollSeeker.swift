@@ -220,6 +220,12 @@ enum ScrollSeeker {
     static func shareInPlace(_ lhs: [TapPoint], _ rhs: [TapPoint], tolerance: Double) -> Double {
         let larger = max(lhs.count, rhs.count)
         guard larger > 0 else { return 1 }
+        return Double(countInPlace(lhs, rhs, tolerance: tolerance)) / Double(larger)
+    }
+
+    /// How many texts of `lhs` sit in the same place in `rhs`, each text of
+    /// `rhs` matched once, on their letters and digits (`comparable`).
+    static func countInPlace(_ lhs: [TapPoint], _ rhs: [TapPoint], tolerance: Double) -> Int {
         var unmatched = rhs.map { (text: comparable($0.text), x: $0.tapX, y: $0.tapY) }
         var inPlace = 0
         for element in lhs {
@@ -230,7 +236,7 @@ enum ScrollSeeker {
             unmatched.remove(at: index)
             inPlace += 1
         }
-        return Double(inPlace) / Double(larger)
+        return inPlace
     }
 
     /// A text reduced to what two reads of it agree on: its letters and

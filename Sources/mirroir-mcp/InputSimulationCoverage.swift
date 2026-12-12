@@ -76,13 +76,21 @@ extension InputSimulation {
         return ids.prefix(Int(count)).map { CGDisplayBounds($0) }
     }
 
+    /// Seconds the app under the point has to answer the hit test. A hung app
+    /// would otherwise hold the tap for the system default of several seconds;
+    /// one that does not answer in time counts as unreadable, and a window in
+    /// front then still covers the point.
+    static var hitTestTimeoutSeconds: Float { Float(EnvConfig.axTreeMessagingTimeoutMs) / 1000 }
+
     /// The process whose Accessibility element sits at `point` (global screen
     /// coordinates), or nil when Accessibility cannot say. The window server's
     /// hit test skips the clear part of a banner's display-sized window, so
     /// only the banner itself reports Notification Center here.
     private static func accessibilityOwner(at point: CGPoint) -> pid_t? {
         var element: AXUIElement?
-        guard AXUIElementCopyElementAtPosition(AXUIElementCreateSystemWide(),
+        let systemWide = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(systemWide, hitTestTimeoutSeconds)
+        guard AXUIElementCopyElementAtPosition(systemWide,
                                                Float(point.x), Float(point.y), &element) == .success,
               let element else { return nil }
         var pid: pid_t = 0

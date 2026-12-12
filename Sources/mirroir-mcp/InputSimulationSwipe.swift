@@ -14,11 +14,22 @@
  * the License.
  */
 // ABOUTME: Swipe for InputSimulation: to the target's window when it can be addressed, otherwise through the HID path.
-// ABOUTME: A window-addressed swipe moves neither the pointer nor the front app, even with the mirror fully covered.
+// ABOUTME: A window-addressed swipe leaves the front app alone; SwipeRoute.hidOnly sends one through HID with the front app handed back.
 
 import CoreGraphics
 import Foundation
 import HelperLib
+
+/// Which path a swipe takes, for the calls inside one scope.
+enum SwipeRoute {
+    /// When true, swipes skip the window path and go through HID, taking the
+    /// front app for the gesture and handing it back after. Measured on an
+    /// iPhone 16 with macOS 27.2.1 (2026-12-11): a window-addressed swipe
+    /// reaches the phone only while iPhone Mirroring is the front app, where
+    /// taps on that path land either way, so a swipe that moved nothing is
+    /// sent again this way.
+    @TaskLocal static var hidOnly = false
+}
 
 extension InputSimulation {
 
@@ -28,8 +39,9 @@ extension InputSimulation {
                durationMs: Int = 300, cursorMode override: CursorMode? = nil) -> String? {
         let handback = beginFrontHandback()
         defer { handback.finish(targetPID: targetPID) }
-        let prep = preparePointingInput(tag: "swipe", x: fromX, y: fromY,
-                                        byWindow: windowPoster?.canStampEvents == true)
+        let byWindow = windowPoster?.canStampEvents == true && !SwipeRoute.hidOnly
+        if SwipeRoute.hidOnly { DebugLog.log("swipe", "HID only: the front app is taken and handed back") }
+        let prep = preparePointingInput(tag: "swipe", x: fromX, y: fromY, byWindow: byWindow)
         guard let prepInfo = prep.info else { return prep.error ?? "Unknown error" }
 
         let bounded = windowContaining(

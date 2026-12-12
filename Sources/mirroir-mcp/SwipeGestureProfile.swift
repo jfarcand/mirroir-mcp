@@ -91,6 +91,13 @@ enum SwipeGestureProfile {
     /// flick measures about 3300. Anything slower is a drag (`maxDragSpeed`).
     static let flickVelocity: Double = 2000.0
 
+    /// The longest duration in milliseconds at which a swipe over `distance`
+    /// points is still a flick, at least 1.
+    static func flickDurationMs(distance: Double) -> Int {
+        guard distance.isFinite, distance > 0 else { return 1 }
+        return max(1, Int((distance / flickVelocity * 1000).rounded(.down)))
+    }
+
     /// Reported velocity per point of a drag frame, measured from real
     /// trackpad flicks: the hardware's velocity leads its per-frame delta.
     static let dragVelocityPerPoint: Double = 1.75
