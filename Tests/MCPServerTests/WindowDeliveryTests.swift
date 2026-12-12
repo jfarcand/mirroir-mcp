@@ -111,13 +111,35 @@ final class WindowDeliveryTests: XCTestCase {
         bridge.windowInfo = WindowInfo(windowID: windowID, position: CGPoint(x: 100, y: 50),
                                        size: CGSize(width: 410, height: 898), pid: 99_999)
         let input = InputSimulation(bridge: bridge, keyboardLayouts: .usQWERTY,
-                                    keyPoster: RecordingKeyPoster(), windowPoster: poster)
+                                    keyPoster: RecordingKeyPoster(), windowPoster: poster,
+                                    macFront: Self.front(owner: 99_999))
         XCTAssertNil(input.swipe(fromX: 200, fromY: 600, toX: 200, toY: 200,
                                  durationMs: 100, cursorMode: nil))
         XCTAssertEqual(poster.keyFocusWindows, [windowID], "one focus record for the gesture")
         XCTAssertFalse(poster.stampedPoints.isEmpty)
         XCTAssertEqual(Set(poster.stampedPoints.map(\.x)), [200])
         XCTAssertEqual(Set(poster.stampedPoints.map(\.y)), [400], "every event at the midpoint")
+    }
+
+    /// A Mac whose front window belongs to `owner`; nothing is moved.
+    private static func front(owner: pid_t?) -> MacFront {
+        MacFront(ownerPID: { owner }, bringForward: { _ in }, pointer: { nil }, movePointer: { _ in })
+    }
+
+    func testASwipeTakesTheWindowPathOnlyWhenTheTargetIsTheFrontApp() {
+        XCTAssertTrue(InputSimulation.swipesByWindow(canStamp: true, hidOnly: false,
+                                                     frontOwner: windowPID, windowOwner: windowPID))
+        XCTAssertFalse(InputSimulation.swipesByWindow(canStamp: true, hidOnly: false,
+                                                      frontOwner: 100, windowOwner: windowPID),
+                       "behind a browser showing the viewer, the swipe goes through HID")
+        XCTAssertFalse(InputSimulation.swipesByWindow(canStamp: true, hidOnly: false,
+                                                      frontOwner: nil, windowOwner: windowPID))
+        XCTAssertFalse(InputSimulation.swipesByWindow(canStamp: true, hidOnly: false,
+                                                      frontOwner: windowPID, windowOwner: nil))
+        XCTAssertFalse(InputSimulation.swipesByWindow(canStamp: true, hidOnly: true,
+                                                      frontOwner: windowPID, windowOwner: windowPID))
+        XCTAssertFalse(InputSimulation.swipesByWindow(canStamp: false, hidOnly: false,
+                                                      frontOwner: windowPID, windowOwner: windowPID))
     }
 
     func testWithoutEventStampingASwipeNeedsTheFront() {
