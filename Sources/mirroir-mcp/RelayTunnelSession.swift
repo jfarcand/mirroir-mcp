@@ -198,7 +198,7 @@ struct RelayTunnelSession {
     private mutating func receiveAfterReady(_ frame: RelayTunnelFrame, now: TimeInterval,
                                             into actions: inout [Action]) {
         switch frame {
-        case .hello, .challenge, .auth, .ready:
+        case .hello, .challenge, .auth, .ready, .authenticated:
             fail(.protocolError, into: &actions)
         case .ping(let opaque):
             actions.append(.send(.pong(opaque)))

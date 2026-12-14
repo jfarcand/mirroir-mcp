@@ -8,7 +8,7 @@
   "jwk_thumbprint_input": "{\"crv\":\"P-256\",\"kty\":\"EC\",\"x\":\"YP7UuiVanTHJYet0xjVtaMBJuJI7Yfps5mliLmDyn7Y\",\"y\":\"eQP-EAi4vJmkGunpVii8ZPLxsgwtfp9Rd6PClNRGIpk\"}",
   "jwk_thumbprint_sha256_hex": "0cebf1bc9880748a95588905b79843b42ba75cb174055e3e246bf87fe00b4a6d",
   "jwk_thumbprint_base64url": "DOvxvJiAdIqVWIkFt5hDtCunXLF0BV4-JGv4f-ALSm0",
-  "protocol_version": 1,
+  "protocol_version": 2,
   "mode": "ATTACH",
   "mode_code": 1,
   "relay_hostname": "tunnel.relay.example",
@@ -18,8 +18,8 @@
   "context_ascii": "mirroir-relay/tunnel/auth",
   "context_hex": "6d6972726f69722d72656c61792f74756e6e656c2f6175746800",
   "signed_bytes_length": 145,
-  "signed_bytes_sha256_hex": "a569389036eedd3bb0ddd1aba7061ad7861f14ea3c437d91bb82a9b1b8f85a58",
-  "signature_hex": "b126d7d06ba1d8971ad48896706ca205d5f40cc786b8f3d4a506b392092a3f6a7c7d93802dc15921db5db25fc7bb9da40081f45fcdf42092a7f8e8e12bf2f0fb",
+  "signed_bytes_sha256_hex": "00e2aef1891380c5d87bd09cbc4b95a2ca2810b585ef9c9e9c24099de098b4cf",
+  "signature_hex": "61e869d037c991a00a65f79fa64036615e06b6d86ea3b3b8655f28c9e43d573211c837c1a3918583cf71042613a741b047e49644c9f3f88f576421c42f09640f",
   "signature_format": "r || s, 32 bytes each, big-endian",
   "signature_valid": false
 }

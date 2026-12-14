@@ -3,7 +3,7 @@
   "valid": true,
   "sender": "either",
   "frame": {
-    "version": 1,
+    "version": 2,
     "type": "PONG",
     "type_code": 11,
     "stream_id": 0,

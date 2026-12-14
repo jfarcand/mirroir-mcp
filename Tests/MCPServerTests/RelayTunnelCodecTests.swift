@@ -51,6 +51,7 @@ final class RelayTunnelCodecTests: XCTestCase {
             .window(streamID: 1, increment: 0),
             .window(streamID: 1, increment: 2_147_483_648),
             .close(streamID: 0),
+            .authenticated(streamID: 0),
             .ping([1, 2, 3]),
             .pong([UInt8](repeating: 0, count: 9)),
         ]
@@ -67,7 +68,7 @@ final class RelayTunnelCodecTests: XCTestCase {
         XCTAssertEqual(RelayErrorCode(wire: 0xbeef), .internalError)
         XCTAssertEqual(RelayErrorCode(wire: 0x000f), .rateLimited)
         XCTAssertEqual(Set(RelayErrorCode.allCases.map(\.rawValue)), Set(0...0x0f))
-        XCTAssertEqual(Set(RelayFrameType.allCases.map(\.rawValue)), Set(1...0x0c))
+        XCTAssertEqual(Set(RelayFrameType.allCases.map(\.rawValue)), Set(1...0x0d))
     }
 
     func testHostnames() {

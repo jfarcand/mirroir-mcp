@@ -95,13 +95,14 @@ enum ViewerUpgradeCheck {
         guard origin == "http://\(host)" || config.allowedOrigins.contains(origin) else {
             return .refuse(.text(403, "Origin \(origin) is not allowed. Pass --allow-origin to accept it."))
         }
-        return upgrade(request, gate: config.gate)
+        // The loopback viewer port is reached by no relay tunnel.
+        return upgrade(request, gate: config.gate, report: .ignored)
     }
 
     /// Judge a WebSocket upgrade to the RFB socket whose Host and Origin the
     /// listener has already accepted: the upgrade headers, the subprotocol,
-    /// then the token, which `gate` judges.
-    static func upgrade(_ request: HTTPRequest, gate: AccessGate) -> Verdict {
+    /// then the token, which `gate` judges. A valid OAuth access token is told to `report`.
+    static func upgrade(_ request: HTTPRequest, gate: AccessGate, report: HTTPAuthenticationReport) -> Verdict {
         guard request.headers["upgrade"]?.lowercased() == "websocket",
               headerTokens(request.headers["connection"]).contains("upgrade") else {
             return .refuse(.text(400, "Expected a WebSocket upgrade."))
@@ -122,6 +123,7 @@ enum ViewerUpgradeCheck {
         case .refused:
             return .refuse(.text(401, "Missing or wrong token."))
         case .admitted(let grant):
+            if grant != nil { report.authenticated() }
             var authority: ViewerSessionAuthority?
             if let grant, let token { authority = ViewerSessionAuthority(grantID: grant.grantID, bearer: token) }
             return .upgrade(acceptKey: WebSocketFraming.acceptKey(for: key), authority: authority)

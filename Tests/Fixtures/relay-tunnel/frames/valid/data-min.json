@@ -3,7 +3,7 @@
   "valid": true,
   "sender": "either",
   "frame": {
-    "version": 1,
+    "version": 2,
     "type": "DATA",
     "type_code": 6,
     "stream_id": 1,

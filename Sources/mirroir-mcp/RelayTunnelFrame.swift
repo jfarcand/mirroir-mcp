@@ -13,19 +13,19 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: The frames, limits and error codes of the relay tunnel protocol, version 1, as value types.
+// ABOUTME: The frames, limits and error codes of the relay tunnel protocol, version 2, as value types.
 // ABOUTME: RelayTunnelCodec turns them into bytes and back; nothing here touches a socket.
 
 import Foundation
 
-/// The constants of tunnel protocol version 1. None is negotiated.
+/// The constants of tunnel protocol version 2. None is negotiated.
 enum RelayTunnelLimits {
     /// The version byte of every frame and of the signed bytes.
-    static let version: UInt8 = 0x01
+    static let version: UInt8 = 0x02
     /// The path of the WebSocket upgrade.
-    static let path = "/tunnel/v1"
+    static let path = "/tunnel/v2"
     /// The WebSocket subprotocol both sides must select.
-    static let subprotocol = "mirroir-tunnel.v1"
+    static let subprotocol = "mirroir-tunnel.v2"
     /// Bytes of the frame header.
     static let headerSize = 8
     /// Largest payload of one frame.
@@ -135,11 +135,13 @@ enum RelayFrameType: UInt8, CaseIterable, Sendable {
     case ping = 0x0a
     case pong = 0x0b
     case goaway = 0x0c
+    /// The connector's word that a request on the stream proved an OAuth access token.
+    case authenticated = 0x0d
 
     /// Whether frames of this type travel on a stream; the others use stream 0.
     var isStreamFrame: Bool {
         switch self {
-        case .open, .data, .window, .close, .reset: return true
+        case .open, .data, .window, .close, .reset, .authenticated: return true
         case .hello, .challenge, .auth, .ready, .ping, .pong, .goaway: return false
         }
     }
@@ -160,6 +162,9 @@ enum RelayTunnelFrame: Equatable, Sendable {
     case ping([UInt8])
     case pong([UInt8])
     case goaway(code: UInt16, lastStreamID: UInt32)
+    /// Connector to relay only, at most once per stream: serve admitted a
+    /// request on the stream with a valid access token. No payload.
+    case authenticated(streamID: UInt32)
 
     /// Whether the device is already enrolled.
     enum Mode: UInt8, Sendable {
@@ -233,13 +238,15 @@ enum RelayTunnelFrame: Equatable, Sendable {
         case .ping: return .ping
         case .pong: return .pong
         case .goaway: return .goaway
+        case .authenticated: return .authenticated
         }
     }
 
     /// The stream the frame travels on; 0 for tunnel frames.
     var streamID: UInt32 {
         switch self {
-        case .open(let id, _), .data(let id, _), .window(let id, _), .close(let id), .reset(let id, _):
+        case .open(let id, _), .data(let id, _), .window(let id, _), .close(let id), .reset(let id, _),
+             .authenticated(let id):
             return id
         case .hello, .challenge, .auth, .ready, .ping, .pong, .goaway:
             return 0

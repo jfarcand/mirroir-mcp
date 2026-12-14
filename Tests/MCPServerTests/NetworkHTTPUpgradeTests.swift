@@ -35,9 +35,9 @@ final class NetworkHTTPUpgradeTests: XCTestCase {
     private func start(taken: OSAllocatedUnfairLock<[NWConnection]>) throws -> UInt16 {
         let listener = NetworkHTTPServer(mode: .loopback(port: 0)) { _ in }
         try listener.start(responder: HTTPResponder(
-            refuse: { _ in nil },
+            refuse: { _, _ in nil },
             respond: { request, _ in .whole(.text(200, "http \(request.path)")) },
-            upgrade: { request in
+            upgrade: { request, _ in
                 switch request.path {
                 case "/refused": return .refused(.text(403, "no"))
                 case "/socket":

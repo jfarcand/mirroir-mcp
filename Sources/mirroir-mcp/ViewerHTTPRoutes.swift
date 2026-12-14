@@ -109,7 +109,7 @@ enum ViewerHTTPRoutes {
     static func loopbackResponder(endpoint: @escaping @Sendable () -> ViewerEndpointConfig,
                                   hub: ViewerHub, assets: [String: ViewerAsset]) -> HTTPResponder {
         HTTPResponder(
-            refuse: { request in
+            refuse: { request, _ in
                 // `/rfb` never reaches here: `upgrade` runs first on every head
                 // and answers every `/rfb` request itself.
                 switch ViewerUpgradeCheck.judge(request, config: endpoint()) {
@@ -121,7 +121,7 @@ enum ViewerHTTPRoutes {
                 }
             },
             respond: { request, _ in .whole(assets[request.path].map(response(for:)) ?? notFound) },
-            upgrade: { request in
+            upgrade: { request, _ in
                 guard request.path == ViewerUpgradeCheck.socketPath else { return nil }
                 return handOff(ViewerUpgradeCheck.judge(request, config: endpoint()), hub: hub,
                                logLabel: "loopback WebSocket")

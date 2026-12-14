@@ -1,5 +1,5 @@
 {
-  "description": "Frame type 0x0d, the first unassigned code",
+  "description": "Frame type 0x0e, the first unassigned code",
   "valid": false,
   "error": "PROTOCOL_ERROR",
   "error_code": 1,

@@ -98,18 +98,18 @@ final class AccessGateTests: XCTestCase {
 
     func testMCPSendsTheOAuthChallengeOfItsGate() throws {
         let config = MCPHTTPEndpoint.Config(gate: try oauthGate(for: try XCTUnwrap(mcpResource)), allowedOrigins: [])
-        let missing = MCPHTTPEndpoint.refusalBeforeBody(mcpRequest(authorization: nil), config: config)
+        let missing = MCPHTTPEndpoint.refusalBeforeBody(mcpRequest(authorization: nil), config: config, report: .ignored)
         XCTAssertEqual(missing?.status, 401)
         XCTAssertEqual(missing?.headers["WWW-Authenticate"], challenge)
-        let wrong = MCPHTTPEndpoint.refusalBeforeBody(mcpRequest(authorization: "Bearer nope"), config: config)
+        let wrong = MCPHTTPEndpoint.refusalBeforeBody(mcpRequest(authorization: "Bearer nope"), config: config, report: .ignored)
         XCTAssertEqual(wrong?.headers["WWW-Authenticate"], challenge + ", error=\"invalid_token\"")
         XCTAssertNil(MCPHTTPEndpoint.refusalBeforeBody(mcpRequest(authorization: "Bearer " + accessToken),
-                                                       config: config))
+                                                       config: config, report: .ignored))
     }
 
     func testMCPKeepsTheBareChallengeForTheServeToken() {
         let config = MCPHTTPEndpoint.Config(gate: AccessGate(credential: .serveToken(serveToken)), allowedOrigins: [])
-        let refusal = MCPHTTPEndpoint.refusalBeforeBody(mcpRequest(authorization: "Bearer x"), config: config)
+        let refusal = MCPHTTPEndpoint.refusalBeforeBody(mcpRequest(authorization: "Bearer x"), config: config, report: .ignored)
         XCTAssertEqual(refusal?.status, 401)
         XCTAssertEqual(refusal?.headers["WWW-Authenticate"], "Bearer")
         XCTAssertEqual(String(decoding: refusal?.body ?? Data(), as: UTF8.self),

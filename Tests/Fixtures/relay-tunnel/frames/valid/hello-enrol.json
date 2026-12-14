@@ -3,7 +3,7 @@
   "valid": true,
   "sender": "connector",
   "frame": {
-    "version": 1,
+    "version": 2,
     "type": "HELLO",
     "type_code": 1,
     "stream_id": 0,

@@ -56,17 +56,33 @@ final class RelayedPeers: @unchecked Sendable {
     }
 
     private let lock = NSLock()
-    private var announced: Set<Source> = []
+    /// Each announced connection, with what runs when a request on it proves an access token.
+    private var announced: [Source: @Sendable () -> Void] = [:]
     private var stated: [Source: PeerAddress] = [:]
 
-    /// The tunnel is about to write a header from `source`.
-    func announce(_ source: Source) {
-        lock.withLock { _ = announced.insert(source) }
+    /// The tunnel is about to write a header from `source`. `onAuthenticated`
+    /// runs each time the listener admits a request on that connection with
+    /// a valid OAuth access token, on the listener's queue.
+    func announce(_ source: Source, onAuthenticated: @escaping @Sendable () -> Void) {
+        lock.withLock { announced[source] = onAuthenticated }
     }
 
     /// Whether the tunnel announced a header from `source`.
     func isAnnounced(_ source: Source) -> Bool {
-        lock.withLock { announced.contains(source) }
+        lock.withLock { announced[source] != nil }
+    }
+
+    /// A request on the connection from `source` proved an access token: tell
+    /// the tunnel that made it. Nothing happens for a source it did not announce.
+    func authenticated(_ source: Source) {
+        lock.withLock { announced[source] }?()
+    }
+
+    /// Where the listener reports an authenticated request on the connection
+    /// from `endpoint`: this tunnel's stream for a loopback source, nowhere otherwise.
+    func authenticationReport(for endpoint: NWEndpoint) -> HTTPAuthenticationReport {
+        guard let source = Source(endpoint) else { return .ignored }
+        return HTTPAuthenticationReport { [self] in authenticated(source) }
     }
 
     /// How many of the tunnel's connections are announced and not yet closed.
@@ -87,7 +103,7 @@ final class RelayedPeers: @unchecked Sendable {
     /// The tunnel's connection from `source` is closed: the port may serve another program.
     func forget(_ source: Source) {
         lock.withLock {
-            announced.remove(source)
+            announced[source] = nil
             stated[source] = nil
         }
     }

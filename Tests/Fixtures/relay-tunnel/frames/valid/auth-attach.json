@@ -3,13 +3,13 @@
   "valid": true,
   "sender": "connector",
   "frame": {
-    "version": 1,
+    "version": 2,
     "type": "AUTH",
     "type_code": 3,
     "stream_id": 0,
     "payload_length": 65,
     "fields": {
-      "signature_hex": "b126d7d06ba1d8971ad48896706ca205d5f40cc786b8f3d4a506b392092a3f6a7c7d93802dc15921db5db25fc7bb9da40081f45fcdf42092a7f8e8e12bf2f0fa",
+      "signature_hex": "61e869d037c991a00a65f79fa64036615e06b6d86ea3b3b8655f28c9e43d573211c837c1a3918583cf71042613a741b047e49644c9f3f88f576421c42f09640e",
       "enrolment_token_hex": ""
     }
   }

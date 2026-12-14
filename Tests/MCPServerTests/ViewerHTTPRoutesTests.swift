@@ -61,7 +61,7 @@ final class ViewerHTTPRoutesTests: XCTestCase {
 
     func testAKnownFileWithTheRightHostIsServedWithItsHeaders() throws {
         let responder = responder()
-        XCTAssertNil(responder.refuse(request("GET", "/")))
+        XCTAssertNil(responder.refuse(request("GET", "/"), .ignored))
         XCTAssertEqual(responder.lane(request("GET", "/")), .device)
         let reply = responder.respond(request("GET", "/"), RecordingExchangeChannel())
         guard case .whole(let response) = reply else { return XCTFail("\(reply)") }
@@ -74,53 +74,53 @@ final class ViewerHTTPRoutesTests: XCTestCase {
     }
 
     func testAnUnknownPathIsRefusedAtTheHead() {
-        XCTAssertEqual(responder().refuse(request("GET", "/missing.js")), ViewerHTTPRoutes.notFound)
+        XCTAssertEqual(responder().refuse(request("GET", "/missing.js"), .ignored), ViewerHTTPRoutes.notFound)
     }
 
     func testHostIsJudgedBeforeTheFileIsLookedUp() {
         let responder = responder()
-        XCTAssertEqual(responder.refuse(request("GET", "/", headers: ["host": "rebound.example:\(port)"]))?.status, 403)
-        XCTAssertEqual(responder.refuse(request("GET", "/missing.js", headers: ["host": "rebound.example"]))?.status,
+        XCTAssertEqual(responder.refuse(request("GET", "/", headers: ["host": "rebound.example:\(port)"]), .ignored)?.status, 403)
+        XCTAssertEqual(responder.refuse(request("GET", "/missing.js", headers: ["host": "rebound.example"]), .ignored)?.status,
                        403, "a wrong Host learns nothing about which paths exist")
-        XCTAssertEqual(responder.refuse(request("GET", "/", headers: ["host": "127.0.0.1:\(port + 1)"]))?.status, 403)
-        XCTAssertNil(responder.refuse(request("GET", "/", headers: ["host": "localhost:\(port)"])))
+        XCTAssertEqual(responder.refuse(request("GET", "/", headers: ["host": "127.0.0.1:\(port + 1)"]), .ignored)?.status, 403)
+        XCTAssertNil(responder.refuse(request("GET", "/", headers: ["host": "localhost:\(port)"]), .ignored))
     }
 
     func testOnlyGETIsServed() {
         let responder = responder()
-        XCTAssertEqual(responder.refuse(request("POST", "/")), ViewerHTTPRoutes.getOnly)
+        XCTAssertEqual(responder.refuse(request("POST", "/"), .ignored), ViewerHTTPRoutes.getOnly)
         XCTAssertEqual(ViewerHTTPRoutes.getOnly.status, 405)
         XCTAssertEqual(ViewerHTTPRoutes.getOnly.headers["Allow"], "GET")
-        XCTAssertEqual(refusedStatus(responder.upgrade(request("POST", "/rfb", headers: socketHeaders))), 405)
+        XCTAssertEqual(refusedStatus(responder.upgrade(request("POST", "/rfb", headers: socketHeaders), .ignored)), 405)
     }
 
     func testOnlyTheSocketPathLeavesHTTP() {
         let responder = responder()
-        XCTAssertNil(responder.upgrade(request("GET", "/", headers: socketHeaders)))
-        XCTAssertNil(responder.upgrade(request("GET", "/missing.js")))
-        XCTAssertTrue(isAccepted(responder.upgrade(request("GET", "/rfb", headers: socketHeaders))))
+        XCTAssertNil(responder.upgrade(request("GET", "/", headers: socketHeaders), .ignored))
+        XCTAssertNil(responder.upgrade(request("GET", "/missing.js"), .ignored))
+        XCTAssertTrue(isAccepted(responder.upgrade(request("GET", "/rfb", headers: socketHeaders), .ignored)))
     }
 
     func testTheSocketIsJudgedOnHostOriginAndToken() {
         let responder = responder(allowedOrigins: ["https://phone.tailnet.ts.net"])
         var headers = socketHeaders
         headers["host"] = "attacker.example"
-        XCTAssertEqual(refusedStatus(responder.upgrade(request("GET", "/rfb", headers: headers))), 403)
+        XCTAssertEqual(refusedStatus(responder.upgrade(request("GET", "/rfb", headers: headers), .ignored)), 403)
         headers = socketHeaders
         headers["origin"] = "http://attacker.example"
-        XCTAssertEqual(refusedStatus(responder.upgrade(request("GET", "/rfb", headers: headers))), 403)
+        XCTAssertEqual(refusedStatus(responder.upgrade(request("GET", "/rfb", headers: headers), .ignored)), 403)
         headers["origin"] = nil
-        XCTAssertEqual(refusedStatus(responder.upgrade(request("GET", "/rfb", headers: headers))), 403)
+        XCTAssertEqual(refusedStatus(responder.upgrade(request("GET", "/rfb", headers: headers), .ignored)), 403)
         headers = socketHeaders
         headers["sec-websocket-protocol"] = "mirroir.rfb, mirroir.token.\(String(repeating: "00", count: 32))"
-        XCTAssertEqual(refusedStatus(responder.upgrade(request("GET", "/rfb", headers: headers))), 401)
+        XCTAssertEqual(refusedStatus(responder.upgrade(request("GET", "/rfb", headers: headers), .ignored)), 401)
         headers = socketHeaders
         headers["upgrade"] = nil
-        XCTAssertEqual(refusedStatus(responder.upgrade(request("GET", "/rfb", headers: headers))), 400)
+        XCTAssertEqual(refusedStatus(responder.upgrade(request("GET", "/rfb", headers: headers), .ignored)), 400)
         headers = socketHeaders
         headers["host"] = "phone.tailnet.ts.net"
         headers["origin"] = "https://phone.tailnet.ts.net"
-        XCTAssertTrue(isAccepted(responder.upgrade(request("GET", "/rfb", headers: headers))))
+        XCTAssertTrue(isAccepted(responder.upgrade(request("GET", "/rfb", headers: headers), .ignored)))
     }
 
     func testTheEndpointIsReadOnEveryRequest() {
@@ -129,9 +129,9 @@ final class ViewerHTTPRoutesTests: XCTestCase {
         let responder = ViewerHTTPRoutes.loopbackResponder(
             endpoint: { ViewerEndpointConfig(port: current.value, gate: gate, allowedOrigins: []) },
             hub: hub, assets: ["/": page])
-        XCTAssertNil(responder.refuse(request("GET", "/")))
+        XCTAssertNil(responder.refuse(request("GET", "/"), .ignored))
         current.value = port + 1
-        XCTAssertEqual(responder.refuse(request("GET", "/"))?.status, 403)
+        XCTAssertEqual(responder.refuse(request("GET", "/"), .ignored)?.status, 403)
     }
 
     func testHandOffMapsEachVerdict() {

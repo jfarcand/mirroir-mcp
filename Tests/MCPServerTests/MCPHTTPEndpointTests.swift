@@ -229,11 +229,11 @@ final class MCPHTTPEndpointTests: XCTestCase {
             post("", headers: ["authorization": ""]), post("", headers: ["content-type": "text/plain"]),
         ]
         for request in cases {
-            let early = MCPHTTPEndpoint.refusalBeforeBody(request, config: config)
+            let early = MCPHTTPEndpoint.refusalBeforeBody(request, config: config, report: .ignored)
             XCTAssertNotNil(early)
             XCTAssertEqual(early, harness.respond(request))
         }
-        XCTAssertNil(MCPHTTPEndpoint.refusalBeforeBody(post(""), config: config),
+        XCTAssertNil(MCPHTTPEndpoint.refusalBeforeBody(post(""), config: config, report: .ignored),
                      "a well-formed head is not refused before its body is read")
         XCTAssertEqual(harness.dispatched, 0)
     }

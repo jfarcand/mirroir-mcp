@@ -1,5 +1,5 @@
 {
-  "description": "Version byte 2 with an oversize length: the version rule comes first",
+  "description": "Version byte 1, otherwise a valid PING: a frame of the earlier version",
   "valid": false,
   "error": "UNSUPPORTED_VERSION",
   "error_code": 2,

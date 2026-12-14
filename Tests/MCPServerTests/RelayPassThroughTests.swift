@@ -34,6 +34,10 @@ final class RelayPassThroughTests: XCTestCase {
         private var nextID: UInt32 = 1
         private var fromClients: [UInt8] = []
         private var toClients: [UInt8] = []
+        private var authenticatedStreams: [UInt32] = []
+
+        /// The streams the connector said a request authenticated on, in order.
+        var authenticated: [UInt32] { lock.withLock { authenticatedStreams } }
 
         /// Every byte the relay copied, per direction: all it ever sees of a stream.
         var copied: (fromClients: [UInt8], toClients: [UInt8]) { lock.withLock { (fromClients, toClients) } }
@@ -101,6 +105,8 @@ final class RelayPassThroughTests: XCTestCase {
                 client?.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .idempotent)
             case .reset:
                 client?.forceCancel()
+            case .authenticated(let streamID):
+                lock.withLock { authenticatedStreams.append(streamID) }
             default:
                 break
             }
@@ -160,7 +166,11 @@ final class RelayPassThroughTests: XCTestCase {
         // It reads the tunnel's PROXY header, so it names each client by the address the relay saw.
         let relayed = RelayedPeers()
         let seenPeers = Collected<String>()
-        let serve = try HTTPSTestStub(relayed: relayed, limits: .none) { request, peer in
+        // A request for /second stands for one whose access token the listener admitted.
+        let serve = try HTTPSTestStub(relayed: relayed, limits: .none, refuse: { request, report in
+            if request.path == "/second" { report.authenticated() }
+            return nil
+        }) { request, peer in
             seenPeers.add(peer.host)
             return .text(200, "\(marker) \(request.path)")
         }
@@ -211,6 +221,11 @@ final class RelayPassThroughTests: XCTestCase {
             XCTAssertEqual(result.1.trimmingCharacters(in: .newlines), "\(marker) \(path)")
         }
         XCTAssertEqual(serve.requests.map(\.path), ["/first", "/second"])
+        // The relay hears once, for the stream of the authenticated request only.
+        let told = Date().addingTimeInterval(5)
+        while clientSide.authenticated.isEmpty, Date() < told { usleep(10_000) }
+        XCTAssertEqual(clientSide.authenticated.count, 1)
+        XCTAssertNotEqual(clientSide.authenticated.first, 1, "the first stream carried no authenticated request")
         // The client came from loopback; serve names it by the address in the relay's OPEN.
         XCTAssertEqual(Set(seenPeers.values), ["203.0.113.7"])
 

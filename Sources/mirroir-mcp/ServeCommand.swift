@@ -326,7 +326,7 @@ enum ServeCommand {
         warmUp: TextRecognitionWarmUp = .shared
     ) -> HTTPResponder {
         HTTPResponder(
-            refuse: { MCPHTTPEndpoint.refusalBeforeBody($0, config: endpoint) },
+            refuse: { MCPHTTPEndpoint.refusalBeforeBody($0, config: endpoint, report: $1) },
             respond: mcpReply(for: server, endpoint: endpoint, on: loop, viewer: viewer, warmUp: warmUp))
     }
 

@@ -52,7 +52,7 @@ final class RelayTunnelFixtureTests: XCTestCase {
 
     func testEveryValidFrameDecodesToItsFieldsAndEncodesBack() throws {
         let seen = try exercised(checkValidFrames)
-        XCTAssertGreaterThanOrEqual(seen.count, 28)
+        XCTAssertGreaterThanOrEqual(seen.count, 29)
     }
 
     private static func typeName(_ type: RelayFrameType) -> String {
@@ -95,7 +95,7 @@ final class RelayTunnelFixtureTests: XCTestCase {
                     "data_sha256": RelayFixtures.hex(Array(SHA256.hash(data: Data(bytes))))]
         case .window(_, let increment):
             return ["increment": "\(increment)"]
-        case .close:
+        case .close, .authenticated:
             return [:]
         case .reset(_, let code):
             return describe(code: code)
@@ -133,7 +133,7 @@ final class RelayTunnelFixtureTests: XCTestCase {
 
     func testEveryInvalidMessageIsRejectedWithItsErrorAndRule() throws {
         let seen = try exercised(checkInvalidMessages)
-        XCTAssertGreaterThanOrEqual(seen.count, 57)
+        XCTAssertGreaterThanOrEqual(seen.count, 59)
     }
 
     // MARK: - Signature

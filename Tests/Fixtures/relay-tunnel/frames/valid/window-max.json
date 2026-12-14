@@ -3,7 +3,7 @@
   "valid": true,
   "sender": "either",
   "frame": {
-    "version": 1,
+    "version": 2,
     "type": "WINDOW",
     "type_code": 7,
     "stream_id": 1,

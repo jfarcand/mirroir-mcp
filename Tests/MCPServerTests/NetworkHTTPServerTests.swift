@@ -38,7 +38,8 @@ final class NetworkHTTPServerTests: XCTestCase {
     ) throws -> UInt16 {
         let server = NetworkHTTPServer(mode: .loopback(port: 0), readTimeout: readTimeout) { _ in }
         servers.append(server)
-        try server.start(responder: HTTPResponder(refuse: refuse, respond: respond, lane: lane))
+        try server.start(responder: HTTPResponder(refuse: { request, _ in refuse(request) }, respond: respond,
+                                                  lane: lane))
         return try XCTUnwrap(server.boundPort)
     }
 
@@ -116,7 +117,7 @@ final class NetworkHTTPServerTests: XCTestCase {
     func testASecondListenerOnTheSamePortIsRefused() throws {
         let port = try start { _ in .text(200, "first") }
         let second = NetworkHTTPServer(mode: .loopback(port: port)) { _ in }
-        let responder = HTTPResponder(refuse: { _ in nil }, respond: { _, _ in .whole(.text(200, "second")) })
+        let responder = HTTPResponder(refuse: { _, _ in nil }, respond: { _, _ in .whole(.text(200, "second")) })
         XCTAssertThrowsError(try second.start(responder: responder)) {
             XCTAssertEqual($0 as? HTTPServerError, .portInUse(port))
             XCTAssertEqual($0.localizedDescription, "Port \(port) is in use. Choose another port.")
@@ -205,7 +206,7 @@ final class NetworkHTTPServerTests: XCTestCase {
     }
 
     func testEveryRequestTakesTheDeviceLaneByDefault() {
-        let responder = HTTPResponder(refuse: { _ in nil }, respond: { _, _ in .whole(.text(200, "")) })
+        let responder = HTTPResponder(refuse: { _, _ in nil }, respond: { _, _ in .whole(.text(200, "")) })
         let request = HTTPRequest(method: "POST", path: "/oauth/token", headers: [:], body: Data())
         XCTAssertEqual(responder.lane(request), .device)
     }
@@ -325,7 +326,7 @@ final class NetworkHTTPServerTests: XCTestCase {
     func testAListenerThatStopsItselfDoesNotReportAFailure() throws {
         let failures = Box<[String]>([])
         let server = NetworkHTTPServer(mode: .loopback(port: 0)) { failures.value.append($0) }
-        try server.start(responder: HTTPResponder(refuse: { _ in nil }, respond: { _, _ in .whole(.text(200, "ok")) }))
+        try server.start(responder: HTTPResponder(refuse: { _, _ in nil }, respond: { _, _ in .whole(.text(200, "ok")) }))
         server.stop()
         Thread.sleep(forTimeInterval: 0.2)
         XCTAssertEqual(failures.value, [], "stopping on purpose is not a failure")
