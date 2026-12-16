@@ -82,8 +82,8 @@ struct MirroirMCP {
     /// the requests: the permission policy, the log, the agent runtime, the
     /// targets, the tools, and the release of held input on every way out.
     /// Returns the server and the targets it drives.
-    static func startServer(skipPermissions: Bool, transport: MCPTransport,
-                            extensions: [String] = []) -> (server: MCPServer, registry: TargetRegistry) {
+    static func startServer(skipPermissions: Bool, transport: MCPTransport, extensions: [String] = [],
+                            configOverrides: [String: String] = [:]) -> (server: MCPServer, registry: TargetRegistry) {
         DebugLog.start()
         DebugLog.persist("startup", "version: \(MirroirVersion.current)")
         if DebugLog.enabled {
@@ -120,8 +120,9 @@ struct MirroirMCP {
             DebugLog.persist("startup", "WARNING: hidden from tools/list: \(hiddenTools)")
         }
 
-        // Log full effective configuration
-        DebugLog.persist("config", "Effective configuration:\n\(EnvConfig.formattedConfigDump())")
+        // Log full effective configuration, with the values a command line set
+        DebugLog.persist("config",
+                         "Effective configuration:\n\(EnvConfig.formattedConfigDump(overrides: configOverrides))")
 
         // Auto-initialize embedded embacle when the Rust FFI is linked.
         // Set agentTransport to "http" in settings.json to force HTTP even when linked.

@@ -22,8 +22,11 @@ extension EnvConfig {
 
     /// Returns a formatted two-column dump of all effective configuration values,
     /// grouped by section. Suitable for startup logging.
-    public static func formattedConfigDump() -> String {
-        let sections: [(String, [(String, String)])] = [
+    ///
+    /// - Parameter overrides: values a command took from its own command line, by
+    ///   setting key; each replaces the value settings.json and the environment give.
+    public static func formattedConfigDump(overrides: [String: String] = [:]) -> String {
+        let settingsSections: [(String, [(String, String)])] = [
             ("Cursor & Input", [
                 ("cursorSettleUs", "\(cursorSettleUs)"),
                 ("clickHoldUs", "\(clickHoldUs)"),
@@ -233,6 +236,9 @@ extension EnvConfig {
             ]),
         ]
 
+        let sections = settingsSections.map { section, entries in
+            (section, entries.map { key, value in (key, overrides[key] ?? value) })
+        }
         var lines = [String]()
         let keyWidth = 30
         let columnWidth = 60

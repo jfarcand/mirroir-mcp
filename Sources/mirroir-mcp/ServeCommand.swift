@@ -292,7 +292,8 @@ enum ServeCommand {
         // Public mode accepts owner-made machine clients, so it says so in server/discover.
         let (server, registry) = MirroirMCP.startServer(
             skipPermissions: false, transport: .http,
-            extensions: publicMode == nil ? [] : [OAuthMetadata.clientCredentialsExtension])
+            extensions: publicMode == nil ? [] : [OAuthMetadata.clientCredentialsExtension],
+            configOverrides: ServeConfigSettings.values(of: config))
         let mainThread = SerialJobLoop()
         let exitOnFailure: @Sendable (String) -> Void = { reason in
             DebugLog.persist("serve", "a listener stopped serving (\(reason)); exiting")
