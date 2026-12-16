@@ -49,6 +49,20 @@ enum TLSListener {
         return parameters
     }
 
+    /// Loopback parameters of the TLS-ALPN-01 responder: `identity` is the
+    /// challenge certificate, and `acme-tls/1` the only protocol offered.
+    static func challengeParameters(identity: TLSIdentity) -> NWParameters {
+        let tls = NWProtocolTLS.Options()
+        sec_protocol_options_set_local_identity(tls.securityProtocolOptions, identity.identity)
+        sec_protocol_options_set_min_tls_protocol_version(tls.securityProtocolOptions, .TLSv12)
+        sec_protocol_options_add_tls_application_protocol(tls.securityProtocolOptions,
+                                                          ACMEChallengeResponder.applicationProtocol)
+        let parameters = NWParameters(tls: tls, tcp: NWProtocolTCP.Options())
+        parameters.requiredLocalEndpoint = LoopbackListener.localEndpoint(port: 0)
+        parameters.acceptLocalOnly = true
+        return parameters
+    }
+
     /// The DNS names and IP addresses a certificate's subjectAltName lists.
     struct SubjectNames: Equatable {
         var dnsNames: [String] = []
@@ -97,6 +111,15 @@ enum TLSListener {
         let keys = [kSecOIDX509V1ValidityNotAfter] as CFArray
         guard let values = SecCertificateCopyValues(certificate, keys, nil) as? [String: Any],
               let entry = values[kSecOIDX509V1ValidityNotAfter as String] as? [String: Any],
+              let seconds = entry[kSecPropertyKeyValue as String] as? NSNumber else { return nil }
+        return Date(timeIntervalSinceReferenceDate: seconds.doubleValue)
+    }
+
+    /// When `certificate` starts being valid, or nil when it cannot be read.
+    static func notBefore(_ certificate: SecCertificate) -> Date? {
+        let keys = [kSecOIDX509V1ValidityNotBefore] as CFArray
+        guard let values = SecCertificateCopyValues(certificate, keys, nil) as? [String: Any],
+              let entry = values[kSecOIDX509V1ValidityNotBefore as String] as? [String: Any],
               let seconds = entry[kSecPropertyKeyValue as String] as? NSNumber else { return nil }
         return Date(timeIntervalSinceReferenceDate: seconds.doubleValue)
     }

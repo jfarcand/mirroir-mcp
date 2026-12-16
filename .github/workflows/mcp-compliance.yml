@@ -107,6 +107,9 @@ jobs:
       - name: Run MCP compliance validation
         run: ./scripts/ci/ensure-mcp-compliance.sh
 
+      - name: Install Pebble (pinned ACME test authority for the issuance test)
+        run: scripts/ci/install-pebble.sh
+
       - name: Run unit tests (XCTest)
         timeout-minutes: 15
         run: scripts/unit-tests.sh xctest

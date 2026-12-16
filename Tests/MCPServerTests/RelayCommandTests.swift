@@ -360,7 +360,7 @@ final class RelayCommandTests: XCTestCase {
         let answered = relay.answered
 
         // No stream is opened, so the local port is never dialled.
-        let serve = RelayServe.start(prepared, localPort: 9, directory: directory)
+        let serve = RelayServe.start(prepared, routes: RelayStreamRoutes(publicListener: 9), directory: directory)
         let deadline = Date().addingTimeInterval(10)
         while relay.answered == answered, Date() < deadline { usleep(1_000) }
         // The relay has answered; the client reports the tunnel once it has read that answer.

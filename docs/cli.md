@@ -127,6 +127,10 @@ For a client that reaches the Mac directly, such as claude.ai, [public mode](#pu
 | `--tls-key <path>` | Its EC private key, mode 0600. Default `~/.mirroir-mcp/tls/privkey.pem`. |
 | `--relay` | Also hold a tunnel to a [relay](relay.md), so clients reach public mode without an inbound port on this Mac. Needs `--public-url` and `mirroir-mcp relay enroll` first. Same as `"serveRelay": true`. |
 | `--relay-ca-file <path>` | PEM certificates trusted for a self-hosted relay's own certificate. |
+| `--acme-agree-tos` | With `--relay`: accept the ACME authority's terms of service and obtain and renew the assigned hostname's certificate through the relay ([Relay](relay.md#certificate)). Same as `"acmeAgreeTOS": true`. |
+| `--acme-directory <url>` | The ACME directory, `https` only. Default Let's Encrypt production. |
+| `--acme-email <address>` | An address the authority may write to about the account. |
+| `--acme-ca-file <path>` | PEM certificates trusted for the ACME directory's own certificate, for a test authority. |
 
 What to know before relying on it:
 

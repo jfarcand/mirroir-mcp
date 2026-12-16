@@ -90,6 +90,10 @@ extension EnvConfig {
             ("Relay", [
                 ("serveRelay", "\(serveRelay)"),
                 ("relayCAFile", relayCAFile.isEmpty ? "(system roots)" : relayCAFile),
+                ("acmeAgreeTOS", "\(acmeAgreeTOS)"),
+                ("acmeDirectoryURL", acmeDirectoryURL),
+                ("acmeContactEmail", acmeContactEmail.isEmpty ? "(none)" : acmeContactEmail),
+                ("acmeCAFile", acmeCAFile.isEmpty ? "(system roots)" : acmeCAFile),
             ]),
             ("Keyboard", [
                 ("deadKeyDelayUs", "\(deadKeyDelayUs)"),

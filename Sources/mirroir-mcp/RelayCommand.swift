@@ -96,6 +96,10 @@ enum RelayCommand {
         var dialer: (String?) throws -> any RelayTransportDialing = { try RelayWebSocketDialer(trustedCAFile: $0) }
         var scheduler: any RelayScheduling = RelaySystemScheduler()
         var now: () -> Date = { Date() }
+        /// The public listener's certificate, which status reports for the assigned hostname.
+        var certificatePath: String = EnvConfig.serveTLSCertificate
+        /// Where serve's ACME manager keeps its state.
+        var acmeDirectory: String = ACMEStore.defaultDirectory
         /// Opens the pairing requests' connection to a relay, with the CA file given.
         var pairingExchange: (RelayEndpoint, String?) throws -> any RelayPairingExchanging = {
             try RelayPairingHTTPClient(endpoint: $0, trustedCAFile: $1)
@@ -331,6 +335,11 @@ enum RelayCommand {
             lines.append("The device key is not the one that enrolled: enrol again.")
         }
         lines.append(RelayTunnelState.statusLine(in: environment.directory, now: environment.now()))
+        let facts = RelayCertificateReport.facts(certificatePath: environment.certificatePath,
+                                                 hostname: enrolment.deviceHostname,
+                                                 stateDirectory: environment.acmeDirectory, now: environment.now())
+        lines += RelayCertificateReport.lines(facts, certificatePath: environment.certificatePath,
+                                              hostname: enrolment.deviceHostname, now: environment.now())
         return lines.joined(separator: "\n")
     }
 }

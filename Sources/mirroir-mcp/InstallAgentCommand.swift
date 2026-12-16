@@ -104,6 +104,10 @@ enum InstallAgentCommand {
           --relay              Hold a tunnel to the relay this Mac is enrolled with too
                                (`mirroir-mcp relay enroll`); needs --public-url
           --relay-ca-file <path>  PEM certificates trusted for a self-hosted relay
+          --acme-agree-tos     With --relay: obtain and renew the certificate by ACME (you agree
+                               to the authority's terms of service)
+          --acme-directory <url>, --acme-email <address>, --acme-ca-file <path>
+                               The ACME settings serve takes (see `mirroir-mcp serve --help`)
           --print      Print the plist and write nothing
           --help, -h   Show this help
         """
@@ -132,9 +136,9 @@ enum InstallAgentCommand {
                 viewer = true
             case _ where publicFlags.contains(arg):
                 serveArguments += [arg, try value(for: arg)]
-            case relayFlag:
+            case relayFlag, acmeAgreeFlag:
                 serveArguments.append(arg)
-            case relayCAFileFlag:
+            case relayCAFileFlag, acmeDirectoryFlag, acmeEmailFlag, acmeCAFileFlag:
                 serveArguments += [arg, try value(for: arg)]
             default:
                 throw CLIArguments.unrecognized(arg, command: commandName)
@@ -151,11 +155,21 @@ enum InstallAgentCommand {
     /// The `serve` flags of the relay tunnel, passed through to the agent.
     static let relayFlag = "--relay"
     static let relayCAFileFlag = "--relay-ca-file"
+    static let acmeAgreeFlag = "--acme-agree-tos"
+    static let acmeDirectoryFlag = "--acme-directory"
+    static let acmeEmailFlag = "--acme-email"
+    static let acmeCAFileFlag = "--acme-ca-file"
 
     /// The agent's `serve` arguments for `relay`.
     static func relayArguments(_ relay: RelayServe.Options?) -> [String] {
         guard let relay else { return [] }
-        return [relayFlag] + (relay.caFile.map { [relayCAFileFlag, $0] } ?? [])
+        var arguments = [relayFlag] + (relay.caFile.map { [relayCAFileFlag, $0] } ?? [])
+        if let acme = relay.certificate {
+            arguments += [acmeAgreeFlag, acmeDirectoryFlag, acme.directoryURL]
+            arguments += acme.contact.map { [acmeEmailFlag, $0] } ?? []
+            arguments += acme.caFile.map { [acmeCAFileFlag, $0] } ?? []
+        }
+        return arguments
     }
 
     /// The `serve` flags of public mode, passed through to the agent.
@@ -326,7 +340,9 @@ enum InstallAgentCommand {
         Relay: the agent also holds a tunnel to the relay this Mac is enrolled with, so step 2 needs no \
         port forward: clients reach the hostname the relay assigned, which the public URL must name. \
         Enrol before starting the agent (mirroir-mcp relay enroll --relay <url>); \
-        `mirroir-mcp relay status` and `mirroir-mcp doctor` show the enrolment and the tunnel.
+        `mirroir-mcp relay status` and `mirroir-mcp doctor` show the enrolment and the tunnel. \
+        With --acme-agree-tos the agent obtains the certificate for that hostname itself, through the \
+        relay, and renews it; the certificate steps below are then done for you.
         """
     }
 

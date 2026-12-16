@@ -118,6 +118,10 @@ Reaching public mode through a [relay](relay.md). Each has a `serve` flag of the
 |---------|---------|-------------|
 | `serveRelay` | `false` | `serve` also holds a tunnel to the relay this Mac is enrolled with (`--relay`) |
 | `relayCAFile` | `""` | PEM certificates trusted for a self-hosted relay's own certificate, beside the system roots (`--relay-ca-file`). Empty uses the file given at enrolment, if any |
+| `acmeAgreeTOS` | `false` | Accept the ACME authority's terms of service (its directory's `meta.termsOfService`) and let `serve --relay` obtain and renew the hostname's certificate (`--acme-agree-tos`). See [Relay](relay.md#certificate) |
+| `acmeDirectoryURL` | `https://acme-v02.api.letsencrypt.org/directory` | The ACME directory certificates are ordered from, `https` only (`--acme-directory`). Let's Encrypt production by default |
+| `acmeContactEmail` | `""` | An email address the authority may write to about the account (`--acme-email`). Empty sends none |
+| `acmeCAFile` | `""` | PEM certificates trusted for the ACME directory's own certificate, beside the system roots, for a test authority such as Pebble (`--acme-ca-file`) |
 
 ## Exploration
 

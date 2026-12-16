@@ -134,6 +134,12 @@ if [ -d "$SERVE_RELAY" ]; then
     echo "Removed $SERVE_RELAY"
     echo "Ask the relay's operator to revoke this Mac: its hostname stays assigned until then."
 fi
+# The ACME account keys and the issuance history serve --relay --acme-agree-tos keeps.
+SERVE_ACME="$HOME/.mirroir-mcp/acme"
+if [ -d "$SERVE_ACME" ]; then
+    rm -rf "$SERVE_ACME"
+    echo "Removed $SERVE_ACME"
+fi
 # A device key an earlier build kept in the login keychain. One delete removes
 # one item, so repeat until none is left.
 RELAY_KEYCHAIN_SERVICE="dev.mirroir.relay"

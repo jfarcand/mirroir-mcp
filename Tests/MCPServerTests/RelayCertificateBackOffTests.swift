@@ -291,7 +291,7 @@ final class RelayCertificateBackOffTests: XCTestCase {
         let prepared = RelayServe.Prepared(endpoint: try RelayEndpoint(enrolment.relayURL), enrolment: enrolment,
                                            key: key, dialer: dialer)
         // No stream is opened, so the local port is never dialled; the wait of minutes is cancelled by the stop.
-        let serve = RelayServe.start(prepared, localPort: 9, directory: directory)
+        let serve = RelayServe.start(prepared, routes: RelayStreamRoutes(publicListener: 9), directory: directory)
         waitUntil("the certificate back-off report") {
             RelayTunnelState.load(from: directory)?.phase == .certificateBackOff
         }

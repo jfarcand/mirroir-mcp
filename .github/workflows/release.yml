@@ -131,6 +131,9 @@ jobs:
       - name: Build release
         run: swift build -c release
 
+      - name: Install Pebble (pinned ACME test authority for the issuance test)
+        run: scripts/ci/install-pebble.sh
+
       - name: Run tests (XCTest)
         timeout-minutes: 15
         run: scripts/unit-tests.sh xctest

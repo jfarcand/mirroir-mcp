@@ -31,6 +31,9 @@ enum ListenerMode: @unchecked Sendable {
     /// loopback connection the relay tunnel announced there starts with a
     /// PROXY protocol v2 header, read before TLS.
     case publicTLS(port: UInt16, identity: TLSIdentity, relayed: RelayedPeers? = nil)
+    /// `127.0.0.1` only, on a port the system chooses, TLS 1.2 or later with a
+    /// TLS-ALPN-01 challenge certificate and ALPN `acme-tls/1` alone.
+    case challengeTLS(identity: TLSIdentity)
 
     /// How long `start` waits for the listener to bind, and `cancel` for it to let go.
     static let startTimeout: TimeInterval = 5
@@ -39,6 +42,7 @@ enum ListenerMode: @unchecked Sendable {
     var port: UInt16 {
         switch self {
         case .loopback(let port), .publicTLS(let port, _, _): return port
+        case .challengeTLS: return 0
         }
     }
 
@@ -47,6 +51,7 @@ enum ListenerMode: @unchecked Sendable {
         switch self {
         case .loopback: return .loopback(port: port)
         case .publicTLS(_, let identity, let relayed): return .publicTLS(port: port, identity: identity, relayed: relayed)
+        case .challengeTLS: return self
         }
     }
 
@@ -55,6 +60,7 @@ enum ListenerMode: @unchecked Sendable {
         switch self {
         case .loopback(let port): return LoopbackListener.parameters(port: port)
         case .publicTLS(_, let identity, let relayed): return TLSListener.parameters(identity: identity, relayed: relayed)
+        case .challengeTLS(let identity): return TLSListener.challengeParameters(identity: identity)
         }
     }
 

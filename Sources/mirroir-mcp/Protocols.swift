@@ -14,8 +14,9 @@
  * the License.
  */
 // ABOUTME: System-boundary protocols for services outside the Mac's own APIs: a vision model, a scene's move picker,
-// ABOUTME: the HTTP listener, another Mac's serve. Window, input and capture boundaries have their own *Protocols.swift.
+// ABOUTME: the HTTP listener, another Mac's serve, an ACME authority. Window, input and capture boundaries have their own *Protocols.swift.
 
+import CryptoKit
 import Foundation
 
 // MARK: - Vision Completion
@@ -98,4 +99,38 @@ struct RemoteReply: Sendable, Equatable {
 protocol RemoteTransport: Sendable {
     /// Send `request`; the HTTP status and body, or why nothing came back.
     func send(_ request: RemoteRequest, timeoutSeconds: Double) -> Result<RemoteReply, RemoteTargetError>
+}
+
+// MARK: - ACME
+
+/// One HTTP exchange with an ACME authority, as the wire gave it.
+struct ACMEHTTPResponse: Sendable, Equatable {
+    let status: Int
+    /// Header fields, names lowercased. A repeated field (`Link`) keeps every value, in order.
+    let headers: [String: [String]]
+    let body: Data
+
+    /// The first value of the header `name`, matched without case.
+    func header(_ name: String) -> String? {
+        headers[name.lowercased()]?.first
+    }
+}
+
+/// Sends requests to an ACME authority and waits for each answer. Boundary: the network.
+protocol ACMEHTTPTransporting: Sendable {
+    /// A GET (`body` nil) or a POST of `body` as `application/jose+json`. Redirects are not followed.
+    ///
+    /// - Throws: `ACMEError.transport` when no answer came back.
+    func send(url: URL, body: Data?) throws -> ACMEHTTPResponse
+}
+
+/// Presents a TLS-ALPN-01 challenge certificate while one authorization is pending. Boundary: a loopback listener.
+protocol ACMEChallengeServing: Sendable {
+    /// Present `certificate` (DER) with `key` from now on, in place of any earlier one.
+    ///
+    /// - Throws: when the certificate cannot be served.
+    @discardableResult
+    func serve(certificate: [UInt8], key: P256.Signing.PrivateKey) throws -> UInt16
+    /// Stop presenting it.
+    func stop()
 }

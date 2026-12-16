@@ -13,8 +13,8 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Doctor's check of the relay: whether this Mac is enrolled, its hostname, its device key and the tunnel's last state.
-// ABOUTME: Read-only: it never enrols, never moves a key and never dials the relay.
+// ABOUTME: Doctor's check of the relay: whether this Mac is enrolled, its hostname, its device key, the tunnel's last state,
+// ABOUTME: and the certificate of the assigned hostname with its ACME renewal. Read-only: it never enrols or dials.
 
 import Foundation
 import HelperLib
@@ -28,6 +28,17 @@ enum DoctorRelayCheck {
     static func run() -> DoctorCheck {
         verdict(enabled: EnvConfig.serveRelay || agentHoldsTunnel(plistPath: InstallAgentPaths.live.plist),
                 directory: RelayEnrolmentStore.defaultDirectory, keyStore: RelayDeviceKeyStore(), now: Date())
+    }
+
+    /// The certificate of the assigned hostname, for a Mac that is enrolled; nothing otherwise.
+    static func certificateChecks(directory: String = RelayEnrolmentStore.defaultDirectory,
+                                  certificatePath: String = EnvConfig.serveTLSCertificate,
+                                  acmeDirectory: String = ACMEStore.defaultDirectory, now: Date = Date()) -> [DoctorCheck] {
+        guard let enrolment = try? RelayEnrolmentStore.load(from: directory) else { return [] }
+        let facts = RelayCertificateReport.facts(certificatePath: certificatePath, hostname: enrolment.deviceHostname,
+                                                 stateDirectory: acmeDirectory, now: now)
+        return [RelayCertificateReport.check(facts, certificatePath: certificatePath,
+                                             hostname: enrolment.deviceHostname, now: now)]
     }
 
     /// Whether the installed LaunchAgent starts serve with `--relay`.

@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: The relay half of `serve --relay`: holds the tunnel while serve runs in public mode, and logs what the tunnel does.
-// ABOUTME: Each stream of the tunnel goes to the public listener on loopback, so TLS and OAuth are exactly those of public mode.
+// ABOUTME: Streams go to the public listener on loopback, so TLS and OAuth are those of public mode; ACME validators to the responder.
 
 import Foundation
 import HelperLib
@@ -27,6 +27,9 @@ final class RelayServe: Sendable {
     struct Options: Equatable {
         /// A CA file for the relay's certificate that overrides the one given at enrolment.
         let caFile: String?
+        /// How serve obtains the hostname's certificate by ACME, when the user agreed to the
+        /// authority's terms; nil leaves the certificate files to the user.
+        var certificate: ACMECertificateManager.Options?
     }
 
     /// Why `serve --relay` refuses to start. Each description names the fix.
@@ -91,18 +94,23 @@ final class RelayServe: Sendable {
                         dialer: dialer)
     }
 
-    /// Start the tunnel; its streams go to `localPort` on loopback, the port
-    /// the public listener is bound to.
+    /// Start the tunnel. Each stream goes where its ClientHello says: a TLS-ALPN-01
+    /// validator to the challenge responder while an authorization is pending, every
+    /// other stream to the public listener on loopback (refused until it is bound).
     ///
-    /// - Parameter relayed: Shared with the public listener. Each stream then
-    ///   starts with a PROXY header naming its client, which the listener
-    ///   accepts from the connections announced there and from no other.
-    static func start(_ prepared: Prepared, localPort: UInt16, relayed: RelayedPeers? = nil,
-                      directory: String = RelayEnrolmentStore.defaultDirectory) -> RelayServe {
+    /// - Parameters:
+    ///   - routes: The loopback ports of the public listener and of the challenge responder.
+    ///   - relayed: Shared with the public listener. Each stream then
+    ///     starts with a PROXY header naming its client, which the listener
+    ///     accepts from the connections announced there and from no other.
+    ///   - onTunnel: Told `true` when the tunnel is up for the enrolled hostname, `false` when it is not.
+    static func start(_ prepared: Prepared, routes: RelayStreamRoutes, relayed: RelayedPeers? = nil,
+                      directory: String = RelayEnrolmentStore.defaultDirectory,
+                      onTunnel: (@Sendable (Bool) -> Void)? = nil) -> RelayServe {
         let setup = RelayTunnelSetup(
             endpoint: prepared.endpoint, key: prepared.key,
             dependencies: .init(dialer: prepared.dialer,
-                                localTarget: LoopbackLocalTarget(port: localPort, relayed: relayed),
+                                localTarget: RelayALPNRoutingTarget(routes: routes, relayed: relayed),
                                 scheduler: RelaySystemScheduler()),
             proxyHeader: relayed != nil, random: { TimeInterval.random(in: $0) })
         let expected = prepared.enrolment.deviceHostname
@@ -111,6 +119,11 @@ final class RelayServe: Sendable {
             let line = describe(status, relay: prepared.endpoint.url, expectedHostname: expected)
             DebugLog.persist("relay", line)
             record(status, line: line, in: directory)
+            if case .ready(let ready) = status {
+                onTunnel?(ready.deviceHostname == expected)
+            } else {
+                onTunnel?(false)
+            }
             if case .stopped = status { stopped.signal() }
         }
         client.start()

@@ -39,6 +39,7 @@ enum ServeArgumentError: LocalizedError, Equatable {
     case publicOptionWithoutURL(String)
     case relayWithoutPublicURL
     case relayOptionWithoutRelay(String)
+    case acmeOptionWithoutAgreement(String)
 
     var errorDescription: String? {
         switch self {
@@ -52,6 +53,9 @@ enum ServeArgumentError: LocalizedError, Equatable {
                 + "`mirroir-mcp relay status` shows> as well"
         case .relayOptionWithoutRelay(let option):
             return "'\(option)' configures the relay tunnel, which only --relay turns on"
+        case .acmeOptionWithoutAgreement(let option):
+            return "'\(option)' configures the certificate serve obtains by ACME, which only --acme-agree-tos "
+                + "turns on"
         }
     }
 }
@@ -109,6 +113,13 @@ enum ServeCommand {
                                   listener through it and this Mac needs no inbound port.
           --relay-ca-file <path>  PEM certificates trusted for a self-hosted relay's own
                                   certificate, beside the system roots.
+          --acme-agree-tos        With --relay: you agree to the ACME authority's terms of
+                                  service, so serve obtains and renews the certificate for
+                                  the relay hostname itself (ACME tls-alpn-01, through the relay).
+          --acme-directory <url>  The ACME directory (default: \(EnvConfig.letsEncryptDirectoryURL))
+          --acme-email <address>  Contact address given to the authority (default: none)
+          --acme-ca-file <path>   PEM certificates trusted for the directory's own certificate,
+                                  beside the system roots (a test authority such as Pebble).
           --help, -h              Show this help
 
         Tools are limited by permissions.json, read as the stdio server reads it:
@@ -135,6 +146,11 @@ enum ServeCommand {
         var relay = EnvConfig.serveRelay
         var relayCAFile = EnvConfig.relayCAFile.isEmpty ? nil : EnvConfig.relayCAFile
         var relayFlags: [String] = []
+        var acmeAgreeTOS = EnvConfig.acmeAgreeTOS
+        var acmeDirectory = EnvConfig.acmeDirectoryURL
+        var acmeEmail = EnvConfig.acmeContactEmail
+        var acmeCAFile = EnvConfig.acmeCAFile
+        var acmeFlags: [String] = []
 
         var i = 0
         func value(for flag: String) throws -> String {
@@ -172,6 +188,18 @@ enum ServeCommand {
             case "--relay-ca-file":
                 relayCAFile = (try value(for: arg) as NSString).expandingTildeInPath
                 relayFlags.append(arg)
+            case "--acme-agree-tos":
+                acmeAgreeTOS = true
+                relayFlags.append(arg)
+            case "--acme-directory":
+                acmeDirectory = try value(for: arg)
+                acmeFlags.append(arg)
+            case "--acme-email":
+                acmeEmail = try value(for: arg)
+                acmeFlags.append(arg)
+            case "--acme-ca-file":
+                acmeCAFile = (try value(for: arg) as NSString).expandingTildeInPath
+                acmeFlags.append(arg)
             case _ where PermissionPolicy.skipPermissionsOptions.contains(arg):
                 throw ServeArgumentError.skipPermissionsRefused(arg)
             default:
@@ -189,10 +217,22 @@ enum ServeCommand {
         } else if let flag = publicFlags.first {
             throw ServeArgumentError.publicOptionWithoutURL(flag)
         }
-        if !relay, let flag = relayFlags.first { throw ServeArgumentError.relayOptionWithoutRelay(flag) }
+        if !relay, let flag = (relayFlags + acmeFlags).first { throw ServeArgumentError.relayOptionWithoutRelay(flag) }
         if relay, publicMode == nil { throw ServeArgumentError.relayWithoutPublicURL }
+        if !acmeAgreeTOS, let flag = acmeFlags.first { throw ServeArgumentError.acmeOptionWithoutAgreement(flag) }
+        var certificate: ACMECertificateManager.Options?
+        if acmeAgreeTOS {
+            guard URL(string: acmeDirectory)?.scheme == "https" else {
+                throw CLIArgumentError.invalidValue(flag: "--acme-directory", value: acmeDirectory,
+                                                    expected: "an https URL")
+            }
+            certificate = ACMECertificateManager.Options(directoryURL: acmeDirectory,
+                                                         contact: acmeEmail.isEmpty ? nil : acmeEmail,
+                                                         caFile: acmeCAFile.isEmpty ? nil : acmeCAFile)
+        }
         return ServeConfig(port: port, tokenFile: tokenFile, allowedOrigins: allowedOrigins, viewer: options,
-                           publicMode: publicMode, relay: relay ? RelayServe.Options(caFile: relayCAFile) : nil)
+                           publicMode: publicMode,
+                           relay: relay ? RelayServe.Options(caFile: relayCAFile, certificate: certificate) : nil)
     }
 
     /// A port number from a command line: 1 to 65535.
@@ -221,14 +261,27 @@ enum ServeCommand {
         var password: String?
         var publicMode: PublicServe.Prepared?
         var relay: RelayServe.Prepared?
+        // Where the tunnel sends each stream: the public listener, and the ACME responder while it validates.
+        let routes = RelayStreamRoutes()
+        var certificates: ACMECertificateManager?
         do {
             token = try ServeToken.load(path: config.tokenFile)
             if let viewer = config.viewer { password = try ViewerPassword.load(path: viewer.passwordFile) }
             if let options = config.publicMode {
-                publicMode = try PublicServe.prepare(options, oauthDirectory: OAuthStateFile.defaultDirectory,
-                                                     viewer: config.viewer != nil)
                 if let relayOptions = config.relay {
                     relay = try RelayServe.prepare(relayOptions, publicHost: options.publicURL.host)
+                    if let acme = relayOptions.certificate {
+                        certificates = try RelayCertificateStartup.manager(
+                            hostname: options.publicURL.host, options: acme, publicOptions: options, routes: routes)
+                    }
+                }
+                do {
+                    publicMode = try PublicServe.prepare(options, oauthDirectory: OAuthStateFile.defaultDirectory,
+                                                         viewer: config.viewer != nil)
+                } catch where certificates != nil && RelayCertificateStartup.isCertificateError(error) {
+                    // The tunnel comes up first; the public listener starts once ACME has written a certificate.
+                    DebugLog.persist("serve", "no servable certificate for \(options.publicURL.host) yet "
+                        + "(\(error.localizedDescription)); obtaining one by ACME through the relay")
                 }
             }
         } catch {
@@ -283,28 +336,38 @@ enum ServeCommand {
         var publicServe: PublicServe?
         // With a relay, every client reaches the public listener from loopback: the tunnel says who each one is.
         let relayed = relay == nil ? nil : RelayedPeers()
+        let viewerHub = viewer?.hub
+        let startPublic: @Sendable (PublicServe.Prepared) throws -> PublicServe = { prepared in
+            let started = try PublicServe.start(
+                prepared, allowedOrigins: config.allowedOrigins,
+                mcpReply: { mcpReply(for: server, endpoint: $0, on: mainThread, viewer: viewerHub) },
+                viewerHub: viewerHub, relayed: relayed, onFailure: exitOnFailure)
+            let publicURL = prepared.options.publicURL
+            DebugLog.persist("serve", "public: \(publicURL.origin)\(MCPHTTPEndpoint.path) on port "
+                + "\(started.boundPort ?? prepared.options.port), OAuth access tokens only"
+                + (viewerHub == nil ? "" : "; viewer at \(publicURL.origin)\(PublicListenerRouter.viewerPrefix)/"))
+            return started
+        }
         if let publicMode {
             do {
-                publicServe = try PublicServe.start(
-                    publicMode, allowedOrigins: config.allowedOrigins,
-                    mcpReply: { mcpReply(for: server, endpoint: $0, on: mainThread, viewer: viewer?.hub) },
-                    viewerHub: viewer?.hub, relayed: relayed, onFailure: exitOnFailure)
+                publicServe = try startPublic(publicMode)
             } catch {
                 fputs("Error: public mode could not start: \(error.localizedDescription)\n", stderr)
                 return 1
             }
-            let publicURL = publicMode.options.publicURL
-            DebugLog.persist("serve", "public: \(publicURL.origin)\(MCPHTTPEndpoint.path) on port "
-                + "\(publicServe?.boundPort ?? publicMode.options.port), OAuth access tokens only"
-                + (viewer == nil ? "" : "; viewer at \(publicURL.origin)\(PublicListenerRouter.viewerPrefix)/"))
         }
         if let relay {
-            guard let localPort = publicServe?.boundPort else {
-                fputs("Error: the relay tunnel could not start: the public listener has no port\n", stderr)
-                return 1
-            }
+            routes.setPublicListener(publicServe?.boundPort)
             // Held until the process exits, which closes it.
-            RelayServe.start(relay, localPort: localPort, relayed: relayed).stopAtExit()
+            RelayServe.start(relay, routes: routes, relayed: relayed,
+                             onTunnel: { [certificates] in certificates?.tunnelChanged(up: $0) }).stopAtExit()
+            if let certificates, let options = config.publicMode {
+                let viewerOn = config.viewer != nil
+                RelayCertificateStartup.run(certificates, running: publicServe, routes: routes, startPublic: {
+                    try startPublic(try PublicServe.prepare(options, oauthDirectory: OAuthStateFile.defaultDirectory,
+                                                            viewer: viewerOn))
+                }, onFailure: exitOnFailure)
+            }
         }
         mainThread.run()
     }
