@@ -108,7 +108,9 @@ enum DescribeScreenReply {
         if let pausedTarget {
             lines.append("")
             lines.append("Note: '\(pausedTarget)' is paused, so this frame shows the "
-                + "interruption, not the app. Nothing was pressed to resume it.")
+                + "interruption, not the app. Nothing was pressed to resume it: describe_screen "
+                + "only reads. An input action presses the window's own Connect, Resume or Try Again "
+                + "button first; a Mac password or Touch ID prompt is left for the user.")
         }
         lines.append("")
         lines.append("_meta: ocr_time_ms=\(result.ocrTimeMs) "

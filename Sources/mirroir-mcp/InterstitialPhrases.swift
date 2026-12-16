@@ -63,8 +63,9 @@ enum SessionBlockMove: String, Sendable, CaseIterable, Codable {
             return "The iPhone's camera or microphone is in use; the session connects once it "
                 + "is released. Wait, then retry."
         case .lockIPhone:
-            return "This needs the user: lock the iPhone (press its side button), then retry. "
-                + "iPhone Mirroring connects only while the iPhone is locked."
+            return "The iPhone was used directly. Any input action presses Connect, which takes the "
+                + "iPhone back even while it is unlocked. If this screen stays after that, ask the user "
+                + "to lock the iPhone (press its side button), then retry."
         case .unlockIPhone:
             return "Connect was pressed and the screen stayed, so this needs the user: unlock the "
                 + "iPhone once with its passcode (needed after a restart), lock it again, then "

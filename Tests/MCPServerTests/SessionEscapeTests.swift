@@ -100,14 +100,30 @@ final class SessionEscapeTests: XCTestCase {
         XCTAssertEqual(clicks, [CGPoint(x: 1517, y: 693)])
     }
 
-    /// "iPhone in Use" carries a Connect button: clicking it would take over an
-    /// iPhone the user is holding, so no plugin presses anything on it.
-    func testRegistryLeavesIPhoneInUseAlone() {
-        for move in [SessionBlockMove.lockIPhone] {
+    /// "iPhone in Use" stays on the Mac until Connect is pressed: its Connect
+    /// reconnected the iPhone, unlocked or not (2026-12-16), so it is clicked
+    /// like any dialog button.
+    func testRegistryPressesConnectOnIPhoneInUse() {
+        let bridge = StubBridge()
+        bridge.state = .paused
+        bridge.pausedButtonPoint = CGPoint(x: 1520, y: 701)
+        bridge.block = SessionBlock(quoted: ["iPhone in Use", "[Connect]"], move: .lockIPhone)
+        var clicks: [CGPoint] = []
+
+        let acted = SessionEscapeRegistry.attemptEscape(
+            bridge: bridge, click: { clicks.append($0) }, tag: "test")
+
+        XCTAssertTrue(acted)
+        XCTAssertEqual(clicks, [CGPoint(x: 1520, y: 701)])
+    }
+
+    /// A Mac prompt's OK would answer it for the user: nothing is pressed on it.
+    func testRegistryLeavesMacPromptsAlone() {
+        for move in [SessionBlockMove.approveOnMac, .unlockMac] {
             let bridge = StubBridge()
             bridge.state = .paused
             bridge.pausedButtonPoint = CGPoint(x: 1520, y: 701)
-            bridge.block = SessionBlock(quoted: ["iPhone in Use", "[Connect]"], move: move)
+            bridge.block = SessionBlock(quoted: ["Touch ID", "[OK]"], move: move)
             bridge.connectOnResume = true
             var clicks: [CGPoint] = []
 
@@ -115,7 +131,7 @@ final class SessionEscapeTests: XCTestCase {
                 bridge: bridge, click: { clicks.append($0) }, tag: "test")
 
             XCTAssertFalse(acted, "\(move)")
-            XCTAssertTrue(clicks.isEmpty, "\(move): no click on Connect")
+            XCTAssertTrue(clicks.isEmpty, "\(move): no click")
             XCTAssertEqual(bridge.pressResumeCount, 0, "\(move): no AX press either")
             XCTAssertEqual(bridge.state, .paused)
         }
