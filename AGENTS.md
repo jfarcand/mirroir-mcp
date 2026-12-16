@@ -40,7 +40,7 @@ clones the attached `../savoir`. If that fails, tell the user and work under thi
 - Never rewrite commit authorship; keep the configured git identity.
 - Never commit a secret, token or credential: they live in the git-ignored `.envrc`.
 
-## CRITICAL: Which Keyboard Shortcuts Reach iOS
+## Which Keyboard Shortcuts Reach iOS
 
 Key events DO reach iOS through mirroring. What decides the outcome is whether
 the focused iOS app implements that shortcut — not whether the keystroke arrives.
@@ -88,9 +88,9 @@ not been measured — if you depend on a shortcut there, test it first.
 
 ---
 
-## CRITICAL: MCP Restart After Code Changes
+## MCP Restart After Code Changes
 
-After modifying any Swift source files, the running MCP server still uses the **old binary**. You MUST ask the user to run `/mcp` to restart the server before testing with MCP tools (`generate_skill`, `tap`, `describe_screen`, etc.). Without a restart, your code changes have no effect on MCP tool behavior.
+After modifying any Swift source files, the running MCP server still uses the **old binary**. Ask the user to run `/mcp` to restart the server before testing with MCP tools (`generate_skill`, `tap`, `describe_screen`, etc.). Without a restart, your code changes have no effect on MCP tool behavior.
 
 ---
 
