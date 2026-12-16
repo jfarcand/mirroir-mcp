@@ -130,7 +130,7 @@ enum RelayCommand {
         certificate, the OAuth sign-in and the phone stay on this Mac.
 
           enroll \(relayOption) <url>   Enrol this Mac with the relay at <url>, e.g.
-                                https://tunnel.relay.example: by pairing with your account
+                                https://relay.example: by pairing with your account
                                 there, or with a one-time token from its operator. With no
                                 token it shows an address, a code and a fingerprint, and
                                 waits for you to approve them on the relay's site. Makes

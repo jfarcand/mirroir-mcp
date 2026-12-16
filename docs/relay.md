@@ -17,7 +17,7 @@ The relay forwards TLS as it is. The certificate and its private key, the OAuth 
 **With an account.**
 
 ```bash
-mirroir-mcp relay enroll --relay https://tunnel.relay.example
+mirroir-mcp relay enroll --relay https://relay.example
 ```
 
 The command shows an address on the relay, a code and a fingerprint. Open the address, sign in, type the code, and check that the page shows the same fingerprint. The command then shows the account the relay names and asks you to type `yes`. The relay supplies that name; your Mac cannot check it.
@@ -27,7 +27,7 @@ If the relay is busy the command waits and tries again; the code stays good. If 
 **With a token.**
 
 ```bash
-printf '%s' '<token>' | mirroir-mcp relay enroll --relay https://tunnel.relay.example --token-stdin
+printf '%s' '<token>' | mirroir-mcp relay enroll --relay https://relay.example --token-stdin
 ```
 
 The token can also come from `--token <token>` (it ends up in your shell history) or from the `MIRROIR_RELAY_TOKEN` environment variable. It is used once and is never written to disk or to a log.
