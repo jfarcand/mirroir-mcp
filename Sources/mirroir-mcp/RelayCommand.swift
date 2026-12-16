@@ -47,7 +47,7 @@ enum RelayCommand {
     struct Enrol: Equatable {
         let endpoint: RelayEndpoint
         let token: TokenSource
-        /// A PEM file of CA certificates for a self-hosted relay's certificate.
+        /// A PEM file of CA certificates for a relay whose certificate a private authority issued.
         let caFile: String?
         /// Enrol with a new device key, which replaces the old one once the relay has accepted it.
         let newKey: Bool
@@ -139,8 +139,8 @@ enum RelayCommand {
                                 \(RelayEnrolmentStore.defaultDirectory).
               \(tokenOption) <token>   The token. It ends up in your shell history; prefer:
               \(tokenStdinOption)     Read the token from standard input, or set \(tokenVariable).
-              \(caFileOption) <path>   PEM certificates trusted for a self-hosted relay's own
-                                certificate, beside the system roots.
+              \(caFileOption) <path>   PEM certificates trusted for a relay whose certificate a
+                                private authority issued, beside the system roots.
               \(newKeyOption)         Enrol with a new device key: needed after this Mac was
                                 revoked. The old key is kept until the relay has accepted
                                 the new one.

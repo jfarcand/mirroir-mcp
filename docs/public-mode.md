@@ -8,7 +8,7 @@
 
 It takes OAuth access tokens only. The serve token is refused there, and access tokens are refused on the loopback ports. The loopback listeners (8765, 8766, 5901) keep running as before for SSH. Native VNC (5901) stays on loopback only ([#100](https://github.com/jfarcand/mirroir-mcp/issues/100)); to reach it from another machine, use an SSH tunnel.
 
-**Tested so far:** unit tests, and an integration test that runs the whole OAuth exchange against a real HTTPS listener on loopback with a test certificate authority. **Tested on a real iPhone** (macOS 27.2.1, iPhone XR, 2026-12-03), with the owner key that this version replaces: claude.ai end to end (screen reads, an app launch and a tap), and the viewer's sign-in and live screen in a real browser. **Approval with the Mac's code typed on the page has not yet run with claude.ai, in a real browser or on a phone.** **Not yet tested:** the LaunchAgent binding port 443, and macOS 26.
+**Tested so far:** unit tests, and an integration test that runs the whole OAuth exchange against a real HTTPS listener on loopback with a test certificate authority. **Tested on a real iPhone** (macOS 27.2.1, iPhone XR, 2026-12-03), before approval moved to the Mac (sign-ins then used an owner key, which no longer exists): claude.ai end to end (screen reads, an app launch and a tap), and the viewer's sign-in and live screen in a real browser. **Approval with the Mac's code typed on the page has not yet run with claude.ai, in a real browser or on a phone.** **Not yet tested:** the LaunchAgent binding port 443, and macOS 26.
 
 ## What claude.ai needs
 
@@ -17,7 +17,7 @@ claude.ai connects from Anthropic's cloud, not from your browser or phone, so th
 - **Port 443, with no port in the URL.** claude.ai does not connect to `https://host:8443/mcp`.
 - **A public IPv4 address.** The host name needs an `A` record, and every address it resolves to must be public. A host with only IPv6 addresses cannot be reached.
 - **A certificate from a public authority.** Let's Encrypt works; a self-signed certificate does not.
-- **No carrier-grade NAT.** If your provider gives you no public IPv4 address, public mode cannot work; use the [SSH route](cli.md#serve).
+- **No carrier-grade NAT.** If your provider gives you no public IPv4 address, a direct connection cannot work; use the [SSH route](cli.md#serve), or a [relay](relay.md), which needs no inbound port (no public relay runs yet).
 
 ## Setup
 

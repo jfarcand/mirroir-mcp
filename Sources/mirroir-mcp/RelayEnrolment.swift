@@ -25,7 +25,7 @@ struct RelayEnrolment: Codable, Equatable, Sendable {
     let relayURL: String
     /// The hostname the relay assigned: clients reach this Mac at `https://<deviceHostname>`.
     let deviceHostname: String
-    /// The CA file given at enrolment for a self-hosted relay's certificate, if any.
+    /// The CA file given at enrolment for a relay whose certificate a private authority issued, if any.
     let trustedCAFile: String?
     /// The base64url RFC 7638 thumbprint of the device key that enrolled. Public.
     let keyThumbprint: String

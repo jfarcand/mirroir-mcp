@@ -49,7 +49,7 @@ enum RelayServerTrust {
     /// `Sendable` in every SDK this builds with.
     ///
     /// - Parameter trustedCAFile: A PEM file of CA certificates of a
-    ///   self-hosted relay, or nil to trust the system roots alone.
+    ///   relay whose certificate a private authority issued, or nil to trust the system roots alone.
     /// - Throws: `TrustError`, or the file's read error.
     static func anchors(trustedCAFile: String?) throws -> [Data] {
         guard let trustedCAFile else { return [] }

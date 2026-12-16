@@ -75,13 +75,22 @@ What it does not protect against:
 - **Client metadata documents are fetched from a URL a client chose.** The fetch happens only after the owner approved; it must be https on the default port, every address the host resolves to must be public, redirects are refused, and it is cut at 5 seconds or 64 KiB. One gap remains: the system resolves the host again when it connects, so a DNS server that answers with a public address for the check and a private one for the connection (DNS rebinding) could aim the fetch at your network. Only the owner's approval can trigger it.
 - **A grant lives up to 180 days** if its client keeps refreshing. `auth list` shows them.
 
+## Relay
+
+`serve --relay` reaches public mode through an outbound tunnel to a [relay](relay.md). No public relay runs today; a hosted relay at relay.mirroir.dev opens as a free, invite-only beta in January 2027.
+
+- **The relay forwards TLS as it is.** The certificate and its key, the OAuth sign-in, the approval code and the phone stay on the Mac; the relay sees encrypted bytes and the hostname a client asked for, so it cannot read the traffic. Everything under [Public mode](#public-mode) applies to relayed clients unchanged.
+- **It learns which connections signed in.** For a connection whose request carried a valid OAuth access token, `serve` tells the relay so, never the token.
+- **The tunnel is TLS 1.3**, checked against the system roots and any `--ca-file` you gave, with no option to skip the check. The Mac proves itself with a device key made in the Secure Enclave when the Mac has one, otherwise in software.
+- **The certificate is ordered on the Mac.** With `--acme-agree-tos`, the certificate's key and the ACME account key are made on the Mac and never leave it. The `tls-alpn-01` check reaches a loopback listener only while an order waits for it.
+
 ## No Root Required
 
 The MCP server runs as a regular user process. Input is posted as CGEvents and, through macOS 27.2, as event records addressed to the iPhone Mirroring window. Accessibility is the grant it needs: no root privileges, no kernel extensions, and no daemon unless you install the opt-in `serve` agent.
 
 ## Fail-Closed Permissions
 
-Without a config file, only the 14 read-only tools (`screenshot`, `describe_screen`, `status`, etc.) are exposed. Mutating tools (`tap`, `type_text`, `launch_app`, etc.) are hidden from the MCP client entirely — it never sees them unless you explicitly allow them.
+Without a config file, only the 15 read-only tools (`screenshot`, `describe_screen`, `status`, etc.) are exposed. Mutating tools (`tap`, `type_text`, `launch_app`, etc.) are hidden from the MCP client entirely — it never sees them unless you explicitly allow them.
 
 The config loader checks the project-local directory (`<cwd>/.mirroir-mcp/permissions.json`) first, then the global directory (`~/.mirroir-mcp/permissions.json`). A malformed config is treated as no config: the loader logs a warning and falls back to read-only defaults, so a broken file fails closed rather than opening everything up.
 

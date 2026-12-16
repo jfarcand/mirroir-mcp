@@ -103,7 +103,7 @@ enum InstallAgentCommand {
           --tls-key <path>     Its EC private key (default: \(EnvConfig.serveTLSKey))
           --relay              Hold a tunnel to the relay this Mac is enrolled with too
                                (`mirroir-mcp relay enroll`); needs --public-url
-          --relay-ca-file <path>  PEM certificates trusted for a self-hosted relay
+          --relay-ca-file <path>  PEM certificates trusted for a relay with a private authority
           --acme-agree-tos     With --relay: obtain and renew the certificate by ACME (you agree
                                to the authority's terms of service)
           --acme-directory <url>, --acme-email <address>, --acme-ca-file <path>

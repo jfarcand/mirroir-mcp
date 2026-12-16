@@ -2,11 +2,39 @@
 
 What changed for you in each release. Full notes, with every commit, are on [GitHub Releases](https://github.com/jfarcand/mirroir-mcp/releases).
 
-## Unreleased
+## 0.56.0 (2026-12-16)
 
-- **Reach the phone without SSH: public mode.** `mirroir-mcp serve --public-url https://phone.example.com` adds one HTTPS listener on port 443 for clients that connect directly, such as a claude.ai custom connector at `https://phone.example.com/mcp`. mirroir is its own OAuth 2.1 server: you approve each application from the Mac: `mirroir-mcp auth approve` lists it with a code, and you type that code on its page in the browser that opened it, tokens are short-lived and bound to one resource, and `mirroir-mcp auth list` / `revoke` withdraw them. With `--viewer`, the live viewer is at `https://phone.example.com/viewer/`. The loopback listeners and the SSH route are unchanged, the serve token is never accepted on the public listener, and VNC stays on loopback. The certificate comes from files you supply (certbot or acme.sh) and is reloaded on renewal; `doctor` checks the setup. Tested end to end with claude.ai on an iPhone XR with the owner key that approval on the Mac replaced; the approval code is tested by unit tests only ([public mode](docs/public-mode.md)).
+- **Approve a sign-in on the Mac; the owner key is gone.** For public mode and the viewer's sign-in, run `mirroir-mcp auth approve` on the Mac: it lists each application that asks, with a code, and you type that code on the application's page, in the browser that opened it. The page never shows a code. `mirroir-mcp auth owner-key` no longer exists. The sign-in pages carry the mirroir logo, a centred card and a footer. Approval with the code has run in unit tests only, not yet with claude.ai, in a real browser or on a phone ([public mode](docs/public-mode.md)).
+
+- **Pair this Mac with a relay account.** `mirroir-mcp relay enroll --relay https://relay.example`, with no token, shows an address, a code and a fingerprint: sign in on the relay's site, type the code, check the fingerprint, then type `yes` on the Mac. A one-time token (`--token-stdin`) still works. Tested against a scripted relay only. No public relay runs today: a hosted relay at relay.mirroir.dev opens as a free, invite-only beta in January 2027 ([relay](docs/relay.md)).
+
+- **`serve --relay` gets its own certificate.** With `--acme-agree-tos`, you accept the ACME authority's terms (Let's Encrypt by default) and `serve` obtains the assigned hostname's certificate by the `tls-alpn-01` challenge through the tunnel, writes it to `~/.mirroir-mcp/tls/fullchain.pem` and `privkey.pem`, and renews it in the window the authority suggests, or at two thirds of its lifetime. After a failed validation it waits 15 minutes, doubling up to 24 hours. `--acme-directory`, `--acme-email` and `--acme-ca-file` (settings `acmeDirectoryURL`, `acmeContactEmail`, `acmeCAFile`) choose the authority; `relay status` and `doctor` show the certificate. Tested against Pebble, a test authority, not yet against Let's Encrypt ([relay](docs/relay.md#certificate)).
+
+- **Relay tunnel protocol version 2.** For each relayed connection whose request carried a valid OAuth access token, `serve` tells the relay so, never the token. A relay that speaks version 1 stops the tunnel.
+
+- **Read and open the iPhone's notifications on the Mac.** `notifications` lists the iPhone's banners showing on the Mac now (app, title, text, id); `open_notification` presses one, which opens it on the iPhone. The Mac's own notifications are never listed or pressed. It needs Full Disk Access for the app running mirroir-mcp, to read the store that tells the iPhone's banners apart ([tools](docs/tools.md#notifications)).
+
+- **`type_text` names a paste iOS holds.** When iOS asks whether the app may paste from the Mac, the reply says the "Allow Paste" alert is on screen and to ask you before anyone taps it, where it used to blame Universal Clipboard for a paste it did not see.
+
+- **Tool annotations carry every hint.** Each tool's `annotations` now has its `title` and all four hints (`readOnlyHint`, `destructiveHint`, `idempotentHint`, `openWorldHint`), read-only tools included. The Home Screen's Search button is also found in Japanese, Chinese and Korean.
+
+- **A click-through window over the phone no longer blocks a tap** ([#107](https://github.com/jfarcand/mirroir-mcp/issues/107)). Before refusing a covered point, mirroir asks Accessibility which window would get the click; a window that ignores the mouse lets it through.
+
+- **Swipes that land.** A horizontal swipe slower than a flick that moves nothing is sent again as a flick, so a carousel of full-width cards pages; it is judged on the row it crosses, not the whole screen. A swipe that moved nothing through the window is sent again through HID. A swipe goes to the window only while iPhone Mirroring is the front app, so scrolls from the viewer land.
+
+- **A sleeping display is named.** When every display is asleep, `screenshot`, `describe_screen`, `check_health` and `doctor` say so and ask you to wake the display (and unlock the Mac), instead of blaming the window's position.
+
+- **The startup log shows what `serve` runs with.** Settings a `serve` flag overrides (`--viewer`, `--public-url`, `--relay`, `--acme-*`) appear with the flag's value in the startup configuration log.
+
+- **`setup-mirroir-run` on Windows** unpacks the release with PowerShell, since some runner images have no `unzip`. mirroir-run moves to `serde_json` 1.0.157 for RUSTSEC-2026-0649 and RUSTSEC-2026-0650.
+
+## 0.55.0 (2026-12-08)
+
+- **Reach the phone without SSH: public mode.** `mirroir-mcp serve --public-url https://phone.example.com` adds one HTTPS listener on port 443 for clients that connect directly, such as a claude.ai custom connector at `https://phone.example.com/mcp`. mirroir is its own OAuth 2.1 server: you approve each application by typing an owner key (`mirroir-mcp auth owner-key`) on its authorize page, tokens are short-lived and bound to one resource, and `mirroir-mcp auth list` / `revoke` withdraw them. With `--viewer`, the live viewer is at `https://phone.example.com/viewer/`. The loopback listeners and the SSH route are unchanged, the serve token is never accepted on the public listener, and VNC stays on loopback. The certificate comes from files you supply (certbot or acme.sh) and is reloaded on renewal; `doctor` checks the setup. Tested end to end with claude.ai on an iPhone XR ([public mode](docs/public-mode.md)).
 
 - **Machine clients for CI.** `mirroir-mcp auth client add <name>` makes a client that gets tokens with OAuth client credentials. A `mirroir-remote` target takes `client_id_env` and `client_secret_env` to drive a public serve that way ([tools](docs/tools.md#a-phone-on-another-mac)).
+
+- **Public mode without an inbound port: the relay client.** `mirroir-mcp relay enroll --relay <url> --token-stdin` enrols this Mac with a relay using a one-time token, and `serve --relay` holds an outbound tunnel to it, so clients reach public mode with no port forward. The relay forwards each client's TLS connection as it is. `relay status` and `doctor` show the tunnel ([relay](docs/relay.md)).
 
 ## 0.54.0 (2026-12-01)
 

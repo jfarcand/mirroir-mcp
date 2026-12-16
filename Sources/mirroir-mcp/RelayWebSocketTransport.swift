@@ -30,7 +30,7 @@ struct RelayWebSocketDialer: RelayTransportDialing {
     var dialTimeout: TimeInterval = RelayTunnelLimits.dialTimeout
 
     /// - Parameter trustedCAFile: A PEM file of CA certificates of a
-    ///   self-hosted relay, or nil to trust the system roots alone.
+    ///   relay whose certificate a private authority issued, or nil to trust the system roots alone.
     /// - Throws: `RelayServerTrust.TrustError`, or the file's read error.
     init(trustedCAFile: String?) throws {
         extraAnchors = try RelayServerTrust.anchors(trustedCAFile: trustedCAFile)

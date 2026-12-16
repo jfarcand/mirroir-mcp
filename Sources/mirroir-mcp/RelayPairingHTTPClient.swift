@@ -53,7 +53,7 @@ final class RelayPairingHTTPClient: NSObject, RelayPairingExchanging, URLSession
     static let noAnswer = "no answer from the relay"
 
     /// - Parameters:
-    ///   - trustedCAFile: A PEM file of CA certificates of a self-hosted relay, or nil.
+    ///   - trustedCAFile: A PEM file of CA certificates of a relay whose certificate a private authority issued, or nil.
     ///   - timeout: Seconds one whole request may take.
     /// - Throws: `RelayServerTrust.TrustError`, or the file's read error.
     init(endpoint: RelayEndpoint, trustedCAFile: String?,

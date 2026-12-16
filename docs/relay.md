@@ -2,9 +2,11 @@
 
 [Public mode](public-mode.md) needs an inbound port on your Mac: a public IPv4 address and a port forward. A relay removes that need. Your Mac dials out to the relay and holds one connection to it; the relay sends each client that asks for your Mac's hostname down that connection.
 
-The relay forwards TLS as it is. The certificate and its private key, the OAuth sign-in, the approval of each application and the phone's screen stay on your Mac, and the relay sees only encrypted bytes and the hostname a client asked for. Everything [public mode](public-mode.md) says about OAuth, approval and `permissions.json` applies unchanged.
+The relay forwards TLS as it is. The certificate and its private key, the OAuth sign-in, the approval of each application and the phone's screen stay on your Mac, and the relay sees encrypted bytes, the hostname a client asked for, and which connections signed in ([What to know](#what-to-know)). Everything [public mode](public-mode.md) says about OAuth, approval and `permissions.json` applies unchanged.
 
-**Status: the Mac side is built and unit-tested against the relay's wire specification. On macOS 27 the tunnel has run against a relay on the internet: enrolment with a token, an OAuth token, and MCP calls that read, opened an app and tapped on a real iPhone, approved with the owner key that this version no longer has. Pairing with an account is tested against a scripted relay only, and approval (the Mac shows a code, the browser that asked types it) by unit tests only; neither has run against a relay, a real browser or claude.ai. The viewer through a relay, the launchd agent with `--relay` and macOS 26 have not been measured.**
+**No public relay runs today.** A hosted relay at relay.mirroir.dev opens as a free, invite-only beta in January 2027. Like any relay, it forwards each client's TLS connection as it is: the certificate and its key, the OAuth sign-in and the phone stay on your Mac, so the relay cannot read the traffic. This page covers the Mac side, which ships in mirroir-mcp.
+
+**Status: the Mac side is built and unit-tested against the relay's wire specification. On macOS 27 the tunnel has run against a relay on the internet: enrolment with a token, an OAuth token, and MCP calls that read, opened an app and tapped on a real iPhone, before approval moved to the Mac (it used an owner key, which this version no longer has). Pairing with an account is tested against a scripted relay only, and approval (the Mac shows a code, the browser that asked types it) by unit tests only; neither has run against a relay, a real browser or claude.ai. The viewer through a relay, the launchd agent with `--relay` and macOS 26 have not been measured.**
 
 ## What you need
 
@@ -38,7 +40,7 @@ Enrolling makes this Mac's device key, proves it to the relay, and prints the ho
 |---|---|
 | `--relay <url>` | The relay: `https`, a host and an optional port. |
 | `--token <token>` / `--token-stdin` | The one-time token, as an argument or on standard input. |
-| `--ca-file <path>` | PEM certificates trusted for a self-hosted relay's own certificate, beside the system roots. Remembered for `serve`. |
+| `--ca-file <path>` | PEM certificates trusted for the relay's own certificate when a private authority issued it, beside the system roots. Remembered for `serve`. |
 | `--new-key` | Enrol with a new device key. Needed after this Mac was revoked. The old key keeps working until the relay has accepted the new one, so an enrolment that fails changes nothing. |
 
 ## Serve
@@ -87,6 +89,7 @@ The account key is a P-256 key in `~/.mirroir-mcp/acme/<authority>/account.key`,
 ## What to know
 
 - **Each client keeps its own address.** The tunnel tells the public listener which address the relay saw for each client, so the per-address limits and the log count relayed clients one by one. Only the tunnel can do that: the same claim from any other connection is a refused connection.
+- **The relay learns which connections signed in.** When a request on a relayed connection carries a valid OAuth access token, `serve` tells the relay so, once per connection. It never sends the token.
 - **The public listener still binds every interface**, on `--public-port`. A relay makes the inbound port unnecessary; your firewall or router decides whether it is reachable.
 - **The connection to the relay is TLS 1.3**, checked against the system roots (and `--ca-file`). There is no option to skip that check. A certificate that fails it gets no HELLO, no token and no key material.
 - **To remove it:** delete `~/.mirroir-mcp/relay/` and revoke the device on the relay's site, or ask its operator. `uninstall-mirroir.sh` removes the directory too.

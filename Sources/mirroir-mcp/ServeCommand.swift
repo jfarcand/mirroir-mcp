@@ -111,8 +111,8 @@ enum ServeCommand {
           --relay                 Also hold a tunnel to the relay this Mac is enrolled with
                                   (`mirroir-mcp relay enroll`), so clients reach the public
                                   listener through it and this Mac needs no inbound port.
-          --relay-ca-file <path>  PEM certificates trusted for a self-hosted relay's own
-                                  certificate, beside the system roots.
+          --relay-ca-file <path>  PEM certificates trusted for a relay whose certificate a
+                                  private authority issued, beside the system roots.
           --acme-agree-tos        With --relay: you agree to the ACME authority's terms of
                                   service, so serve obtains and renews the certificate for
                                   the relay hostname itself (ACME tls-alpn-01, through the relay).

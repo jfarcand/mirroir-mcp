@@ -126,7 +126,7 @@ For a client that reaches the Mac directly, such as claude.ai, [public mode](#pu
 | `--tls-cert <path>` | Certificate chain it serves. Default `~/.mirroir-mcp/tls/fullchain.pem`. |
 | `--tls-key <path>` | Its EC private key, mode 0600. Default `~/.mirroir-mcp/tls/privkey.pem`. |
 | `--relay` | Also hold a tunnel to a [relay](relay.md), so clients reach public mode without an inbound port on this Mac. Needs `--public-url` and `mirroir-mcp relay enroll` first. Same as `"serveRelay": true`. |
-| `--relay-ca-file <path>` | PEM certificates trusted for a self-hosted relay's own certificate. |
+| `--relay-ca-file <path>` | PEM certificates trusted for the relay's own certificate when a private authority issued it. |
 | `--acme-agree-tos` | With `--relay`: accept the ACME authority's terms of service and obtain and renew the assigned hostname's certificate through the relay ([Relay](relay.md#certificate)). Same as `"acmeAgreeTOS": true`. |
 | `--acme-directory <url>` | The ACME directory, `https` only. Default Let's Encrypt production. |
 | `--acme-email <address>` | An address the authority may write to about the account. |
@@ -161,7 +161,7 @@ What to know before relying on it:
 
 #### Relay
 
-`mirroir-mcp relay enroll --relay <url>` pairs this Mac with your account on a relay (or enrols it with `--token-stdin`), and `mirroir-mcp relay status` shows the hostname it was assigned; `serve --relay` then holds the tunnel. The relay forwards TLS as it is, so the certificate, OAuth and the phone stay on the Mac. See [Relay](relay.md).
+`mirroir-mcp relay enroll --relay <url>` pairs this Mac with your account on a relay (or enrols it with `--token-stdin`), and `mirroir-mcp relay status` shows the hostname it was assigned; `serve --relay` then holds the tunnel. With `--acme-agree-tos`, `serve` obtains and renews the hostname's certificate itself. The relay forwards TLS as it is, so the certificate, OAuth and the phone stay on the Mac. No public relay runs today; a hosted one opens as a free, invite-only beta in January 2027. See [Relay](relay.md).
 
 #### Live viewer
 
