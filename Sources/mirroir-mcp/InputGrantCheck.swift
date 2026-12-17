@@ -24,7 +24,7 @@ import HelperLib
 /// Whether macOS lets this process post the keyboard and pointer events every
 /// input tool sends. macOS answers it separately from the Accessibility trust
 /// check, through its own preflight, so the two are reported as two lines;
-/// both are granted in the Accessibility pane.
+/// both are granted in the pane `PermissionGuidance.Pane.accessibility` names.
 enum InputGrantCheck {
 
     /// The check's name in `doctor` and `check_health`.

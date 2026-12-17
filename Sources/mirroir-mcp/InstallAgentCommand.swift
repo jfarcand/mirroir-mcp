@@ -327,7 +327,8 @@ enum InstallAgentCommand {
         """
         The bundle is signed with the certificate "\(ServeSigningIdentity.commonName)" in your login \
         keychain; the first time, macOS asks whether codesign may use it: choose Always Allow. \
-        Turn on "\(ServeAppBundle.displayName)" in System Settings > Privacy & Security > Accessibility \
+        Turn on "\(ServeAppBundle.displayName)" in System Settings > Privacy & Security > \
+        \(PermissionGuidance.Pane.accessibility.settingsName()) \
         and Screen Recording. macOS asks the first time the agent needs them, or lists it switched off. \
         The grants follow the certificate, not the build: after upgrading mirroir-mcp, run \
         install-agent again, then: launchctl kickstart -k gui/$(id -u)/\(label)

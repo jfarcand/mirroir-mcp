@@ -175,7 +175,7 @@ enum RecordCommand {
 
         guard recorder.start() else {
             fputs("Error: Failed to create CGEvent tap.\n", stderr)
-            fputs("Grant Accessibility permission: System Settings > Privacy & Security > Accessibility\n", stderr)
+            fputs("Accessibility is not granted. \(PermissionGuidance.hint(.accessibility, grantee: HostApp.current))\n", stderr)
             return nil
         }
 

@@ -140,6 +140,34 @@ final class DoctorHostAppTests: XCTestCase {
         XCTAssertFalse(hint.contains("restart"), hint)
     }
 
+    func testTheAccessibilityPaneIsNamedAsEachMacOSNamesIt() {
+        let names: [(major: Int, minor: Int, name: String)] = [
+            (15, 6, "Accessibility"), (26, 6, "Accessibility"),
+            (27, 0, "Device Control and Data Access"), (27, 2, "Device Control and Data Access"),
+            (27, 3, "System & App Protection Override"), (28, 0, "System & App Protection Override"),
+        ]
+        for (major, minor, name) in names {
+            let macOS = WindowInputPolicy.MacOSVersion(major: major, minor: minor)
+            let hint = PermissionGuidance.hint(.accessibility, grantee: .app(name: "iTerm"), macOS: macOS)
+            XCTAssertTrue(hint.hasPrefix("Open System Settings > Privacy & Security > \(name) (open"), hint)
+            XCTAssertEqual(PermissionGuidance.Pane.screenRecording.settingsName(on: macOS), "Screen Recording")
+        }
+    }
+
+    /// From macOS 27.3 the app is added by hand and macOS asks what it may control.
+    func testFromMacOS273TheHintSaysHowToAddTheAppAndLinksApplesGuide() {
+        let before = PermissionGuidance.hint(.accessibility, grantee: .app(name: "iTerm"),
+                                             macOS: .init(major: 27, minor: 2))
+        XCTAssertFalse(before.contains(PermissionGuidance.overrideGuideURL), before)
+        let hint = PermissionGuidance.hint(.accessibility, grantee: .app(name: "iTerm"),
+                                           macOS: .init(major: 27, minor: 3))
+        XCTAssertTrue(hint.contains("with the + button"), hint)
+        XCTAssertTrue(hint.contains(PermissionGuidance.overrideGuideURL), hint)
+        let screen = PermissionGuidance.hint(.screenRecording, grantee: .app(name: "iTerm"),
+                                             macOS: .init(major: 27, minor: 3))
+        XCTAssertFalse(screen.contains(PermissionGuidance.overrideGuideURL), screen)
+    }
+
     // MARK: - DoctorCaptureCheck
 
     private let size = CGSize(width: 410, height: 898)

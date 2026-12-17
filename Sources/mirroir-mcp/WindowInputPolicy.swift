@@ -44,6 +44,11 @@ enum WindowInputPolicy {
             self.init(major: version.majorVersion, minor: version.minorVersion)
         }
 
+        /// The macOS this process runs on.
+        static var current: MacOSVersion {
+            MacOSVersion(ProcessInfo.processInfo.operatingSystemVersion)
+        }
+
         static func < (lhs: MacOSVersion, rhs: MacOSVersion) -> Bool {
             (lhs.major, lhs.minor) < (rhs.major, rhs.minor)
         }
@@ -93,7 +98,7 @@ enum WindowInputPolicy {
     /// The decision for this Mac and its settings.
     static var live: Decision {
         decide(setting: EnvConfig.windowInput,
-               macOS: MacOSVersion(ProcessInfo.processInfo.operatingSystemVersion))
+               macOS: .current)
     }
 
     /// The window poster to build input with: the live SkyLight poster when

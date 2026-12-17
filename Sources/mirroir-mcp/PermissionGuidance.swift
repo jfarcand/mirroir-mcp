@@ -21,17 +21,33 @@ import Foundation
 /// What to tell the user when macOS has not granted a permission mirroir needs.
 enum PermissionGuidance {
 
+    /// The first macOS whose Accessibility pane is named "Device Control and Data Access".
+    static let deviceControlPaneMacOS = WindowInputPolicy.MacOSVersion(major: 27, minor: 0)
+    /// The first macOS that grants it in "System & App Protection Override".
+    static let overridePaneMacOS = WindowInputPolicy.MacOSVersion(major: 27, minor: 3)
+    /// Apple's guide to the System & App Protection Override pane.
+    static let overrideGuideURL = "https://support.apple.com/en-us/149699"
+
     /// A Privacy & Security pane in System Settings.
     enum Pane: CaseIterable {
         case screenRecording
         case accessibility
 
-        /// The pane's name in System Settings > Privacy & Security.
+        /// The grant's name, the same on every macOS.
         var title: String {
             switch self {
             case .screenRecording: return "Screen Recording"
             case .accessibility: return "Accessibility"
             }
+        }
+
+        /// The pane's name in System Settings > Privacy & Security on `macOS`.
+        /// macOS 27 renamed the Accessibility pane; 27.3 split it, and its
+        /// "Accessibility" pane takes only assistive apps, with no + button.
+        func settingsName(on macOS: WindowInputPolicy.MacOSVersion = .current) -> String {
+            guard self == .accessibility else { return title }
+            if macOS >= PermissionGuidance.overridePaneMacOS { return "System & App Protection Override" }
+            return macOS >= PermissionGuidance.deviceControlPaneMacOS ? "Device Control and Data Access" : title
         }
 
         /// The service name `tccutil reset` takes for the pane.
@@ -55,10 +71,11 @@ enum PermissionGuidance {
 
     /// The sentence telling the user how to grant `pane` to `grantee`, what
     /// holds this process's grants (nil when macOS names nothing usable).
-    static func hint(_ pane: Pane, grantee: HostApp.Grantee?) -> String {
+    static func hint(_ pane: Pane, grantee: HostApp.Grantee?,
+                     macOS: WindowInputPolicy.MacOSVersion = .current) -> String {
         let app = grantee.map { "\"\($0.displayName)\"" }
             ?? "the app that runs mirroir-mcp (your terminal, editor or AI client)"
-        var text = "Open System Settings > Privacy & Security > \(pane.title) "
+        var text = "Open System Settings > Privacy & Security > \(pane.settingsName(on: macOS)) "
             + "(open \"\(pane.url)\") and turn on \(app)"
         if case .app(_, _, let location?) = grantee {
             // Claude Code's own claude.app sits under Application Support and
@@ -70,6 +87,10 @@ enum PermissionGuidance {
             if case .server = grantee {
                 text += " If it is not listed, add it with the + button."
             }
+        }
+        if pane == .accessibility, macOS >= overridePaneMacOS {
+            text += " Add an app that is not listed with the + button. macOS then asks which apps it may "
+                + "control: mirroir drives iPhone Mirroring (Apple's guide: \(overrideGuideURL))."
         }
         if pane == .screenRecording {
             text += " Then \(restart(grantee)): Screen Recording takes effect only after a restart."
