@@ -376,6 +376,52 @@ final class RelayCommandTests: XCTestCase {
         XCTAssertTrue(transport.isClosed)
     }
 
+    func testATunnelAnotherMachineTakesTellsThePersonAtTheMacOnce() throws {
+        let keyStore = InMemoryKeyStore()
+        let relay = EnrolmentRelay()
+        let dialer = FakeRelayDialer()
+        _ = try RelayCommand.perform(try enrolAction(),
+                                     environment: environment(relay: relay, keyStore: keyStore, dialer: dialer))
+        let enrolment = try XCTUnwrap(try RelayEnrolmentStore.load(from: directory))
+        let prepared = RelayServe.Prepared(endpoint: try RelayEndpoint(enrolment.relayURL), enrolment: enrolment,
+                                           key: try XCTUnwrap(keyStore.current), dialer: dialer)
+        let dialled = dialer.transports.count
+        let notifier = RecordingNotifier()
+        let serve = RelayServe.start(prepared, routes: RelayStreamRoutes(publicListener: 9), directory: directory,
+                                     notifier: notifier)
+        let deadline = Date().addingTimeInterval(10)
+        while RelayTunnelState.load(from: directory)?.phase != .up, Date() < deadline { usleep(1_000) }
+        XCTAssertTrue(notifier.shown.isEmpty, "a tunnel that comes up tells nobody")
+        let transport = try XCTUnwrap(dialer.transports.dropFirst(dialled).first)
+        transport.deliver(goaway(.replaced))
+        XCTAssertTrue(serve.stop(waitingUpTo: 10), "the tunnel did not stop")
+        XCTAssertEqual(RelayTunnelState.load(from: directory)?.phase, .stopped)
+        XCTAssertEqual(notifier.shown.map(\.title), ["Another machine took this Mac's relay tunnel"])
+        XCTAssertTrue(notifier.shown.first?.message.contains(enrolment.relayURL) == true)
+        XCTAssertTrue(notifier.shown.first?.message.contains("--new-key") == true)
+    }
+
+    func testOnlyATakenTunnelCallsForANotification() {
+        let ready = TestRelay().limits
+        let quiet: [RelayTunnelClient.Status] = [
+            .connecting, .ready(ready), .waiting(delay: 1, after: .transport(.lost)),
+            .stopped(.deviceRevoked), .stopped(.shutdown), .stopped(.authFailed),
+        ]
+        for status in quiet {
+            XCTAssertNil(RelayServe.alarm(for: status, relay: "https://relay.example"), "\(status)")
+        }
+        XCTAssertNotNil(RelayServe.alarm(for: .stopped(.replaced), relay: "https://relay.example"))
+    }
+
+    func testTheNotificationTextIsAnArgumentOfTheScriptAndNeverItsText() {
+        let hostile = "\" & do shell script \"touch /tmp/owned\" & \""
+        let arguments = OsascriptNotifier.arguments(title: hostile, message: hostile)
+        let script = arguments.enumerated().filter { $0.offset.isMultiple(of: 2) == false && $0.offset < 6 }
+        XCTAssertEqual(arguments.count, 8)
+        XCTAssertTrue(script.allSatisfy { !$0.element.contains("shell") }, "\(arguments)")
+        XCTAssertEqual(Array(arguments.suffix(2)), [hostile, hostile])
+    }
+
     func testTheTunnelLogNamesHostsAndCodesOnly() {
         let ready = TestRelay().limits
         func line(_ status: RelayTunnelClient.Status) -> String {
@@ -390,6 +436,21 @@ final class RelayCommandTests: XCTestCase {
                        "tunnel down (the relay closed it: IDLE_TIMEOUT); next attempt in 2.0 s")
         XCTAssertEqual(line(.waiting(delay: 60, after: .transport(.httpStatus(429)))),
                        "tunnel down (the relay answered HTTP 429); next attempt in 60.0 s")
-        XCTAssertTrue(line(.stopped(.replaced)).hasPrefix("tunnel stopped and will not reconnect: another connector"))
+        XCTAssertTrue(line(.stopped(.replaced)).hasPrefix("tunnel stopped and will not reconnect: another machine attached"))
+    }
+}
+
+/// Keeps the notifications serve would show, instead of showing them.
+private final class RecordingNotifier: UserNotifying, @unchecked Sendable {
+    private let lock = NSLock()
+    private var kept: [(title: String, message: String)] = []
+
+    var shown: [(title: String, message: String)] {
+        lock.withLock { kept }
+    }
+
+    func notify(title: String, message: String) -> Bool {
+        lock.withLock { kept.append((title: title, message: message)) }
+        return true
     }
 }

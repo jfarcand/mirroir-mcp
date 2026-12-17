@@ -69,7 +69,10 @@ enum RelayReconnectPolicy {
             case .enrolmentRejected:
                 return "the relay refused the enrolment; pair again, or ask its operator for a new token"
             case .replaced:
-                return "another connector attached with this Mac's device key; stop it, then start serve again"
+                return "another machine attached with this Mac's device key and took the tunnel; if it was "
+                    + "another serve of yours, stop it, then start serve again; if not, the key may be "
+                    + "stolen: revoke this Mac on the relay's Devices page and enrol again with "
+                    + "`mirroir-mcp relay enroll --new-key`"
             case .unsupportedVersion:
                 return "the relay speaks another version of the tunnel protocol; update mirroir-mcp"
             case .certificateInvalid(let detail):

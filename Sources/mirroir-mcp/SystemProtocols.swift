@@ -46,3 +46,12 @@ protocol DisplayAwakeAsserting: Sendable {
     /// Stop the assertion `assertAwake` returned.
     func release(_ assertion: UInt32)
 }
+
+// MARK: - Notifications
+
+/// A notification the person at the Mac sees at once, in Notification Center.
+protocol UserNotifying: Sendable {
+    /// Show `message` under `title`; false when it could not be shown.
+    @discardableResult
+    func notify(title: String, message: String) -> Bool
+}
