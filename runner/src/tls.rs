@@ -19,11 +19,20 @@
 use std::sync::Arc;
 
 use reqwest::{Client, ClientBuilder};
-use rustls::crypto::ring;
+use rustls::crypto::{CryptoProvider, ring};
 use rustls::{ClientConfig, RootCertStore};
 
 use crate::error::Result;
 use crate::http_error::HttpError;
+
+/// The ring crypto provider, the only one the runner links (`deny.toml` bans the others).
+#[expect(
+    deprecated,
+    reason = "deny.toml allows ring only; rustls deprecates its ring provider because it has no post-quantum key exchange"
+)]
+fn ring_provider() -> Arc<CryptoProvider> {
+    Arc::new(ring::default_provider())
+}
 
 /// Start a `reqwest` client builder whose TLS is already configured.
 ///
@@ -41,7 +50,7 @@ pub fn client_builder() -> Result<ClientBuilder> {
     let roots = RootCertStore {
         roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
     };
-    let config = ClientConfig::builder_with_provider(Arc::new(ring::default_provider()))
+    let config = ClientConfig::builder_with_provider(ring_provider())
         .with_safe_default_protocol_versions()
         .map_err(|source| HttpError::Tls { source })?
         .with_root_certificates(roots)
