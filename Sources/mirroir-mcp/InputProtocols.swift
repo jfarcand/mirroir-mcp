@@ -129,6 +129,13 @@ protocol WindowEventPosting: Sendable {
     /// Address `event` to `window` at the window-local `point`, so posting it
     /// to the window's process reaches that window with the pointer elsewhere.
     func stamp(_ event: CGEvent, at point: CGPoint, in window: WindowInfo)
+    /// Move the target's internal virtual pointer to `point` in `window` without
+    /// activating the app, moving the system cursor, or triggering a primary click.
+    func positionPointer(at point: CGPoint, in window: WindowInfo) -> Bool
+}
+
+extension WindowEventPosting {
+    func positionPointer(at point: CGPoint, in window: WindowInfo) -> Bool { true }
 }
 
 /// The Mac's general pasteboard: type_text carries unmappable runs through it,

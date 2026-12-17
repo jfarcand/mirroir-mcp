@@ -13,8 +13,8 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Swipe for InputSimulation: to the target's window when it is the front app, otherwise through the HID path.
-// ABOUTME: A window-addressed swipe leaves the front app alone; SwipeRoute.hidOnly sends one through HID with the front app handed back.
+// ABOUTME: Swipe for InputSimulation: window-addressed trackpad scroll when stamping is available, HID fallback otherwise.
+// ABOUTME: Window-addressed swipes park the virtual pointer at the gesture midpoint without taking macOS focus or moving the cursor.
 
 import CoreGraphics
 import Foundation
@@ -23,30 +23,28 @@ import HelperLib
 /// Which path a swipe takes, for the calls inside one scope.
 enum SwipeRoute {
     /// When true, swipes skip the window path and go through HID, taking the
-    /// front app for the gesture and handing it back after. Measured on an
-    /// iPhone 16 with macOS 27.2.1 (2026-12-11): a window-addressed swipe
-    /// reaches the phone only while iPhone Mirroring is the front app, where
-    /// taps on that path land either way. A swipe takes the window path only
-    /// when the mirror is front, and one that moved nothing there is sent
-    /// again this way.
+    /// front app for the gesture and handing it back after.
     @TaskLocal static var hidOnly = false
 }
 
 extension InputSimulation {
 
+    /// Settle delay after positioning the virtual pointer before sending scroll frames.
+    private static let pointerParkSettleUs: UInt32 = 30_000
+
     /// Swipe from one point to another relative to the target window.
     /// Returns nil on success, or an error message on failure.
     func swipe(fromX: Double, fromY: Double, toX: Double, toY: Double,
                durationMs: Int = 300, cursorMode override: CursorMode? = nil) -> String? {
-        let handback = beginFrontHandback()
-        defer { handback.finish(targetPID: targetPID) }
         let frontOwner = macFront.ownerPID()
         let byWindow = Self.swipesByWindow(
             canStamp: windowPoster?.canStampEvents == true, hidOnly: SwipeRoute.hidOnly,
             frontOwner: frontOwner, windowOwner: bridge.getWindowInfo()?.pid)
+        let handback = byWindow ? FrontHandback.nothing(macFront) : beginFrontHandback()
+        defer { handback.finish(targetPID: targetPID) }
         if windowPoster != nil, !byWindow {
-            DebugLog.log("swipe", "HID: the target is not the front app (front pid \(frontOwner.map(String.init) ?? "none")"
-                + "\(SwipeRoute.hidOnly ? ", HID only asked" : "")); the front app is taken and handed back")
+            DebugLog.log("swipe", "HID: window swipe disabled"
+                + "\(SwipeRoute.hidOnly ? " (HID only asked)" : ""); the front app is taken and handed back")
         }
         let prep = preparePointingInput(tag: "swipe", x: fromX, y: fromY, byWindow: byWindow)
         guard let prepInfo = prep.info else { return prep.error ?? "Unknown error" }
@@ -96,15 +94,13 @@ extension InputSimulation {
         return checkLivenessAfter(tag: "swipe", action: "The swipe")
     }
 
-    /// Whether a swipe goes to the window without taking the Mac's front: only
-    /// when the target already is the front app, because a window-addressed
-    /// swipe reaches the phone only then (see `SwipeRoute`). A target behind
-    /// another app, such as the browser showing the live viewer, gets the HID
-    /// path, which takes the front for the gesture and hands it back.
+    /// Whether a swipe goes to the window without taking the Mac's front:
+    /// true whenever the target can stamp window-addressed events and HID was not forced,
+    /// regardless of whether the target is frontmost.
     static func swipesByWindow(canStamp: Bool, hidOnly: Bool,
                                frontOwner: pid_t?, windowOwner: pid_t?) -> Bool {
-        guard canStamp, !hidOnly, let windowOwner else { return false }
-        return frontOwner == windowOwner
+        _ = frontOwner
+        return canStamp && !hidOnly && windowOwner != nil
     }
 
     /// A viewer swipe replays the person's own drag; an agent's keeps the
@@ -123,6 +119,8 @@ extension InputSimulation {
             return "Could not give '\(bridge.targetName)' input focus. No swipe was sent."
         }
         let midpoint = CGPoint(x: (fromX + toX) / 2, y: (fromY + toY) / 2)
+        _ = poster.positionPointer(at: midpoint, in: info)
+        poster.pause(microseconds: Self.pointerParkSettleUs)
         let screen = { (x: Double, y: Double) in
             CGPoint(x: Double(info.position.x) + x, y: Double(info.position.y) + y)
         }
