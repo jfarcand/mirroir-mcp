@@ -42,7 +42,8 @@ const pluginCmd = "claude plugin marketplace add jfarcand/mirroir-mcp && claude 
     The personal-assistant ones were walked on a real iPhone and wait for your yes before anything is sent, posted, saved or called.
   </p>
   <div class="skill-search-wrap">
-    <input type="text" id="skill-q" placeholder="Search skills... (e.g. mail, spotify, calendar)" autocomplete="off" />
+    <label class="visually-hidden" for="skill-q">Search skills</label>
+    <input type="search" id="skill-q" placeholder="Try mail, spotify, calendar" autocomplete="off" aria-controls="skill-results" aria-describedby="skill-count" />
   </div>
   {rows.length === 0 && <p class="skill-status">Skill index unavailable — see the <a href="https://github.com/jfarcand/mirroir-skills" rel="noopener noreferrer">skills repository</a>.</p>}
   <ul id="skill-results">
@@ -51,46 +52,59 @@ const pluginCmd = "claude plugin marketplace add jfarcand/mirroir-mcp && claude 
         <div class="skill-row">
           <a href={s.url} target="_blank" rel="noopener noreferrer">{s.name}</a>
           {s.app && <span class="skill-app">{s.app}</span>}
-          <button type="button" class="skill-copy" data-prompt={s.prompt} title={s.prompt}>Copy prompt</button>
-          <a class="skill-dl" href={s.rawUrl} download title="Download skill" rel="noopener noreferrer">&#8595;</a>
+          <button type="button" class="skill-copy" data-copy={s.prompt} title={s.prompt}>Copy prompt</button>
+          <a class="skill-dl" href={s.rawUrl} download aria-label={`Download ${s.name}`} title="Download skill" rel="noopener noreferrer"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v12M6 11l6 6 6-6M5 20h14" /></svg></a>
         </div>
         {s.description && <span class="skill-desc">{s.description}</span>}
       </li>
     ))}
   </ul>
-  <p class="skill-status" id="skill-none" hidden>No matching skills.</p>
-  <p class="alt-install">
-    Install them all in Claude Code: <code>{pluginCmd}</code>
+  <p class="skill-status" id="skill-count" aria-live="polite"></p>
+  <p class="alt-install">Install them all in Claude Code:</p>
+  <div class="install-block">
+    <code><span class="prompt">$</span> {pluginCmd}</code>
     <button class="copy-btn" data-copy={pluginCmd}>Copy</button>
-  </p>
+  </div>
 </section>
 
 <script>
+  // A search lists at most MAX_SHOWN matches, from MIN_QUERY characters on, so it never
+  // turns into the full list; the count line says how many more there are.
+  const MIN_QUERY = 2;
+  const MAX_SHOWN = 8;
   const input = document.getElementById("skill-q") as HTMLInputElement | null;
   const list = document.getElementById("skill-results");
-  const none = document.getElementById("skill-none");
+  const count = document.getElementById("skill-count");
+  const repo = "https://github.com/jfarcand/mirroir-skills";
+
+  function report(query: string, found: number) {
+    if (!count) return;
+    count.replaceChildren();
+    if (query.length < MIN_QUERY) return;
+    if (found === 0) {
+      const link = document.createElement("a");
+      link.href = repo;
+      link.textContent = "browse the skills repository";
+      count.append(`No skill matches "${query}". Try an app name, or `, link, ".");
+    } else if (found > MAX_SHOWN) {
+      count.textContent = `${found} skills match. Showing ${MAX_SHOWN}: add a word to narrow it.`;
+    } else {
+      count.textContent = found === 1 ? "1 skill matches." : `${found} skills match.`;
+    }
+  }
+
   function apply() {
     if (!list) return;
-    const q = (input?.value ?? "").toLowerCase().trim();
-    let shown = 0;
+    const query = (input?.value ?? "").trim();
+    const needle = query.toLowerCase();
+    let found = 0;
     for (const li of Array.from(list.children) as HTMLElement[]) {
-      // Nothing is listed until a search asks for it.
-      const visible = q !== "" && (li.dataset.text ?? "").includes(q);
-      li.hidden = !visible;
-      if (visible) shown++;
+      const match = needle.length >= MIN_QUERY && (li.dataset.text ?? "").includes(needle);
+      if (match) found++;
+      li.hidden = !match || found > MAX_SHOWN;
     }
-    if (none) none.hidden = q === "" || shown > 0;
+    report(query, found);
   }
 
   input?.addEventListener("input", apply);
-
-  list?.addEventListener("click", (event) => {
-    const button = (event.target as HTMLElement).closest<HTMLButtonElement>(".skill-copy");
-    if (!button) return;
-    navigator.clipboard.writeText(button.dataset.prompt ?? "").then(() => {
-      const label = button.textContent;
-      button.textContent = "Copied";
-      setTimeout(() => (button.textContent = label), 1500);
-    });
-  });
 </script>

@@ -1,0 +1,78 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import "../../styles/global.css";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+// Build-time data files resolve from the project root (process.cwd() is the website/ dir).
+const serverJson = JSON.parse(readFileSync(resolve(process.cwd(), "../server.json"), "utf-8"));
+const version = serverJson.version;
+
+const base = import.meta.env.BASE_URL;
+const privacyPath = `${base}relay/privacy/`;
+const licenseUrl = "https://github.com/jfarcand/mirroir-mcp/blob/main/LICENSE";
+const contact = "jfarcand@async-io.org";
+---
+
+<Layout
+  title="mirroir relay terms of service"
+  description="The terms for using the mirroir relay invite-only beta at relay.mirroir.dev."
+  softwareVersion={version}
+>
+  <header class="page-header">
+    <h1>mirroir relay terms of service</h1>
+    <p class="subtitle">Effective <time datetime="2026-12-17">2026-12-17</time></p>
+  </header>
+
+  <main id="main" class="legal">
+  <section id="scope">
+    <p>
+      These terms cover the hosted relay at <code>relay.mirroir.dev</code>, run by Async-IO
+      (async-io.live). They do not cover the open-source mirroir-mcp software. That software is
+      governed by its <a href={licenseUrl} rel="noopener noreferrer">Apache License 2.0</a>.
+      By using the relay, you accept these terms and the <a href={privacyPath}>privacy policy</a>.
+    </p>
+  </section>
+
+  <section id="beta">
+    <h2>A free beta, as is</h2>
+    <p>
+      The relay is a free, invite-only beta. Without an invitation, signing in asks us for access;
+      we approve or decline each request. It is provided as is. We do not guarantee that it
+      will be available, fast, or free of errors. It may change or stop at any time.
+    </p>
+  </section>
+
+  <section id="devices">
+    <h2>Your devices only</h2>
+    <p>
+      Use the relay only with phones and Macs you own or are allowed to control. You are
+      responsible for what you and your agents do with them.
+    </p>
+  </section>
+
+  <section id="abuse">
+    <h2>No abuse</h2>
+    <p>
+      Do not attack the relay. Do not flood it with connections. Do not try to reach other
+      people's devices, accounts or traffic. The relay has limits: a number of Macs per account
+      (10 by default), how often you can sign in, and how many connections it carries. It may
+      refuse a connection when it is busy. Do not try to get around them.
+    </p>
+  </section>
+
+  <section id="ending">
+    <h2>Suspension and the end of the beta</h2>
+    <p>
+      We can suspend an account: it cannot sign in, and no client reaches its Macs. We can also
+      delete an account, revoke a Mac, or end the beta. We will post notice on mirroir.dev, and
+      e-mail the address you signed in with, when we can. You can ask us to delete your account at any time, at the address below.
+    </p>
+  </section>
+
+  <section id="contact">
+    <h2>Contact</h2>
+    <p><a href={`mailto:${contact}`}>{contact}</a></p>
+  </section>
+  </main>
+</Layout>

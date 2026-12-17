@@ -10,6 +10,9 @@ const base = import.meta.env.BASE_URL;
 const canonicalUrl = new URL(Astro.url.pathname, Astro.site).href;
 const docsPath = `${base}docs/`;
 const onDocs = Astro.url.pathname === docsPath;
+const relayPath = `${base}relay/`;
+// The relay's own page is the current page; its privacy and terms pages are inside the same section.
+const relayCurrent = Astro.url.pathname === relayPath ? "page" : Astro.url.pathname.startsWith(relayPath) ? "true" : undefined;
 const imageUrl = new URL("og-image.png", Astro.site).href;
 const imageAlt = "mirroir-mcp: let your agent use your real iPhone";
 const keywords = "iPhone automation, MCP, MCP server, AI agent, real iPhone, iPhone Mirroring, no Developer Mode, mobile testing";
@@ -61,12 +64,14 @@ const softwareApplication = {
     <script defer src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token": "b6d2802f48e6447c9f8ddef519445431"}'></script>
   </head>
   <body>
+    <a class="skip-link" href="#main">Skip to content</a>
     <nav class="site-nav" aria-label="Site">
       <a class="site-nav-brand" href={base}>mirroir-mcp</a>
       <ul>
         <li><a href={`${base}#install`}>Install</a></li>
         <li><a href={`${base}#skills`}>Skills</a></li>
         <li><a href={docsPath} aria-current={onDocs ? "page" : undefined}>Docs</a></li>
+        <li><a href={relayPath} aria-current={relayCurrent}>Relay</a></li>
         <li><a href="https://github.com/jfarcand/mirroir-mcp" rel="noopener noreferrer">GitHub</a></li>
       </ul>
     </nav>
@@ -75,28 +80,56 @@ const softwareApplication = {
       <p>
         Why "mirroir"? It's the old French spelling of <em>miroir</em> (mirror) — a nod to the author's roots, not a typo.
       </p>
-      <p>
-        <a href="https://github.com/jfarcand/mirroir-mcp">GitHub</a> &middot;
-        <a href={docsPath}>Docs</a> &middot;
-        <a href="https://discord.gg/u8ug9QCSqF">Discord</a> &middot;
-        <a href="https://github.com/sponsors/jfarcand">Sponsor</a> &middot;
-        Apache-2.0 &middot;
-        macOS 15+
-      </p>
-      <p>
-        Copyright &copy; 2026 <a href="https://async-io.live">Async-IO</a>
-      </p>
+      <ul class="footer-links">
+        <li><a href="https://github.com/jfarcand/mirroir-mcp">GitHub</a></li>
+        <li><a href={docsPath}>Docs</a></li>
+        <li><a href="https://discord.gg/u8ug9QCSqF">Discord</a></li>
+        <li><a href="https://github.com/sponsors/jfarcand">Sponsor</a></li>
+        <li>Apache-2.0</li>
+        <li>macOS 15+</li>
+      </ul>
+      <ul class="footer-links">
+        <li>Copyright &copy; 2026 <a href="https://async-io.live">Async-IO</a></li>
+        <li><a href={relayPath}>Relay</a></li>
+        <li><a href={`${base}relay/privacy/`}>Relay privacy</a></li>
+        <li><a href={`${base}relay/terms/`}>Relay terms</a></li>
+      </ul>
+      <p class="visually-hidden" id="copy-status" aria-live="polite"></p>
     </footer>
     <script>
-      document.querySelectorAll("[data-copy]").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          const text = btn.getAttribute("data-copy") ?? "";
-          navigator.clipboard.writeText(text).then(() => {
-            const prev = btn.textContent;
-            btn.textContent = "Copied!";
-            setTimeout(() => (btn.textContent = prev), 1500);
+      // A copy button says what happened, on screen and to a screen reader. When the
+      // clipboard is refused, it selects the text next to it so the visitor can copy it.
+      const COPY_FEEDBACK_MS = 1500;
+      const copyStatus = document.getElementById("copy-status");
+      function announce(button: HTMLButtonElement, label: string, message: string) {
+        const previous = button.textContent;
+        button.textContent = label;
+        if (copyStatus) copyStatus.textContent = message;
+        setTimeout(() => (button.textContent = previous), COPY_FEEDBACK_MS);
+      }
+      function selectNear(button: HTMLButtonElement): boolean {
+        const code = button.parentElement?.querySelector("code");
+        if (!code) return false;
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+        return true;
+      }
+      document.addEventListener("click", (event) => {
+        const button = (event.target as HTMLElement).closest<HTMLButtonElement>("[data-copy]");
+        if (!button) return;
+        navigator.clipboard
+          .writeText(button.dataset.copy ?? "")
+          .then(() => announce(button, "Copied", "Copied to the clipboard."))
+          .catch(() => {
+            if (selectNear(button)) {
+              announce(button, "Press ⌘C", "Copy was blocked. The text is selected: press Command C.");
+            } else {
+              announce(button, "Copy blocked", "Copy was blocked by the browser.");
+            }
           });
-        });
       });
     </script>
   </body>

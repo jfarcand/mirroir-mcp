@@ -1,9 +1,8 @@
 ---
-// ABOUTME: The mirroir.dev landing page: hero, skill browser, demo videos, the three modes, install and safety.
+// ABOUTME: The mirroir.dev landing page: hero, demo videos, the three modes, skill search, viewer, safety, install, the relay.
 // ABOUTME: Reference material (install options, viewer, tools, skills, testing) lives on pages/docs.astro.
 import Layout from "../layouts/Layout.astro";
 import SkillBrowser from "../components/SkillBrowser.astro";
-import { Code } from "astro:components";
 import "../styles/global.css";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -20,9 +19,6 @@ const curlCmd = '/bin/bash -c "$(curl -fsSL https://mirroir.dev/get-mirroir.sh)"
 const brewCmd = "brew tap jfarcand/tap && brew install mirroir-mcp";
 const setupPrompt = "Set up mirroir-mcp so you can drive my iPhone: follow https://github.com/jfarcand/mirroir-mcp/blob/main/docs/onboarding.md step by step, and finish by reading back what my iPhone screen shows.";
 const docs = `${import.meta.env.BASE_URL}docs/`;
-const pipeline = `your agent ──MCP──▶ mirroir ──iPhone Mirroring──▶ your iPhone
-                       │
-   explore ──▶ SKILL.md ──▶ compile ──▶ replay, no LLM ──▶ CI: pass · fail · DRIFT`;
 const repoDocs = "https://github.com/jfarcand/mirroir-mcp/blob/main/docs/";
 // GitHub serves the newest release asset at this fixed path.
 const mcpbUrl = "https://github.com/jfarcand/mirroir-mcp/releases/latest/download/mirroir-mcp.mcpb";
@@ -35,27 +31,21 @@ const mcpbUrl = "https://github.com/jfarcand/mirroir-mcp/releases/latest/downloa
 >
   <!-- Hero -->
   <header>
-    <img src={`${import.meta.env.BASE_URL}mirroir-wordmark.svg`} alt="mirroir-mcp logo" class="logo" width="80" height="100" />
-    <h1>mirroir-mcp</h1>
-    <p class="tagline">
-      Let your agent use your real iPhone.
-    </p>
+    <img src={`${import.meta.env.BASE_URL}mirroir-wordmark.svg`} alt="mirroir-mcp" class="logo" width="80" height="100" />
+    <h1>Let your agent use your real iPhone.</h1>
     <p class="subtitle">
       Errands across your apps, games, and flows that replay with no LLM. <strong>Nothing to install on the phone.</strong>
     </p>
     <div class="hero-cta">
       <a class="btn-primary" href="#demo">Watch the demo</a>
       <a class="btn-secondary" href="#install">Install</a>
-      <a class="btn-secondary" href="https://github.com/jfarcand/mirroir-mcp" rel="noopener noreferrer">View on GitHub</a>
     </div>
     <p class="hero-requirements">
       Needs macOS 15 or later and <a href="https://support.apple.com/en-us/120421" rel="noopener noreferrer">iPhone Mirroring</a>.
     </p>
   </header>
 
-  <main>
-  <SkillBrowser />
-
+  <main id="main">
   <!-- Demo Videos -->
   <section class="demo-section" id="demo">
     <h2>Real runs on a real iPhone</h2>
@@ -97,12 +87,12 @@ const mcpbUrl = "https://github.com/jfarcand/mirroir-mcp/releases/latest/downloa
           <p class="demo-caption">Tests a login screen in Expo Go. Sped up.</p>
         </div>
       </div>
-      <button class="carousel-prev" aria-label="Previous">&#8249;</button>
-      <button class="carousel-next" aria-label="Next">&#8250;</button>
+      <button class="carousel-prev" aria-label="Previous demo"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6" /></svg></button>
+      <button class="carousel-next" aria-label="Next demo"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6" /></svg></button>
       <div class="carousel-dots"></div>
     </div>
     <div class="demo-lightbox" id="demo-lightbox" role="dialog" aria-label="Video lightbox" aria-modal="true">
-      <button class="lightbox-close" aria-label="Close lightbox">&times;</button>
+      <button class="lightbox-close" aria-label="Close video"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
       <video loop muted playsinline controls id="demo-lightbox-video"></video>
     </div>
     <script>
@@ -168,7 +158,7 @@ const mcpbUrl = "https://github.com/jfarcand/mirroir-mcp/releases/latest/downloa
         const expand = document.createElement("button");
         expand.type = "button";
         expand.className = "demo-expand";
-        expand.textContent = `${vid.dataset.fullLabel ?? "Enlarge"} ⤢`;
+        expand.textContent = vid.dataset.fullLabel ?? "Enlarge";
         expand.addEventListener("click", () => openLightbox(src, expand));
         vid.insertAdjacentElement("afterend", expand);
         // The video is the lightbox's only trigger, so it answers the keyboard too.
@@ -214,41 +204,39 @@ const mcpbUrl = "https://github.com/jfarcand/mirroir-mcp/releases/latest/downloa
     </script>
   </section>
 
-  <!-- Star banner -->
-  <a class="star-banner" href="https://github.com/jfarcand/mirroir-mcp" rel="noopener noreferrer">
-    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor">
-      <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
-    </svg>
-    <span>Like mirroir-mcp? <strong>Star us on GitHub</strong> &#9733;</span>
-  </a>
-
   <!-- Three modes -->
   <section id="why">
     <h2>Three ways to use it</h2>
     <div class="example-cards">
       <div class="example-card">
-        <p class="example-prompt">Your personal agent</p>
+        <h3 class="example-prompt">Your personal agent</h3>
         <p class="example-steps">Errands across the apps already signed in on your phone.</p>
         <p class="example-steps"><a href="#skills">What to ask it</a></p>
       </div>
       <div class="example-card">
-        <p class="example-prompt">Games</p>
-        <p class="example-steps">Turn-based and tap games, frame by frame. It beat Chess.com's strongest bot.</p>
+        <h3 class="example-prompt">Games</h3>
+        <p class="example-steps">Turn-based and tap games, frame by frame. With Stockfish picking, it beat Chess.com's strongest bot.</p>
         <p class="example-steps"><a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/games.md" rel="noopener noreferrer">Details on GitHub</a></p>
       </div>
       <div class="example-card">
-        <p class="example-prompt">Automation</p>
+        <h3 class="example-prompt">Automation</h3>
         <p class="example-steps">A flow that worked replays with no LLM, in CI, and flags drift.</p>
         <p class="example-steps"><a href="https://github.com/jfarcand/mirroir-mcp#the-framework" rel="noopener noreferrer">Details on GitHub</a></p>
       </div>
     </div>
-    <h3 class="compare-title">Reach the phone without MCP</h3>
+  </section>
+
+  <SkillBrowser />
+
+  <!-- Viewer -->
+  <section id="viewer">
+    <h2>Reach the phone without MCP</h2>
     <div class="viewer-block">
       <div class="viewer-copy">
-        <p>Not every client can connect to a phone over MCP. The viewer opens the same phone, live, to the ones that can't, from another computer, and you can watch any run as it happens.</p>
+        <p>The viewer opens the same phone, live, to clients that can't use MCP, and lets you watch any run as it happens.</p>
         <ul class="short-list">
-          <li><strong>Over VNC.</strong> mirroir speaks the standard VNC protocol (RFB 3.3 to 3.8), so a VNC client, such as a GitHub Actions job through a tunnel, can see and drive the phone. Tested with macOS Screen Sharing.</li>
-          <li><strong>In a browser.</strong> The viewer page streams the phone and takes clicks and keys, so a browser agent such as Claude in Chrome can work from the picture.</li>
+          <li><strong>Over VNC.</strong> A VNC client can see and drive the phone. Tested with macOS Screen Sharing.</li>
+          <li><strong>In a browser.</strong> The viewer page streams the phone and takes clicks and keys, for a browser agent such as Claude in Chrome.</li>
           <li><strong>Same rules.</strong> Input from either becomes the same tool calls as an agent's, under the same permissions.</li>
         </ul>
       </div>
@@ -263,7 +251,20 @@ const mcpbUrl = "https://github.com/jfarcand/mirroir-mcp/releases/latest/downloa
   <!-- How it works -->
   <section id="how-it-works">
     <h2>How it works</h2>
-    <Code code={pipeline} lang="text" theme="github-dark" />
+    <ol class="flow" aria-label="Driving the phone">
+      <li>your agent</li>
+      <li>MCP</li>
+      <li>mirroir</li>
+      <li>iPhone Mirroring</li>
+      <li>your iPhone</li>
+    </ol>
+    <ol class="flow" aria-label="From exploration to CI">
+      <li>explore</li>
+      <li>SKILL.md</li>
+      <li>compile</li>
+      <li>replay, no LLM</li>
+      <li>CI: pass, fail or <code>DRIFT</code></li>
+    </ol>
     <p>Your agent drives the phone through mirroir's tools. What it learns stays: an exploration becomes a skill, a skill compiles to a replay that needs no model, and the replay runs in CI on a Mac with the phone connected.</p>
     <ul class="short-list">
       <li><strong><a href={`${repoDocs}tools.md`} rel="noopener noreferrer">Tools.</a></strong> 47 MCP tools to tap, type, swipe, read the screen and listen.</li>
@@ -271,12 +272,90 @@ const mcpbUrl = "https://github.com/jfarcand/mirroir-mcp/releases/latest/downloa
       <li><strong><a href={`${repoDocs}compiled-skills.md`} rel="noopener noreferrer">Compiled replay.</a></strong> <code>mirroir test</code> replays a compiled skill with no AI in the loop.</li>
       <li><strong><a href={`${repoDocs}mirroir-run.md`} rel="noopener noreferrer">mirroir-run.</a></strong> One scenario across iPhone, browser and HTTP, with a <code>DRIFT</code> verdict.</li>
       <li><strong><a href={`${docs}#viewer`}>Live viewer.</a></strong> The phone over VNC and in a browser, for clients that can't use MCP, and to watch a run live.</li>
+      <li><strong><a href={`${repoDocs}public-mode.md`} rel="noopener noreferrer">Public mode.</a></strong> One HTTPS address that claude.ai and other remote clients connect to. You approve each one on the Mac.</li>
     </ul>
   </section>
+
+  <!-- Safety -->
+  <section id="safety">
+    <h2>Safety</h2>
+    <ul class="short-list">
+      <li><strong>Read-only by default.</strong> Tools that change anything stay hidden until you allow them.</li>
+      <li><strong>Block apps.</strong> List Wallet or your bank, and mirroir won't open them or tap their icons.</li>
+      <li><strong>Stop anytime.</strong> Quit iPhone Mirroring or lock the Mac.</li>
+    </ul>
+    <p><a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/security.md" rel="noopener noreferrer">Security model</a> &middot; <a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/faq.md" rel="noopener noreferrer">FAQ</a></p>
+  </section>
+
+  <!-- Coming: the relay -->
+  <section id="relay">
+    <h2>Coming in January: your phone, from anywhere</h2>
+    <p class="relay-lede">Think Tailscale, for your iPhone.</p>
+    <p>Use your iPhone from claude.ai or any MCP client, at home or on the road. Your Mac connects to relay.mirroir.dev and gets its own address: no router setup. A new client is approved with one command on the Mac.</p>
+    <figure class="relay-path">
+      <svg class="relay-path-wide" viewBox="0 0 720 150" role="img" aria-label="A client connects to relay.mirroir.dev, which passes the still-encrypted connection to your Mac, which drives the iPhone. Encryption runs from the client to the Mac.">
+        <defs>
+          <marker id="relay-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+          </marker>
+        </defs>
+        <g fill="none" stroke="currentColor" stroke-width="1.5">
+          <rect x="10" y="20" width="150" height="50" rx="8" />
+          <rect x="200" y="20" width="160" height="50" rx="8" stroke-dasharray="5 4" />
+          <rect x="400" y="20" width="150" height="50" rx="8" />
+          <rect x="590" y="20" width="120" height="50" rx="8" />
+          <line x1="160" y1="45" x2="198" y2="45" marker-end="url(#relay-arrow)" />
+          <line x1="360" y1="45" x2="398" y2="45" marker-end="url(#relay-arrow)" />
+          <line x1="550" y1="45" x2="588" y2="45" marker-end="url(#relay-arrow)" />
+        </g>
+        <g fill="currentColor" font-size="14" text-anchor="middle">
+          <text x="85" y="50">Your MCP client</text>
+          <text x="280" y="50">relay.mirroir.dev</text>
+          <text x="475" y="50">Your Mac</text>
+          <text x="650" y="50">iPhone</text>
+        </g>
+        <line class="relay-sealed" x1="10" y1="100" x2="550" y2="100" stroke-width="4" stroke-linecap="round" />
+        <text class="relay-sealed-label" x="280" y="128" font-size="13" text-anchor="middle">Private from your client to your Mac.</text>
+      </svg>
+      <svg class="relay-path-narrow" viewBox="0 0 300 330" role="img" aria-label="A client connects to relay.mirroir.dev, which passes the still-private connection to your Mac, which drives the iPhone. The connection stays private from the client to the Mac.">
+        <defs>
+          <marker id="relay-arrow-narrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+          </marker>
+        </defs>
+        <g fill="none" stroke="currentColor" stroke-width="1.5">
+          <rect x="70" y="10" width="200" height="48" rx="8" />
+          <rect x="70" y="90" width="200" height="48" rx="8" stroke-dasharray="5 4" />
+          <rect x="70" y="170" width="200" height="48" rx="8" />
+          <rect x="70" y="250" width="200" height="48" rx="8" />
+          <line x1="170" y1="58" x2="170" y2="88" marker-end="url(#relay-arrow-narrow)" />
+          <line x1="170" y1="138" x2="170" y2="168" marker-end="url(#relay-arrow-narrow)" />
+          <line x1="170" y1="218" x2="170" y2="248" marker-end="url(#relay-arrow-narrow)" />
+        </g>
+        <g fill="currentColor" font-size="17" text-anchor="middle">
+          <text x="170" y="40">Your MCP client</text>
+          <text x="170" y="120">relay.mirroir.dev</text>
+          <text x="170" y="200">Your Mac</text>
+          <text x="170" y="280">iPhone</text>
+        </g>
+        <line class="relay-sealed" x1="40" y1="10" x2="40" y2="218" stroke-width="4" stroke-linecap="round" />
+        <text class="relay-sealed-label" x="150" y="324" font-size="15" text-anchor="middle">Private from your client to your Mac.</text>
+      </svg>
+    </figure>
+    <ul class="short-list">
+      <li><strong>Private by design.</strong> Your connection stays encrypted all the way to your Mac, which holds the keys and approves each client. The relay sees which Mac is online, the address of each client and when it connects, and how much passes; never what. <a href={`${import.meta.env.BASE_URL}relay/`}>How it works</a></li>
+      <li><strong>Free during the beta.</strong> Invite-only, opening in January 2027.</li>
+    </ul>
+    <div class="hero-cta">
+      <a class="btn-primary" href="https://relay.mirroir.dev/" rel="noopener noreferrer">Request access</a>
+    </div>
+    <p class="alt-install">Sign in with GitHub or Google. We'll let you in as places open.</p>
+  </section>
+
   <!-- Install -->
   <section id="install">
     <h2>Install <span class="version-badge">v{version}</span></h2>
-    <p class="alt-install">Paste this into your coding agent:</p>
+    <p class="alt-install">Needs macOS 15 or later and iPhone Mirroring. Paste this into your coding agent:</p>
     <div class="install-block">
       <code>{setupPrompt}</code>
       <button class="copy-btn" data-copy={setupPrompt}>Copy</button>
@@ -296,23 +375,21 @@ const mcpbUrl = "https://github.com/jfarcand/mirroir-mcp/releases/latest/downloa
     </div>
     <p class="alt-install">Claude Desktop: download the extension and double-click it.</p>
     <div class="hero-cta">
-      <a class="btn-primary" href={mcpbUrl} download>Download mirroir-mcp.mcpb</a>
+      <a class="btn-secondary" href={mcpbUrl} download>Download mirroir-mcp.mcpb</a>
     </div>
     <p class="alt-install">
       Claude Code plugin, Hermes Agent: <a href={`${docs}#install`}>every install option</a>.
     </p>
   </section>
 
-  <!-- Safety -->
-  <section>
-    <h2>Safety</h2>
-    <ul class="short-list">
-      <li><strong>Read-only by default.</strong> Tools that change anything stay hidden until you allow them.</li>
-      <li><strong>Block apps.</strong> List Wallet or your bank, and mirroir won't open them or tap their icons.</li>
-      <li><strong>Stop anytime.</strong> Quit iPhone Mirroring or lock the Mac.</li>
-    </ul>
-    <p><a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/security.md" rel="noopener noreferrer">Security model</a> &middot; <a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/faq.md" rel="noopener noreferrer">FAQ</a></p>
-  </section>
+  <!-- Star banner -->
+  <a class="star-banner" href="https://github.com/jfarcand/mirroir-mcp" rel="noopener noreferrer">
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor">
+      <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/>
+    </svg>
+    <span>Like mirroir-mcp? <strong>Star us on GitHub</strong></span>
+  </a>
+
 
   <!-- Carousel initialization -->
   <script>
@@ -362,6 +439,8 @@ const mcpbUrl = "https://github.com/jfarcand/mirroir-mcp/releases/latest/downloa
         nextBtn.disabled = currentIndex === slides.length - 1;
         dotsContainer.querySelectorAll(".carousel-dot").forEach((dot, i) => {
           dot.classList.toggle("active", i === currentIndex);
+          if (i === currentIndex) dot.setAttribute("aria-current", "true");
+          else dot.removeAttribute("aria-current");
         });
       }
 

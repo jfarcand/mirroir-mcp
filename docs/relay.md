@@ -4,13 +4,13 @@
 
 The relay forwards TLS as it is. The certificate and its private key, the OAuth sign-in, the approval of each application and the phone's screen stay on your Mac, and the relay sees encrypted bytes, the hostname a client asked for, and which connections signed in ([What to know](#what-to-know)). Everything [public mode](public-mode.md) says about OAuth, approval and `permissions.json` applies unchanged.
 
-**No public relay runs today.** A hosted relay at relay.mirroir.dev opens as a free, invite-only beta in January 2027. Like any relay, it forwards each client's TLS connection as it is: the certificate and its key, the OAuth sign-in and the phone stay on your Mac, so the relay cannot read the traffic. This page covers the Mac side, which ships in mirroir-mcp.
+A hosted relay runs at relay.mirroir.dev as a free, invite-only beta. Like any relay, it forwards each client's TLS connection as it is: the certificate and its key, the OAuth sign-in and the phone stay on your Mac, so the relay cannot read the traffic. This page covers the Mac side, which ships in mirroir-mcp.
 
-**Status: the Mac side is built and unit-tested against the relay's wire specification. On macOS 27 the tunnel has run against a relay on the internet: enrolment with a token, an OAuth token, and MCP calls that read, opened an app and tapped on a real iPhone, before approval moved to the Mac (it used an owner key, which this version no longer has). Pairing with an account is tested against a scripted relay only, and approval (the Mac shows a code, the browser that asked types it) by unit tests only; neither has run against a relay, a real browser or claude.ai. The viewer through a relay, the launchd agent with `--relay` and macOS 26 have not been measured.**
+**Status: the Mac side is built and unit-tested against the relay's wire specification. On macOS 27 the tunnel has run against a relay on the internet: enrolment with a token, an OAuth token, and MCP calls that read, opened an app and tapped on a real iPhone, before approval moved to the Mac (it used an owner key, which this version no longer has). Pairing with an account has run once against relay.mirroir.dev, on macOS 27 (2026-12-16). Approval (the Mac shows a code, the browser that asked types it) is tested by unit tests only; it has not run against a relay, a real browser or claude.ai. The viewer through a relay, the launchd agent with `--relay` and macOS 26 have not been measured.**
 
 ## What you need
 
-- A relay and its URL, and either an account on it or a one-time enrolment token from its operator.
+- A relay and its URL, and either an account on it or a one-time enrolment token from its operator. An account holds a limited number of Macs (10 unless the operator sets another); past it, enrolment is refused. Revoke a Mac to free a place.
 - A certificate on your Mac for the hostname the relay assigns you, in the same files public mode uses (`~/.mirroir-mcp/tls/`). `serve --relay --acme-agree-tos` obtains and renews it by itself ([Certificate](#certificate)); otherwise you put it there. The relay never holds it or its key.
 - Nothing else: the device key is made in the Secure Enclave when the Mac has one, otherwise in software, and is kept in `~/.mirroir-mcp/relay/` in a file only you can read. With a Secure Enclave the file is useless on another Mac.
 
@@ -22,7 +22,7 @@ The relay forwards TLS as it is. The certificate and its private key, the OAuth 
 mirroir-mcp relay enroll --relay https://relay.example
 ```
 
-The command shows an address on the relay, a code and a fingerprint. Open the address, sign in, type the code, and check that the page shows the same fingerprint. The command then shows the account the relay names and asks you to type `yes`. The relay supplies that name; your Mac cannot check it.
+The command shows an address on the relay, a code and a fingerprint. Open the address, sign in, type the code, and check that the page shows the same fingerprint. Without an invitation, your first sign-in asks for access, and the page says you are on the list. Once the operator approves, sign in again within 30 days. The command then shows the account the relay names and asks you to type `yes`. The relay supplies that name; your Mac cannot check it.
 
 If the relay is busy the command waits and tries again; the code stays good. If the Mac sleeps meanwhile the code may run out: run the command again. The command opens no link, and shows nothing if the address is not on the relay you named. It needs a terminal and a relay on port 443. A Mac that is already enrolled does not pair again. A relay without accounts says so: use a token.
 

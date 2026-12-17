@@ -1,0 +1,155 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import "../../styles/global.css";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+
+// Build-time data files resolve from the project root (process.cwd() is the website/ dir).
+const serverJson = JSON.parse(readFileSync(resolve(process.cwd(), "../server.json"), "utf-8"));
+const version = serverJson.version;
+
+const base = import.meta.env.BASE_URL;
+const termsPath = `${base}relay/terms/`;
+const licenseUrl = "https://github.com/jfarcand/mirroir-mcp/blob/main/LICENSE";
+const contact = "jfarcand@async-io.org";
+---
+
+<Layout
+  title="mirroir relay privacy policy"
+  description="What the mirroir relay at relay.mirroir.dev collects, how long it keeps it, who it shares it with, and your rights."
+  softwareVersion={version}
+>
+  <header class="page-header">
+    <h1>mirroir relay privacy policy</h1>
+    <p class="subtitle">Effective <time datetime="2026-12-17">2026-12-17</time></p>
+  </header>
+
+  <main id="main" class="legal">
+  <nav class="legal-toc" aria-label="On this page">
+    <ul>
+      <li><a href="#collect">What we collect</a></li>
+      <li><a href="#see">What the relay can and cannot see</a></li>
+      <li><a href="#cookies">Cookies</a></li>
+      <li><a href="#keep">How long we keep it</a></li>
+      <li><a href="#share">Who we share it with</a></li>
+      <li><a href="#rights">Your rights</a></li>
+      <li><a href="#security">Security</a></li>
+      <li><a href="#contact">Changes and contact</a></li>
+    </ul>
+  </nav>
+  <section id="scope">
+    <p>
+      This policy covers the hosted relay at <code>relay.mirroir.dev</code>, run by Async-IO
+      (async-io.live). It does not cover the open-source mirroir-mcp software. That software is
+      governed by its <a href={licenseUrl} rel="noopener noreferrer">Apache License 2.0</a>.
+      See also the <a href={termsPath}>relay terms</a>.
+    </p>
+  </section>
+
+  <section id="collect">
+    <h2>What we collect</h2>
+    <ul>
+      <li><strong>Sign-in.</strong> You sign in with GitHub or Google. We never see your password. We keep the provider, your user id there, your GitHub username, and your email if the provider verified it. We ask GitHub for <code>user:email</code> and Google for <code>openid email</code>. We use this data to sign you in, to decide on a request to join, to tell the operator about a new request or account, and to e-mail you about your account or the beta. We never store the provider's tokens.</li>
+      <li><strong>Access requests.</strong> If you sign in without an invitation, we keep a request to join: the provider, your user id there, your GitHub username and verified email, and when you asked.</li>
+      <li><strong>Invitations.</strong> The email or provider user id an invitation is for. We send no email.</li>
+      <li><strong>Sessions.</strong> Your IP address and the first 200 characters of your browser's user agent at sign-in. Also when the session started and was last used.</li>
+      <li><strong>Macs.</strong> A random label (the Mac's hostname), its public key, the name the Mac reports at pairing, and dates. For each pairing, the IP addresses that started and approved it.</li>
+      <li><strong>Usage.</strong> Per Mac and per day: time connected, connections, and bytes each way. No IP addresses.</li>
+      <li><strong>Security log.</strong> Sign-ins, pairings, connections, refusals and account changes, with time, IP address and ids. Never passwords, tokens, cookies, or forwarded bytes.</li>
+      <li><strong>Application logs.</strong> Time, kind of request, result, IP address and ids. Never an email, username or Mac name.</li>
+    </ul>
+    <p>We do not sell your data or use it for advertising.</p>
+  </section>
+
+  <section id="see">
+    <h2>What the relay can and cannot see</h2>
+    <p>
+      Traffic to your Mac is encrypted end to end. TLS ends on your Mac. The relay forwards bytes
+      it cannot decrypt. It sees the hostname, the client's IP address, and the timing and size of
+      each connection. It cannot see your iPhone's screen, your MCP traffic, or the live viewer.
+    </p>
+    <p>
+      One limit: the relay routes each Mac's hostname, so its operator, or anyone who steals a
+      Mac's relay key, could get a certificate for it and intercept traffic. That would show in
+      public Certificate Transparency logs.
+      To rule it out, run your own relay on your own domain.
+    </p>
+  </section>
+
+  <section id="cookies">
+    <h2>Cookies</h2>
+    <p>
+      The relay sets two cookies, both for sign-in: <code>__Host-mr_session</code> (30 days) and
+      <code>__Host-mr_login</code> (10 minutes). Its pages run no scripts and use no analytics or
+      tracking. This page is on mirroir.dev, a separate site on GitHub Pages that uses Cloudflare
+      Web Analytics.
+    </p>
+  </section>
+
+  <section id="keep">
+    <h2>How long we keep it</h2>
+    <table class="legal-table">
+      <caption class="visually-hidden">How long the relay keeps each kind of data</caption>
+      <thead>
+        <tr><th scope="col">Data</th><th scope="col">Kept</th></tr>
+      </thead>
+      <tbody>
+        <tr><th scope="row">Account, identities, email</th><td>Until you remove them or delete the account</td></tr>
+        <tr><th scope="row">Sessions</th><td>End after 30 days, or 7 days idle. Deleted 30 days after you sign out, and at most 60 days after sign-in</td></tr>
+        <tr><th scope="row">Access requests</th><td>Until you sign up, or we decide. A declined request keeps only the provider and your user id there, so it stays declined. Email us to remove it.</td></tr>
+        <tr><th scope="row">Invitations</th><td>Until we remove an unused one, or the account is deleted</td></tr>
+        <tr><th scope="row">Security log</th><td>At most 90 days</td></tr>
+        <tr><th scope="row">Application logs</th><td>7 days at our host</td></tr>
+        <tr><th scope="row">Usage counts</th><td>At most 400 days</td></tr>
+        <tr><th scope="row">Revoked Macs</th><td>The 20 most recent per account; older ones deleted a day after revocation, and never sooner than 7 days after pairing</td></tr>
+        <tr><th scope="row">Backups</th><td>Daily snapshots, kept 5 days</td></tr>
+      </tbody>
+    </table>
+    <p>
+      When your account is deleted, your identities, email, sessions, pairings, invitations and Mac
+      names go at once. An empty account record with no personal data stays.
+      Your Macs are revoked. Revoked Mac records, usage counts, security log lines and backups
+      then expire as above.
+    </p>
+  </section>
+
+  <section id="share">
+    <h2>Who we share it with</h2>
+    <ul>
+      <li><strong>Fly.io</strong> hosts the relay and its data in Toronto, Canada.</li>
+      <li><strong>GitHub</strong> and <strong>Google</strong> handle sign-in, under their own policies, in the United States.</li>
+      <li><strong>Let's Encrypt</strong> issues the relay's certificate. With <code>--acme-agree-tos</code>, your Mac gets its own certificate from Let's Encrypt. The relay never holds it or its key.</li>
+      <li><strong>Slack</strong> carries the operator's notices, under its own policy. A request to join or a new account sends your provider, GitHub username and verified email. A Mac's first pairing sends its hostname.</li>
+    </ul>
+    <p>
+      Public certificates appear in Certificate Transparency logs, so Mac hostnames are public.
+      A hostname is a random label. It contains no name or email.
+    </p>
+  </section>
+
+  <section id="rights">
+    <h2>Your rights</h2>
+    <p>
+      On the relay's Devices page you can rename and revoke Macs and sign out. Email us to access,
+      copy, correct or delete your data, Slack notices included, or to delete your account. This
+      also works without an account, for example after a request to join. You can also complain
+      to your data protection authority.
+    </p>
+  </section>
+
+  <section id="security">
+    <h2>Security</h2>
+    <p>
+      All connections use TLS. Session ids and enrolment tokens are stored only as hashes.
+      Passwords and provider tokens are never stored.
+    </p>
+  </section>
+
+  <section id="contact">
+    <h2>Changes and contact</h2>
+    <p>
+      We post changes here with a new date. Contact: <a href={`mailto:${contact}`}>{contact}</a>
+    </p>
+  </section>
+  </main>
+</Layout>

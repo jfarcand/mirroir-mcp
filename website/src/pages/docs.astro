@@ -128,17 +128,18 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
     <ul class="page-toc">
       <li><a href="#install">Install</a></li>
       <li><a href="#tools">Tools</a></li>
+      <li><a href="#serve">Remote agents</a></li>
+      <li><a href="#viewer">Viewer</a></li>
       <li><a href="#skills">Skills</a></li>
       <li><a href="#testing">Testing</a></li>
-      <li><a href="#compare">At a glance</a></li>
-      <li><a href="#serve">Serve</a></li>
-      <li><a href="#viewer">Viewer</a></li>
+      <li><a href="#app-md">APP.md</a></li>
+      <li><a href="#compare">Does and doesn't</a></li>
       <li><a href="#mirroir-run">mirroir-run</a></li>
       <li><a href="#more">More docs</a></li>
     </ul>
   </header>
 
-  <main>
+  <main id="main">
   <!-- Install -->
   <section id="install">
     <h2>Install <span class="version-badge">v{version}</span></h2>
@@ -278,6 +279,7 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
     <pre class="snippet"><code>{installAgentSnippet}</code></pre>
     <p>From the other machine, forward the port and point the client at the forward:</p>
     <pre class="snippet"><code>{forwardSnippet}</code></pre>
+    <p>Or use the <a href={`${import.meta.env.BASE_URL}relay/`}>mirroir relay</a>: your Mac dials out, so there is no port to forward.</p>
     <p>
       Whoever holds the token controls the phone, within what <code>permissions.json</code> allows. Read <a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/security.md" rel="noopener noreferrer">Security</a> first; options, grants and removal are in <a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/cli.md#serve" rel="noopener noreferrer"><code>docs/cli.md</code></a>.
     </p>
@@ -295,7 +297,7 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
     <p>
       <strong>VNC:</strong> <code>serve --viewer</code> also serves the phone as a VNC server (RFB 3.3 to 3.8) on port 5901. macOS Screen Sharing connects at <code>vnc://127.0.0.1:5901</code>, with the password in <code>~/.mirroir-mcp/viewer-password</code>. The browser page gets H.264 video (JPEG where the browser can't decode it); VNC apps get the changed areas of the screen.
     </p>
-    <img src={`${import.meta.env.BASE_URL}viewer-architecture.svg`} alt="From another machine, a VNC client, a browser tab and an MCP client over Streamable HTTP reach mirroir serve on the host Mac. One screen capture feeds every viewer; viewer input and the agent's tool calls enter the same serial job loop before reaching iPhone Mirroring." width="1080" height="420" style="max-width:100%;height:auto" />
+    <a class="figure-link" href={`${import.meta.env.BASE_URL}viewer-architecture.svg`} aria-label="Open the viewer diagram at full size"><img src={`${import.meta.env.BASE_URL}viewer-architecture.svg`} alt="From another machine, a VNC client, a browser tab and an MCP client over Streamable HTTP reach mirroir serve on the host Mac. One screen capture feeds every viewer; viewer input and the agent's tool calls enter the same serial job loop before reaching iPhone Mirroring." width="1080" height="420" /></a>
     <p>From another Mac, forward both ports over SSH, then open <code>http://localhost:8766/</code> or <code>vnc://localhost:5901</code>:</p>
     <pre class="snippet"><code>ssh -N -L 8766:127.0.0.1:8766 -L 5901:127.0.0.1:5901 you@your-mac</code></pre>
     <p>
@@ -350,9 +352,8 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
       <strong>mirroir-run</strong> replays the same scenarios beyond the iPhone: web pages through Playwright (Chromium, Firefox, WebKit), processes and HTTP natively, and iOS blocks through <code>mirroir-mcp</code>. One YAML file can drive a browser and a phone and check that they show the same thing &mdash; and its web, process, and HTTP steps run on Linux CI.
     </p>
 
-    <div class="pipeline-grid">
+    <div class="pipeline-grid command-grid">
       <div class="pipeline-step">
-        <div class="pipeline-icon">1</div>
         <h3>Validate</h3>
         <p>Check a scenario against the grammar before anything runs.</p>
         <div class="pipeline-cmd">
@@ -360,7 +361,6 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
         </div>
       </div>
       <div class="pipeline-step">
-        <div class="pipeline-icon">2</div>
         <h3>Compile</h3>
         <p>Write the Playwright spec without running it, for review.</p>
         <div class="pipeline-cmd">
@@ -368,7 +368,6 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
         </div>
       </div>
       <div class="pipeline-step">
-        <div class="pipeline-icon">3</div>
         <h3>Run</h3>
         <p>Run one scenario: web in Playwright, iOS through <code>mirroir-mcp</code>.</p>
         <div class="pipeline-cmd">
@@ -376,7 +375,6 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
         </div>
       </div>
       <div class="pipeline-step">
-        <div class="pipeline-icon">4</div>
         <h3>Sample</h3>
         <p>Boot once, run several scenarios, aggregate the verdicts.</p>
         <div class="pipeline-cmd">
@@ -384,7 +382,6 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
         </div>
       </div>
       <div class="pipeline-step">
-        <div class="pipeline-icon">5</div>
         <h3>Diff</h3>
         <p>Compare two text outputs for drift, exit-coded for CI.</p>
         <div class="pipeline-cmd">
