@@ -75,7 +75,7 @@ fn panel_title_names_the_host_cut_in_a_narrow_window() -> TestResult {
 fn panel_keys_shorten_in_a_narrow_window() -> TestResult {
     let wide = screen_text(&drawn(panel(), 80, 24, TRUECOLOR)?);
     assert!(
-        wide.contains("↑↓ select   enter details   x refuse   c copy address   q quit"),
+        wide.contains("↑↓ select   enter details   x refuse   c copy connector address   q quit"),
         "{wide}"
     );
     let narrow = screen_text(&drawn(panel(), 60, 16, TRUECOLOR)?);

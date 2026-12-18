@@ -346,7 +346,7 @@ pub fn keys(view: &View) -> Vec<KeyHint> {
         keys.push(KeyHint::new("x", "refuse", "refuse"));
     }
     if state.mcp_url.is_some() {
-        keys.push(KeyHint::new("c", "copy address", "copy"));
+        keys.push(KeyHint::new("c", "copy connector address", "copy"));
     }
     keys.push(KeyHint::new("q", "quit", "quit"));
     keys
