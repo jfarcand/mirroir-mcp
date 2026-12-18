@@ -70,9 +70,9 @@ final class CertificateWatcher: @unchecked Sendable {
         self.onAlarm = onAlarm
     }
 
-    /// Check shortly after now, then about every hour, until `stop`.
+    /// Check at a random minute within the next hour, then about every hour, until `stop`.
     func start() {
-        schedule(after: CertificateWatchPolicy.firstCheckDelay + random(CertificateWatchPolicy.jitter))
+        schedule(after: CertificateWatchPolicy.firstCheckDelay + random(CertificateWatchPolicy.firstCheckSpread))
     }
 
     func stop() {

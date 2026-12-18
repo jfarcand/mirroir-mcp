@@ -194,4 +194,12 @@ final class RelayTrustCertificateTests: XCTestCase {
         XCTAssertEqual(configuration.timeoutIntervalForResource, CertSpotterClient.resourceTimeout)
         XCTAssertLessThan(CertSpotterClient.resourceTimeout, CertificateWatchPolicy.checkInterval)
     }
+
+    /// SSLMate asked for a User-Agent that says how to reach the project.
+    func testARequestToCertSpotterSaysWhoAsksAndHowToReachThem() {
+        let agent = CertSpotterClient.configuration().httpAdditionalHeaders?["User-Agent"] as? String
+        XCTAssertEqual(agent, CertSpotterClient.userAgent)
+        XCTAssertTrue(CertSpotterClient.userAgent.contains("https://mirroir.dev/"))
+        XCTAssertTrue(CertSpotterClient.userAgent.contains(MirroirVersion.current))
+    }
 }

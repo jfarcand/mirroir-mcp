@@ -100,6 +100,27 @@ final class CertificateWatcherTests: XCTestCase {
                                   log: { _ in }, onAlarm: { alarms.add($0) })
     }
 
+    /// SSLMate asked that Macs not all check at the same minute: the first check is drawn over a whole hour.
+    func testTheFirstCheckIsDrawnOverTheWholeHour() {
+        let drawn = RangeBox()
+        let log = ScriptedCertificateLog { _, _ in CertificateLogResponse(status: 200, headers: [:], body: Data("[]".utf8)) }
+        let watcher = CertificateWatcher(hostname: hostname, fetcher: log, paths: paths,
+                                         random: { drawn.add($0); return $0.lowerBound }, log: { _ in }, onAlarm: { _ in })
+        watcher.start()
+        watcher.stop()
+        XCTAssertEqual(drawn.ranges.first, CertificateWatchPolicy.firstCheckSpread)
+        XCTAssertEqual(CertificateWatchPolicy.firstCheckSpread.upperBound - CertificateWatchPolicy.firstCheckSpread.lowerBound,
+                       CertificateWatchPolicy.checkInterval)
+    }
+
+    /// The ranges a watcher drew its delays from.
+    final class RangeBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var kept: [ClosedRange<TimeInterval>] = []
+        func add(_ range: ClosedRange<TimeInterval>) { lock.withLock { kept.append(range) } }
+        var ranges: [ClosedRange<TimeInterval>] { lock.withLock { kept } }
+    }
+
     /// The alarms a watcher raised.
     final class AlarmBox: @unchecked Sendable {
         private let lock = NSLock()

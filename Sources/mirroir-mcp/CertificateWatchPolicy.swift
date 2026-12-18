@@ -105,8 +105,11 @@ enum CertificateWatchPolicy {
 
     /// Seconds between two checks.
     static let checkInterval: TimeInterval = 3_600
-    /// The first check goes out this long after serve starts, once the tunnel has had time to come up.
+    /// The first check goes out at least this long after serve starts, once the tunnel has had time to come up.
     static let firstCheckDelay: TimeInterval = 60
+    /// The first check is put off by a draw from this range, so each Mac checks at its own minute of the hour,
+    /// as SSLMate asks, even when many Macs start together after a release.
+    static let firstCheckSpread: ClosedRange<TimeInterval> = 0...checkInterval
     /// Every wait is lengthened by a draw from this range, so Macs behind one address do not ask together.
     static let jitter: ClosedRange<TimeInterval> = 0...300
     /// The longest Retry-After honoured; a longer one is read as this.

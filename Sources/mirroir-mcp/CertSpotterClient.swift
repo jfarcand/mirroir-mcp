@@ -28,8 +28,8 @@ final class CertSpotterClient: CertificateLogFetching, @unchecked Sendable {
     static let requestTimeout: TimeInterval = 30
     /// Seconds one request may take in all, so a reply that trickles in never holds the watch up.
     static let resourceTimeout: TimeInterval = 60
-    /// What the client calls itself.
-    static let userAgent = "mirroir-mcp-certificate-watch"
+    /// What the client calls itself, with where to reach the project, as SSLMate asks.
+    static let userAgent = "mirroir-mcp/\(MirroirVersion.current) certificate-watch (+https://mirroir.dev/)"
 
     private let apiKey: String
     private let session: URLSession
