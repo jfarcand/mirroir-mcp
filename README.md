@@ -65,9 +65,9 @@ Other clients (Claude Desktop, OpenClaw, Hermes Agent, VS Code): [Install](docs/
 
 ## Coming in January: your iPhone, from anywhere
 
-Use your iPhone from claude.ai or any MCP client, away from your Mac. Your Mac connects out to relay.mirroir.dev, so there is no port to open, and the connection stays encrypted from your client to your Mac: the relay can't read it. Free during the beta, opening in January 2027 to people on the waitlist.
+Use your iPhone from any MCP client, away from your Mac. No port to open, and the relay can't read your traffic. Free beta, opening in January 2027.
 
-**[Join the waitlist](https://relay.mirroir.dev/)** (sign in with GitHub or Google) · [How it works](https://mirroir.dev/relay/?utm_source=github&utm_medium=readme&utm_campaign=relay) · [Setup guide](docs/relay.md)
+**[Join the waitlist](https://relay.mirroir.dev/)** (sign in with GitHub or Google; we'll e-mail you when you're in) · [How it works](https://mirroir.dev/relay/?utm_source=github&utm_medium=readme&utm_campaign=relay) · [Setup guide](docs/relay.md)
 
 ## How it works
 

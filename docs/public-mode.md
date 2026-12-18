@@ -17,7 +17,7 @@ claude.ai connects from Anthropic's cloud, not from your browser or phone, so th
 - **Port 443, with no port in the URL.** claude.ai does not connect to `https://host:8443/mcp`.
 - **A public IPv4 address.** The host name needs an `A` record, and every address it resolves to must be public. A host with only IPv6 addresses cannot be reached.
 - **A certificate from a public authority.** Let's Encrypt works; a self-signed certificate does not.
-- **No carrier-grade NAT.** If your provider gives you no public IPv4 address, a direct connection cannot work; use the [SSH route](cli.md#serve), or a [relay](relay.md), which needs no inbound port (no public relay runs yet).
+- **No carrier-grade NAT.** If your provider gives you no public IPv4 address, a direct connection cannot work; use the [SSH route](cli.md#serve), or a [relay](relay.md), which needs no inbound port (relay.mirroir.dev opens in January 2027).
 
 ## Setup
 

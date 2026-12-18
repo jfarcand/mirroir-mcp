@@ -161,7 +161,7 @@ What to know before relying on it:
 
 #### Relay
 
-`mirroir-mcp relay enroll --relay <url>` pairs this Mac with your account on a relay (or enrols it with `--token-stdin`), and `mirroir-mcp relay status` shows the hostname it was assigned; `serve --relay` then holds the tunnel. With `--acme-agree-tos`, `serve` obtains and renews the hostname's certificate itself. The relay forwards TLS as it is, so the certificate, OAuth and the phone stay on the Mac. No public relay runs today; a hosted one opens as a free, invite-only beta in January 2027. See [Relay](relay.md).
+`mirroir-mcp relay enroll --relay <url>` pairs this Mac with your account on a relay (or enrols it with `--token-stdin`), and `mirroir-mcp relay status` shows the hostname it was assigned; `serve --relay` then holds the tunnel. With `--acme-agree-tos`, `serve` obtains and renews the hostname's certificate itself. The relay forwards TLS as it is, so the certificate, OAuth and the phone stay on the Mac. A hosted relay, relay.mirroir.dev, opens as a free beta in January 2027 to people on its waitlist. See [Relay](relay.md).
 
 #### Live viewer
 
