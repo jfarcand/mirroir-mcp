@@ -184,6 +184,21 @@ final class RelayConsoleTests: XCTestCase {
         XCTAssertEqual(harness.read(\.installs), [], "opening the terms is not accepting them")
     }
 
+    func testAMacWithAnAllowedClientGoesFromStartToThePanel() {
+        let harness = enrolledHarness(ScriptedApprovalOpener([]))
+        harness.set {
+            $0.agentInstalled = false
+            $0.allowedRows = [.init(row: .init(client: "Claude", host: "claude.ai", since: "Dec 3"), grantID: "grant-claude")]
+        }
+        let display = ScriptedConsoleDisplay([
+            .when({ $0.screen == .terms && $0.terms != nil }, .acceptTerms),
+            .when({ $0.screen == .connect || $0.screen == .panel }, .quit),
+        ])
+
+        XCTAssertEqual(run(harness, display), 0)
+        XCTAssertEqual(display.screens.suffix(2), [.start, .panel], "an allowed client has no reason to ask again")
+    }
+
     func testRefuseSendsTheCodeOfItsRowAndRemoveRevokesTheGrantOfItsRow() throws {
         let claude = try ConsoleHarness.request("Claude", code: "K7QF-3WNA", redirect: "https://claude.ai/api/callback")
         let chatGPT = try ConsoleHarness.request("ChatGPT", code: "P2XM-8RDC", redirect: "https://chatgpt.com/cb")

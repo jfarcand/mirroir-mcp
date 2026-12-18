@@ -122,7 +122,6 @@ final class RelayConsole: @unchecked Sendable {
     var install = Install.notStarted
     var health: RelayAgentHealth.Report?
     var healthStarted = false
-    var allowedAtConnect = 0
     var frame = Frame()
     var stopped = false
 

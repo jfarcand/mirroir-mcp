@@ -56,9 +56,11 @@ extension RelayConsole {
                 startReadyAt = now
                 return
             }
-            if now - ready >= dependencies.stepDwell { enterConnect() }
+            guard now - ready >= dependencies.stepDwell else { return }
+            // A client already allowed has no reason to ask again, so Connect would wait for nothing.
+            if dependencies.allowed().isEmpty { enterConnect() } else { enterPanel() }
         case .connect:
-            if !listener.current.pending.isEmpty || dependencies.allowed().count > allowedAtConnect { phase = .panel }
+            if !listener.current.pending.isEmpty || !dependencies.allowed().isEmpty { phase = .panel }
         case .pairing, .terms, .panel:
             return
         }
@@ -105,7 +107,6 @@ extension RelayConsole {
 
     func enterConnect() {
         phase = .connect
-        allowedAtConnect = dependencies.allowed().count
         listener.start()
     }
 
