@@ -30,7 +30,7 @@ final class ACMEURLSessionTransport: ACMEHTTPTransporting, @unchecked Sendable {
     private let anchors: [Data]
     private let session: URLSession
 
-    /// - Parameter trustedCAFile: A PEM file of CA certificates trusted beside the system roots, or nil.
+    /// - Parameter trustedCAFile: A PEM file of CA certificates trusted instead of the system roots, or nil.
     /// - Throws: `RelayServerTrust.TrustError` or the file's read error.
     init(trustedCAFile: String?) throws {
         anchors = try RelayServerTrust.anchors(trustedCAFile: trustedCAFile)

@@ -13,14 +13,14 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: What ACME keeps on disk under ~/.mirroir-mcp/acme/: one P-256 account key per directory (0600), and a state file
+// ABOUTME: What ACME keeps on disk under ~/.mirroir-mcp/acme/: one Secure Enclave account key per directory (0600), and a state file
 // ABOUTME: with the attempt history, the last error and the next renewal, which `relay status` and doctor read.
 
 import CryptoKit
 import Foundation
 import HelperLib
 
-/// The account keys and the state of this Mac's certificate.
+/// Where the account keys and the state of this Mac's certificate live.
 enum ACMEStore {
 
     /// `~/.mirroir-mcp/acme`.
@@ -28,7 +28,11 @@ enum ACMEStore {
         PermissionPolicy.globalConfigDir + "/acme"
     }
 
-    static let accountKeyFileName = "account.key"
+    /// The account key's file: the Secure Enclave blob in base64, mode 0600.
+    static let accountKeyFileName = "account.enclave-key"
+    /// The PEM account key an earlier version kept; removed once the account of the Secure
+    /// Enclave key works.
+    static let legacyAccountKeyFileName = "account.key"
     static let stateFileName = "state.json"
     /// Hex characters of the directory URL's digest in its folder name.
     private static let digestPrefixLength = 12
@@ -40,28 +44,6 @@ enum ACMEStore {
             .map { String(format: "%02x", $0) }.joined().prefix(digestPrefixLength)
         let host = (directoryURL.host ?? "directory").filter { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" }
         return directory + "/" + host + "-" + digest
-    }
-
-    /// The account key for `directoryURL`, made and stored (mode 0600) the first time.
-    ///
-    /// - Throws: `ACMEError.storage` when the key file cannot be read, trusted or written.
-    static func accountKey(for directoryURL: URL, in directory: String) throws -> P256.Signing.PrivateKey {
-        let path = accountDirectory(for: directoryURL, in: directory) + "/" + accountKeyFileName
-        do {
-            let pem = try PrivateFile.load(path: path, minimumLength: 1)
-            guard let scalar = ECPrivateKeyDER.scalar(pem: pem), scalar.curve == .p256 else {
-                throw ACMEError.storage("\(path) is not a P-256 key")
-            }
-            return try P256.Signing.PrivateKey(rawRepresentation: scalar.bytes)
-        } catch PrivateFile.LoadError.missing {
-            let key = P256.Signing.PrivateKey()
-            try write(Data(key.pemRepresentation.utf8), to: path)
-            return key
-        } catch let error as ACMEError {
-            throw error
-        } catch {
-            throw ACMEError.storage(error.localizedDescription)
-        }
     }
 
     /// Replace `path` atomically with `data`, mode 0600.
@@ -85,6 +67,55 @@ enum ACMEStore {
         try write(Data(chainPEM.utf8), to: certificatePath)
     }
 }
+
+/// The account keys in this Mac's Secure Enclave, one per directory, each kept as a blob
+/// only this Mac can use in `<account directory>/account.enclave-key`. A directory whose
+/// account an earlier version made with a PEM key gets a new account with the new key:
+/// the PEM file is removed once that account works, and never read.
+struct ACMEAccountKeys: ACMEAccountKeyStoring {
+
+    /// `~/.mirroir-mcp/acme`, or another directory for tests.
+    let directory: String
+
+    /// Whether this Mac has a Secure Enclave to make the key in.
+    let enclaveAvailable: Bool
+
+    init(directory: String = ACMEStore.defaultDirectory, enclaveAvailable: Bool = SecureEnclaveKey.isAvailable) {
+        self.directory = directory
+        self.enclaveAvailable = enclaveAvailable
+    }
+
+    func path(for directoryURL: URL) -> String {
+        ACMEStore.accountDirectory(for: directoryURL, in: directory) + "/" + ACMEStore.accountKeyFileName
+    }
+
+    func accountKey(for directoryURL: URL) throws -> any ACMEAccountKey {
+        // Before any file is read or written: the key can only live in the Secure Enclave.
+        guard enclaveAvailable else { throw SecureEnclaveKey.KeyError.unavailableForCertificates }
+        let path = path(for: directoryURL)
+        do {
+            let text = try PrivateFile.load(path: path, minimumLength: 1)
+            guard let blob = Data(base64Encoded: text) else { throw ACMEError.storage("\(path) is not an account key") }
+            return try SecureEnclaveKey.load(blob)
+        } catch PrivateFile.LoadError.missing {
+            let key = try SecureEnclaveKey.make()
+            try ACMEStore.write(Data((key.dataRepresentation.base64EncodedString() + "\n").utf8), to: path)
+            return key
+        } catch let error as ACMEError {
+            throw error
+        } catch {
+            throw ACMEError.storage(error.localizedDescription)
+        }
+    }
+
+    func accountWorks(for directoryURL: URL) {
+        let legacy = ACMEStore.accountDirectory(for: directoryURL, in: directory) + "/"
+            + ACMEStore.legacyAccountKeyFileName
+        if unlink(legacy) == 0 { DebugLog.persist("acme", "removed the account key file an earlier version kept") }
+    }
+}
+
+extension SecureEnclave.P256.Signing.PrivateKey: ACMEAccountKey {}
 
 /// The certificate manager's last word, kept for `relay status` and doctor. It names hosts,
 /// dates and error summaries only: never a key, a token or a nonce.

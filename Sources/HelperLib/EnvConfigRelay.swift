@@ -29,7 +29,7 @@ extension EnvConfig {
     }
 
     /// A PEM file of CA certificates trusted for the relay's own certificate,
-    /// beside the system roots (`--relay-ca-file`). Empty trusts the system
+    /// instead of the system roots (`--relay-ca-file`). Empty trusts the system
     /// roots alone, or the file given at enrolment.
     public static var relayCAFile: String {
         (readString("relayCAFile", default: "") as NSString).expandingTildeInPath

@@ -93,6 +93,30 @@ final class TLSIdentityWatcherTests: XCTestCase {
         XCTAssertEqual(watch.check(), .unchanged, "the same files are not loaded twice")
     }
 
+    /// A renewal replaces the key and the chain one after the other. A look that falls between
+    /// the two sees a key and a certificate that do not belong together: nothing is handed over
+    /// until both are new, whichever of the two is replaced first.
+    func testAHalfInstalledRenewalIsNeverServed() throws {
+        for keyFirst in [true, false] {
+            try install(try chain())
+            let watch = watcher()
+            watch.start(serving: try served())
+            defer { watch.stop() }
+            reloaded.withLock { $0.removeAll() }
+            let renewal = try chain()
+            let newKey = try renewal.text("leaf.key")
+            let newChain = try renewal.text("fullchain.pem")
+            try ACMEStore.write(Data((keyFirst ? newKey : newChain).utf8), to: keyFirst ? key : certificate)
+            guard case .kept = watch.check() else { return XCTFail("a mismatched pair was served (key first: \(keyFirst))") }
+            XCTAssertTrue(reloaded.withLock { $0.isEmpty })
+            try ACMEStore.write(Data((keyFirst ? newChain : newKey).utf8), to: keyFirst ? certificate : key)
+            XCTAssertEqual(watch.check(), .reloaded, "the whole pair is served once both are in place")
+            let leaf = try TLSIdentityLoader.load(certificatePath: renewal.path("fullchain.pem"),
+                                                  keyPath: renewal.path("leaf.key")).leaf
+            XCTAssertEqual(reloaded.withLock { $0 }, [SecCertificateCopyData(leaf) as Data])
+        }
+    }
+
     func testABrokenRenewalKeepsTheServedIdentity() throws {
         try install(try chain())
         let watch = watcher()

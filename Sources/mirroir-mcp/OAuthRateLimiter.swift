@@ -13,16 +13,17 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Fixed-window request limits per OAuth endpoint and client address, IPv6 grouped by its /64 like one host.
+// ABOUTME: Fixed-window request limits per OAuth endpoint and client party: an IPv4 address, or an IPv6 /48 (one site).
 // ABOUTME: Bounded memory: past its address cap, ended windows are dropped first, then the oldest.
 
 import Darwin
 import Foundation
 import HelperLib
 
-/// Caps how often one address may call each OAuth endpoint, so the authorize
-/// page and the token endpoint cannot be hammered. One IPv6 host usually owns
-/// a whole /64, so its addresses share one count.
+/// Caps how often one party may call each OAuth endpoint, so the authorize
+/// page and the token endpoint cannot be hammered. A party is an IPv4
+/// address, or an IPv6 /48: a site is usually given a whole /48, so every
+/// /64 inside it shares one count.
 ///
 /// Session accumulator: all state is under `lock`; the clock is injected.
 final class OAuthRateLimiter: @unchecked Sendable {
@@ -54,8 +55,8 @@ final class OAuthRateLimiter: @unchecked Sendable {
         .register: TimingConstants.oauthRegisterRequestsPerWindow,
     ]
 
-    /// Bytes of an IPv6 address that name its network: the /64.
-    private static let ipv6PrefixBytes = 8
+    /// Bytes of an IPv6 address that name its party: the /48, one site.
+    private static let ipv6PrefixBytes = 6
 
     private struct Key: Hashable {
         let endpoint: Endpoint
@@ -103,8 +104,10 @@ final class OAuthRateLimiter: @unchecked Sendable {
         }
     }
 
-    /// The address a count is kept under: an IPv4 address as is (also when
-    /// written IPv4-mapped), an IPv6 address as its /64 prefix.
+    /// The party a count is kept under: an IPv4 address as is (also when
+    /// written IPv4-mapped), an IPv6 address as its /48 prefix. Every
+    /// per-client count of the OAuth endpoints, the approval desk and the
+    /// public listener's connection share is kept under it.
     static func addressKey(_ host: String) -> String {
         let bare = host.split(separator: "%", maxSplits: 1).first.map(String.init) ?? host
         var v4 = in_addr()
@@ -116,7 +119,7 @@ final class OAuthRateLimiter: @unchecked Sendable {
         if Array(bytes.prefix(12)) == mappedPrefix {
             return bytes.suffix(4).map(String.init).joined(separator: ".")
         }
-        return bytes.prefix(ipv6PrefixBytes).map { String(format: "%02x", $0) }.joined() + "::/64"
+        return bytes.prefix(ipv6PrefixBytes).map { String(format: "%02x", $0) }.joined() + "::/48"
     }
 
     /// Keep at most `maxAddresses` windows: ended ones go first, then the oldest.

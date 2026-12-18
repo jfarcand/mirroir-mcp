@@ -25,7 +25,8 @@ enum RelayCertificateStartup {
     /// The manager for `hostname`, writing the public listener's certificate files, whose
     /// challenge responder publishes its port in `routes`.
     ///
-    /// - Throws: the CA file's error, or `ACMEError.storage` for the account key.
+    /// - Throws: the CA file's error, `ACMEError.storage` for the account key, or
+    ///   `SecureEnclaveKey.KeyError.unavailableForCertificates` on a Mac without a Secure Enclave.
     static func manager(hostname: String, options: ACMECertificateManager.Options, publicOptions: PublicServe.Options,
                         routes: RelayStreamRoutes) throws -> ACMECertificateManager {
         let responder = ACMEChallengeResponder(onPort: { routes.setChallenge($0) })

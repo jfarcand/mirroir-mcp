@@ -134,13 +134,13 @@ enum RelayCommand {
                                 there, or with a one-time token from its operator. With no
                                 token it shows an address, a code and a fingerprint, and
                                 waits for you to approve them on the relay's site. Makes
-                                this Mac's device key (in the Secure Enclave when there is
-                                one), and stores the hostname the relay assigns in
+                                this Mac's device key in the Secure Enclave (Apple silicon
+                                or a T2 chip), and stores the hostname the relay assigns in
                                 \(RelayEnrolmentStore.defaultDirectory).
               \(tokenOption) <token>   The token. It ends up in your shell history; prefer:
               \(tokenStdinOption)     Read the token from standard input, or set \(tokenVariable).
               \(caFileOption) <path>   PEM certificates trusted for a relay whose certificate a
-                                private authority issued, beside the system roots.
+                                private authority issued, instead of the system roots.
               \(newKeyOption)         Enrol with a new device key: needed after this Mac was
                                 revoked. The old key is kept until the relay has accepted
                                 the new one.
@@ -230,6 +230,8 @@ enum RelayCommand {
         case .status:
             return try status(environment)
         case .enrol(let request):
+            // The device key can only be made in the Secure Enclave: a Mac without one stops here.
+            guard environment.keyStore.canCreateKeys else { throw SecureEnclaveKey.KeyError.unavailable }
             if isPairing(request.token, environment: environment) {
                 return try RelayEnrolPairing.enrol(request, environment: environment)
             }
@@ -313,7 +315,7 @@ enum RelayCommand {
         let key = try environment.keyStore.existingKey(.active)
         var keyLines: [String]
         if let key {
-            let place = (key as? StoredRelayDeviceKey)?.kind == .secureEnclave ? "Secure Enclave" : "a private file"
+            let place = key.isInSecureEnclave ? "Secure Enclave" : "a private file"
             keyLines = ["Device key: \(place), thumbprint \(RelayTunnelSignature.thumbprintText(of: key))"]
         } else {
             keyLines = ["Device key: none"]
@@ -333,6 +335,8 @@ enum RelayCommand {
         if let file = enrolment.trustedCAFile { lines.insert("Relay CA file: \(file)", at: 1) }
         if let key, RelayTunnelSignature.thumbprintText(of: key) != enrolment.keyThumbprint {
             lines.append("The device key is not the one that enrolled: enrol again.")
+        } else if let key, !key.isInSecureEnclave {
+            lines.append(environment.keyStore.keyReplacementAdvice(relayURL: enrolment.relayURL))
         }
         lines.append(RelayTunnelState.statusLine(in: environment.directory, now: environment.now()))
         let facts = RelayCertificateReport.facts(certificatePath: environment.certificatePath,

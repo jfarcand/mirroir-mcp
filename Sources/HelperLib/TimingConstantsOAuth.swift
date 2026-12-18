@@ -62,7 +62,7 @@ extension TimingConstants {
     public static let oauthRegisterRequestsPerWindow: Int = 10
 
     /// Self-registered clients no owner has authorized yet, kept at once for
-    /// one registrant address (an IPv4 address, an IPv6 /64); past it that
+    /// one registrant address (an IPv4 address, an IPv6 /48); past it that
     /// address's oldest waiting registration is forgotten to make room.
     public static let oauthMaxPendingRegistrationsPerAddress: Int = 16
 
@@ -113,11 +113,12 @@ extension TimingConstants {
     public static let oauthApprovalLifetimeSeconds: Int = 300
 
     /// Requests waiting for the owner's code at once.
-    public static let oauthApprovalMaxPending: Int = 5
+    public static let oauthApprovalMaxPending: Int = 16
 
-    /// Requests waiting at once from one address (an IPv4 address, an IPv6
-    /// /64); past it that address's next request is refused. A waiting
-    /// request is never replaced.
+    /// Requests waiting at once from one party (an IPv4 address, an IPv6
+    /// /48). When every place is taken, a party's newest second place may be
+    /// given to another party; a party's only place never is, so keeping the
+    /// owner out takes as many parties as there are places.
     public static let oauthApprovalMaxPendingPerAddress: Int = 2
 
     /// Wrong codes a request's page may send before the request is refused.
@@ -125,11 +126,27 @@ extension TimingConstants {
     /// these tries together with probability 5 / 20^8, about 2e-10.
     public static let oauthApprovalMaxWrongCodes: Int = 5
 
-    /// Wrong codes every request's page together may send in one wait: the
-    /// one that reaches it ends the wait, and every waiting request is
-    /// refused. It bounds guessing in one wait from any number of addresses:
-    /// 20 / 20^8, about 7.8e-10.
-    public static let oauthApprovalMaxWrongCodesPerWait: Int = 20
+    /// Wrong codes the pages of one party (an IPv4 address, an IPv6 /48) may
+    /// send in `oauthApprovalWrongCodeWindowSeconds`: the one that reaches it
+    /// refuses every request of that party, which opens none until the window
+    /// passes. Other parties' requests are not touched, so wrong codes never
+    /// end or block the owner's request.
+    ///
+    /// Guessing is bounded by it, by `oauthApprovalMaxWrongCodes` per request
+    /// and by the places. A code is one of 20^8 (about 2.6e10), so one party
+    /// succeeds with probability at most 10 / 20^8, about 3.9e-10, per ten
+    /// minutes, and P parties P times that: a thousand /48s or IPv4 addresses
+    /// guessing for a whole day (144 windows) reach about 5.6e-5. There is
+    /// deliberately no bound across all parties together: one would let a
+    /// few parties stop every new request, the owner's included.
+    public static let oauthApprovalMaxWrongCodesPerAddress: Int = 10
+
+    /// How long a party's wrong codes are remembered, in seconds.
+    public static let oauthApprovalWrongCodeWindowSeconds: Int = 600
+
+    /// Answers kept for their pages at once; past it the oldest is forgotten
+    /// and its page is told what a request that never existed is told.
+    public static let oauthApprovalMaxAnswered: Int = 256
 
     /// How long one `auth approve` waits for a request, in seconds.
     public static let oauthApprovalWaitSeconds: Int = 600

@@ -41,7 +41,7 @@ extension EnvConfig {
         readString("acmeContactEmail", default: "")
     }
 
-    /// A PEM file of CA certificates trusted for the ACME directory's own certificate, beside the
+    /// A PEM file of CA certificates trusted for the ACME directory's own certificate, instead of the
     /// system roots (`--acme-ca-file`), for a test authority such as Pebble. Empty trusts the system roots alone.
     public static var acmeCAFile: String {
         (readString("acmeCAFile", default: "") as NSString).expandingTildeInPath

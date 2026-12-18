@@ -13,22 +13,23 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: The authorization requests waiting for the owner's code: opened only while `auth approve` waits on the Mac.
+// ABOUTME: The authorization requests waiting for the owner's code, stored the same way whether or not `auth approve` waits.
 // ABOUTME: Only the local socket reads a code; a request's own browser approves it by sending that code back.
 
 import Foundation
 import HelperLib
 
 /// Where an authorization request waits between its page and the owner's
-/// terminal. A request is stored only while someone waits on the Mac, and
-/// gets a code when it is stored. The terminal shows the code; the owner
-/// types it on the request's page; the request is approved when the browser
-/// that opened it sends that code while the wait goes on. A request belongs
-/// to that browser: its page, its code's check and its answer are that
-/// browser's only, and no later request takes its place. A request dropped
-/// before it was approved answers its page as refused. Wrong codes are
-/// counted per request and across the whole wait: too many refuse the
-/// request, or end the wait.
+/// terminal. A request is stored, and gets a code, the same way whether or
+/// not someone waits on the Mac, so its page says nothing of the owner; a
+/// wait lists every request already stored. The terminal shows the code; the
+/// owner types it on the request's page; the request is approved when the
+/// browser that opened it sends that code while the wait goes on. A request
+/// belongs to that browser: its page, its code's check and its answer are
+/// that browser's only. The places are shared per client address
+/// (`ApprovalPlaces`). A request dropped before it was approved answers its
+/// page as refused. Wrong codes are counted per request and per client
+/// address: too many refuse the request, or every request of that address.
 ///
 /// Session accumulator: all state is under `lock`; the clock and the random
 /// bytes are injected. Log lines and the change hook run after the lock is
@@ -46,7 +47,7 @@ final class ApprovalDesk: @unchecked Sendable {
         fileprivate let desk: ApprovalDesk
 
         /// Store `request`, asked from `peer` by the browser that holds the
-        /// cookie value `browser`, if someone waits on the Mac.
+        /// cookie value `browser`, whether or not someone waits on the Mac.
         func open(_ request: OAuthAuthorizeEndpoint.Approved, peer: PeerAddress, browser: String) -> Opened {
             desk.open(request, peer: peer, browser: browser)
         }
@@ -70,10 +71,10 @@ final class ApprovalDesk: @unchecked Sendable {
     struct OwnerSide: Sendable {
         fileprivate let desk: ApprovalDesk
 
-        /// Begin a wait: from now on requests are stored.
+        /// Begin a wait: from now on a request's code approves it.
         func enter() -> Entered { desk.enter() }
 
-        /// End `waiter`'s wait and drop every waiting request.
+        /// End `waiter`'s wait. The waiting requests stay until their time runs out.
         func leave(_ waiter: WaiterID) { desk.leave(waiter) }
 
         /// The waiting requests, oldest first, each with its code.
@@ -90,8 +91,12 @@ final class ApprovalDesk: @unchecked Sendable {
     private struct Waiter {
         let id: WaiterID
         let enteredAt: TimeInterval
-        /// Codes every page sent in this wait that were not their request's code.
-        var wrongCodes = 0
+    }
+
+    /// Wrong codes the pages of one address sent since `since`.
+    private struct Tally {
+        var count = 0
+        let since: TimeInterval
     }
 
     private struct Pending {
@@ -130,6 +135,8 @@ final class ApprovalDesk: @unchecked Sendable {
     private var waiter: Waiter?
     private var waiters: UInt64 = 0
     private var pending: [Pending] = []
+    /// Wrong codes per address key, each forgotten after its window.
+    private var wrongCodes: [String: Tally] = [:]
     private var answered: [String: Answered] = [:]
     private var hook: (@Sendable (Change) -> Void)?
 
@@ -152,15 +159,25 @@ final class ApprovalDesk: @unchecked Sendable {
 
     private func open(_ request: OAuthAuthorizeEndpoint.Approved, peer: PeerAddress, browser: String) -> Opened {
         transact { current, effects in
-            guard waiter != nil else { return .nobodyWaiting }
             let key = OAuthRateLimiter.addressKey(peer.host)
-            let own = pending.filter { $0.addressKey == key }.count
-            // A waiting request is never replaced: whoever asks one too many
-            // is refused, and the request the owner is reading stays good.
-            guard own < TimingConstants.oauthApprovalMaxPendingPerAddress,
-                  pending.count < TimingConstants.oauthApprovalMaxPending else {
+            // An address that sent too many wrong codes opens nothing, and takes no one's place.
+            let decision = (wrongCodes[key]?.count ?? 0) >= TimingConstants.oauthApprovalMaxWrongCodesPerAddress
+                ? .refuse
+                : ApprovalPlaces.decide(newcomer: key,
+                                        holders: pending.map(\.addressKey),
+                                        total: TimingConstants.oauthApprovalMaxPending,
+                                        perAddress: TimingConstants.oauthApprovalMaxPendingPerAddress)
+            switch decision {
+            case .refuse:
                 effects.lines.append("approval: no place left for a request from \(peer.host)")
                 return .full
+            case .evict(let index):
+                let evicted = pending.remove(at: index)
+                record(evicted, approved: false, at: current)
+                effects.lines.append("approval: the request from \(evicted.address) gave its place "
+                    + "to one from \(peer.host)")
+            case .take:
+                break
             }
             let handle = OAuthSecret.base64URL(randomBytes(TimingConstants.oauthApprovalHandleBytes))
             pending.append(Pending(handle: handle, code: freshCode(), request: request,
@@ -197,23 +214,32 @@ final class ApprovalDesk: @unchecked Sendable {
             let waiting = pending[index]
             guard OAuthSecret.matches(presented: browser, storedHash: waiting.browserHash) else { return .gone }
             let code = ApprovalCode.normalized(typed, length: TimingConstants.oauthApprovalCodeLength)
+            // Only a code typed while the owner waits approves: a code is shown on the Mac during a wait alone.
             if let code, Self.same(waiting.code, code), let owner = waiter {
                 pending.remove(at: index)
                 record(waiting, approved: true, at: current)
                 effects.ended = .approved(owner.id, clientName: waiting.request.client.name,
-                                          address: waiting.address)
-                endWait(&effects, at: current, why: "client \(Self.printable(waiting.request.client.clientID)) approved "
-                    + "from its page, asked from \(waiting.address)")
+                                          nameIsVerified: waiting.request.nameIsVerified,
+                                          returnsTo: waiting.request.redirectHost, address: waiting.address)
+                endWait(&effects, at: current, refusing: true,
+                        why: "client \(Self.printable(waiting.request.client.clientID)) approved "
+                            + "from its page, asked from \(waiting.address)")
                 return .answered
             }
             pending[index].wrongCodes += 1
-            waiter?.wrongCodes += 1
-            // Fresh requests from fresh addresses bring fresh tries: the wait
-            // itself bounds them all.
-            if let owner = waiter, owner.wrongCodes >= TimingConstants.oauthApprovalMaxWrongCodesPerWait {
-                effects.ended = .tooManyWrongCodes(owner.id)
-                endWait(&effects, at: current, why: "\(owner.wrongCodes) wrong codes in this wait, "
-                    + "the last for the request from \(waiting.address); every waiting request refused")
+            // Fresh requests bring fresh tries: the address's own tally bounds them all,
+            // and reaching it touches no other address's request.
+            var tally = wrongCodes[waiting.addressKey] ?? Tally(since: current)
+            tally.count += 1
+            wrongCodes[waiting.addressKey] = tally
+            if tally.count >= TimingConstants.oauthApprovalMaxWrongCodesPerAddress {
+                let (refused, kept) = (pending.filter { $0.addressKey == waiting.addressKey },
+                                       pending.filter { $0.addressKey != waiting.addressKey })
+                refused.forEach { record($0, approved: false, at: current) }
+                pending = kept
+                effects.changed = true
+                effects.lines.append("approval: \(tally.count) wrong codes from \(waiting.address); "
+                    + "its \(refused.count) waiting requests refused")
                 return .answered
             }
             let left = TimingConstants.oauthApprovalMaxWrongCodes - pending[index].wrongCodes
@@ -246,7 +272,7 @@ final class ApprovalDesk: @unchecked Sendable {
     private func leave(_ id: WaiterID) {
         transact { current, effects in
             guard waiter?.id == id else { return }
-            endWait(&effects, at: current, why: "auth approve left")
+            endWait(&effects, at: current, refusing: false, why: "auth approve left")
         }
     }
 
@@ -262,7 +288,7 @@ final class ApprovalDesk: @unchecked Sendable {
         transact { current, effects in
             guard waiter?.id == id else { return .timeLimit }
             let count = pending.count
-            endWait(&effects, at: current, why: "\(count) waiting requests refused")
+            endWait(&effects, at: current, refusing: true, why: "\(count) waiting requests refused")
             return .refused(count: count)
         }
     }
@@ -275,8 +301,7 @@ final class ApprovalDesk: @unchecked Sendable {
 
     /// Run `body` under the lock, after everything that ran out of time is
     /// gone; then tell the hook and record its lines, outside the lock. How a
-    /// wait ended, by an approval or by wrong codes, is told instead of the
-    /// change of list it makes.
+    /// wait ended by an approval is told instead of the change of list it makes.
     private func transact<Value>(_ body: (TimeInterval, inout Effects) -> Value) -> Value {
         var effects = Effects()
         lock.lock()
@@ -297,8 +322,10 @@ final class ApprovalDesk: @unchecked Sendable {
     private func expire(at current: TimeInterval, _ effects: inout Effects) {
         if let waiting = waiter,
            current - waiting.enteredAt >= TimeInterval(TimingConstants.oauthApprovalWaitSeconds) {
-            endWait(&effects, at: current, why: "auth approve waited its whole time")
+            endWait(&effects, at: current, refusing: false, why: "auth approve waited its whole time")
         }
+        let window = TimeInterval(TimingConstants.oauthApprovalWrongCodeWindowSeconds)
+        wrongCodes = wrongCodes.filter { current - $0.value.since < window }
         let lifetime = TimeInterval(TimingConstants.oauthApprovalLifetimeSeconds)
         let (kept, expired) = (pending.filter { current - $0.openedAt < lifetime },
                                pending.filter { current - $0.openedAt >= lifetime })
@@ -317,10 +344,12 @@ final class ApprovalDesk: @unchecked Sendable {
         }
     }
 
-    /// Nobody is there to judge a request any more: each one that waited is refused.
-    private func endWait(_ effects: inout Effects, at current: TimeInterval, why: String) {
+    /// Nobody is there to judge a request any more. The owner's own answer,
+    /// an approval or `no`, refuses every request that waited; a wait that
+    /// stops by itself leaves them as they are, so no page can tell it stopped.
+    private func endWait(_ effects: inout Effects, at current: TimeInterval, refusing: Bool, why: String) {
         waiter = nil
-        if !pending.isEmpty {
+        if refusing, !pending.isEmpty {
             pending.forEach { record($0, approved: false, at: current) }
             pending = []
             effects.changed = true
@@ -332,6 +361,12 @@ final class ApprovalDesk: @unchecked Sendable {
     private func record(_ request: Pending, approved: Bool, at time: TimeInterval) {
         answered[request.handle] = Answered(request: request.request, browserHash: request.browserHash,
                                             approved: approved, at: time)
+        // Past the cap the oldest refusal is forgotten; an approval is kept
+        // until its page collects it or its time runs out, as no grant exists before.
+        if answered.count > TimingConstants.oauthApprovalMaxAnswered,
+           let oldest = answered.filter({ !$0.value.approved }).min(by: { $0.value.at < $1.value.at })?.key {
+            answered[oldest] = nil
+        }
     }
 
     /// A code no waiting request has.

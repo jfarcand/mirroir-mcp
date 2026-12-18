@@ -91,14 +91,14 @@ final class OAuthPendingQuotaTests: XCTestCase {
         XCTAssertTrue(isKnown(other), "another address's waiting client is kept")
     }
 
-    func testAnIPv6SlashSixtyFourIsOneAddress() throws {
+    func testAnIPv6SlashFortyEightIsOneParty() throws {
         var first: [String] = []
         for index in 0..<Self.perAddress {
-            first.append(try registered(from: PeerAddress(host: "2001:db8:1:2::\(index + 1)")))
+            first.append(try registered(from: PeerAddress(host: "2001:db8:1:\(index + 1)::1")))
             fixture.clock.advance(1)
         }
-        _ = try registered(from: PeerAddress(host: "2001:db8:1:2:ffff:ffff:ffff:ffff"))
-        XCTAssertFalse(isKnown(first[0]), "one /64 shares one share of the quota")
+        _ = try registered(from: PeerAddress(host: "2001:db8:1:ffff:ffff:ffff:ffff:ffff"))
+        XCTAssertFalse(isKnown(first[0]), "one /48 shares one share of the quota")
         XCTAssertTrue(first.dropFirst().allSatisfy(isKnown))
     }
 

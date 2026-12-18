@@ -27,6 +27,13 @@ final class InMemoryKeyStore: RelayDeviceKeyStoring, @unchecked Sendable {
     private var keys: [RelayKeySlot: InMemoryDeviceKey] = [:]
     private var log: [String] = []
 
+    /// False plays a Mac without a Secure Enclave.
+    let canCreateKeys: Bool
+
+    init(canCreateKeys: Bool = true) {
+        self.canCreateKeys = canCreateKeys
+    }
+
     var events: [String] { lock.withLock { log } }
     var current: InMemoryDeviceKey? { key(.active) }
     func key(_ slot: RelayKeySlot) -> InMemoryDeviceKey? { lock.withLock { keys[slot] } }

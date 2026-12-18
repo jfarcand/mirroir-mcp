@@ -99,6 +99,19 @@ final class PublicServe: @unchecked Sendable {
     }
 
     /// The viewer page's address, where its client is sent back after the owner approves.
+    /// What a connection to the public listener may hold before its request
+    /// is whole: anyone can open one and send nothing, or send it slowly.
+    static var connectionLimits: NetworkHTTPServer.ConnectionLimits {
+        var limits = NetworkHTTPServer.ConnectionLimits(
+            establish: TimeInterval(EnvConfig.servePublicHandshakeTimeoutSeconds),
+            idle: TimeInterval(EnvConfig.servePublicIdleTimeoutSeconds),
+            maxConnections: EnvConfig.servePublicMaxConnections,
+            maxPerAddress: EnvConfig.servePublicMaxConnectionsPerAddress)
+        limits.head = TimeInterval(EnvConfig.servePublicHeadTimeoutSeconds)
+        limits.minimumBodyRate = EnvConfig.servePublicMinimumBodyBytesPerSecond
+        return limits
+    }
+
     static func viewerPageURL(for publicURL: PublicURL) -> String {
         publicURL.origin + PublicListenerRouter.viewerPrefix + "/"
     }
@@ -158,14 +171,9 @@ final class PublicServe: @unchecked Sendable {
         }
         let routes = PublicRoutes(publicURL: options.publicURL, authorization: prepared.authorization, mcp: mcp,
                                   mcpReply: mcpReply(mcp), viewer: viewer)
-        let limits = NetworkHTTPServer.ConnectionLimits(
-            establish: TimeInterval(EnvConfig.servePublicHandshakeTimeoutSeconds),
-            idle: TimeInterval(EnvConfig.servePublicIdleTimeoutSeconds),
-            maxConnections: EnvConfig.servePublicMaxConnections,
-            maxPerAddress: EnvConfig.servePublicMaxConnectionsPerAddress)
         let listener = NetworkHTTPServer(
             mode: .publicTLS(port: options.port, identity: prepared.identity, relayed: relayed),
-            limits: limits, onFailure: onFailure)
+            limits: connectionLimits, onFailure: onFailure)
         try listener.start(responder: PublicListenerRouter.responder(routes))
         do {
             try prepared.approvalSocket.start()

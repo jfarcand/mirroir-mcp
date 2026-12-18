@@ -60,7 +60,7 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
     private let limits: ConnectionLimits
     private let onFailure: @Sendable (String) -> Void
     /// Accepts connections and guards `listener`, `openConnections` and every `Exchange`.
-    private let queue = DispatchQueue(label: "mirroir.serve.network")
+    let queue = DispatchQueue(label: "mirroir.serve.network")
     /// Runs the responder, one request at a time in the order they completed,
     /// so a long tool call never stalls accepting or refusing other connections.
     private let responderQueue = DispatchQueue(label: "mirroir.serve.responder")
@@ -71,6 +71,8 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
     /// The responder the running listener answers with, kept for a certificate swap.
     private var responder: HTTPResponder?
     private var openConnections = 0
+    /// The connections open now, so a full listener can choose one to close.
+    private var live: [ObjectIdentifier: Exchange] = [:]
     /// The places each client address holds among the open connections.
     private var shares = AddressShares()
 
@@ -173,78 +175,6 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
         return relayed.authenticationReport(for: connection.endpoint)
     }
 
-    /// One connection's request as it arrives. Every field but `departure` is
-    /// touched on `queue` only; `peer` is set there once, before the responder reads it.
-    private final class Exchange: @unchecked Sendable {
-        let connection: NWConnection
-        /// The client's address, known once the connection's first bytes are in.
-        var peer: PeerAddress?
-        /// The place this connection holds among its address's share, when it holds one.
-        var shareKey: String?
-        /// The connection became usable: on a public listener, its TLS handshake finished.
-        var established = false
-        /// Counts the times bytes arrived, so an idle check knows whether it is stale.
-        var activity = 0
-        var buffer = Data()
-        /// The headers, parsed once when the blank line arrives.
-        var head: HTTPRequestHead?
-        /// The whole request is in and waits for, or has, its answer.
-        var requestComplete = false
-        /// Nothing more is read or answered: refused, timed out, or closed.
-        var closed = false
-        /// The event stream's head has been sent.
-        var streaming = false
-        /// Whether the client closed before its answer, and what runs when it
-        /// does; read and set from the responder's thread too.
-        let departure = OSAllocatedUnfairLock(initialState: Departure())
-
-        struct Departure {
-            var departed = false
-            var hooks: [@Sendable () -> Void] = []
-        }
-
-        init(_ connection: NWConnection) { self.connection = connection }
-
-        /// The client left: run what waits on that, once.
-        func markDeparted() {
-            let hooks = departure.withLock { state -> [@Sendable () -> Void] in
-                guard !state.departed else { return [] }
-                state.departed = true
-                defer { state.hooks = [] }
-                return state.hooks
-            }
-            hooks.forEach { $0() }
-        }
-    }
-
-    /// The responder's view of one exchange.
-    private final class Channel: HTTPExchangeChannel, @unchecked Sendable {
-        private let exchange: Exchange
-        private weak var server: NetworkHTTPServer?
-
-        init(_ exchange: Exchange, server: NetworkHTTPServer) {
-            self.exchange = exchange
-            self.server = server
-        }
-
-        var isAbandoned: Bool { exchange.departure.withLock { $0.departed } }
-
-        var peer: PeerAddress { exchange.peer ?? NetworkHTTPServer.peer(of: exchange.connection.endpoint) }
-
-        func onAbandon(_ hook: @escaping @Sendable () -> Void) {
-            let runNow = exchange.departure.withLock { state -> Bool in
-                if state.departed { return true }
-                state.hooks.append(hook)
-                return false
-            }
-            if runNow { hook() }
-        }
-
-        func sendEvent(_ json: Data) {
-            server?.queue.async { [exchange, weak server] in server?.stream(SSEFrame.event(json), on: exchange) }
-        }
-    }
-
     /// Runs on `queue`.
     private func accept(_ connection: NWConnection, responder: HTTPResponder) {
         let exchange = Exchange(connection)
@@ -255,10 +185,12 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
                 // A relayed connection's client is known now: its header came before the handshake.
                 guard let self, self.admit(exchange) else { return }
                 self.watchIdle(exchange)
+                self.close(exchange, after: self.limits.head) { $0.head != nil }
             case .failed:
                 connection.cancel()
             case .cancelled:
                 self?.openConnections -= 1
+                self?.live[ObjectIdentifier(exchange)] = nil
                 self?.releaseShare(of: exchange)
                 exchange.closed = true
                 exchange.markDeparted()
@@ -268,17 +200,15 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
             }
         }
         openConnections += 1
+        live[ObjectIdentifier(exchange)] = exchange
         connection.start(queue: queue)
         // The share is judged first: what one address sends past it is dropped, and takes no answer.
-        guard mayBeRelayed(connection) || admit(exchange) else { return }
-        guard openConnections <= limits.maxConnections else {
-            finish(exchange, with: .text(503, "Too many connections."))
-            // A connection that never finishes its handshake never takes the answer either,
-            // and must not keep the listener past its total: it is closed all the same.
-            queue.asyncAfter(deadline: .now() + (limits.establish ?? readTimeout)) { [weak exchange] in
-                exchange?.connection.cancel()
-            }
-            return
+        // A relayed connection's client is known only once it is ready, so it
+        // is held to the total alone; a direct one may take a busier address's place.
+        let relayed = mayBeRelayed(connection)
+        guard relayed || admit(exchange) else { return }
+        guard relayed ? openConnections <= limits.maxConnections : hasRoom(for: exchange) else {
+            return refuseFull(exchange)
         }
         // A connection that has not sent its request by the deadline is closed
         // without an answer: there is no request to answer. The deadline is
@@ -301,6 +231,33 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
             }
         }
         read(exchange, responder: responder)
+    }
+
+    /// Runs on `queue`. Whether the listener has room for `exchange`: under
+    /// its total, or once a connection of a busier address that has proved
+    /// no access token, and has no whole request, gives its place up.
+    private func hasRoom(for exchange: Exchange) -> Bool {
+        guard openConnections > limits.maxConnections else { return true }
+        guard limits.maxPerAddress != nil, let key = exchange.shareKey else { return false }
+        let held = live.values.filter { $0 !== exchange && !$0.closed && $0.shareKey != nil }
+        let candidates = held.map {
+            ConnectionEviction.Held(address: $0.shareKey ?? "", idleSince: $0.lastActivity,
+                                    protected: $0.authenticated || $0.requestComplete)
+        }
+        guard let index = ConnectionEviction.victim(for: key, among: candidates) else { return false }
+        held[index].closed = true
+        held[index].connection.cancel()
+        return true
+    }
+
+    /// Runs on `queue`. Answers 503 to a connection past the total.
+    private func refuseFull(_ exchange: Exchange) {
+        finish(exchange, with: .text(503, "Too many connections."))
+        // A connection that never finishes its handshake never takes the answer either,
+        // and must not keep the listener past its total: it is closed all the same.
+        queue.asyncAfter(deadline: .now() + (limits.establish ?? readTimeout)) { [weak exchange] in
+            exchange?.connection.cancel()
+        }
     }
 
     /// Whether the connection may be the relay tunnel's, whose client is
@@ -344,6 +301,17 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
         }
     }
 
+    /// Runs on `queue`. Closes the connection when `done` is still false
+    /// `seconds` from now; nil sets no limit.
+    private func close(_ exchange: Exchange, after seconds: TimeInterval?, unless done: @escaping (Exchange) -> Bool) {
+        guard let seconds else { return }
+        queue.asyncAfter(deadline: .now() + seconds) { [weak exchange] in
+            guard let exchange, !done(exchange), !exchange.closed else { return }
+            exchange.closed = true
+            exchange.connection.cancel()
+        }
+    }
+
     /// Runs on `queue`. Reads until the request is whole, refused, or given up on.
     private func read(_ exchange: Exchange, responder: HTTPResponder) {
         exchange.connection.receive(minimumIncompleteLength: 1, maximumLength: Self.readChunkBytes) {
@@ -351,6 +319,7 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
             guard let self, !exchange.closed else { return }
             if let data, !data.isEmpty {
                 exchange.buffer.append(data)
+                exchange.lastActivity = ProcessInfo.processInfo.systemUptime
                 if exchange.peer == nil { exchange.peer = self.client(of: exchange.connection) }
                 self.watchIdle(exchange)
             }
@@ -366,7 +335,15 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
                     // Path, method, origin and token are judged now, so a
                     // request that will be refused never has its body read.
                     let request = head.request(body: Data())
-                    let report = self.authenticationReport(of: exchange.connection)
+                    let tunnel = self.authenticationReport(of: exchange.connection)
+                    // A connection that proved an access token never gives its place up. The mark is
+                    // set on `queue`, where every other field of the exchange is read and written: a
+                    // report may come from the responder's thread.
+                    let queue = self.queue
+                    let report = HTTPAuthenticationReport { [weak exchange] in
+                        queue.async { exchange?.authenticated = true }
+                        tunnel.authenticated()
+                    }
                     switch responder.upgrade(request, report) {
                     case .refused(let response)?:
                         return self.finish(exchange, with: response)
@@ -380,6 +357,9 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
                         return self.finish(exchange, with: refusal)
                     }
                     exchange.head = head
+                    self.close(exchange, after: self.limits.bodyDeadline(forLength: head.contentLength)) {
+                        $0.requestComplete
+                    }
                 }
             }
             if let head = exchange.head, let body = HTTPRequestParser.body(of: head, in: exchange.buffer) {
@@ -423,7 +403,7 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
 
     /// Runs on `queue`. Sends `bytes` on the event stream, opening it with its
     /// head first and keeping it alive while it is quiet.
-    private func stream(_ bytes: Data, on exchange: Exchange) {
+    func stream(_ bytes: Data, on exchange: Exchange) {
         guard !exchange.closed else { return }
         if !exchange.streaming {
             exchange.streaming = true
@@ -483,6 +463,7 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
         exchange.buffer = Data()
         exchange.connection.stateUpdateHandler = nil
         openConnections -= 1
+        live[ObjectIdentifier(exchange)] = nil
         releaseShare(of: exchange)
         takeOver(exchange.connection, leftover, queue)
     }

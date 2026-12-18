@@ -124,6 +124,28 @@ protocol ACMEHTTPTransporting: Sendable {
     func send(url: URL, body: Data?) throws -> ACMEHTTPResponse
 }
 
+/// The ACME account key, which signs every request (ES256). Boundary: this Mac's Secure Enclave.
+protocol ACMEAccountKey {
+    /// The public half, which the account's JWK and the key authorization name.
+    var publicKey: P256.Signing.PublicKey { get }
+    /// The ECDSA P-256 SHA-256 signature of `data`.
+    ///
+    /// - Throws: when the key cannot be used.
+    func signature(for data: Data) throws -> P256.Signing.ECDSASignature
+}
+
+/// The ACME account keys, one per directory. Boundary: the Secure Enclave and the key files.
+protocol ACMEAccountKeyStoring: Sendable {
+    /// The account key for `directoryURL`, made and stored the first time.
+    ///
+    /// - Throws: `ACMEError.storage` when the key cannot be read, trusted or made, and
+    ///   `SecureEnclaveKey.KeyError.unavailableForCertificates` on a Mac without a Secure Enclave.
+    func accountKey(for directoryURL: URL) throws -> any ACMEAccountKey
+    /// The directory accepted the account of this key: whatever an earlier version kept for
+    /// another account of the same directory is removed.
+    func accountWorks(for directoryURL: URL)
+}
+
 /// Presents a TLS-ALPN-01 challenge certificate while one authorization is pending. Boundary: a loopback listener.
 protocol ACMEChallengeServing: Sendable {
     /// Present `certificate` (DER) with `key` from now on, in place of any earlier one.

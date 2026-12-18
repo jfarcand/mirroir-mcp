@@ -25,6 +25,8 @@ struct ApprovalSummary: Codable, Equatable, Sendable {
     let clientID: String
     /// The host the browser goes back to.
     let redirectHost: String
+    /// The owner gave the client its name, or it ships with the server.
+    let nameIsVerified: Bool
     let resource: String
     let scope: String
     /// Every redirect of the client is on the machine its browser runs on.
@@ -43,6 +45,7 @@ struct ApprovalSummary: Codable, Equatable, Sendable {
         clientName = TerminalText.clean(request.client.name, max: limit)
         clientID = TerminalText.clean(request.client.clientID, max: limit)
         redirectHost = TerminalText.clean(request.redirectHost, max: limit)
+        nameIsVerified = request.nameIsVerified
         resource = TerminalText.clean(request.resource.identifier.canonical, max: limit)
         scope = TerminalText.clean(OAuthScope.render(request.scope), max: limit)
         loopbackOnly = request.loopbackOnly
@@ -69,11 +72,9 @@ enum ApprovalReply: Codable, Equatable, Sendable {
     /// The waiting requests, sent each time they change.
     case pending([ApprovalSummary])
     /// The browser that opened a request sent its code: that request is approved.
-    case approved(clientName: String, address: String)
+    /// The name is the client's own unless `nameIsVerified`; `returnsTo` is the host its browser goes back to.
+    case approved(clientName: String, nameIsVerified: Bool, returnsTo: String, address: String)
     case refused(count: Int)
     /// The wait ran its whole time.
     case timeLimit
-    /// The pages sent as many wrong codes as one wait allows: the wait ended
-    /// and every waiting request was refused.
-    case tooManyWrongCodes
 }

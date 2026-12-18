@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Runs one relay tunnel: wires a transport, the local target and a clock to the RelayTunnelSession state machine.
-// ABOUTME: Everything happens on one serial queue; outgoing frames wait in one queue where a PONG goes ahead of DATA.
+// ABOUTME: Everything happens on one serial queue; outgoing frames wait in one bounded queue where a PONG goes ahead of DATA.
 
 import Foundation
 import HelperLib
@@ -45,6 +45,35 @@ final class RelayTunnelConnection: @unchecked Sendable {
     /// the transport is closed anyway: the drain time, so the last DATA and
     /// CLOSE of a stream are not cut by a relay that reads slowly.
     static let closeFlushTimeout: TimeInterval = RelayTunnelLimits.drainTimeout
+    /// Frames other than DATA and CLOSE held for a relay that is not reading them. When it
+    /// is full a PING or a PONG is dropped, and any other frame ends the tunnel with
+    /// GOAWAY(INTERNAL_ERROR): the relay has stopped reading, and the tunnel is not kept
+    /// at the cost of this Mac's memory.
+    static let controlQueueLimit = 1024
+    /// DATA and CLOSE frames held for the relay before the local sockets stop being read:
+    /// a read asked for while the queue is full waits until a frame has left.
+    static let dataQueueLimit = 16
+
+    /// The two kinds of frame the queue bounds apart.
+    private enum Lane {
+        case control
+        case data
+    }
+
+    private struct Queued {
+        let frame: RelayTunnelFrame
+        let message: [UInt8]
+        let lane: Lane
+    }
+
+    /// Whether a frame found the control queue full.
+    private enum Overflow {
+        case none
+        /// The tunnel ends once the current input is handled.
+        case pending
+        /// The tunnel was told; only its GOAWAY is still queued.
+        case reported
+    }
 
     private let endpoint: RelayEndpoint
     private let dependencies: Dependencies
@@ -54,7 +83,12 @@ final class RelayTunnelConnection: @unchecked Sendable {
     private var session: RelayTunnelSession
     private var transport: (any RelayTransport)?
     private var locals: [UInt32: any LocalTargetConnection] = [:]
-    private var outgoing: [[UInt8]] = []
+    private var outgoing: [Queued] = []
+    private var queuedControl = 0
+    private var queuedData = 0
+    /// Local reads held back while the DATA queue is full, in the order they were asked for.
+    private var deferredReads: [(streamID: UInt32, max: Int)] = []
+    private var overflow = Overflow.none
     private var sending = false
     private var closeWhenFlushed = false
     private var transportClosed = false
@@ -108,6 +142,12 @@ final class RelayTunnelConnection: @unchecked Sendable {
         for action in session.handle(input, now: dependencies.scheduler.now()) {
             perform(action)
         }
+        if overflow == .pending {
+            overflow = .reported
+            DebugLog.persist("relay", "the relay stopped reading and its queue of control frames is full")
+            clearQueue()
+            feed(.sendQueueFull)
+        }
     }
 
     private func perform(_ action: RelayTunnelSession.Action) {
@@ -127,7 +167,11 @@ final class RelayTunnelConnection: @unchecked Sendable {
                 self?.queue.async { self?.feed(.local(streamID: streamID, event)) }
             }
         case .readLocal(let streamID, let max):
-            locals[streamID]?.read(max: max)
+            if queuedData >= Self.dataQueueLimit {
+                deferredReads.append((streamID, max))
+            } else {
+                locals[streamID]?.read(max: max)
+            }
         case .writeLocal(let streamID, let bytes):
             locals[streamID]?.write(bytes)
         case .shutdownLocalWrite(let streamID):
@@ -147,13 +191,73 @@ final class RelayTunnelConnection: @unchecked Sendable {
             DebugLog.persist("relay", "a \(frame.type) frame had no valid encoding and was not sent")
             return
         }
+        let lane: Lane
+        switch frame {
+        case .data, .close: lane = .data
+        default: lane = .control
+        }
+        // Credit returned while a WINDOW of the same stream still waits is added to it: a relay
+        // that reads slowly under a heavy download gets one WINDOW per stream, never a queue of them.
+        if case .window(let streamID, let increment) = frame, addToQueuedWindow(streamID, increment) { return }
+        guard admits(frame, lane: lane) else { return }
+        switch lane {
+        case .control: queuedControl += 1
+        case .data: queuedData += 1
+        }
         // A PONG goes ahead of every frame not yet handed to the transport.
         if case .pong = frame {
-            outgoing.insert(message, at: 0)
+            outgoing.insert(Queued(frame: frame, message: message, lane: lane), at: 0)
         } else {
-            outgoing.append(message)
+            outgoing.append(Queued(frame: frame, message: message, lane: lane))
         }
         pump()
+    }
+
+    /// Whether `frame` may join the queue. A GOAWAY is the last frame of a tunnel and is
+    /// sent once, so it is never refused. Past the control bound a PING or a PONG is
+    /// dropped, and any other frame marks the tunnel to end; after that nothing else joins.
+    private func admits(_ frame: RelayTunnelFrame, lane: Lane) -> Bool {
+        if case .goaway = frame { return true }
+        guard overflow == .none else { return false }
+        guard lane == .control, queuedControl >= Self.controlQueueLimit else { return true }
+        switch frame {
+        case .ping, .pong: break
+        default: overflow = .pending
+        }
+        return false
+    }
+
+    /// Add `increment` to the WINDOW of `streamID` that waits in the queue, if one does.
+    ///
+    /// - Returns: false when no WINDOW of that stream waits, or the sum would not be a legal increment.
+    private func addToQueuedWindow(_ streamID: UInt32, _ increment: UInt32) -> Bool {
+        guard overflow == .none,
+              let index = outgoing.firstIndex(where: {
+                  if case .window(streamID, _) = $0.frame { return true }
+                  return false
+              }),
+              case .window(_, let queued) = outgoing[index].frame,
+              UInt64(queued) + UInt64(increment) <= UInt64(RelayTunnelLimits.maxWindowIncrement) else { return false }
+        let merged = RelayTunnelFrame.window(streamID: streamID, increment: queued + increment)
+        guard let message = try? RelayTunnelCodec.encode(merged) else { return false }
+        outgoing[index] = Queued(frame: merged, message: message, lane: .control)
+        return true
+    }
+
+    /// Drop every frame not yet handed to the transport, and the reads waiting for room.
+    private func clearQueue() {
+        outgoing.removeAll()
+        queuedControl = 0
+        queuedData = 0
+        deferredReads.removeAll()
+    }
+
+    /// Ask for the reads held back, once the DATA queue has room again.
+    private func resumeDeferredReads() {
+        guard queuedData < Self.dataQueueLimit, !deferredReads.isEmpty else { return }
+        let reads = deferredReads
+        deferredReads.removeAll()
+        for read in reads { locals[read.streamID]?.read(max: read.max) }
     }
 
     private func pump() {
@@ -164,8 +268,14 @@ final class RelayTunnelConnection: @unchecked Sendable {
         }
         guard let transport else { return }
         sending = true
+        let next = outgoing.removeFirst()
+        switch next.lane {
+        case .control: queuedControl -= 1
+        case .data: queuedData -= 1
+        }
+        resumeDeferredReads()
         // Held strongly: the last frames of a tunnel that has ended must still leave, then the transport close.
-        transport.send(outgoing.removeFirst()) { [self] _ in
+        transport.send(next.message) { [self] _ in
             queue.async { [self] in
                 sending = false
                 pump()
@@ -178,7 +288,7 @@ final class RelayTunnelConnection: @unchecked Sendable {
         closeTimer = nil
         guard !transportClosed else { return }
         transportClosed = true
-        outgoing.removeAll()
+        clearQueue()
         transport?.close()
     }
 }

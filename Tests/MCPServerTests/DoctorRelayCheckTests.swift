@@ -22,20 +22,20 @@ import XCTest
 final class DoctorRelayCheckTests: XCTestCase {
 
     private var directory: String!
-    private var store: RelayDeviceKeyStore!
+    private var store: InMemoryKeyStore!
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
     override func setUpWithError() throws {
         directory = NSTemporaryDirectory() + "doctor-relay-\(UUID().uuidString)"
-        store = RelayDeviceKeyStore(item: RelayKeyFiles(directory: directory), secureEnclave: false)
+        store = InMemoryKeyStore()
     }
 
     override func tearDownWithError() throws {
         try? FileManager.default.removeItem(atPath: directory)
     }
 
-    private func verdict(enabled: Bool) -> DoctorCheck {
-        DoctorRelayCheck.verdict(enabled: enabled, directory: directory, keyStore: store, now: now)
+    private func verdict(enabled: Bool, keyStore: (any RelayDeviceKeyStoring)? = nil) -> DoctorCheck {
+        DoctorRelayCheck.verdict(enabled: enabled, directory: directory, keyStore: keyStore ?? store, now: now)
     }
 
     /// Enrol on disk with `key`, the way `relay enroll` leaves it.
@@ -77,7 +77,7 @@ final class DoctorRelayCheckTests: XCTestCase {
         XCTAssertEqual(check.status, .passed)
         XCTAssertTrue(check.detail.contains("enrolled with https://tunnel.relay.example as abc123.relay.example"),
                       check.detail)
-        XCTAssertTrue(check.detail.contains("device key present (private file)"), check.detail)
+        XCTAssertTrue(check.detail.contains("device key present (Secure Enclave)"), check.detail)
         XCTAssertTrue(check.detail.contains("serve does not use it"), check.detail)
 
         check = verdict(enabled: true)
@@ -149,6 +149,43 @@ final class DoctorRelayCheckTests: XCTestCase {
         let check = verdict(enabled: true)
         XCTAssertEqual(check.status, .warned)
         XCTAssertTrue(check.detail.contains("the serve that held it no longer runs"), check.detail)
+    }
+
+    func testAMacWithoutASecureEnclaveIsToldItCannotPair() {
+        let withoutEnclave = InMemoryKeyStore(canCreateKeys: false)
+        let message = "Relay pairing needs a Mac with Apple silicon or a T2 chip, the same Macs iPhone Mirroring needs."
+        var check = verdict(enabled: false, keyStore: withoutEnclave)
+        XCTAssertEqual(check.status, .passed, "a relay nobody asked for is no failure")
+        XCTAssertEqual(check.detail, "off: " + message)
+        check = verdict(enabled: true, keyStore: withoutEnclave)
+        XCTAssertEqual(check.status, .failed)
+        XCTAssertEqual(check.detail, message)
+    }
+
+    func testASoftwareKeyAnOlderVersionMadeWarnsAndAsksToPairAgain() throws {
+        let files = RelayKeyFiles(directory: directory)
+        let legacy = try legacySoftwareDeviceKey()
+        try files.write(legacy.storedForm, to: .active)
+        try enrol(with: legacy)
+        try report(.up, "tunnel up: https://abc123.relay.example reaches this Mac")
+        // A Mac with a Secure Enclave can pair again, and is told how.
+        let withEnclave = RelayDeviceKeyStore(item: files, makeKey: { try legacySoftwareDeviceKey() })
+        var check = verdict(enabled: true, keyStore: withEnclave)
+        XCTAssertEqual(check.status, .warned, "the tunnel keeps working, and doctor says what to do")
+        XCTAssertTrue(check.detail.contains("device key present (private file)"), check.detail)
+        XCTAssertTrue(check.detail.contains("tunnel: tunnel up"), check.detail)
+        XCTAssertEqual(check.fixHint, "This Mac's relay device key is not in the Secure Enclave: pair again with "
+                       + "`mirroir-mcp relay enroll --relay https://tunnel.relay.example --new-key`.")
+        XCTAssertEqual(withEnclave.keyReplacementAdvice(relayURL: "https://tunnel.relay.example"), check.fixHint)
+        // A Mac without one cannot pair again: it is told why instead.
+        let withoutEnclave = RelayDeviceKeyStore(item: files, makeKey: nil)
+        check = verdict(enabled: true, keyStore: withoutEnclave)
+        XCTAssertEqual(check.status, .warned)
+        XCTAssertEqual(check.fixHint, "Relay pairing needs a Mac with Apple silicon or a T2 chip, "
+                       + "the same Macs iPhone Mirroring needs.")
+        XCTAssertEqual(withoutEnclave.keyReplacementAdvice(relayURL: "https://tunnel.relay.example"), check.fixHint)
+        // serve still finds the key it enrolled with.
+        XCTAssertNotNil(try withoutEnclave.enrolledKey(thumbprint: RelayTunnelSignature.thumbprintText(of: legacy)))
     }
 
     func testAMissingKeyOrAnotherKeyFailsWithTheFix() throws {

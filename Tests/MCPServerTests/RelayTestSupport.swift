@@ -38,6 +38,8 @@ final class InMemoryDeviceKey: RelayDeviceKey, @unchecked Sendable {
     }
 
     var publicKey: [UInt8] { Array(announced.x963Representation) }
+    /// Stands in for a Secure Enclave key, which CI's virtual Macs do not have.
+    var isInSecureEnclave: Bool { true }
     var signatureCount: Int { lock.withLock { signatures } }
 
     func signature(for bytes: [UInt8]) throws -> [UInt8] {

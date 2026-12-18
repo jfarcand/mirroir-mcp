@@ -53,6 +53,17 @@ extension EnvConfig {
         readInt("servePublicIdleTimeoutSeconds", default: TimingConstants.servePublicIdleTimeoutSeconds)
     }
 
+    /// Seconds a connection to the public listener has, once usable, to send its whole head.
+    public static var servePublicHeadTimeoutSeconds: Int {
+        readInt("servePublicHeadTimeoutSeconds", default: TimingConstants.servePublicHeadTimeoutSeconds)
+    }
+
+    /// Bytes per second a request body sent to the public listener must arrive at, at the least.
+    public static var servePublicMinimumBodyBytesPerSecond: Int {
+        readInt("servePublicMinimumBodyBytesPerSecond",
+                default: TimingConstants.servePublicMinimumBodyBytesPerSecond)
+    }
+
     /// Connections the public listener serves at once.
     public static var servePublicMaxConnections: Int {
         readInt("servePublicMaxConnections", default: TimingConstants.servePublicMaxConnections)

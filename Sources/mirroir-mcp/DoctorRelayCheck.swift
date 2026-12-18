@@ -60,6 +60,10 @@ enum DoctorRelayCheck {
                                fixHint: enrolFix)
         }
         guard let enrolment else {
+            guard keyStore.canCreateKeys else {
+                return DoctorCheck(name: name, status: enabled ? .failed : .passed,
+                                   detail: (enabled ? "" : "off: ") + SecureEnclaveKey.unavailableMessage, fixHint: nil)
+            }
             guard enabled else {
                 return DoctorCheck(name: name, status: .passed,
                                    detail: "off, not enrolled (`mirroir-mcp relay enroll`, then serve --relay)",
@@ -91,8 +95,17 @@ enum DoctorRelayCheck {
                                fixHint: "Run `mirroir-mcp relay status`, which finishes an enrolment cut short; "
                                    + "if it still says so, enrol again with --new-key.")
         }
-        let place = (key as? StoredRelayDeviceKey)?.kind == .secureEnclave ? "Secure Enclave" : "private file"
-        let summary = "\(enrolled), device key present (\(place))"
+        let place = key.isInSecureEnclave ? "Secure Enclave" : "private file"
+        let check = tunnelCheck(summary: "\(enrolled), device key present (\(place))", enabled: enabled,
+                                directory: directory, now: now)
+        // A key an older version made in a file still works; pairing again makes one in the Secure Enclave.
+        guard !key.isInSecureEnclave, check.status == .passed else { return check }
+        return DoctorCheck(name: name, status: .warned, detail: check.detail,
+                           fixHint: keyStore.keyReplacementAdvice(relayURL: enrolment.relayURL))
+    }
+
+    /// The check of an enrolled Mac with a usable key: what the tunnel's last report says.
+    private static func tunnelCheck(summary: String, enabled: Bool, directory: String, now: Date) -> DoctorCheck {
         let state = RelayTunnelState.load(from: directory)
         // A serve started with --relay by hand is in no setting and no agent: its report says it runs.
         guard enabled || state?.writerIsAlive == true else {

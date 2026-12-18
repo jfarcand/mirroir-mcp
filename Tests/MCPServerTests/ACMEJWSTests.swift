@@ -96,6 +96,24 @@ final class ACMEJWSTests: XCTestCase {
         XCTAssertFalse(P256.Signing.PrivateKey().publicKey.isValidSignature(signature, for: decoded.signingInput))
     }
 
+    /// The account key lives in the Secure Enclave: its ES256 signature must verify like a software key's.
+    /// A Mac without one (CI's virtual Macs) signs with a software key through the same protocol instead.
+    func testARequestSignedInTheSecureEnclaveVerifiesAgainstItsJWK() throws {
+        let key: any ACMEAccountKey = SecureEnclave.isAvailable ? try SecureEnclaveKey.make() : P256.Signing.PrivateKey()
+        let body = try ACMEJWS.body(payload: Data("{}".utf8), url: "https://acme.test/new-acct", nonce: "n",
+                                    signer: .jwk, key: key)
+        let decoded = try decode(body)
+        let jwk = try XCTUnwrap(decoded.header["jwk"] as? [String: String])
+        let point = Data([0x04]) + (try XCTUnwrap(ACMEJWS.decodeBase64url(try XCTUnwrap(jwk["x"]))))
+            + (try XCTUnwrap(ACMEJWS.decodeBase64url(try XCTUnwrap(jwk["y"]))))
+        let announced = try P256.Signing.PublicKey(x963Representation: point)
+        XCTAssertEqual(announced.x963Representation, key.publicKey.x963Representation)
+        XCTAssertEqual(decoded.signature.count, 64)
+        let signature = try P256.Signing.ECDSASignature(rawRepresentation: decoded.signature)
+        XCTAssertTrue(announced.isValidSignature(signature, for: decoded.signingInput))
+        XCTAssertFalse(announced.isValidSignature(signature, for: Data("another input".utf8)))
+    }
+
     func testALaterRequestIsSignedByAccountURLAndPostAsGetHasAnEmptyPayload() throws {
         let key = P256.Signing.PrivateKey()
         let body = try ACMEJWS.body(payload: Data(), url: "https://acme.test/order/1", nonce: "abc",

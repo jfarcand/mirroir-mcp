@@ -29,7 +29,7 @@ final class ACMECertificateManager: @unchecked Sendable {
     struct Options: Equatable, Sendable {
         let directoryURL: String
         let contact: String?
-        /// PEM certificates trusted for the directory's own certificate, beside the system roots.
+        /// PEM certificates trusted for the directory's own certificate, instead of the system roots.
         let caFile: String?
     }
 
@@ -56,6 +56,8 @@ final class ACMECertificateManager: @unchecked Sendable {
     private let keyPath: String
     private let stateDirectory: String
     private let client: ACMEClient
+    private let directoryURL: URL
+    private let accountKeys: any ACMEAccountKeyStoring
     private let responder: any ACMEChallengeServing
     private let now: @Sendable () -> Date
     private let log: @Sendable (String) -> Void
@@ -68,9 +70,13 @@ final class ACMECertificateManager: @unchecked Sendable {
     /// Runs after each pass that leaves a servable certificate; set by `start`, which also starts the passes.
     private var onServable: (@Sendable () -> Void)?
 
-    /// - Throws: `ACMEError.storage` when the account key cannot be read or made.
+    /// - Parameter accountKeys: Where the account key is kept: in this Mac's Secure Enclave,
+    ///   with its file in `stateDirectory`, unless a test gives its own.
+    /// - Throws: `ACMEError.storage` when the account key cannot be read or made, and
+    ///   `SecureEnclaveKey.KeyError.unavailableForCertificates` on a Mac without a Secure Enclave.
     init(hostname: String, options: Options, certificatePath: String, keyPath: String,
-         stateDirectory: String = ACMEStore.defaultDirectory, transport: any ACMEHTTPTransporting,
+         stateDirectory: String = ACMEStore.defaultDirectory, accountKeys: (any ACMEAccountKeyStoring)? = nil,
+         transport: any ACMEHTTPTransporting,
          responder: any ACMEChallengeServing, now: @escaping @Sendable () -> Date = { Date() },
          log: @escaping @Sendable (String) -> Void = { DebugLog.persist("acme", $0) },
          sleep: @escaping @Sendable (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }) throws {
@@ -86,8 +92,10 @@ final class ACMECertificateManager: @unchecked Sendable {
         self.now = now
         self.log = log
         session = ACMEOrderSession(log: log)
-        client = ACMEClient(directoryURL: directoryURL,
-                            accountKey: try ACMEStore.accountKey(for: directoryURL, in: stateDirectory),
+        self.directoryURL = directoryURL
+        let keys = accountKeys ?? ACMEAccountKeys(directory: stateDirectory)
+        self.accountKeys = keys
+        client = ACMEClient(directoryURL: directoryURL, accountKey: try keys.accountKey(for: directoryURL),
                             transport: transport, sleep: sleep)
     }
 
@@ -181,6 +189,8 @@ final class ACMECertificateManager: @unchecked Sendable {
         // On disk before anything is sent: a serve cut short mid-order still finds it and backs off.
         record(.started, in: &state, at: current)
         save(state)
+        // Once the directory knows this key's account, whatever an earlier account left can go.
+        defer { if client.hasAccount { accountKeys.accountWorks(for: directoryURL) } }
         do {
             let issued = try ACMEIssuance.run(request, client: client, responder: responder, session: session,
                                               now: current)

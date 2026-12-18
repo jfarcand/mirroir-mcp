@@ -41,10 +41,14 @@ final class OAuthAuthorizeEndpointTests: XCTestCase {
 
     // MARK: - GET
 
-    func testAValidRequestWithNobodyWaitingShowsTheRequestAndStoresNothing() {
+    func testAValidRequestWithNobodyWaitingIsStoredAndItsPageShowsIt() {
         let response = authorize()
-        XCTAssertEqual(response.status, 200)
-        let html = page(response)
+        XCTAssertEqual(response.status, 303)
+        XCTAssertNotNil(OAuthTestServer.handle(in: response))
+        XCTAssertEqual(response.headers["Cache-Control"], "no-store")
+        let shown = fixture.follow(response)
+        XCTAssertEqual(shown.status, 200)
+        let html = page(shown)
         XCTAssertTrue(html.contains("app.example.com"), "the redirect host is shown")
         XCTAssertTrue(html.contains("Example App"))
         XCTAssertTrue(html.contains("https://phone.example.com/mcp"))
@@ -52,11 +56,9 @@ final class OAuthAuthorizeEndpointTests: XCTestCase {
         XCTAssertFalse(html.contains("st4te"), "the request is not carried by the page")
         XCTAssertFalse(html.contains("<script"))
         XCTAssertFalse(html.contains("http-equiv"), "this page does not reload by itself")
-        XCTAssertNil(response.headers["Location"])
-        XCTAssertEqual(response.headers["Cache-Control"], "no-store")
-        XCTAssertEqual(response.headers["X-Frame-Options"], "DENY")
-        let csp = response.headers["Content-Security-Policy"] ?? ""
-        XCTAssertTrue(csp.contains("form-action 'none';"), csp)
+        XCTAssertEqual(shown.headers["X-Frame-Options"], "DENY")
+        let csp = shown.headers["Content-Security-Policy"] ?? ""
+        XCTAssertTrue(csp.contains("form-action 'self';"), csp)
         XCTAssertTrue(csp.contains("frame-ancestors 'none'"), csp)
         XCTAssertTrue(csp.hasPrefix("default-src 'none'"), csp)
     }
@@ -120,14 +122,14 @@ final class OAuthAuthorizeEndpointTests: XCTestCase {
     }
 
     func testTheResourceAndScopeDefaultToTheFirstResource() {
-        let response = authorize(["resource": nil, "scope": nil])
+        let response = fixture.follow(authorize(["resource": nil, "scope": nil]))
         XCTAssertEqual(response.status, 200)
         XCTAssertTrue(page(response).contains("https://phone.example.com/mcp"))
         XCTAssertTrue(page(response).contains("<dd>mcp</dd>"))
     }
 
     func testTheOtherResourceIsAuthorizedWithItsOwnScope() {
-        let response = authorize(["resource": "https://PHONE.example.com:443/rfb/", "scope": "viewer"])
+        let response = fixture.follow(authorize(["resource": "https://PHONE.example.com:443/rfb/", "scope": "viewer"]))
         XCTAssertEqual(response.status, 200, "the resource is compared in canonical form")
         XCTAssertTrue(page(response).contains("https://phone.example.com/rfb"))
     }

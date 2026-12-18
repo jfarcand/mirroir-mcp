@@ -35,11 +35,11 @@ final class ApprovalTestClock: @unchecked Sendable {
 
 /// Stands in for the system's random bytes, so a test knows each code
 /// before it is drawn. Codes come from `codes` while it has any, then from
-/// a counter; handles always come from a counter, so no two are equal.
+/// a count of the codes drawn; handles always come from a counter, so no two are equal.
 final class ApprovalTestBytes: @unchecked Sendable {
     private let lock = NSLock()
     private var scripted: [String] = []
-    private var counter: UInt8 = 0
+    private var drawn = 0
     private var handles: UInt64 = 0
 
     /// Draw these codes next, in order.
@@ -55,9 +55,14 @@ final class ApprovalTestBytes: @unchecked Sendable {
                         ApprovalCode.alphabet.firstIndex(of: letter).map(UInt8.init)
                     }
                 }
-                return (0..<count).map { _ in
-                    counter = (counter + 1) % UInt8(ApprovalCode.alphabet.count)
-                    return counter
+                // The count of codes drawn, in base 20 and offset per position,
+                // so no two drawn codes are equal.
+                drawn += 1
+                var rest = drawn
+                return (0..<count).map { position in
+                    let digit = rest % ApprovalCode.alphabet.count
+                    rest /= ApprovalCode.alphabet.count
+                    return UInt8((digit + position + 1) % ApprovalCode.alphabet.count)
                 }
             }
             handles += 1

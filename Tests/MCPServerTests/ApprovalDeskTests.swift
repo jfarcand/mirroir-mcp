@@ -45,11 +45,11 @@ final class ApprovalDeskTests: XCTestCase {
 
     // MARK: - The wait
 
-    func testAuthorizeStoresNothingWhenNobodyWaits() throws {
-        XCTAssertEqual(desk.browser.open(try ApprovalDeskHarness.request(), peer: ApprovalDeskHarness.peer),
-                       .nobodyWaiting)
+    func testAuthorizeStoresTheRequestWhenNobodyWaits() throws {
+        let handle = try harness.open()
         let waiter = try harness.enter()
-        XCTAssertEqual(desk.owner.pending(), [], "the request asked before the wait was never stored")
+        XCTAssertEqual(desk.owner.pending().count, 1, "the request asked before the wait is listed")
+        XCTAssertEqual(harness.triesLeft(handle), maxTries)
         desk.owner.leave(waiter)
     }
 
@@ -71,16 +71,17 @@ final class ApprovalDeskTests: XCTestCase {
         _ = try harness.enter()
     }
 
-    func testWhenTheWaiterLeavesEveryWaitingRequestIsRefused() throws {
+    func testWhenTheWaiterLeavesItsCodesApproveNothingAndTheRequestsStay() throws {
         let waiter = try harness.enter()
         let handle = try harness.open()
         let code = try harness.code(of: handle)
         desk.owner.leave(waiter)
-        XCTAssertEqual(desk.browser.submit(handle: handle, typed: code), .answered)
-        XCTAssertTrue(isRefused(desk.browser.outcome(handle: handle)), "its code approves nothing once the wait ended")
-        XCTAssertEqual(desk.browser.outcome(handle: handle), .gone, "the answer is handed out once")
+        guard case .wrongCode = desk.browser.submit(handle: handle, typed: code) else {
+            return XCTFail("its code approves nothing once the wait ended")
+        }
+        XCTAssertEqual(harness.triesLeft(handle), maxTries - 1)
         _ = try harness.enter()
-        XCTAssertEqual(desk.owner.pending(), [])
+        XCTAssertEqual(desk.owner.pending().count, 1)
     }
 
     func testAWaiterThatLeftCannotEndTheNextOnesWait() throws {
@@ -99,15 +100,15 @@ final class ApprovalDeskTests: XCTestCase {
         let handle = try harness.open()
         let code = try harness.code(of: handle)
         harness.clock.advance(1)
-        XCTAssertEqual(desk.browser.submit(handle: handle, typed: code), .answered)
-        XCTAssertTrue(isRefused(desk.browser.outcome(handle: handle)))
-        XCTAssertEqual(desk.browser.open(try ApprovalDeskHarness.request(), peer: ApprovalDeskHarness.peer),
-                       .nobodyWaiting)
+        guard case .wrongCode = desk.browser.submit(handle: handle, typed: code) else {
+            return XCTFail("its code approves nothing once the wait ended")
+        }
+        XCTAssertEqual(desk.owner.enter() == .busy, false, "the wait is over")
     }
 
     // MARK: - Places
 
-    func testTheSixthRequestIsRefused() throws {
+    func testWhenEveryAddressHoldsOnePlaceANewcomerIsRefused() throws {
         _ = try harness.enter()
         for index in 1...TimingConstants.oauthApprovalMaxPending {
             _ = try harness.open(from: "198.51.100.\(index)")
@@ -130,7 +131,7 @@ final class ApprovalDeskTests: XCTestCase {
         XCTAssertEqual(harness.log.lines.last, "approval: no place left for a request from \(ApprovalDeskHarness.peer.host)")
     }
 
-    func testWithTheDeskFullNoRequestIsReplacedNotEvenTheAskersOwn() throws {
+    func testWithTheDeskFullAnAddressHoldingAFairShareReplacesNothingNotEvenItsOwn() throws {
         _ = try harness.enter()
         var waiting: [String] = []
         for index in 1...(TimingConstants.oauthApprovalMaxPending - 1) {
@@ -144,15 +145,15 @@ final class ApprovalDeskTests: XCTestCase {
         }
     }
 
-    func testAnIPv6HostCountsAsItsSlash64() throws {
+    func testAnIPv6HostCountsAsItsSlash48() throws {
         _ = try harness.enter()
         let first = try harness.open(from: "2001:db8:1:2::1")
-        _ = try harness.open(from: "2001:db8:1:2::2")
+        _ = try harness.open(from: "2001:db8:1:3::2")
         XCTAssertEqual(desk.browser.open(try ApprovalDeskHarness.request(),
-                                         peer: PeerAddress(host: "2001:db8:1:2:ffff::3")), .full,
-                       "three hosts of one /64 share its two places")
+                                         peer: PeerAddress(host: "2001:db8:1:ffff::3")), .full,
+                       "three /64s of one /48 share its two places")
         XCTAssertNotNil(harness.triesLeft(first))
-        _ = try harness.open(from: "2001:db8:1:3::1")
+        _ = try harness.open(from: "2001:db8:2::1")
         XCTAssertEqual(desk.owner.pending().count, 3)
     }
 
@@ -273,7 +274,8 @@ final class ApprovalDeskTests: XCTestCase {
             _ = desk.browser.outcome(handle: "guess-\(index)")
             _ = desk.browser.outcome(handle: handle)
             _ = desk.browser.submit(handle: "guess-\(index)", typed: "ZZZZZZZZ")
-            _ = desk.browser.open(try ApprovalDeskHarness.request(), peer: PeerAddress(host: "198.51.100.\(index)"))
+            // Two addresses that hold their share by then: no newcomer takes this request's place.
+            _ = desk.browser.open(try ApprovalDeskHarness.request(), peer: PeerAddress(host: "198.51.100.\(index % 2)"))
         }
         XCTAssertEqual(harness.triesLeft(handle), maxTries)
     }
@@ -296,8 +298,7 @@ final class ApprovalDeskTests: XCTestCase {
         _ = try harness.enter()
         let handle = try harness.open()
         XCTAssertEqual(desk.browser.submit(handle: handle, typed: try harness.code(of: handle)), .answered)
-        XCTAssertEqual(desk.browser.open(try ApprovalDeskHarness.request(), peer: ApprovalDeskHarness.peer),
-                       .nobodyWaiting, "one approval ends the wait")
+        XCTAssertEqual(desk.owner.enter() == .busy, false, "one approval ends the wait")
         harness.clock.advance(TimeInterval(TimingConstants.oauthApprovalCollectApprovedSeconds) - 1)
         guard case .approved = desk.browser.outcome(handle: handle) else { return XCTFail("not approved") }
     }
@@ -346,7 +347,7 @@ final class ApprovalDeskTests: XCTestCase {
         let waiter = try harness.enter()
         _ = try harness.open(from: "198.51.100.1")
         _ = try harness.open(from: "198.51.100.2")
-        desk.owner.leave(waiter)
+        _ = desk.owner.refuseAll(as: waiter)
         XCTAssertEqual(changes.lines, ["1", "2", "0"], "the hook can read the desk: it is not called under its lock")
     }
 
@@ -358,7 +359,7 @@ final class ApprovalDeskTests: XCTestCase {
         _ = try harness.open(from: "198.51.100.2")
         _ = desk.browser.submit(handle: handle, typed: try harness.code(of: handle))
         XCTAssertEqual(changes.values, [.list, .list,
-                                        .approved(waiter, clientName: "Example App", address: "198.51.100.1")])
+                                        .approved(waiter, clientName: "Example App", nameIsVerified: false, returnsTo: "app.example.com", address: "198.51.100.1")])
     }
 
     func testNoLogLineHoldsACodeOrAHandle() throws {

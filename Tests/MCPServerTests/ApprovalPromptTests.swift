@@ -56,25 +56,26 @@ final class ApprovalPromptTests: XCTestCase {
     }
 
     private let waiting = ApprovalPrompt.Event.reply(.waiting(seconds: 600))
-    private let approvedLine = "Approved: Claude, asked from 203.0.113.7. Its browser page goes on to the application."
+    private let approvedLine = "Approved: the request returning to claude.ai, claims to be \"Claude\" (not verified), "
+        + "asked from 203.0.113.7. Its browser page goes on to the application."
 
     func testTheListIsExactlyThis() throws {
         let script = Script([waiting, .reply(.pending([try summary()])),
-                             .reply(.approved(clientName: "Claude", address: "203.0.113.7"))])
+                             .reply(.approved(clientName: "Claude", nameIsVerified: false, returnsTo: "claude.ai", address: "203.0.113.7"))])
         XCTAssertEqual(script.run(), 0)
         XCTAssertEqual(script.sent, [.wait])
         XCTAssertEqual(script.shown, [
             """
-            Waiting for an application to ask. Open or reload its sign-in page now.
+            Waiting for an application to ask. Open its sign-in page now, or use the one already open.
             This stops by itself in 10 minutes, or with Ctrl-C.
             """,
             """
 
             1 application is waiting for access to this Mac's iPhone.
 
-              Claude
+              Returns to claude.ai
+                name         claims to be "Claude" (not verified)
                 client id    https://claude.ai/oauth/client.json
-                returns to   claude.ai
                 access to    https://phone.example.com/mcp (mcp)
                 asked from   203.0.113.7 (as reported, not verified)
                 asked        4 s ago
@@ -95,7 +96,7 @@ final class ApprovalPromptTests: XCTestCase {
         _ = script.run()
         let listing = try XCTUnwrap(script.shown.dropFirst().first)
         XCTAssertTrue(listing.contains("2 applications are waiting"))
-        XCTAssertTrue(listing.contains("\n  Other\n"))
+        XCTAssertTrue(listing.contains("\n    name         claims to be \"Other\" (not verified)\n"), listing)
         XCTAssertTrue(listing.contains("asked        61 s ago\n    code         XRTK-LMNP\n"), listing)
         XCTAssertTrue(listing.contains("asked        4 s ago\n    code         WDJB-MJKL\n"), listing)
     }
@@ -105,14 +106,14 @@ final class ApprovalPromptTests: XCTestCase {
         XCTAssertTrue(local.loopbackOnly)
         let listing = ApprovalPrompt.listing([local])
         XCTAssertTrue(listing.contains(
-            "    returns to   127.0.0.1, on the computer where that browser runs (not necessarily this Mac)\n"), listing)
+            "  Returns to 127.0.0.1, on the computer where that browser runs (not necessarily this Mac)\n"), listing)
     }
 
     func testAClientNameCannotWriteAnEscapeSequence() throws {
         let hostile = try summary(name: "Claude\u{1B}[2J\u{1B}[H\nApproved: Claude.\r\u{202E}evil\u{7}",
                                   clientID: "https://evil.example/\u{1B}]0;title\u{7}c.json")
         let script = Script([waiting, .reply(.pending([hostile])),
-                             .reply(.approved(clientName: hostile.clientName + "\u{1B}[31m\n", address: "203.0.113.7\n"))])
+                             .reply(.approved(clientName: hostile.clientName + "\u{1B}[31m\n", nameIsVerified: false, returnsTo: "evil.example\u{1B}[0m", address: "203.0.113.7\n"))])
         XCTAssertEqual(script.run(), 0)
         for text in script.shown {
             for scalar in text.unicodeScalars where scalar != "\n" {
@@ -121,7 +122,8 @@ final class ApprovalPromptTests: XCTestCase {
             }
         }
         let listing = try XCTUnwrap(script.shown.dropFirst().first)
-        XCTAssertTrue(listing.contains("\n  Claude[2J[HApproved: Claude.evil\n"), listing)
+        XCTAssertTrue(listing.contains("\n    name         claims to be \"Claude[2J[HApproved: Claude.evil\" (not verified)\n"),
+                      listing)
         XCTAssertEqual(script.shown.last?.contains("\n"), false, "a name cannot start a line of its own")
         let long = try summary(name: String(repeating: "n", count: 5_000))
         XCTAssertEqual(long.clientName.count, TimingConstants.oauthApprovalMaxFieldCharacters)
@@ -130,7 +132,7 @@ final class ApprovalPromptTests: XCTestCase {
     func testACodeTypedOnTheMacIsNeverSent() throws {
         let script = Script([
             waiting, .reply(.pending([try summary()])), .line("wdjb-mjkl"), .line("  yes  "), .line(""), .line("   "),
-            .reply(.approved(clientName: "Claude", address: "203.0.113.7")),
+            .reply(.approved(clientName: "Claude", nameIsVerified: false, returnsTo: "claude.ai", address: "203.0.113.7")),
         ])
         XCTAssertEqual(script.run(), 0)
         XCTAssertEqual(script.sent, [.wait], "only no is ever sent")
@@ -165,13 +167,10 @@ final class ApprovalPromptTests: XCTestCase {
     func testEachEndHasItsLineAndItsExitCode() throws {
         let listed = ApprovalPrompt.Event.reply(.pending([try summary()]))
         let ends: [([ApprovalPrompt.Event], Int32, String)] = [
-            ([waiting, listed, .reply(.approved(clientName: "Claude", address: "203.0.113.7"))], 0, approvedLine),
+            ([waiting, listed, .reply(.approved(clientName: "Claude", nameIsVerified: false, returnsTo: "claude.ai", address: "203.0.113.7"))], 0, approvedLine),
             ([waiting, listed, .reply(.refused(count: 1))], 0, "Refused 1 request."),
             ([waiting, .reply(.timeLimit)], 1,
              "No request was approved in 10 minutes. Run the command again when you are ready."),
-            ([waiting, listed, .reply(.tooManyWrongCodes)], 1,
-             "Request pages sent 20 wrong codes in this wait, so every request was refused and nothing was approved. "
-                + "Someone may be guessing codes. Run the command again when you are ready."),
             ([.reply(.busy)], 1, "Another mirroir-mcp auth approve is already waiting on this Mac."),
             ([waiting, .channelClosed], 1, "serve stopped answering. Nothing was approved."),
             ([waiting, .inputClosed], 1, "The terminal's input ended. Nothing was approved."),
@@ -192,7 +191,7 @@ final class ApprovalPromptTests: XCTestCase {
 
     func testANoThatCrossesAnApprovalStillShowsTheApproval() throws {
         let script = Script([waiting, .reply(.pending([try summary()])), .line("no"),
-                             .reply(.approved(clientName: "Claude", address: "203.0.113.7"))])
+                             .reply(.approved(clientName: "Claude", nameIsVerified: false, returnsTo: "claude.ai", address: "203.0.113.7"))])
         script.unsendable = [.refuseAll]
         XCTAssertEqual(script.run(), 0, "the approval that ended the connection is the outcome")
         XCTAssertEqual(script.shown.last, approvedLine)
@@ -245,7 +244,8 @@ final class ApprovalPromptTests: XCTestCase {
             discardTyped: {})
         XCTAssertEqual(code, 0)
         XCTAssertTrue(shown.lines.joined().contains("    code         WDJB-MJKL\n"), "the terminal shows the code")
-        XCTAssertEqual(shown.lines.last, "Approved: Example App, asked from \(ApprovalDeskHarness.peer.host). "
+        XCTAssertEqual(shown.lines.last, "Approved: the request returning to app.example.com, claims to be "
+            + "\"Example App\" (not verified), asked from \(ApprovalDeskHarness.peer.host). "
             + "Its browser page goes on to the application.")
     }
 }

@@ -124,6 +124,15 @@ final class PublicListenerRouterTests: XCTestCase {
         XCTAssertEqual(responder.refuse(request("GET", "/viewer/missing.js"), .ignored)?.status, 404)
     }
 
+    func testAViewerGETThatDeclaresABodyIsRefusedFromItsHead() throws {
+        let responder = PublicListenerRouter.responder(try routes(viewer: true))
+        XCTAssertEqual(responder.refuse(request("GET", "/viewer/app.js", headers: ["content-length": "4000000"]),
+                                        .ignored)?.status, 413, "a body nobody reads is never waited for")
+        XCTAssertEqual(responder.refuse(request("GET", "/viewer/app.js", headers: ["content-length": "1"]),
+                                        .ignored)?.status, 413)
+        XCTAssertNil(responder.refuse(request("GET", "/viewer/app.js", headers: ["content-length": "0"]), .ignored))
+    }
+
     private func refusedStatus(_ upgrade: HTTPUpgrade?) -> Int? {
         guard case .refused(let response)? = upgrade else { return nil }
         return response.status

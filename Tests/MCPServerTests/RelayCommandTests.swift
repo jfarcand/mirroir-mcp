@@ -195,6 +195,24 @@ final class RelayCommandTests: XCTestCase {
         XCTAssertEqual(try RelayEnrolmentStore.load(from: directory)?.deviceHostname, TestRelay.deviceHostname)
     }
 
+    func testAMacWithoutASecureEnclaveIsRefusedBeforeAnythingElse() throws {
+        let keyStore = InMemoryKeyStore(canCreateKeys: false)
+        let caFiles = Collected<String?>()
+        let environment = environment(relay: EnrolmentRelay(), keyStore: keyStore, dialer: FakeRelayDialer(),
+                                      caFiles: caFiles)
+        let pairing = RelayCommand.Action.enrol(.init(endpoint: try RelayEndpoint("https://\(TestRelay.hostname)"),
+                                                      token: .pairing, caFile: nil, newKey: false))
+        for action in [try enrolAction(), pairing] {
+            XCTAssertThrowsError(try RelayCommand.perform(action, environment: environment)) {
+                XCTAssertEqual($0.localizedDescription, "Relay pairing needs a Mac with Apple silicon or a T2 chip, "
+                               + "the same Macs iPhone Mirroring needs.")
+            }
+        }
+        XCTAssertTrue(caFiles.values.isEmpty, "nothing was dialled")
+        XCTAssertTrue(keyStore.events.isEmpty, "no key was made")
+        XCTAssertNil(try RelayEnrolmentStore.load(from: directory))
+    }
+
     func testARefusedTokenStoresNothing() throws {
         let environment = environment(relay: EnrolmentRelay(), keyStore: InMemoryKeyStore(), dialer: FakeRelayDialer())
         XCTAssertThrowsError(try RelayCommand.perform(try enrolAction(token: "mre1_wrong"), environment: environment)) {

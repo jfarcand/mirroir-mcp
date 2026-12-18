@@ -22,7 +22,7 @@ import Security
 /// Dials relays with URLSession.
 struct RelayWebSocketDialer: RelayTransportDialing {
 
-    /// Certificates trusted beside the system roots, each in DER; empty for a public relay.
+    /// Certificates trusted instead of the system roots, each in DER; empty for a public relay.
     /// Held as bytes: a dialer is shared between queues, and `SecCertificate` is not
     /// `Sendable` in every SDK this builds with.
     let extraAnchors: [Data]

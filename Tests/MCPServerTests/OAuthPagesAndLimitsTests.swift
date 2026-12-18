@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Tests for the authorization pages and the OAuth rate limiter: escaping, CSP and its stylesheet hash, headers,
-// ABOUTME: fixed windows per endpoint and address, IPv6 grouped by /64, and the bounded address table.
+// ABOUTME: fixed windows per endpoint and party, IPv6 grouped by /48, and the bounded address table.
 
 import CryptoKit
 import XCTest
@@ -59,8 +59,7 @@ final class OAuthPagesAndLimitsTests: XCTestCase {
 
     func testEveryPageIsUncacheableAndUnframeableAndOnlyTheFormPostsToItsOwnOrigin() throws {
         let request = OAuthPages.Consent(try ApprovalDeskHarness.request())
-        let pages = [OAuthPages.message(400, title: "T", text: "x"), OAuthPages.waiting(request),
-                     OAuthPages.continuing()]
+        let pages = [OAuthPages.message(400, title: "T", text: "x"), OAuthPages.continuing()]
         for page in pages {
             XCTAssertEqual(page.headers, OAuthPages.headers)
         }
@@ -87,8 +86,8 @@ final class OAuthPagesAndLimitsTests: XCTestCase {
         XCTAssertTrue(page.contains("<form method=\"post\"><label for=\"code\">Code</label> <input id=\"code\" "
             + "name=\"code\" required maxlength=\"32\" autocomplete=\"off\" autocapitalize=\"characters\" "
             + "autocorrect=\"off\" spellcheck=\"false\"><button type=\"submit\">Allow</button></form>"), page)
-        XCTAssertTrue(page.contains("<p>On your Mac, <code>mirroir-mcp auth approve</code> lists this request with "
-            + "a code. Type that code here to allow it.</p>"))
+        XCTAssertTrue(page.contains("<p>On your Mac, run <code>mirroir-mcp auth approve</code>: it lists this request "
+            + "with a code. Type that code here to allow it.</p>"))
         XCTAssertTrue(page.contains("<p class=\"hint\">This request expires in 5 minutes.</p>"), page)
         XCTAssertFalse(page.contains("action="), "the form posts to its own address and names no handle")
         XCTAssertFalse(page.contains("http-equiv"), "the page does not reload over what is being typed")
@@ -101,7 +100,7 @@ final class OAuthPagesAndLimitsTests: XCTestCase {
 
     func testEveryPageHasTheInlineLogoAndTheFooterAndLoadsNothing() throws {
         let request = OAuthPages.Consent(try ApprovalDeskHarness.request())
-        let pages = [OAuthPages.message(400, title: "T", text: "x"), OAuthPages.waiting(request),
+        let pages = [OAuthPages.message(400, title: "T", text: "x"),
                      OAuthPages.continuing(), OAuthPages.pending(request, triesLeft: 5)]
         for page in pages {
             let html = String(decoding: page.body, as: UTF8.self)
@@ -161,20 +160,20 @@ final class OAuthPagesAndLimitsTests: XCTestCase {
         XCTAssertEqual(limiter.admit(.token, from: peer), .allowed, "a new window")
     }
 
-    func testIPv6AddressesShareTheirSlash64() {
+    func testIPv6AddressesShareTheirSlash48() {
         let clock = Clock()
         let limiter = OAuthRateLimiter(limits: [.authorize: 1], window: 60, now: { clock.now })
         XCTAssertEqual(limiter.admit(.authorize, from: PeerAddress(host: "2001:db8:1:2::1")), .allowed)
-        XCTAssertEqual(limiter.admit(.authorize, from: PeerAddress(host: "2001:db8:1:2:ffff::9")),
-                       .limited(retryAfter: 60))
-        XCTAssertEqual(limiter.admit(.authorize, from: PeerAddress(host: "2001:db8:1:3::1")), .allowed)
+        XCTAssertEqual(limiter.admit(.authorize, from: PeerAddress(host: "2001:db8:1:ffff::9")),
+                       .limited(retryAfter: 60), "another /64 of the same /48 is the same party")
+        XCTAssertEqual(limiter.admit(.authorize, from: PeerAddress(host: "2001:db8:2::1")), .allowed)
     }
 
     func testAddressKeys() {
         XCTAssertEqual(OAuthRateLimiter.addressKey("192.0.2.4"), "192.0.2.4")
         XCTAssertEqual(OAuthRateLimiter.addressKey("::ffff:192.0.2.4"), "192.0.2.4", "IPv4-mapped is IPv4")
-        XCTAssertEqual(OAuthRateLimiter.addressKey("fe80::1%en0"), "fe80000000000000::/64")
-        XCTAssertEqual(OAuthRateLimiter.addressKey("2001:db8::1"), "20010db800000000::/64")
+        XCTAssertEqual(OAuthRateLimiter.addressKey("fe80::1%en0"), "fe8000000000::/48")
+        XCTAssertEqual(OAuthRateLimiter.addressKey("2001:db8:7:9::1"), "20010db80007::/48")
         XCTAssertEqual(OAuthRateLimiter.addressKey("not-an-ip"), "not-an-ip")
     }
 

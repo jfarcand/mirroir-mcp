@@ -47,7 +47,8 @@ final class ACMECertificateManagerTests: XCTestCase {
                          now: Date = Date()) throws -> ACMECertificateManager {
         try ACMECertificateManager(
             hostname: host, options: options, certificatePath: directory + "/tls/fullchain.pem",
-            keyPath: directory + "/tls/privkey.pem", stateDirectory: directory + "/acme", transport: transport,
+            keyPath: directory + "/tls/privkey.pem", stateDirectory: directory + "/acme",
+            accountKeys: SoftwareAccountKeys(), transport: transport,
             responder: UnusedResponder(), now: { now }, log: { _ in }, sleep: { _ in })
     }
 
@@ -157,33 +158,12 @@ final class ACMECertificateManagerTests: XCTestCase {
         XCTAssertTrue(transport.requests.allSatisfy { $0.body == nil }, "no order went out")
     }
 
-    func testTheAccountKeyAndTheCertificateFilesAreReadableByTheUserAlone() throws {
-        _ = try manager(unreachable())
-        let url = try XCTUnwrap(URL(string: options.directoryURL))
-        let keyPath = ACMEStore.accountDirectory(for: url, in: directory + "/acme") + "/" + ACMEStore.accountKeyFileName
-        XCTAssertEqual(try mode(keyPath), 0o600)
-        // The same key is read back, not replaced.
-        let first = try ACMEStore.accountKey(for: url, in: directory + "/acme")
-        let second = try ACMEStore.accountKey(for: url, in: directory + "/acme")
-        XCTAssertEqual(first.rawRepresentation, second.rawRepresentation)
-        // Another directory gets another account.
-        let other = try ACMEStore.accountKey(for: try XCTUnwrap(URL(string: "https://other.test/dir")),
-                                             in: directory + "/acme")
-        XCTAssertNotEqual(other.rawRepresentation, first.rawRepresentation)
-
+    func testTheCertificateFilesAreReadableByTheUserAlone() throws {
         try ACMEStore.installCertificate(chainPEM: "chain", keyPEM: "key", certificatePath: directory + "/tls/c.pem",
                                          keyPath: directory + "/tls/k.pem")
         XCTAssertEqual(try mode(directory + "/tls/c.pem"), 0o600)
         XCTAssertEqual(try mode(directory + "/tls/k.pem"), 0o600)
         XCTAssertEqual(try mode(directory + "/tls"), 0o700)
-    }
-
-    func testAnAccountKeyOthersCanReadIsRefused() throws {
-        let url = try XCTUnwrap(URL(string: options.directoryURL))
-        _ = try ACMEStore.accountKey(for: url, in: directory + "/acme")
-        let keyPath = ACMEStore.accountDirectory(for: url, in: directory + "/acme") + "/" + ACMEStore.accountKeyFileName
-        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: keyPath)
-        XCTAssertThrowsError(try ACMEStore.accountKey(for: url, in: directory + "/acme"))
     }
 
     func testAnHTTPDirectoryIsRefused() {

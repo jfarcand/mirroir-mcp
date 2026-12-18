@@ -42,7 +42,11 @@ final class ServeOAuthEndToEndTests: ServeOAuthEndToEndCase {
         XCTAssertEqual((try JSONSerialization.jsonObject(with: asm) as? [String: Any])?["issuer"] as? String, origin)
 
         let (page, _) = try await send("GET", OAuthMetadata.authorizePath + "?" + OAuthTestServer.form(authorizeFields))
-        XCTAssertEqual(page.statusCode, 200, "with nobody waiting on the Mac the request is shown and not stored")
+        XCTAssertEqual(page.statusCode, 303, "with nobody waiting on the Mac the request is stored all the same")
+        let early = try ApprovalSocketOwner(path: ApprovalSocket.path(in: directory))
+        XCTAssertEqual(try early.nextList().count, 1, "the wait lists the request asked before it began")
+        XCTAssertEqual(try early.refuse(), .refused(count: 1))
+        early.close()
         let (posted, _) = try await form(OAuthMetadata.authorizePath, authorizeFields, headers: ["Origin": origin])
         XCTAssertEqual(posted.statusCode, 405, "nothing is ever posted to the authorize endpoint")
         XCTAssertEqual(posted.value(forHTTPHeaderField: "Allow"), "GET")

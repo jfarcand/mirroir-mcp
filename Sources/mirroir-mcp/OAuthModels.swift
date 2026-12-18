@@ -73,7 +73,7 @@ struct OAuthClient: Codable, Equatable, Sendable {
     /// When a client metadata document is to be fetched again.
     var refreshAt: Date? = nil
     /// The address group a self-registered client was registered from (an
-    /// IPv4 address, an IPv6 /64, as `OAuthRateLimiter.addressKey` names
+    /// IPv4 address, an IPv6 /48, as `OAuthRateLimiter.addressKey` names
     /// it): the pending cap is counted per group.
     var registrantGroup: String? = nil
 

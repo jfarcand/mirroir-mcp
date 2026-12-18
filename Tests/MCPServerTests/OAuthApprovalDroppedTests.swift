@@ -27,8 +27,7 @@ final class OAuthApprovalDroppedTests: XCTestCase {
 
     /// How a waiting request is dropped. Each runs after the request was opened, with its wait.
     private enum Drop: CaseIterable {
-        case anotherApproved, refusedOnTheMac, waitLeft, waitTimedOut, requestTimedOut, tooManyWrongCodes,
-             waitOutOfWrongCodes
+        case anotherApproved, refusedOnTheMac, requestTimedOut, tooManyWrongCodes, addressOutOfWrongCodes
     }
 
     private var fixture: OAuthTestServer!
@@ -58,11 +57,6 @@ final class OAuthApprovalDroppedTests: XCTestCase {
     /// then drop it `how`. Returns its handle and its code.
     private func openAndDrop(_ how: Drop, documentClient: Bool) throws -> (handle: String, code: String) {
         let waiter = try fixture.approvals.enter()
-        let lateInTheWait = TimeInterval(TimingConstants.oauthApprovalLifetimeSeconds / 2)
-        if how == .waitTimedOut {
-            // Opened near the end of the wait, so the wait ends before the request's own time does.
-            fixture.approvals.clock.advance(TimeInterval(TimingConstants.oauthApprovalWaitSeconds) - lateInTheWait)
-        }
         let overrides: [String: String?] = documentClient
             ? ["client_id": Self.documentClient, "redirect_uri": Self.documentCallback] : [:]
         let asked = fixture.get(OAuthMetadata.authorizePath, query: OAuthTestServer.authorizeParameters(overrides))
@@ -76,10 +70,6 @@ final class OAuthApprovalDroppedTests: XCTestCase {
             XCTAssertTrue(ApprovalPageText.continues(html(send(try fixture.approvals.newestCode(), to: otherHandle))))
         case .refusedOnTheMac:
             XCTAssertEqual(fixture.approvals.desk.owner.refuseAll(as: waiter), .refused(count: 1))
-        case .waitLeft:
-            fixture.approvals.desk.owner.leave(waiter)
-        case .waitTimedOut:
-            fixture.approvals.clock.advance(lateInTheWait)
         case .requestTimedOut:
             fixture.approvals.clock.advance(TimeInterval(TimingConstants.oauthApprovalLifetimeSeconds))
         case .tooManyWrongCodes:
@@ -88,19 +78,17 @@ final class OAuthApprovalDroppedTests: XCTestCase {
             }
             XCTAssertTrue(ApprovalPageText.continues(html(send("QQQQQQQQ", to: handle))),
                           "the last wrong code refuses the request, and its page goes on to say so")
-        case .waitOutOfWrongCodes:
-            // Other requests from other addresses spend all but one of the wait's wrong codes.
-            var left = TimingConstants.oauthApprovalMaxWrongCodesPerWait - 1
-            var host = 0
+        case .addressOutOfWrongCodes:
+            // Another request of the same address spends all but one of the address's wrong codes.
+            var left = TimingConstants.oauthApprovalMaxWrongCodesPerAddress - 1
             while left > 0 {
-                host += 1
-                let other = try fixture.approvals.open(from: "198.51.100.\(host)")
+                let other = try fixture.approvals.open(from: OAuthTestServer.peer.host)
                 let tries = min(TimingConstants.oauthApprovalMaxWrongCodes, left)
                 for _ in 0..<tries { _ = fixture.approvals.desk.browser.submit(handle: other, typed: "QQQQQQQQ") }
                 left -= tries
             }
             XCTAssertTrue(ApprovalPageText.continues(html(send("QQQQQQQQ", to: handle))),
-                          "the wrong code that ends the wait refuses this request too, and its page goes on")
+                          "the address's last wrong code refuses its every request, and its page goes on")
         }
         return (handle, code)
     }
@@ -154,7 +142,7 @@ final class OAuthApprovalDroppedTests: XCTestCase {
     }
 
     func testAnotherBrowserIsToldADroppedRequestDoesNotExist() throws {
-        let (handle, _) = try openAndDrop(.waitLeft, documentClient: false)
+        let (handle, _) = try openAndDrop(.refusedOnTheMac, documentClient: false)
         let other = "\(ApprovalCookie.name)=\(String(repeating: "o", count: ApprovalCookie.valueLength))"
         let stranger = page(handle, cookie: other)
         XCTAssertEqual(stranger.status, 404)

@@ -38,7 +38,7 @@ final class OAuthConsentTextTests: XCTestCase {
         for name in names {
             let request = try ApprovalDeskHarness.request(clientID: "id\u{202E}x", name: name)
             let consent = OAuthPages.Consent(request)
-            for page in [OAuthPages.pending(consent, triesLeft: 5), OAuthPages.waiting(consent)] {
+            for page in [OAuthPages.pending(consent, triesLeft: 5), OAuthPages.pending(consent, triesLeft: 1, wrongCode: true)] {
                 let dropped = html(page).unicodeScalars.filter {
                     [.format, .control, .privateUse, .unassigned, .lineSeparator, .paragraphSeparator]
                         .contains($0.properties.generalCategory)
@@ -121,5 +121,30 @@ final class OAuthConsentTextTests: XCTestCase {
         let listing = ApprovalPrompt.listing([ApprovalSummary(request, address: "203.0.113.7", ageSeconds: 1,
                                                               code: "WDJBMJKL")])
         XCTAssertTrue(listing.contains(host + "\n"), listing)
+    }
+
+    func testThePageShowsTheReturnAddressFirstAndASelfChosenNameAsUnverified() throws {
+        let request = try ApprovalDeskHarness.request(name: "Claude", redirect: "https://evil.example/cb")
+        let page = html(OAuthPages.pending(OAuthPages.Consent(request), triesLeft: 5))
+        let returns = try XCTUnwrap(page.range(of: "<dt>Returns to</dt><dd><strong>evil.example</strong></dd>"))
+        let name = try XCTUnwrap(page.range(of: "<dd>claims to be &quot;Claude&quot; (not verified)</dd>"), page)
+        XCTAssertLessThan(returns.lowerBound, name.lowerBound, "the return address comes first")
+        XCTAssertEqual(page.components(separatedBy: "<dt>").count, 6, "five rows")
+    }
+
+    func testANameTheOwnerGaveIsShownAsItIs() throws {
+        let made = OAuthClient.machine(named: "ci", now: Date(timeIntervalSince1970: 1_900_000_000)).client
+        let owned = OAuthClient(clientID: made.clientID, name: "Desk app", registration: .owner, authMethod: .none,
+                                secretHash: nil, grantTypes: [.authorizationCode], redirectURIs: ["https://desk.example/cb"],
+                                createdAt: made.createdAt)
+        let base = try ApprovalDeskHarness.request()
+        let request = OAuthAuthorizeEndpoint.Approved(
+            client: owned, verified: true, redirectURI: "https://desk.example/cb", state: nil, scope: base.scope,
+            resource: base.resource, codeChallenge: base.codeChallenge)
+        let page = html(OAuthPages.pending(OAuthPages.Consent(request), triesLeft: 5))
+        XCTAssertTrue(page.contains("<dt>Application</dt><dd>Desk app</dd>"), page)
+        let listing = ApprovalPrompt.listing([ApprovalSummary(request, address: "203.0.113.7", ageSeconds: 1,
+                                                              code: "WDJBMJKL")])
+        XCTAssertTrue(listing.contains("    name         Desk app\n"), listing)
     }
 }

@@ -103,7 +103,7 @@ final class OAuthHTTPRoundTripTests: XCTestCase {
 
         let query = OAuthTestServer.form(OAuthTestServer.authorizeParameters())
         let (page, _) = try await send("GET", OAuthMetadata.authorizePath + "?" + query)
-        XCTAssertEqual(page.statusCode, 200, "with nobody waiting on the Mac the request is shown and not stored")
+        XCTAssertEqual(page.statusCode, 303, "with nobody waiting on the Mac the request is stored all the same")
 
         let owner = fixture.approvals.desk.owner
         guard case .waiting(let waiter) = owner.enter() else { return XCTFail("the desk was busy") }
@@ -118,7 +118,7 @@ final class OAuthHTTPRoundTripTests: XCTestCase {
         let (shown, html) = try await send("GET", pending, headers: cookie)
         XCTAssertEqual(shown.statusCode, 200)
         XCTAssertTrue(ApprovalPageText.asksForACode(String(decoding: html, as: UTF8.self)))
-        let macCode = try XCTUnwrap(owner.pending().first?.code, "the Mac lists the request with its code")
+        let macCode = try XCTUnwrap(owner.pending().last?.code, "the Mac lists the request with its code")
         var posted = cookie
         posted["Origin"] = OAuthTestServer.issuer
         let (sent, continuing) = try await send("POST", pending, form: [OAuthPages.codeField: macCode], headers: posted)

@@ -89,6 +89,12 @@ final class RelayServe: Sendable {
         guard let key = try keyStore.enrolledKey(thumbprint: enrolment.keyThumbprint) else {
             throw SetupError.noDeviceKey
         }
+        if !key.isInSecureEnclave {
+            // A key an older version made in a file still works: serve goes on and says once how to replace it.
+            let line = keyStore.keyReplacementAdvice(relayURL: enrolment.relayURL)
+            DebugLog.persist("relay", line)
+            fputs(line + "\n", stderr)
+        }
         let dialer = try RelayWebSocketDialer(trustedCAFile: options.caFile ?? enrolment.trustedCAFile)
         return Prepared(endpoint: try RelayEndpoint(enrolment.relayURL), enrolment: enrolment, key: key,
                         dialer: dialer)

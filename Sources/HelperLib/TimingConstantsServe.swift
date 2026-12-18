@@ -43,6 +43,18 @@ extension TimingConstants {
     /// request is awaited (`servePublicIdleTimeoutSeconds`).
     public static let servePublicIdleTimeoutSeconds: Int = 15
 
+    /// Seconds a connection to the public listener has, once usable, to send
+    /// its whole head, however its bytes trickle in (`servePublicHeadTimeoutSeconds`).
+    public static let servePublicHeadTimeoutSeconds: Int = 10
+
+    /// Bytes per second a request body sent to the public listener must
+    /// arrive at, at the least (`servePublicMinimumBodyBytesPerSecond`).
+    public static let servePublicMinimumBodyBytesPerSecond: Int = 4_096
+
+    /// Seconds a request body is given beside its minimum rate: more than a
+    /// lost packet's retransmission, so a small body is never cut short.
+    public static let serveBodyGraceSeconds: Int = 5
+
     /// Connections the public listener serves at once
     /// (`servePublicMaxConnections`); the relay tunnel carries as many.
     public static let servePublicMaxConnections: Int = 64

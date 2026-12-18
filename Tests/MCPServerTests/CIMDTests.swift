@@ -120,7 +120,9 @@ final class CIMDTests: XCTestCase {
 
     func testNothingIsFetchedOrRedirectedBeforeTheOwnerApproves() throws {
         try fixture.metadata.serve(Self.document())
-        let page = fixture.get(OAuthMetadata.authorizePath, query: OAuthTestServer.authorizeParameters(Self.request))
+        let asked = fixture.get(OAuthMetadata.authorizePath, query: OAuthTestServer.authorizeParameters(Self.request))
+        XCTAssertNotNil(OAuthTestServer.handle(in: asked), "the request is stored and its browser sent to its page")
+        let page = fixture.follow(asked)
         XCTAssertEqual(page.status, 200)
         let html = String(decoding: page.body, as: UTF8.self)
         XCTAssertTrue(html.contains("claude.ai"), "the page shows the client's host")

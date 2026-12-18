@@ -84,7 +84,8 @@ final class OAuthGrantStore: @unchecked Sendable {
     private var lastLook = -TimeInterval.infinity
     private let uptime: @Sendable () -> TimeInterval
     private var codes: [String: AuthorizationCodeRecord] = [:]
-    private var spentCodes: [String: (grantID: String, expiresAt: Date)] = [:]
+    /// Codes already exchanged, with their client: only that client's replay revokes the grant.
+    private var spentCodes: [String: (grantID: String, clientID: String, expiresAt: Date)] = [:]
     private var accessTokens: [String: AccessRecord] = [:]
     private var revokeHooks: [@Sendable (String) -> Void] = []
     /// Grants the other process removed, found while re-reading the file for
@@ -132,7 +133,9 @@ final class OAuthGrantStore: @unchecked Sendable {
         let hash = OAuthSecret.hash(code)
         var revoked: [String] = []
         let result: Result<TokenIssue, OAuthError> = lock.withLock {
-            if let spent = spentCodes[hash] {
+            // A spent code revokes its grant only when its own client presents it
+            // again; any other client is told what an unknown code is told.
+            if let spent = spentCodes[hash], spent.clientID == clientID {
                 revoked = removeGrants { $0.grantID == spent.grantID }
                 return .failure(OAuthError(.invalidGrant, "The authorization code was already used."))
             }
@@ -140,7 +143,7 @@ final class OAuthGrantStore: @unchecked Sendable {
                 return .failure(OAuthError(.invalidGrant, "Unknown authorization code for this client."))
             }
             codes[hash] = nil
-            spentCodes[hash] = (record.grantID, record.expiresAt)
+            spentCodes[hash] = (record.grantID, record.clientID, record.expiresAt)
             let current = now()
             guard record.expiresAt > current else {
                 return .failure(OAuthError(.invalidGrant, "The authorization code expired."))
@@ -189,7 +192,10 @@ final class OAuthGrantStore: @unchecked Sendable {
             do {
                 outcome = try changeReturning { grants -> Result<TokenIssue, OAuthError> in
                     let current = now()
-                    if let stolen = grants.values.first(where: { $0.retiredRefreshHashes.contains(hash) }) {
+                    // A used token revokes its grant only when the grant's own client
+                    // presents it; any other client is told what an unknown token is told.
+                    if let stolen = grants.values.first(where: { $0.retiredRefreshHashes.contains(hash) }),
+                       stolen.clientID == clientID {
                         grants[stolen.grantID] = nil
                         revoked.append(stolen.grantID)
                         return .failure(OAuthError(.invalidGrant, "The refresh token was already used."))

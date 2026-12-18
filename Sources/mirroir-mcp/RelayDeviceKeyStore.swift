@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: The relay device key: a P-256 signing key made in the Secure Enclave when the Mac has one, in software otherwise.
+// ABOUTME: The relay device key: a P-256 signing key made in the Secure Enclave; a software key an older version made still loads.
 // ABOUTME: Its stored form lives in a private file under ~/.mirroir-mcp/relay/; key bytes are never logged or printed.
 
 import CryptoKit
@@ -28,7 +28,8 @@ struct StoredRelayDeviceKey: RelayDeviceKey, @unchecked Sendable {
     enum Kind: UInt8, Sendable {
         /// The bytes are a blob only this Mac's Secure Enclave can use.
         case secureEnclave = 0x01
-        /// The bytes are the private scalar.
+        /// The bytes are the private scalar: a key an older version made on a Mac without a
+        /// Secure Enclave. It still signs, and doctor asks for a new pairing.
         case software = 0x02
     }
 
@@ -56,16 +57,11 @@ struct StoredRelayDeviceKey: RelayDeviceKey, @unchecked Sendable {
     let kind: Kind
     let publicKey: [UInt8]
 
-    /// A new key: in the Secure Enclave when `secureEnclave`, in software otherwise.
+    /// A new key in the Secure Enclave.
     ///
-    /// - Throws: `KeyError.unusable` when the Secure Enclave refuses.
-    static func generate(secureEnclave: Bool) throws -> StoredRelayDeviceKey {
-        guard secureEnclave else { return StoredRelayDeviceKey(.software(P256.Signing.PrivateKey())) }
-        do {
-            return StoredRelayDeviceKey(.secureEnclave(try SecureEnclave.P256.Signing.PrivateKey()))
-        } catch {
-            throw KeyError.unusable("\(error)")
-        }
+    /// - Throws: `SecureEnclaveKey.KeyError` on a Mac without one, or when it refuses.
+    static func generate() throws -> StoredRelayDeviceKey {
+        StoredRelayDeviceKey(.secureEnclave(try SecureEnclaveKey.make()))
     }
 
     /// The key whose stored form is `data`.
@@ -77,7 +73,7 @@ struct StoredRelayDeviceKey: RelayDeviceKey, @unchecked Sendable {
         do {
             switch kind {
             case .secureEnclave:
-                self.init(.secureEnclave(try SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: Data(bytes))))
+                self.init(.secureEnclave(try SecureEnclaveKey.load(Data(bytes))))
             case .software:
                 self.init(.software(try P256.Signing.PrivateKey(rawRepresentation: Data(bytes))))
             }
@@ -108,6 +104,8 @@ struct StoredRelayDeviceKey: RelayDeviceKey, @unchecked Sendable {
         }
     }
 
+    var isInSecureEnclave: Bool { kind == .secureEnclave }
+
     func signature(for bytes: [UInt8]) throws -> [UInt8] {
         switch material {
         case .secureEnclave(let key): return Array(try key.signature(for: Data(bytes)).rawRepresentation)
@@ -131,12 +129,31 @@ struct RelayDeviceKeyStore: RelayDeviceKeyStoring {
     }
 
     let item: any RelayKeyItemStoring
-    /// Whether new keys are made in the Secure Enclave.
-    let secureEnclave: Bool
+    /// Makes a new key; nil on a Mac without a Secure Enclave, where no key is made.
+    private let makeKey: (@Sendable () throws -> StoredRelayDeviceKey)?
 
-    init(item: any RelayKeyItemStoring = RelayKeyFiles(), secureEnclave: Bool = SecureEnclave.isAvailable) {
+    /// - Parameter makeKey: Makes a new key: in this Mac's Secure Enclave by default, and
+    ///   nil on a Mac without one.
+    init(item: any RelayKeyItemStoring = RelayKeyFiles(),
+         makeKey: (@Sendable () throws -> StoredRelayDeviceKey)? =
+            RelayDeviceKeyStore.enclaveKeyMaker) {
         self.item = item
-        self.secureEnclave = secureEnclave
+        self.makeKey = makeKey
+    }
+
+    var canCreateKeys: Bool { makeKey != nil }
+
+    /// Makes keys in this Mac's Secure Enclave; nil on a Mac without one.
+    static var enclaveKeyMaker: (@Sendable () throws -> StoredRelayDeviceKey)? {
+        guard SecureEnclaveKey.isAvailable else { return nil }
+        return { try StoredRelayDeviceKey.generate() }
+    }
+
+    /// The one line that asks a Mac whose device key is a software key to pair again,
+    /// which makes its new key in the Secure Enclave.
+    static func pairAgainLine(relayURL: String) -> String {
+        "This Mac's relay device key is not in the Secure Enclave: pair again with "
+            + "`mirroir-mcp relay enroll --relay \(relayURL) --new-key`."
     }
 
     func existingKey(_ slot: RelayKeySlot) throws -> (any RelayDeviceKey)? {
@@ -149,8 +166,9 @@ struct RelayDeviceKeyStore: RelayDeviceKeyStoring {
     }
 
     func createKey(_ slot: RelayKeySlot) throws -> any RelayDeviceKey {
+        guard let makeKey else { throw SecureEnclaveKey.KeyError.unavailable }
         guard try item.read(slot) == nil else { throw StoreError.keyExists }
-        let key = try StoredRelayDeviceKey.generate(secureEnclave: secureEnclave)
+        let key = try makeKey()
         try item.write(key.storedForm, to: slot)
         return key
     }
@@ -165,6 +183,12 @@ struct RelayDeviceKeyStore: RelayDeviceKeyStoring {
 }
 
 extension RelayDeviceKeyStoring {
+
+    /// What a Mac whose device key is not in the Secure Enclave is told: to pair again, which
+    /// makes the new key there, or, on a Mac without one, why it cannot.
+    func keyReplacementAdvice(relayURL: String) -> String {
+        canCreateKeys ? RelayDeviceKeyStore.pairAgainLine(relayURL: relayURL) : SecureEnclaveKey.unavailableMessage
+    }
 
     /// The key whose thumbprint an enrolment record names. A candidate that
     /// the record names is promoted first: the enrolment that made it was
@@ -188,8 +212,8 @@ extension RelayDeviceKeyStoring {
 /// A file, not a Keychain item: macOS ties a login-Keychain item to the code
 /// hash of the program that made it when that program has no Apple team
 /// identifier, so the next build of mirroir-mcp could not read its own key.
-/// A Secure Enclave blob is useless on any other Mac; a software key has the
-/// protection of the TLS key public mode already keeps beside it.
+/// The key itself stays in the Secure Enclave: the file holds a blob that is
+/// useless on any other Mac.
 struct RelayKeyFiles: RelayKeyItemStoring {
 
     /// The file names of the two slots.

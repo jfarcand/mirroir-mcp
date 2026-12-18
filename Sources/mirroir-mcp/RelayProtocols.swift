@@ -27,6 +27,8 @@ protocol RelayDeviceKey: Sendable {
     ///
     /// - Throws: when the key cannot be used.
     func signature(for bytes: [UInt8]) throws -> [UInt8]
+    /// Whether the private key is in this Mac's Secure Enclave.
+    var isInSecureEnclave: Bool { get }
 }
 
 /// Which of the two device keys a store holds.
@@ -40,6 +42,8 @@ enum RelayKeySlot: String, CaseIterable, Sendable {
 
 /// Where the device keys live. Boundary: the Secure Enclave and the key files.
 protocol RelayDeviceKeyStoring: Sendable {
+    /// Whether this store can make a key: false on a Mac without a Secure Enclave.
+    var canCreateKeys: Bool { get }
     /// The key stored in `slot`, or nil when none was made yet.
     ///
     /// - Throws: when the store cannot be read.

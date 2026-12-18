@@ -87,6 +87,8 @@ extension EnvConfig {
                 ("serveTLSKey", serveTLSKey),
                 ("servePublicHandshakeTimeoutSeconds", "\(servePublicHandshakeTimeoutSeconds)"),
                 ("servePublicIdleTimeoutSeconds", "\(servePublicIdleTimeoutSeconds)"),
+                ("servePublicHeadTimeoutSeconds", "\(servePublicHeadTimeoutSeconds)"),
+                ("servePublicMinimumBodyBytesPerSecond", "\(servePublicMinimumBodyBytesPerSecond)"),
                 ("servePublicMaxConnections", "\(servePublicMaxConnections)"),
                 ("servePublicMaxConnectionsPerAddress", "\(servePublicMaxConnectionsPerAddress)"),
             ]),

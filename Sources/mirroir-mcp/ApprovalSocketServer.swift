@@ -209,6 +209,12 @@ final class ApprovalSocketServer: @unchecked Sendable {
         Self.setTimeout(SO_RCVTIMEO, on: connection.descriptor, seconds: 0)
         let seconds = TimingConstants.oauthApprovalWaitSeconds
         connection.send(.waiting(seconds: seconds))
+        // Requests stored before the wait began are listed now. Read on the push
+        // queue, so a change pushed after this list is newer than it.
+        pushes.sync { [owner] in
+            let listed = owner.pending()
+            if !listed.isEmpty { connection.send(.pending(listed)) }
+        }
         after(TimeInterval(seconds)) { [owner, pushes] in
             // As for `no`: the list the time limit empties is not pushed, and
             // its answer goes through the push queue, behind an approval a
@@ -233,8 +239,7 @@ final class ApprovalSocketServer: @unchecked Sendable {
         pushes.sync { connection.send(reply) }
     }
 
-    /// The waiting requests changed, or a page approved its request, or the
-    /// pages' wrong codes ended the wait: tell the connection that waits. Sent from its own queue, so a terminal that
+    /// The waiting requests changed, or a page approved its request: tell the connection that waits. Sent from its own queue, so a terminal that
     /// does not read never holds a request's thread.
     private func changed(_ change: ApprovalDesk.Change) {
         // The list as it is now, read before the push is queued: read later, an
@@ -252,13 +257,12 @@ final class ApprovalSocketServer: @unchecked Sendable {
                 switch change {
                 case .list:
                     if listing { connection.send(.pending(listed)) }
-                case .approved(let waiter, let clientName, let address) where waiter == current:
-                    connection.send(.approved(clientName: clientName, address: address))
+                case .approved(let waiter, let clientName, let nameIsVerified, let returnsTo, let address)
+                    where waiter == current:
+                    connection.send(.approved(clientName: clientName, nameIsVerified: nameIsVerified,
+                                              returnsTo: returnsTo, address: address))
                     connection.end()
-                case .tooManyWrongCodes(let waiter) where waiter == current:
-                    connection.send(.tooManyWrongCodes)
-                    connection.end()
-                case .approved, .tooManyWrongCodes:
+                case .approved:
                     continue
                 }
             }

@@ -111,6 +111,7 @@ enum RelayPairingFixtures {
 struct PublicOnlyDeviceKey: RelayDeviceKey {
     let publicKey: [UInt8]
     func signature(for bytes: [UInt8]) throws -> [UInt8] { throw CocoaError(.featureUnsupported) }
+    var isInSecureEnclave: Bool { true }
 }
 
 /// A clock that moves forward by each wait it is asked for, and runs the work at once.

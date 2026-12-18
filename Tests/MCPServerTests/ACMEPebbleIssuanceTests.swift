@@ -22,6 +22,9 @@ import XCTest
 
 final class ACMEPebbleIssuanceTests: XCTestCase {
 
+    /// The account keys of one test: in software, since CI's virtual Macs have no Secure Enclave.
+    private let accountKeys = SoftwareAccountKeys()
+
     /// Everything between Pebble and the Mac: the in-test relay, the tunnel, the router and the responder.
     private struct Path {
         let hostname: String
@@ -132,6 +135,7 @@ final class ACMEPebbleIssuanceTests: XCTestCase {
             options: .init(directoryURL: path.pebble.directoryURL.absoluteString, contact: "device@example.com",
                            caFile: path.pebble.trustedCAFile),
             certificatePath: certificatePath, keyPath: keyPath, stateDirectory: directory + "/acme",
+            accountKeys: accountKeys,
             transport: try ACMEURLSessionTransport(trustedCAFile: path.pebble.trustedCAFile),
             responder: path.responder, log: { logged.add($0) })
         manager.tunnelChanged(up: true)
@@ -172,6 +176,7 @@ final class ACMEPebbleIssuanceTests: XCTestCase {
             options: .init(directoryURL: path.pebble.directoryURL.absoluteString, contact: "device@example.com",
                            caFile: path.pebble.trustedCAFile),
             certificatePath: certificatePath, keyPath: keyPath, stateDirectory: directory + "/acme",
+            accountKeys: accountKeys,
             transport: try ACMEURLSessionTransport(trustedCAFile: path.pebble.trustedCAFile),
             responder: path.responder, now: { later }, log: { logged.add($0) })
         renewing.tunnelChanged(up: true)
@@ -201,7 +206,7 @@ final class ACMEPebbleIssuanceTests: XCTestCase {
             options: .init(directoryURL: path.pebble.directoryURL.absoluteString, contact: nil,
                            caFile: path.pebble.trustedCAFile),
             certificatePath: directory + "/tls/fullchain.pem", keyPath: directory + "/tls/privkey.pem",
-            stateDirectory: directory + "/acme",
+            stateDirectory: directory + "/acme", accountKeys: accountKeys,
             transport: try ACMEURLSessionTransport(trustedCAFile: path.pebble.trustedCAFile),
             responder: path.responder, log: { _ in })
         defer { manager.stop() }

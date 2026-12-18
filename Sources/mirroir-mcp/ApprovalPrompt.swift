@@ -90,8 +90,9 @@ enum ApprovalPrompt {
                     terminal.show(listing(requests))
                 }
                 listed = requests.count
-            case .reply(.approved(let clientName, let address)):
-                terminal.show("Approved: \(printable(clientName)), asked from \(printable(address)). "
+            case .reply(.approved(let clientName, let nameIsVerified, let returnsTo, let address)):
+                terminal.show("Approved: the request returning to \(printable(returnsTo)), "
+                    + "\(shownName(clientName, verified: nameIsVerified)), asked from \(printable(address)). "
                     + "Its browser page goes on to the application.")
                 return 0
             case .reply(.refused(let count)):
@@ -100,9 +101,6 @@ enum ApprovalPrompt {
             case .reply(.timeLimit):
                 terminal.show("No request was approved in \(minutes(waitSeconds)). "
                     + "Run the command again when you are ready.")
-                return 1
-            case .reply(.tooManyWrongCodes):
-                terminal.show(tooManyWrongCodes)
                 return 1
             case .reply(.busy):
                 terminal.show("Another mirroir-mcp auth approve is already waiting on this Mac.")
@@ -119,11 +117,6 @@ enum ApprovalPrompt {
 
     static let stopped = "serve stopped answering. Nothing was approved."
 
-    /// What the terminal is told when the pages sent too many wrong codes.
-    static let tooManyWrongCodes = "Request pages sent \(TimingConstants.oauthApprovalMaxWrongCodesPerWait) wrong codes "
-        + "in this wait, so every request was refused and nothing was approved. Someone may be guessing codes. "
-        + "Run the command again when you are ready."
-
     static let question = "Type \(refusal) here to refuse every request above."
 
     /// What a line other than `no` is told.
@@ -131,7 +124,7 @@ enum ApprovalPrompt {
 
     static func waiting(seconds: Int) -> String {
         """
-        Waiting for an application to ask. Open or reload its sign-in page now.
+        Waiting for an application to ask. Open its sign-in page now, or use the one already open.
         This stops by itself in \(minutes(seconds)), or with Ctrl-C.
         """
     }
@@ -147,9 +140,9 @@ enum ApprovalPrompt {
                 : printable(request.redirectHost)
             lines += [
                 "",
-                "  " + printable(request.clientName),
+                "  Returns to " + returnsTo,
+                row("name", shownName(request.clientName, verified: request.nameIsVerified)),
                 row("client id", printable(request.clientID)),
-                row("returns to", returnsTo),
                 row("access to", "\(printable(request.resource)) (\(printable(request.scope)))"),
                 row("asked from", "\(printable(request.address)) (as reported, not verified)"),
                 row("asked", "\(request.ageSeconds) s ago"),
@@ -164,6 +157,11 @@ enum ApprovalPrompt {
             question,
         ]
         return lines.joined(separator: "\n")
+    }
+
+    /// A name the client chose for itself is shown as its claim.
+    static func shownName(_ name: String, verified: Bool) -> String {
+        verified ? printable(name) : "claims to be \"\(printable(name))\" (not verified)"
     }
 
     private static func row(_ label: String, _ value: String) -> String {

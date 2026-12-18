@@ -56,8 +56,19 @@ final class ApprovalSocketTests: XCTestCase {
         return channel
     }
 
+    /// Read the reply that says the wait `descriptor` asked for began.
+    private func awaitWaiting(_ descriptor: Int32) throws {
+        var reader = ApprovalSocket.LineReader(descriptor: descriptor,
+                                               maxLineBytes: TimingConstants.oauthApprovalMaxReplyBytes)
+        XCTAssertEqual(try reader.next(ApprovalReply.self), .waiting(seconds: TimingConstants.oauthApprovalWaitSeconds))
+    }
+
+    /// Whether a wait could begin now, left again at once. Never polled while
+    /// a connection may be beginning its own wait: the probe would take its place.
     private var nobodyWaits: Bool {
-        (try? harness.desk.browser.open(ApprovalDeskHarness.request(), peer: ApprovalDeskHarness.peer)) == .nobodyWaiting
+        guard case .waiting(let probe) = harness.desk.owner.enter() else { return false }
+        harness.desk.owner.leave(probe)
+        return true
     }
 
     // MARK: - Where the socket lives
@@ -141,11 +152,12 @@ final class ApprovalSocketTests: XCTestCase {
 
     // MARK: - The wait
 
-    func testNothingIsStoredUntilAConnectionWaits() throws {
+    func testARequestStoredBeforeTheWaitIsListedWhenItBegins() throws {
         try start()
         XCTAssertTrue(nobodyWaits)
-        let channel = try waitingChannel()
         _ = try harness.open()
+        let channel = try waitingChannel()
+        XCTAssertEqual(try channel.receive(), .pending(harness.desk.owner.pending()))
         channel.close()
     }
 
@@ -157,16 +169,16 @@ final class ApprovalSocketTests: XCTestCase {
         XCTAssertTrue(waitUntil { self.nobodyWaits })
     }
 
-    func testAKilledWaiterLeavesNothingPending() throws {
+    func testAKilledWaiterEndsTheWaitAndLeavesTheRequestWaiting() throws {
         try start()
         // The descriptor of a process that was killed is closed by the system, with no last line.
         let descriptor = try ApprovalSocket.connect(to: path)
         try ApprovalSocket.write(ApprovalRequest.wait, to: descriptor)
-        XCTAssertTrue(waitUntil { !self.nobodyWaits })
+        try awaitWaiting(descriptor)
         let handle = try harness.open(from: "198.51.100.9")
         close(descriptor)
-        XCTAssertTrue(waitUntil { self.harness.desk.browser.outcome(handle: handle) == .gone })
-        XCTAssertEqual(harness.desk.owner.pending(), [])
+        XCTAssertTrue(waitUntil { self.nobodyWaits })
+        XCTAssertNotNil(harness.triesLeft(handle), "its page cannot tell the owner stopped waiting")
     }
 
     func testASecondWaiterIsToldItIsBusy() throws {
@@ -190,9 +202,7 @@ final class ApprovalSocketTests: XCTestCase {
         var replies: [ApprovalReply] = []
         while let reply = try channel.receive() { replies.append(reply) }
         XCTAssertEqual(replies, [.timeLimit], "the time limit is the last line, with no emptied list before it")
-        guard case .refused = harness.desk.browser.outcome(handle: handle) else {
-            return XCTFail("a request the time limit dropped answers its page as refused")
-        }
+        XCTAssertNotNil(harness.triesLeft(handle), "its page cannot tell the wait ran out of time")
         XCTAssertTrue(nobodyWaits)
     }
 
@@ -220,7 +230,7 @@ final class ApprovalSocketTests: XCTestCase {
             return XCTFail("a wrong code was taken")
         }
         XCTAssertEqual(harness.desk.browser.submit(handle: handle, typed: code.lowercased()), .answered)
-        XCTAssertEqual(try channel.receive(), .approved(clientName: "Example App", address: ApprovalDeskHarness.peer.host),
+        XCTAssertEqual(try channel.receive(), .approved(clientName: "Example App", nameIsVerified: false, returnsTo: "app.example.com", address: ApprovalDeskHarness.peer.host),
                        "the terminal is told which request was approved, with no empty list before it")
         XCTAssertNil(try channel.receive(), "one approval ends the wait and the connection")
         guard case .approved = harness.desk.browser.outcome(handle: handle) else { return XCTFail("not approved") }
@@ -235,14 +245,17 @@ final class ApprovalSocketTests: XCTestCase {
         first.close()
         XCTAssertTrue(waitUntil { self.nobodyWaits })
         let second = try waitingChannel()
-        XCTAssertEqual(harness.desk.browser.submit(handle: handle, typed: try harness.code(of: handle)), .answered,
-                       "the first wait's request was refused when it ended")
+        XCTAssertEqual(try second.receive(), .pending(harness.desk.owner.pending()),
+                       "the request the first wait left is listed again")
         let next = try harness.open(from: "198.51.100.8")
         var list: [ApprovalSummary] = []
-        while list.isEmpty, case .pending(let pushed) = try second.receive() { list = pushed }
-        XCTAssertEqual(list.map(\.address), ["198.51.100.8"])
+        while list.count < 2, case .pending(let pushed) = try second.receive() { list = pushed }
+        XCTAssertEqual(list.map(\.address), [ApprovalDeskHarness.peer.host, "198.51.100.8"])
         XCTAssertEqual(harness.desk.browser.submit(handle: next, typed: try harness.code(of: next)), .answered)
-        XCTAssertEqual(try second.receive(), .approved(clientName: "Example App", address: "198.51.100.8"))
+        XCTAssertEqual(try second.receive(), .approved(clientName: "Example App", nameIsVerified: false, returnsTo: "app.example.com", address: "198.51.100.8"))
+        guard case .refused = harness.desk.browser.outcome(handle: handle) else {
+            return XCTFail("the approval refuses the request left waiting")
+        }
     }
 
     func testNoRefusesEveryWaitingRequest() throws {
@@ -267,7 +280,7 @@ final class ApprovalSocketTests: XCTestCase {
         try? channel.send(.refuseAll)
         var replies: [ApprovalReply] = []
         while let reply = try channel.receive() { replies.append(reply) }
-        XCTAssertEqual(replies, [.approved(clientName: "Example App", address: ApprovalDeskHarness.peer.host)],
+        XCTAssertEqual(replies, [.approved(clientName: "Example App", nameIsVerified: false, returnsTo: "app.example.com", address: ApprovalDeskHarness.peer.host)],
                        "the terminal is told of the approval, and of nothing after it")
     }
 
@@ -276,7 +289,7 @@ final class ApprovalSocketTests: XCTestCase {
         let descriptor = try ApprovalSocket.connect(to: path)
         defer { close(descriptor) }
         try ApprovalSocket.write(ApprovalRequest.wait, to: descriptor)
-        XCTAssertTrue(waitUntil { !self.nobodyWaits })
+        try awaitWaiting(descriptor)
         // The probe that saw the wait stored a request of its own: the codes are scripted after it.
         harness.bytes.script(["WDJBMJKL", "XRTKLMNP"])
         let first = try harness.open(from: "198.51.100.1")
@@ -333,7 +346,7 @@ final class ApprovalSocketTests: XCTestCase {
         for _ in 0..<20 { XCTAssertTrue(ApprovalSocket.answers(at: path)) }
         XCTAssertEqual(harness.triesLeft(handle), TimingConstants.oauthApprovalMaxWrongCodes)
         XCTAssertEqual(harness.desk.browser.submit(handle: handle, typed: code), .answered)
-        XCTAssertEqual(try owner.receive(), .approved(clientName: "Example App", address: ApprovalDeskHarness.peer.host))
+        XCTAssertEqual(try owner.receive(), .approved(clientName: "Example App", nameIsVerified: false, returnsTo: "app.example.com", address: ApprovalDeskHarness.peer.host))
     }
 
     func testALineAfterTheWaitOtherThanNoEndsTheWait() throws {
@@ -344,9 +357,8 @@ final class ApprovalSocketTests: XCTestCase {
         try owner.send(.wait)
         XCTAssertNil(try owner.receive())
         XCTAssertTrue(waitUntil { self.nobodyWaits })
-        XCTAssertEqual(harness.desk.browser.submit(handle: handle, typed: try harness.code(of: handle)), .answered)
-        guard case .refused = harness.desk.browser.outcome(handle: handle) else {
-            return XCTFail("a request of a wait that ended was approved")
+        guard case .wrongCode = harness.desk.browser.submit(handle: handle, typed: try harness.code(of: handle)) else {
+            return XCTFail("a code typed after its wait ended approved its request")
         }
     }
 
@@ -355,12 +367,12 @@ final class ApprovalSocketTests: XCTestCase {
         let descriptor = try ApprovalSocket.connect(to: path)
         defer { close(descriptor) }
         try ApprovalSocket.write(ApprovalRequest.wait, to: descriptor)
-        XCTAssertTrue(waitUntil { !self.nobodyWaits })
+        try awaitWaiting(descriptor)
         let handle = try harness.open()
         let flood = [UInt8](repeating: UInt8(ascii: "A"), count: TimingConstants.oauthApprovalMaxLineBytes * 2)
         _ = flood.withUnsafeBytes { write(descriptor, $0.baseAddress, $0.count) }
-        XCTAssertTrue(waitUntil { self.harness.desk.browser.outcome(handle: handle) == .gone })
-        XCTAssertTrue(nobodyWaits)
+        XCTAssertTrue(waitUntil { self.nobodyWaits })
+        XCTAssertNotNil(harness.triesLeft(handle), "its page cannot tell the wait ended")
     }
 
     func testALineThatIsNotAMessageClosesTheConnection() throws {
@@ -368,7 +380,7 @@ final class ApprovalSocketTests: XCTestCase {
         let descriptor = try ApprovalSocket.connect(to: path)
         defer { close(descriptor) }
         try ApprovalSocket.write(ApprovalRequest.wait, to: descriptor)
-        XCTAssertTrue(waitUntil { !self.nobodyWaits })
+        try awaitWaiting(descriptor)
         try ApprovalSocket.write(["approve": "everything"], to: descriptor)
         XCTAssertTrue(waitUntil { self.nobodyWaits })
     }

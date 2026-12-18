@@ -33,7 +33,7 @@ final class ACMEClient: @unchecked Sendable {
     static let pollTimeout: TimeInterval = 180
 
     let directoryURL: URL
-    private let accountKey: P256.Signing.PrivateKey
+    private let accountKey: any ACMEAccountKey
     private let transport: any ACMEHTTPTransporting
     private let sleep: @Sendable (TimeInterval) -> Void
     private let lock = NSLock()
@@ -41,7 +41,7 @@ final class ACMEClient: @unchecked Sendable {
     private var nonce: String?
     private var accountURL: String?
 
-    init(directoryURL: URL, accountKey: P256.Signing.PrivateKey, transport: any ACMEHTTPTransporting,
+    init(directoryURL: URL, accountKey: any ACMEAccountKey, transport: any ACMEHTTPTransporting,
          sleep: @escaping @Sendable (TimeInterval) -> Void = { Thread.sleep(forTimeInterval: $0) }) {
         self.directoryURL = directoryURL
         self.accountKey = accountKey
@@ -51,6 +51,9 @@ final class ACMEClient: @unchecked Sendable {
 
     /// The account key's public half, which the key authorization names.
     var accountPublicKey: P256.Signing.PublicKey { accountKey.publicKey }
+
+    /// Whether the directory has answered with this key's account: the key works there.
+    var hasAccount: Bool { lock.withLock { accountURL != nil } }
 
     // MARK: - Directory, nonces, account
 

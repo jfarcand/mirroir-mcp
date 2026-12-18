@@ -170,9 +170,9 @@ final class ApprovalBrowserBindingTests: XCTestCase {
 
     func testNoCookieIsSetWhenNothingIsStored() throws {
         let fixture = try OAuthTestServer()
-        let nobody = authorize(fixture, peer: Self.ownerBrowser)
-        XCTAssertEqual(nobody.status, 200)
-        XCTAssertNil(nobody.headers["Set-Cookie"])
+        let failed = authorize(fixture, ["code_challenge": nil], peer: Self.ownerBrowser)
+        XCTAssertNotEqual(failed.status, 303)
+        XCTAssertNil(failed.headers["Set-Cookie"])
     }
 
     func testASecondRequestOfTheSameBrowserKeepsTheFirstOnesPageAlive() throws {
@@ -214,7 +214,7 @@ final class ApprovalBrowserBindingTests: XCTestCase {
         XCTAssertEqual(response.status, 400)
     }
 
-    // MARK: - A waiting request is never replaced
+    // MARK: - An address's own share
 
     func testAnAddressAtItsLimitIsRefusedAndItsWaitingRequestsStay() throws {
         let fixture = try OAuthTestServer()

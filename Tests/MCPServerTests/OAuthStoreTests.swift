@@ -205,6 +205,40 @@ final class OAuthStoreTests: XCTestCase {
                        "a recent one still revokes the grant")
     }
 
+    func testASpentCodeFromAnotherClientRevokesNothing() throws {
+        let store = try grants()
+        let code = store.issueCode(clientID: "app", redirectURI: "https://app/cb",
+                                   codeChallenge: PKCE.challenge(for: verifier), scope: ["mcp"],
+                                   resource: try XCTUnwrap(mcp))
+        let issued = try store.redeem(code: code, clientID: "app", redirectURI: "https://app/cb", verifier: verifier,
+                                      resource: nil).get()
+        XCTAssertEqual(store.redeem(code: code, clientID: "other", redirectURI: "https://app/cb", verifier: verifier,
+                                    resource: nil),
+                       .failure(OAuthError(.invalidGrant, "Unknown authorization code for this client.")),
+                       "another client is told what an unknown code is told")
+        guard case .valid = store.verify(bearer: issued.accessToken, for: try XCTUnwrap(mcp)) else {
+            return XCTFail("the grant survives another client's replay")
+        }
+        XCTAssertEqual(store.redeem(code: code, clientID: "app", redirectURI: "https://app/cb", verifier: verifier,
+                                    resource: nil),
+                       .failure(OAuthError(.invalidGrant, "The authorization code was already used.")),
+                       "the grant's own client replaying it still revokes it")
+        XCTAssertEqual(store.verify(bearer: issued.accessToken, for: try XCTUnwrap(mcp)), .invalid)
+    }
+
+    func testAUsedRefreshTokenFromAnotherClientRevokesNothing() throws {
+        let store = try grants()
+        let used = try XCTUnwrap(try newGrant(store).refreshToken)
+        let current = try XCTUnwrap(try store.refresh(token: used, clientID: "app", scope: nil, resource: nil)
+            .get().refreshToken)
+        XCTAssertEqual(store.refresh(token: used, clientID: "other", scope: nil, resource: nil),
+                       .failure(OAuthError(.invalidGrant, "Unknown or expired refresh token.")),
+                       "another client is told what an unknown token is told")
+        guard case .success = store.refresh(token: current, clientID: "app", scope: nil, resource: nil) else {
+            return XCTFail("the grant survives another client's replay")
+        }
+    }
+
     func testAnUnusedRefreshTokenExpires() throws {
         let store = try grants(lifetimes: OAuthGrantStore.Lifetimes(code: 60, accessToken: 10, refreshToken: 100,
                                                                     family: 1_000))

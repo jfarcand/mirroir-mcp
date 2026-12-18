@@ -112,14 +112,14 @@ enum ServeCommand {
                                   (`mirroir-mcp relay enroll`), so clients reach the public
                                   listener through it and this Mac needs no inbound port.
           --relay-ca-file <path>  PEM certificates trusted for a relay whose certificate a
-                                  private authority issued, beside the system roots.
+                                  private authority issued, instead of the system roots.
           --acme-agree-tos        With --relay: you agree to the ACME authority's terms of
                                   service, so serve obtains and renews the certificate for
                                   the relay hostname itself (ACME tls-alpn-01, through the relay).
           --acme-directory <url>  The ACME directory (default: \(EnvConfig.letsEncryptDirectoryURL))
           --acme-email <address>  Contact address given to the authority (default: none)
           --acme-ca-file <path>   PEM certificates trusted for the directory's own certificate,
-                                  beside the system roots (a test authority such as Pebble).
+                                  instead of the system roots (a test authority such as Pebble).
           --help, -h              Show this help
 
         Tools are limited by permissions.json, read as the stdio server reads it:

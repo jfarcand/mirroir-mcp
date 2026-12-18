@@ -105,7 +105,7 @@ final class NetworkHTTPAddressShareTests: XCTestCase {
         XCTAssertEqual(held.count, NetworkHTTPServer.maxConnections - 1)
     }
 
-    func testPlacesAreCountedByIPv4AddressAndByIPv6Slash64() {
+    func testPlacesAreCountedByIPv4AddressAndByIPv6Slash48() {
         var shares = NetworkHTTPServer.AddressShares()
         let first = shares.take(for: "203.0.113.7", limit: 2)
         XCTAssertNotNil(first)
@@ -114,8 +114,8 @@ final class NetworkHTTPAddressShareTests: XCTestCase {
         XCTAssertNotNil(shares.take(for: "203.0.113.8", limit: 2), "another address has its own share")
 
         XCTAssertNotNil(shares.take(for: "2001:db8:1:2::1", limit: 1))
-        XCTAssertNil(shares.take(for: "2001:db8:1:2:ffff::9", limit: 1), "the same /64 is one client")
-        XCTAssertNotNil(shares.take(for: "2001:db8:1:3::1", limit: 1), "another /64 is another")
+        XCTAssertNil(shares.take(for: "2001:db8:1:3:ffff::9", limit: 1), "the same /48 is one party")
+        XCTAssertNotNil(shares.take(for: "2001:db8:2::1", limit: 1), "another /48 is another")
         XCTAssertEqual(shares.addressCount, 4)
 
         if let first { shares.give(first) }

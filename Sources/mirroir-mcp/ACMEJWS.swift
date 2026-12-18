@@ -80,7 +80,7 @@ enum ACMEJWS {
     /// - Parameter payload: The JSON to send, or empty for POST-as-GET.
     /// - Throws: when the key cannot sign.
     static func body(payload: Data, url: String, nonce: String, signer: Signer,
-                     key: P256.Signing.PrivateKey) throws -> Data {
+                     key: any ACMEAccountKey) throws -> Data {
         let identity: String
         switch signer {
         case .jwk: identity = "\"jwk\":\(jwk(key.publicKey))"

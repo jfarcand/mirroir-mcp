@@ -34,6 +34,9 @@ enum PrivateFile {
     /// The permission bits of a file mode, without its type.
     static let permissionBits: mode_t = 0o777
 
+    /// The user id of root.
+    static let rootUserID: uid_t = 0
+
     /// The mode a secret file is created with.
     static let fileMode: mode_t = 0o600
 
@@ -81,11 +84,32 @@ enum PrivateFile {
     ///
     /// - Throws: `LoadError` naming what is wrong with the file.
     static func load(path: String, minimumLength: Int) throws -> String {
+        let contents = try read(path: path, refusing: groupAndOtherBits)
+        guard let text = String(data: contents, encoding: .utf8) else { throw LoadError.unreadable(path) }
+        let secret = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard secret.count >= minimumLength else { throw LoadError.tooShort(path, minimum: minimumLength) }
+        return secret
+    }
+
+    /// Read the bytes at `path` when the file can be trusted: a regular file
+    /// (not a symlink) owned by this user, with none of `refusedBits` in its
+    /// mode, in a directory only this user can change. With `rootMayOwn`, root
+    /// may own the file and its directory too, as with a CA bundle in `/etc`:
+    /// root can change any file anyway, so trusting it adds no one. A secret refuses
+    /// `groupAndOtherBits`; a file that is public but must not be replaced by
+    /// anyone else, such as a CA certificate, refuses `groupAndOtherWriteBits`.
+    /// The file is opened once and both checked and read through that
+    /// descriptor, so it cannot be swapped between the check and the read.
+    ///
+    /// - Throws: `LoadError` naming what is wrong with the file; a mode with a
+    ///   refused bit is `permissionsTooOpen`.
+    static func read(path: String, refusing refusedBits: mode_t, rootMayOwn: Bool = false) throws -> Data {
+        let owners: Set<uid_t> = rootMayOwn ? [getuid(), rootUserID] : [getuid()]
         let directory = (path as NSString).deletingLastPathComponent
         var directoryInfo = stat()
         if stat(directory, &directoryInfo) == 0 {
             let mode = directoryInfo.st_mode & permissionBits
-            guard directoryInfo.st_uid == getuid(), mode & groupAndOtherWriteBits == 0 else {
+            guard owners.contains(directoryInfo.st_uid), mode & groupAndOtherWriteBits == 0 else {
                 throw LoadError.directoryTooOpen(directory, mode: UInt16(mode))
             }
         }
@@ -103,18 +127,13 @@ enum PrivateFile {
         var info = stat()
         guard fstat(descriptor, &info) == 0 else { throw LoadError.unreadable(path) }
         guard info.st_mode & S_IFMT == S_IFREG else { throw LoadError.notRegularFile(path) }
-        guard info.st_uid == getuid() else { throw LoadError.wrongOwner(path) }
+        guard owners.contains(info.st_uid) else { throw LoadError.wrongOwner(path) }
         let permissions = info.st_mode & permissionBits
-        guard permissions & groupAndOtherBits == 0 else {
+        guard permissions & refusedBits == 0 else {
             throw LoadError.permissionsTooOpen(path, mode: UInt16(permissions))
         }
-        guard let contents = try? handle.readToEnd(),
-              let text = String(data: contents, encoding: .utf8) else {
-            throw LoadError.unreadable(path)
-        }
-        let secret = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard secret.count >= minimumLength else { throw LoadError.tooShort(path, minimum: minimumLength) }
-        return secret
+        guard let contents = try? handle.readToEnd() else { throw LoadError.unreadable(path) }
+        return contents
     }
 
     /// Create a secret file at `path` holding `secret` and a newline, readable

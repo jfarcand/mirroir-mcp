@@ -37,6 +37,8 @@ enum OAuthPages {
         /// Every redirect the client registered is on the machine its browser
         /// runs on: a local app, not a web service, will receive the authorization.
         let loopbackOnly: Bool
+        /// The owner gave the client its name, or it ships with the server.
+        let nameIsVerified: Bool
 
         /// What the client supplied is shown as the Mac's terminal shows it:
         /// without the characters that hide or reorder text, and cut.
@@ -48,6 +50,7 @@ enum OAuthPages {
             resource = request.resource.identifier.canonical
             scope = OAuthScope.render(request.scope)
             loopbackOnly = request.loopbackOnly
+            nameIsVerified = request.nameIsVerified
         }
     }
 
@@ -66,18 +69,6 @@ enum OAuthPages {
     /// `'sha256-…'`, the CSP source that allows exactly `OAuthPageStyle.stylesheet`.
     static var stylesheetHashSource: String {
         "'sha256-" + Data(SHA256.hash(data: Data(OAuthPageStyle.stylesheet.utf8))).base64EncodedString() + "'"
-    }
-
-    /// Nobody waits on the Mac: say how to, and that nothing was stored. The
-    /// page does not reload by itself, so a tab left open asks for nothing
-    /// the moment the owner starts waiting.
-    static func waiting(_ page: Consent) -> HTTPResponse {
-        let body = """
-            <h1>Approve on your Mac</h1>\(rows(page))\
-            <p>On that Mac, run <code>\(escape(approveCommand))</code> and then reload this page.</p>\
-            <p>Nothing was sent to the application.</p>
-            """
-        return html(200, title: "Approve on your Mac", body: body, headers: headers)
     }
 
     /// The request waits for its code. The form has no `action`, so it posts
@@ -100,7 +91,7 @@ enum OAuthPages {
         let lifetime = ApprovalPrompt.minutes(TimingConstants.oauthApprovalLifetimeSeconds)
         let body = """
             <h1>Allow access to this Mac's iPhone?</h1>\(rows(page))\(warning)\(wrong)\
-            <p>On your Mac, <code>\(escape(approveCommand))</code> lists this request with a code. \
+            <p>On your Mac, run <code>\(escape(approveCommand))</code>: it lists this request with a code. \
             Type that code here to allow it.</p>\
             <form method="post"><label for="\(codeField)">Code</label> \
             <input id="\(codeField)" name="\(codeField)" required maxlength="\(codeFieldMaxLength)" \
@@ -175,15 +166,18 @@ enum OAuthPages {
         return escaped
     }
 
+    /// The request's rows. The host the browser goes back to comes first and
+    /// stands out: it is what the owner can check. A name the client chose
+    /// for itself is shown as its claim.
     private static func rows(_ page: Consent) -> String {
+        let name = page.nameIsVerified ? page.clientName : "claims to be \"\(page.clientName)\" (not verified)"
         let rows = [
-            ("Application", page.clientName),
+            ("Application", name),
             ("Client ID", page.clientID),
-            ("Returns to", page.redirectHost),
             ("Access to", page.resource),
             ("Scope", page.scope),
         ].map { "<dt>\(escape($0.0))</dt><dd>\(escape($0.1))</dd>" }.joined()
-        return "<dl>\(rows)</dl>"
+        return "<dl><dt>Returns to</dt><dd><strong>\(escape(page.redirectHost))</strong></dd>\(rows)</dl>"
     }
 
     /// The page around `body`: the logo and wordmark above the card that holds it, the

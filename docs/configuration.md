@@ -107,8 +107,10 @@ Env-var names are derived from the camelCase key by inserting `_` before every u
 | `serveTLSKey` | `~/.mirroir-mcp/tls/privkey.pem` | Its EC private key, owned by you and mode 0600 (`--tls-key`) |
 | `servePublicHandshakeTimeoutSeconds` | `10` | Seconds a connection to the public listener has to finish its TLS handshake before it is closed |
 | `servePublicIdleTimeoutSeconds` | `15` | Seconds a connection to the public listener may stay silent while its request is awaited. A request that is whole, an event stream and the viewer's socket are not idle |
-| `servePublicMaxConnections` | `64` | Connections the public listener serves at once; one more is answered 503 |
-| `servePublicMaxConnectionsPerAddress` | `8` | Connections one client address (an IPv4 address, an IPv6 /64) may hold on the public listener at once; one more is closed without an answer. Through a relay, the address is the client's, not the relay's |
+| `servePublicHeadTimeoutSeconds` | `10` | Seconds a connection to the public listener has, once its handshake is done, to send its whole request head. Bytes that trickle in do not extend it |
+| `servePublicMinimumBodyBytesPerSecond` | `4096` | Bytes per second a request body sent to the public listener must arrive at; a body gets five seconds plus its length at this rate |
+| `servePublicMaxConnections` | `64` | Connections the public listener serves at once. When all are taken, a client from an address holding fewer takes the place of an idle connection that has not signed in; one that has is never closed for it. Otherwise one more is answered 503 |
+| `servePublicMaxConnectionsPerAddress` | `8` | Connections one client party (an IPv4 address, an IPv6 /48) may hold on the public listener at once; one more is closed without an answer. Through a relay, the address is the client's, not the relay's |
 
 ## Relay
 
@@ -117,11 +119,11 @@ Reaching public mode through a [relay](relay.md). No public relay runs today; a 
 | Setting | Default | Description |
 |---------|---------|-------------|
 | `serveRelay` | `false` | `serve` also holds a tunnel to the relay this Mac is enrolled with (`--relay`) |
-| `relayCAFile` | `""` | PEM certificates trusted for the relay's own certificate when a private authority issued it, beside the system roots (`--relay-ca-file`). Empty uses the file given at enrolment, if any |
+| `relayCAFile` | `""` | PEM certificates trusted for the relay's own certificate when a private authority issued it, instead of the system roots (`--relay-ca-file`). Empty uses the file given at enrolment, if any |
 | `acmeAgreeTOS` | `false` | Accept the ACME authority's terms of service (its directory's `meta.termsOfService`) and let `serve --relay` obtain and renew the hostname's certificate (`--acme-agree-tos`). See [Relay](relay.md#certificate) |
 | `acmeDirectoryURL` | `https://acme-v02.api.letsencrypt.org/directory` | The ACME directory certificates are ordered from, `https` only (`--acme-directory`). Let's Encrypt production by default |
 | `acmeContactEmail` | `""` | An email address the authority may write to about the account (`--acme-email`). Empty sends none |
-| `acmeCAFile` | `""` | PEM certificates trusted for the ACME directory's own certificate, beside the system roots, for a test authority such as Pebble (`--acme-ca-file`) |
+| `acmeCAFile` | `""` | PEM certificates trusted for the ACME directory's own certificate, instead of the system roots, for a test authority such as Pebble (`--acme-ca-file`) |
 
 ## Exploration
 

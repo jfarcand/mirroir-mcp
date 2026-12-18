@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: GET /oauth/authorize: validate the request in a fixed order, then open an approval if someone waits on the Mac.
+// ABOUTME: GET /oauth/authorize: validate the request in a fixed order, then store it for the owner's approval.
 // ABOUTME: Until the client and its redirect URI are verified, every error is a page; after, it goes back with `iss`.
 
 import Foundation
@@ -73,6 +73,11 @@ enum OAuthAuthorizeEndpoint {
         /// The host the browser goes back to, which the owner must recognise.
         var redirectHost: String { RedirectURIRules.host(of: redirectURI) ?? redirectURI }
 
+        /// Whether the client's name was given by the owner or ships with the
+        /// server. A client that registered itself, or a metadata document,
+        /// chose its own name: it is shown as a claim.
+        var nameIsVerified: Bool { client.registration == .owner || client.registration == .builtIn }
+
         /// Every redirect the client registered is on the machine its browser
         /// runs on: a local app, not a web service, receives the authorization.
         var loopbackOnly: Bool { client.redirectURIs.allSatisfy(RedirectURIRules.isLoopback) }
@@ -87,9 +92,10 @@ enum OAuthAuthorizeEndpoint {
         case redirect(OAuthError, redirectURI: String, state: String?)
     }
 
-    /// Answer `request`. A request that passes every check is stored only
-    /// when someone waits on the Mac, and only for a browser window's own
-    /// navigation: a page's image, script request, frame or prefetch opens nothing.
+    /// Answer `request`. A request that passes every check is stored for a
+    /// browser window's own navigation only: a page's image, script request,
+    /// frame or prefetch opens nothing. It is stored the same way whether or
+    /// not someone waits on the Mac, so the answer says nothing of the owner.
     /// The answer that stores it gives the browser the cookie its page will
     /// ask for; a browser that already holds one keeps it, so its other
     /// pages stay good.
@@ -111,8 +117,6 @@ enum OAuthAuthorizeEndpoint {
             }
             let browser = ApprovalCookie.value(in: request) ?? ApprovalCookie.freshValue()
             switch context.approvals.open(approved, peer: peer, browser: browser) {
-            case .nobodyWaiting:
-                return OAuthPages.waiting(OAuthPages.Consent(approved))
             case .full:
                 let minutes = TimingConstants.oauthApprovalLifetimeSeconds / ApprovalPrompt.secondsPerMinute
                 return OAuthPages.message(

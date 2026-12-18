@@ -102,7 +102,10 @@ enum PublicListenerRouter {
             return MCPHTTPEndpoint.refusalBeforeBody(request, config: routes.mcp, report: report)
         }
         if isViewerPage(request.path, assets: assets) {
-            return request.method == "GET" ? nil : ViewerHTTPRoutes.getOnly
+            guard request.method == "GET" else { return ViewerHTTPRoutes.getOnly }
+            // The viewer's files are public: a body sent with one is never read, so never waited for.
+            let length = request.headers["content-length"].flatMap(Int.init) ?? 0
+            return length > 0 ? .text(413, "A request for the viewer's files carries no body.") : nil
         }
         return .text(404, "Not found.")
     }

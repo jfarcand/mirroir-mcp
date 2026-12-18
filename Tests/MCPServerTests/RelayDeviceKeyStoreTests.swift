@@ -13,8 +13,8 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: The relay device key store over an in-memory item: create once, load back, sign, delete, and refuse a damaged item.
-// ABOUTME: Key files are written to a temporary directory only; a damaged stored form is modelled in memory.
+// ABOUTME: The relay device key store: keys made in the Secure Enclave only, stored once, loaded back, signed with, deleted.
+// ABOUTME: A key in the stored form of an older version's software fallback stands in where the Mac has no Secure Enclave.
 
 import CryptoKit
 import XCTest
@@ -45,9 +45,27 @@ final class RelayDeviceKeyStoreTests: XCTestCase {
 
     private let message = Array("the bytes a device signs".utf8)
 
-    func testASoftwareKeyIsStoredBeforeItIsReturnedAndLoadsBack() throws {
+    /// A store whose keys are made in software, for CI's virtual Macs, which have no Secure Enclave.
+    private func storeWithStandInKeys(_ item: any RelayKeyItemStoring) -> RelayDeviceKeyStore {
+        RelayDeviceKeyStore(item: item, makeKey: { try legacySoftwareDeviceKey() })
+    }
+
+    func testAMacWithoutASecureEnclaveMakesNoKey() throws {
         let item = InMemoryKeyItem()
-        let store = RelayDeviceKeyStore(item: item, secureEnclave: false)
+        let store = RelayDeviceKeyStore(item: item, makeKey: nil)
+        XCTAssertFalse(store.canCreateKeys)
+        XCTAssertThrowsError(try store.createKey(.active)) {
+            XCTAssertEqual($0 as? SecureEnclaveKey.KeyError, .unavailable)
+            XCTAssertEqual($0.localizedDescription, "Relay pairing needs a Mac with Apple silicon or a T2 chip, "
+                           + "the same Macs iPhone Mirroring needs.")
+        }
+        XCTAssertNil(item.stored, "nothing is written")
+        XCTAssertEqual(RelayDeviceKeyStore().canCreateKeys, SecureEnclave.isAvailable)
+    }
+
+    func testAKeyIsStoredBeforeItIsReturnedAndLoadsBack() throws {
+        let item = InMemoryKeyItem()
+        let store = storeWithStandInKeys(item)
         XCTAssertNil(try store.existingKey(.active))
 
         let made = try store.createKey(.active)
@@ -57,14 +75,13 @@ final class RelayDeviceKeyStoreTests: XCTestCase {
 
         let loaded = try XCTUnwrap(try store.existingKey(.active))
         XCTAssertEqual(loaded.publicKey, made.publicKey)
-        XCTAssertEqual(try store.storedKey(.active)?.kind, .software)
         let signature = try loaded.signature(for: message)
         XCTAssertEqual(signature.count, RelayTunnelLimits.signatureSize)
         XCTAssertTrue(RelayTunnelSignature.verify(signature: signature, over: message, publicKey: made.publicKey))
     }
 
     func testASecondKeyIsRefusedUntilTheFirstIsDeleted() throws {
-        let store = RelayDeviceKeyStore(item: InMemoryKeyItem(), secureEnclave: false)
+        let store = storeWithStandInKeys(InMemoryKeyItem())
         let first = try store.createKey(.active)
         XCTAssertThrowsError(try store.createKey(.active)) {
             XCTAssertEqual($0 as? RelayDeviceKeyStore.StoreError, .keyExists)
@@ -73,7 +90,7 @@ final class RelayDeviceKeyStoreTests: XCTestCase {
         try store.deleteKey(.active)
         XCTAssertNil(try store.existingKey(.active))
         XCTAssertNotEqual(try store.createKey(.active).publicKey, first.publicKey)
-        XCTAssertNoThrow(try RelayDeviceKeyStore(item: InMemoryKeyItem(), secureEnclave: false).deleteKey(.active),
+        XCTAssertNoThrow(try storeWithStandInKeys(InMemoryKeyItem()).deleteKey(.active),
                          "deleting when there is no key is not an error")
     }
 
@@ -81,7 +98,7 @@ final class RelayDeviceKeyStoreTests: XCTestCase {
         let directory = NSTemporaryDirectory() + "relay-keys-\(UUID().uuidString)"
         defer { try? FileManager.default.removeItem(atPath: directory) }
         let files = RelayKeyFiles(directory: directory)
-        let store = RelayDeviceKeyStore(item: files, secureEnclave: false)
+        let store = storeWithStandInKeys(files)
         XCTAssertNil(try store.existingKey(.active))
         XCTAssertNoThrow(try store.promoteCandidate(), "nothing to promote is not an error")
 
@@ -118,7 +135,7 @@ final class RelayDeviceKeyStoreTests: XCTestCase {
 
     func testADamagedItemIsRefusedAndNeverQuoted() throws {
         let item = InMemoryKeyItem()
-        let store = RelayDeviceKeyStore(item: item, secureEnclave: false)
+        let store = storeWithStandInKeys(item)
         for damaged in [Data(), Data([0x09, 1, 2, 3]), Data([StoredRelayDeviceKey.Kind.software.rawValue, 0xde, 0xad])] {
             item.overwrite(damaged)
             XCTAssertThrowsError(try store.existingKey(.active)) { error in
@@ -128,23 +145,34 @@ final class RelayDeviceKeyStoreTests: XCTestCase {
         }
     }
 
-    func testTheStoredFormOfASoftwareKeyIsItsKindThenItsScalar() throws {
-        let key = try StoredRelayDeviceKey.generate(secureEnclave: false)
+    func testASoftwareKeyAnOlderVersionMadeStillLoadsAndSigns() throws {
+        let key = try legacySoftwareDeviceKey()
         let form = key.storedForm
         XCTAssertEqual(form.first, StoredRelayDeviceKey.Kind.software.rawValue)
         XCTAssertEqual(form.count, 1 + RelayTunnelLimits.coordinateSize)
-        XCTAssertEqual(try StoredRelayDeviceKey(storedForm: form).publicKey, key.publicKey)
+        let loaded = try StoredRelayDeviceKey(storedForm: form)
+        XCTAssertEqual(loaded.publicKey, key.publicKey)
+        XCTAssertFalse(loaded.isInSecureEnclave)
+        let signature = try loaded.signature(for: message)
+        XCTAssertTrue(RelayTunnelSignature.verify(signature: signature, over: message, publicKey: key.publicKey))
     }
 
     /// On a Mac with a Secure Enclave the key is made there and its stored
     /// form is a blob, not the scalar; elsewhere the request is refused.
     func testTheSecureEnclaveHoldsTheKeyWhereThereIsOne() throws {
         guard SecureEnclave.isAvailable else {
-            XCTAssertThrowsError(try StoredRelayDeviceKey.generate(secureEnclave: true))
+            XCTAssertThrowsError(try StoredRelayDeviceKey.generate()) {
+                XCTAssertEqual($0 as? SecureEnclaveKey.KeyError, .unavailable)
+            }
             return
         }
-        let key = try StoredRelayDeviceKey.generate(secureEnclave: true)
+        let key = try StoredRelayDeviceKey.generate()
         XCTAssertEqual(key.kind, .secureEnclave)
+        XCTAssertTrue(key.isInSecureEnclave)
+        let store = RelayDeviceKeyStore(item: InMemoryKeyItem())
+        XCTAssertTrue(store.canCreateKeys)
+        XCTAssertNil(try store.storedKey(.active))
+        XCTAssertEqual(try XCTUnwrap(store.createKey(.active) as? StoredRelayDeviceKey).kind, .secureEnclave)
         let loaded = try StoredRelayDeviceKey(storedForm: key.storedForm)
         XCTAssertEqual(loaded.publicKey, key.publicKey)
         XCTAssertGreaterThan(key.storedForm.count, 1 + RelayTunnelLimits.coordinateSize,
@@ -154,7 +182,7 @@ final class RelayDeviceKeyStoreTests: XCTestCase {
     }
 
     func testTheHandshakeSignsWithAStoredKey() throws {
-        let store = RelayDeviceKeyStore(item: InMemoryKeyItem(), secureEnclave: false)
+        let store = storeWithStandInKeys(InMemoryKeyItem())
         let key = try store.createKey(.active)
         var relay = TestRelay()
         var session = RelayTunnelSession(

@@ -58,6 +58,11 @@ enum RelayTunnelLimits {
     static let maxStreamsRange: ClosedRange<UInt16> = 1...1024
     /// Legal `initial_window` of READY.
     static let initialWindowRange: ClosedRange<UInt32> = 16_384...16_777_216
+    /// Bytes the relay may send ahead of this Mac's reads, across all the streams of a
+    /// tunnel: the streams open at once are capped so that their count times
+    /// `initial_window` stays within it, whatever READY allows. Four times what the
+    /// default limits pin (64 streams of 262144 bytes).
+    static let maxReceiveBuffer = 67_108_864
     /// Legal `ping_interval_secs` of READY.
     static let pingIntervalRange: ClosedRange<UInt16> = 5...300
     /// Largest `idle_timeout_secs` of READY.

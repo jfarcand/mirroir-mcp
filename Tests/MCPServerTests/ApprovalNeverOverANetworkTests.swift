@@ -325,7 +325,7 @@ final class ApprovalNeverOverANetworkTests: XCTestCase {
         let taken = answer(responder, posted(code))
         XCTAssertEqual(taken.status, 200)
         XCTAssertTrue(ApprovalPageText.continues(String(decoding: taken.body, as: UTF8.self)))
-        XCTAssertEqual(changes.values, [.approved(waiter, clientName: "Example App", address: "198.51.100.77")],
+        XCTAssertEqual(changes.values, [.approved(waiter, clientName: "Example App", nameIsVerified: false, returnsTo: "app.example.com", address: "198.51.100.77")],
                        "the owner's terminal is told which request was approved")
         XCTAssertNil(fixture.approvals.triesLeft(handle), "the request no longer waits")
     }
@@ -333,16 +333,15 @@ final class ApprovalNeverOverANetworkTests: XCTestCase {
     func testTheMacsCodeWithNobodyWaitingOnTheMacIsRefused() throws {
         fixture.approvals.desk.owner.leave(waiter)
         let responder = PublicListenerRouter.responder(try publicRoutes())
-        XCTAssertTrue(ApprovalPageText.continues(String(decoding: answer(responder, posted(code)).body, as: UTF8.self)))
+        let sent = answer(responder, posted(code))
+        XCTAssertEqual(sent.status, 400, "with nobody waiting the Mac's code is not this request's answer")
+        XCTAssertTrue(ApprovalPageText.asksForACode(String(decoding: sent.body, as: UTF8.self)))
         let collected = answer(responder, HTTPRequest(
             method: "GET", path: OAuthMetadata.approvalPath,
             query: OAuthTestServer.form([OAuthApprovalEndpoint.handleParameter: handle]),
             headers: ["host": Self.publicHost, "cookie": Self.browserCookie], body: Data()))
-        XCTAssertEqual(collected.status, 303)
-        let location = try XCTUnwrap(collected.headers["Location"])
-        let returned = try URLFormCodec.decode(try XCTUnwrap(URLComponents(string: location)?.percentEncodedQuery))
-        XCTAssertEqual(returned["error"], "access_denied")
-        XCTAssertNil(returned["code"])
+        XCTAssertEqual(collected.status, 200, "the request still waits for a code typed while the owner waits")
+        XCTAssertNil(collected.headers["Location"])
         XCTAssertEqual(fixture.context.grants.all().map(\.grantID).sorted(), grantsBefore)
     }
 

@@ -17,6 +17,7 @@
 // ABOUTME: Split from NetworkHTTPServer.swift to keep that file within the size limit.
 
 import Foundation
+import HelperLib
 import Network
 
 extension NetworkHTTPServer {
@@ -39,13 +40,28 @@ extension NetworkHTTPServer {
         /// handshake. Nil sets no share: every connection of a loopback
         /// listener comes from the same address.
         var maxPerAddress: Int?
+        /// Seconds a usable connection has to send its whole head, counted
+        /// once: bytes that trickle in do not extend it. Nil sets no limit.
+        var head: TimeInterval?
+        /// Bytes per second a declared body must arrive at, at the least,
+        /// once its head is in. Nil sets no limit.
+        var minimumBodyRate: Int?
+        /// Seconds a body of any length is given beside its minimum rate: more
+        /// than a lost packet's retransmission, so a small body is never cut short.
+        var bodyGrace = TimeInterval(TimingConstants.serveBodyGraceSeconds)
 
         static let none = ConnectionLimits(establish: nil, idle: nil)
+
+        /// Seconds a body of `length` bytes may take once its head is in; nil when no rate is set.
+        func bodyDeadline(forLength length: Int) -> TimeInterval? {
+            guard let minimumBodyRate, minimumBodyRate > 0 else { return nil }
+            return bodyGrace + TimeInterval(length) / TimeInterval(minimumBodyRate)
+        }
     }
 
     /// How many open connections each client address holds. An address is
     /// counted as `OAuthRateLimiter.addressKey` names it: an IPv4 address
-    /// whole, an IPv6 address by its /64.
+    /// whole, an IPv6 address by its /48.
     struct AddressShares {
         private var held: [String: Int] = [:]
 

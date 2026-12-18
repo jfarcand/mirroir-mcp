@@ -160,7 +160,7 @@ final class ApprovalSecrecyTests: XCTestCase {
              fixture.get(OAuthMetadata.approvalPath, query: [OAuthApprovalEndpoint.handleParameter: other]))
         note("the page of a collected request",
              fixture.get(OAuthMetadata.approvalPath, query: [OAuthApprovalEndpoint.handleParameter: handle]))
-        note("authorize with nobody waiting",
+        note("the redirect to the page of a request asked with nobody waiting",
              fixture.get(OAuthMetadata.authorizePath, query: OAuthTestServer.authorizeParameters()))
 
         // The terminal and serve's lines to it are where the codes go; they hold no handle and no cookie.
@@ -176,7 +176,8 @@ final class ApprovalSecrecyTests: XCTestCase {
         XCTAssertTrue(logFiles.contains { $0.source == "the file debug.log" && $0.text.contains("198.51.100.9") },
                       "the log file was among the outputs searched: \(logFiles.map(\.source))")
         XCTAssertTrue(shown.values.joined().contains("Example App"))
-        XCTAssertTrue(opener.replies.values.contains(.approved(clientName: "Example App",
+        XCTAssertTrue(opener.replies.values.contains(.approved(clientName: "Example App", nameIsVerified: false,
+                                                               returnsTo: "app.example.com",
                                                                address: OAuthTestServer.peer.host)))
         XCTAssertTrue(answers.contains { $0.source == "the page after a wrong code" && $0.text.hasPrefix("400 ") })
         XCTAssertGreaterThanOrEqual(fixture.approvals.log.lines.count, 4)

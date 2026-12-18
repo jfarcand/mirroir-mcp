@@ -59,7 +59,7 @@ extension RelayTunnelSession {
                               into actions: inout [Action]) {
         guard streamID > highestOpenID else { return fail(.protocolError, into: &actions) }
         highestOpenID = streamID
-        guard let ready, open.sni == ready.deviceHostname, streams.count < Int(ready.maxStreams),
+        guard let ready, open.sni == ready.deviceHostname, streams.count < Self.streamsAccepted(under: ready),
               !sentGoaway, !receivedGoaway else {
             actions.append(.send(.reset(streamID: streamID, code: RelayErrorCode.refusedStream.rawValue)))
             return
@@ -195,6 +195,15 @@ extension RelayTunnelSession {
     }
 
     // MARK: - Helpers
+
+    /// The streams this Mac keeps open at once under `ready`: its `max_streams`, cut so
+    /// that the bytes the relay may send ahead on all of them, `initial_window` each, stay
+    /// within `RelayTunnelLimits.maxReceiveBuffer`. A stream past it is refused like one
+    /// past `max_streams`, and the tunnel goes on.
+    static func streamsAccepted(under ready: RelayTunnelFrame.Ready) -> Int {
+        let withinBudget = RelayTunnelLimits.maxReceiveBuffer / max(Int(ready.initialWindow), 1)
+        return max(1, min(Int(ready.maxStreams), withinBudget))
+    }
 
     /// Ask for one local read when the stream may send and has credit for it.
     private mutating func readIfPossible(_ streamID: UInt32, into actions: inout [Action]) {

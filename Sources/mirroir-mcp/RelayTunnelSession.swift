@@ -63,6 +63,8 @@ struct RelayTunnelSession {
         case shutdown
         /// The transport is over.
         case transportEnded(RelayTransportEnd)
+        /// A frame other than DATA, CLOSE, PING or PONG found the queue for the relay full.
+        case sendQueueFull
     }
 
     enum Action: Equatable {
@@ -143,6 +145,8 @@ struct RelayTunnelSession {
         case .transportEnded(let end):
             closeStreams(into: &actions)
             finish(.transport(end), into: &actions)
+        case .sendQueueFull:
+            fail(.internalError, into: &actions)
         }
         return actions
     }

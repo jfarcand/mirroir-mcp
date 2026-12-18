@@ -66,15 +66,14 @@ final class OAuthApprovalEndpointTests: XCTestCase {
 
     // MARK: - Opening
 
-    func testWithNobodyWaitingThePageSaysToRunTheCommand() throws {
+    func testWithNobodyWaitingThePageSaysToRunTheCommandAndTheWaitListsIt() throws {
         let response = authorize()
-        XCTAssertEqual(response.status, 200)
-        XCTAssertTrue(html(response).contains("<h1>Approve on your Mac</h1>"))
-        XCTAssertTrue(html(response).contains("run <code>mirroir-mcp auth approve</code> and then reload this page."))
-        XCTAssertTrue(html(response).contains("Nothing was sent to the application."))
-        XCTAssertFalse(ApprovalPageText.asksForACode(html(response)), "nothing waits for a code")
+        let handle = try XCTUnwrap(OAuthTestServer.handle(in: response))
+        let shown = pendingPage(handle)
+        XCTAssertTrue(html(shown).contains("run <code>mirroir-mcp auth approve</code>: it lists this request"))
+        XCTAssertTrue(ApprovalPageText.asksForACode(html(shown)))
         _ = try fixture.approvals.enter()
-        XCTAssertEqual(desk.owner.pending(), [], "the request asked with nobody waiting was not stored")
+        XCTAssertEqual(desk.owner.pending().count, 1, "the request asked with nobody waiting is listed")
     }
 
     func testAuthorizeRedirectsToAPageThatAsksForTheCodeTheMacShows() throws {
@@ -94,8 +93,8 @@ final class OAuthApprovalEndpointTests: XCTestCase {
         XCTAssertTrue(text.contains("<h1>Allow access to this Mac's iPhone?</h1>"))
         XCTAssertTrue(ApprovalPageText.asksForACode(text), text)
         XCTAssertFalse(text.contains("http-equiv"), "the page does not reload over what is being typed")
-        for shown in ["Example App", "https://app.example.com/client.json", "app.example.com",
-                      "https://phone.example.com/mcp", "mcp offline_access"] {
+        for shown in ["claims to be &quot;Example App&quot; (not verified)", "https://app.example.com/client.json",
+                      "<strong>app.example.com</strong>", "https://phone.example.com/mcp", "mcp offline_access"] {
             XCTAssertTrue(text.contains("<dd>\(shown)</dd>"), shown)
         }
         for code in ["WDJBMJKL", "WDJB-MJKL", "wdjb"] {
@@ -156,18 +155,17 @@ final class OAuthApprovalEndpointTests: XCTestCase {
         XCTAssertEqual(desk.owner.pending(), [])
     }
 
-    func testAFullDeskAnswers503AndStoresNothing() throws {
-        _ = try fixture.approvals.enter()
-        for index in 1...TimingConstants.oauthApprovalMaxPending {
-            XCTAssertEqual(authorize(from: "198.51.100.\(index)").status, 303)
+    func testAnAddressPastItsShareIsAnswered503AndStoresNothing() throws {
+        for _ in 1...TimingConstants.oauthApprovalMaxPendingPerAddress {
+            XCTAssertEqual(authorize(from: "198.51.100.1").status, 303)
         }
-        let response = authorize(from: "198.51.100.99")
+        let response = authorize(from: "198.51.100.1")
         XCTAssertEqual(response.status, 503)
         XCTAssertEqual(response.headers["Retry-After"], "60")
         XCTAssertTrue(html(response).contains(
             "Too many requests are waiting for approval on this Mac. Each one clears when it is answered "
                 + "on the Mac, or after 5 minutes. Then start again from the application."))
-        XCTAssertEqual(desk.owner.pending().count, TimingConstants.oauthApprovalMaxPending)
+        XCTAssertEqual(desk.owner.pending().count, TimingConstants.oauthApprovalMaxPendingPerAddress)
     }
 
     // MARK: - The pending page
@@ -180,14 +178,13 @@ final class OAuthApprovalEndpointTests: XCTestCase {
     }
 
     func testNoPageHasAScriptAndOnlyAWaitingRequestsPageHasAForm() throws {
-        let nobody = authorize()
         let (waiter, handle) = try asked()
         let pending = pendingPage(handle)
         let unknown = pendingPage("unknown")
         _ = desk.owner.refuseAll(as: waiter)
-        let pages = [nobody, pending, unknown, authorize(["client_id": "nobody"]),
+        let pages = [pending, unknown, authorize(["client_id": "nobody"]),
                      fixture.approve(["redirect_uri": "https://evil.example/cb"]), OAuthPages.continuing()]
-        XCTAssertEqual(pages.map(\.status), [200, 200, 404, 400, 400, 200])
+        XCTAssertEqual(pages.map(\.status), [200, 404, 400, 400, 200])
         for page in pages {
             let text = html(page).lowercased()
             for forbidden in ["<script", "<select", "<textarea", "<iframe", "javascript:", "onclick", "onload",
