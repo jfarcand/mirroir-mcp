@@ -36,10 +36,9 @@ extension InputSimulation {
     /// Returns nil on success, or an error message on failure.
     func swipe(fromX: Double, fromY: Double, toX: Double, toY: Double,
                durationMs: Int = 300, cursorMode override: CursorMode? = nil) -> String? {
-        let frontOwner = macFront.ownerPID()
         let byWindow = Self.swipesByWindow(
             canStamp: windowPoster?.canStampEvents == true, hidOnly: SwipeRoute.hidOnly,
-            frontOwner: frontOwner, windowOwner: bridge.getWindowInfo()?.pid)
+            windowOwner: bridge.getWindowInfo()?.pid)
         let handback = byWindow ? FrontHandback.nothing(macFront) : beginFrontHandback()
         defer { handback.finish(targetPID: targetPID) }
         if windowPoster != nil, !byWindow {
@@ -97,10 +96,8 @@ extension InputSimulation {
     /// Whether a swipe goes to the window without taking the Mac's front:
     /// true whenever the target can stamp window-addressed events and HID was not forced,
     /// regardless of whether the target is frontmost.
-    static func swipesByWindow(canStamp: Bool, hidOnly: Bool,
-                               frontOwner: pid_t?, windowOwner: pid_t?) -> Bool {
-        _ = frontOwner
-        return canStamp && !hidOnly && windowOwner != nil
+    static func swipesByWindow(canStamp: Bool, hidOnly: Bool, windowOwner: pid_t?) -> Bool {
+        canStamp && !hidOnly && windowOwner != nil
     }
 
     /// A viewer swipe replays the person's own drag; an agent's keeps the
@@ -110,7 +107,8 @@ extension InputSimulation {
     }
 
     /// Send the swipe's scroll events to the window's process, each addressed to
-    /// the window at the gesture's midpoint, after one key-focus record.
+    /// the window at the gesture's midpoint, after one key-focus record and a
+    /// middle-button pointer positioning record pair.
     private func swipeByWindow(_ poster: any WindowEventPosting, in info: WindowInfo,
                                fromX: Double, fromY: Double, toX: Double, toY: Double,
                                durationMs: Int) -> String? {
@@ -119,7 +117,10 @@ extension InputSimulation {
             return "Could not give '\(bridge.targetName)' input focus. No swipe was sent."
         }
         let midpoint = CGPoint(x: (fromX + toX) / 2, y: (fromY + toY) / 2)
-        _ = poster.positionPointer(at: midpoint, in: info)
+        guard poster.positionPointer(at: midpoint, in: info) else {
+            DebugLog.log("swipe", "REJECTED: virtual pointer positioning record not posted")
+            return "Could not position '\(bridge.targetName)' pointer. No swipe was sent."
+        }
         poster.pause(microseconds: Self.pointerParkSettleUs)
         let screen = { (x: Double, y: Double) in
             CGPoint(x: Double(info.position.x) + x, y: Double(info.position.y) + y)

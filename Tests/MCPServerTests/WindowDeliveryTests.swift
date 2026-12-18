@@ -145,20 +145,26 @@ final class WindowDeliveryTests: XCTestCase {
         XCTAssertEqual(Set(poster.stampedPoints.map(\.y)), [400], "every event at the midpoint")
     }
 
+    func testAPointerPositionRecordThatIsNotPostedSendsNoSwipe() {
+        let poster = RecordingWindowPoster()
+        poster.positionSucceeds = false
+        let error = makeInput(poster: poster).swipe(fromX: 200, fromY: 600, toX: 200, toY: 200,
+                                                    durationMs: 300, cursorMode: nil)
+        XCTAssertEqual(error, "Could not position 'iphone' pointer. No swipe was sent.")
+        XCTAssertEqual(poster.keyFocusWindows, [windowID])
+        XCTAssertEqual(poster.positionedPoints, [CGPoint(x: 200, y: 400)])
+        XCTAssertTrue(poster.stampedPoints.isEmpty)
+    }
+
     func testSwipesByWindowAllowsBackgroundWhenStampingIsAvailable() {
         XCTAssertTrue(InputSimulation.swipesByWindow(canStamp: true, hidOnly: false,
-                                                     frontOwner: windowPID, windowOwner: windowPID))
-        XCTAssertTrue(InputSimulation.swipesByWindow(canStamp: true, hidOnly: false,
-                                                     frontOwner: 100, windowOwner: windowPID),
-                      "behind another app, swipe stays on the window path without taking focus")
-        XCTAssertTrue(InputSimulation.swipesByWindow(canStamp: true, hidOnly: false,
-                                                     frontOwner: nil, windowOwner: windowPID))
+                                                     windowOwner: windowPID))
         XCTAssertFalse(InputSimulation.swipesByWindow(canStamp: true, hidOnly: false,
-                                                      frontOwner: windowPID, windowOwner: nil))
+                                                      windowOwner: nil))
         XCTAssertFalse(InputSimulation.swipesByWindow(canStamp: true, hidOnly: true,
-                                                      frontOwner: windowPID, windowOwner: windowPID))
+                                                      windowOwner: windowPID))
         XCTAssertFalse(InputSimulation.swipesByWindow(canStamp: false, hidOnly: false,
-                                                      frontOwner: windowPID, windowOwner: windowPID))
+                                                      windowOwner: windowPID))
     }
 
     func testWithoutEventStampingASwipeNeedsTheFront() {

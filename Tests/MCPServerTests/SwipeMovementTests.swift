@@ -230,12 +230,12 @@ final class SwipeMovementToolTests: XCTestCase {
         XCTAssertFalse(reply.text.contains("as a flick"), reply.text)
     }
 
-    /// The retry keeps the current delivery route instead of forcing HID, so
-    /// reaching the end of a list does not steal macOS focus or the pointer.
-    func testTheSecondSwipeKeepsBackgroundRouteInsteadOfForcingHID() {
+    /// The second swipe goes through HID: a window-addressed one can miss a
+    /// mirror that is not the front app.
+    func testTheSecondSwipeIsSentThroughHID() {
         let input = StubInput()
         _ = call(up, screen: ScrollingScreen { $0 == 2 }, input: input)
-        XCTAssertEqual(input.swipeHIDOnly, [false, false])
+        XCTAssertEqual(input.swipeHIDOnly, [false, true])
     }
 
     func testAVerticalStillSwipeIsSentAgainUnchanged() {

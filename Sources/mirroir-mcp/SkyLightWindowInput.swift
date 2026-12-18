@@ -89,9 +89,9 @@ final class SkyLightWindowPoster: WindowEventPosting, @unchecked Sendable {
         static let pressureOffset = 0x90
         static let mouseDown: UInt8 = 1
         static let mouseUp: UInt8 = 2
-        static let rightMouseDown: UInt8 = 3
-        static let rightMouseUp: UInt8 = 4
-        /// Hold interval between right-button down and up when parking the virtual pointer.
+        static let otherMouseDown: UInt8 = 25
+        static let otherMouseUp: UInt8 = 26
+        /// Hold interval between middle-button down and up when parking the virtual pointer.
         static let pointerParkHoldUs: UInt32 = 15_000
         /// An AppKit-defined event; with `applicationActivated` in the
         /// event-number field it is the window server's "application
@@ -160,11 +160,11 @@ final class SkyLightWindowPoster: WindowEventPosting, @unchecked Sendable {
         Self.focusKeyFills.allSatisfy { post(to: window, fill: $0) }
     }
 
-    /// Position iPhone Mirroring's virtual pointer at `point` using a right-button
-    /// SkyLight record pair. iOS ignores the right button itself (no unintended tap),
-    /// while iPhone Mirroring forwards the pointer coordinates so subsequent
-    /// background scroll events land inside the scrollable region even on a cold
-    /// session or right after tapping a fixed navigation/tab bar.
+    /// Position iPhone Mirroring's virtual pointer at `point` using a middle-button
+    /// SkyLight record pair (types 25/26). Unlike right-click, middle-click does not
+    /// open iOS context menus, while iPhone Mirroring still forwards the pointer
+    /// coordinates so subsequent background scroll events land inside the scrollable
+    /// region even on a cold session or right after tapping a fixed navigation/tab bar.
     func positionPointer(at point: CGPoint, in window: WindowInfo) -> Bool {
         let number = nextEventNumber()
         func send(_ type: UInt8, pressure: UInt8) -> Bool {
@@ -183,9 +183,9 @@ final class SkyLightWindowPoster: WindowEventPosting, @unchecked Sendable {
                 record.storeBytes(of: pressure, toByteOffset: Record.pressureOffset, as: UInt8.self)
             }
         }
-        guard send(Record.rightMouseDown, pressure: Record.fullPressure) else { return false }
+        guard send(Record.otherMouseDown, pressure: Record.fullPressure) else { return false }
         pause(microseconds: Record.pointerParkHoldUs)
-        return send(Record.rightMouseUp, pressure: 0)
+        return send(Record.otherMouseUp, pressure: 0)
     }
 
     /// Fills one event record's fields.

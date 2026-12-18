@@ -91,11 +91,11 @@ extension MirroirMCP {
     /// Send `swipe` over `durationMs` and check that it moved the screen. A
     /// swipe that moved nothing is sent once more, since a gesture can be
     /// dropped; when that one moves nothing either, the reply says so instead
-    /// of plain success. The retry keeps the current delivery route rather than
-    /// forcing HID, so hitting the end of a list does not steal macOS focus or
-    /// the pointer. A horizontal swipe slower than a flick is sent again as a
-    /// flick: a carousel of full-width cards pages only on one, and a slow
-    /// swipe across it springs back. Returns the reply, or the swipe's own error.
+    /// of plain success. The second goes through HID (`SwipeRoute.hidOnly`),
+    /// since a window-addressed swipe can miss a mirror that is not the front
+    /// app. A horizontal swipe slower than a flick is sent again as a flick: a
+    /// carousel of full-width cards pages only on one, and a slow swipe across
+    /// it springs back. Returns the reply, or the swipe's own error.
     static func swipeCheckingMovement(
         ctx: TargetContext, from: (x: Double, y: Double), to: (x: Double, y: Double),
         durationMs: Int, reply: String, swipe: (Int) -> String?
@@ -117,7 +117,7 @@ extension MirroirMCP {
         let again = asFlick ? flickMs : durationMs
         DebugLog.log("swipe", "the screen did not move; sending the swipe once more"
             + (asFlick ? " as a \(flickMs) ms flick" : ""))
-        if let error = swipe(again) { return .error(error) }
+        if let error = SwipeRoute.$hidOnly.withValue(true, operation: { swipe(again) }) { return .error(error) }
         after = read()
         let resent = asFlick ? "was sent again as a flick, which a paging row needs" : "was sent again"
         switch judge(before, after) {
