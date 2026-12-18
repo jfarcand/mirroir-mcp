@@ -18,7 +18,7 @@ const relayGuide = "https://github.com/jfarcand/mirroir-mcp/blob/main/docs/relay
 
 <Layout
   title="mirroir relay: reach your iPhone from anywhere, without opening a port"
-  description="The mirroir relay lets claude.ai or another computer reach the iPhone on your Mac. Your Mac dials out. TLS ends on your Mac, so the relay can't read your traffic."
+  description="The mirroir relay lets claude.ai or another computer reach the iPhone on your Mac. Your Mac dials out. End-to-end encrypted: no one in between, not even the relay, can read your traffic."
   softwareVersion={version}
 >
   <header class="page-header">
@@ -29,10 +29,10 @@ const relayGuide = "https://github.com/jfarcand/mirroir-mcp/blob/main/docs/relay
 
   <main id="main" class="relay">
     <section class="relay-trust" id="trust" aria-labelledby="trust-title">
-      <h2 id="trust-title">The relay can't read your traffic.</h2>
+      <h2 id="trust-title">End-to-end encrypted. Not even the relay can read your traffic.</h2>
       <p class="relay-trust-lead">
-        TLS ends on your Mac, with a certificate the relay does not have. The relay forwards
-        encrypted bytes. It never sees your iPhone's screen, your taps, what you type, or your
+        Only your Mac and the clients you approve can read what passes between them. TLS ends on
+        your Mac, with a key the relay does not have; the relay forwards encrypted bytes. It never sees your iPhone's screen, your taps, what you type, or your
         agent's MCP calls.
       </p>
       <h3>What it does see</h3>
