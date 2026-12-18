@@ -1,0 +1,5 @@
+module CMirroirRelayTUI {
+    header "include/mirroir_relay_tui.h"
+    link "mirroir_relay_tui"
+    export *
+}

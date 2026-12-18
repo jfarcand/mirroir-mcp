@@ -69,7 +69,7 @@ final class RelayPairingFixtureTests: XCTestCase {
             key: PublicOnlyDeviceKey(publicKey: try Fixtures.publicKey()),
             deviceName: try Fixtures.pairing(.deviceName),
             dependencies: .init(exchange: exchange, scheduler: scheduler, now: { Date() }, directory: directory,
-                                show: transcript.show, log: transcript.log))
+                                progress: transcript.progress, log: transcript.log))
         let instructions = try XCTUnwrap(transcript.shown.first)
         XCTAssertTrue(instructions.contains("Type this code:   \(try Fixtures.pairing(.userCode))\n"), instructions)
         XCTAssertTrue(instructions.contains("fingerprint:   \(try Fixtures.pairing(.fingerprint))\n"), instructions)
@@ -233,7 +233,7 @@ final class RelayPairingWaitFixtureTests: XCTestCase {
             let endpoint = try RelayEndpoint("https://\(TestRelay.hostname)")
             let dependencies = RelayPairer.Dependencies(
                 exchange: exchange, scheduler: scheduler, now: { now }, directory: directory,
-                show: transcript.show, log: transcript.log)
+                progress: transcript.progress, log: transcript.log)
             let expected = try XCTUnwrap(Self.logged[item.name])
             do {
                 _ = try RelayPairer.pair(endpoint: endpoint, key: PublicOnlyDeviceKey(publicKey: try RelayPairingFixtures.publicKey()),

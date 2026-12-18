@@ -30,8 +30,8 @@ enum RelayPairer {
         let now: () -> Date
         /// Where the "not before" of a refused start is kept.
         let directory: String
-        /// The terminal.
-        let show: (String) -> Void
+        /// What the person is told: the code, and each wait the relay asks for.
+        let progress: (RelayPairingProgress) -> Void
         /// The log file, never the terminal. `verbose` is true for a line written only when verbose logging is on.
         let log: (_ line: String, _ verbose: Bool) -> Void
     }
@@ -64,8 +64,8 @@ enum RelayPairer {
         let session = RelayPairingSession(grant: grant, dialledHost: endpoint.host,
                                           startedAt: dependencies.scheduler.now())
         defer { session.close() }
-        dependencies.show(RelayPairingText.instructions(
-            host: endpoint.host, grant: grant,
+        dependencies.progress(.codeShown(
+            host: endpoint.host, uri: grant.verificationURI, code: grant.userCode, lifetime: grant.lifetime,
             fingerprint: RelayTunnelSignature.fingerprint(publicKey: key.publicKey) ?? ""))
         dependencies.log(RelayPairingText.logGrant(lifetime: grant.lifetime, interval: grant.interval), false)
         return try poll(session, endpoint: endpoint, dependencies: dependencies)
@@ -114,7 +114,7 @@ enum RelayPairer {
                 guard scheduler.now() - startedAt + TimeInterval(wait) < TimeInterval(lifetime) else {
                     throw Failure.startOutlasted(status: reply.status, notBefore: notBefore)
                 }
-                dependencies.show(RelayPairingText.startRefused(status: reply.status, wait: wait))
+                dependencies.progress(.startRefused(status: reply.status, wait: wait))
                 scheduler.wait(TimeInterval(wait))
             }
         }
@@ -129,7 +129,7 @@ enum RelayPairer {
         guard ahead > 0 else { return }
         // A stored time further ahead than any wait a relay can ask for is a clock that moved.
         let wait = Int(min(ahead, TimeInterval(RelayPairingWait.retryAfterCap)).rounded(.up))
-        dependencies.show(RelayPairingText.storedWait(wait))
+        dependencies.progress(.storedWait(wait: wait))
         dependencies.log(RelayPairingText.logStoredWait(wait), false)
         dependencies.scheduler.wait(TimeInterval(wait))
     }
@@ -192,13 +192,13 @@ enum RelayPairer {
             break
         case .unreachable(let wait, let codeStillGood):
             if codeStillGood {
-                dependencies.show(RelayPairingText.pollUnreachable(wait: wait))
+                dependencies.progress(.pollUnreachable(wait: wait))
             } else {
                 dependencies.log(RelayPairingText.logWaitPastLifetime(wait), false)
             }
         case .refused(let status, _, _, let wait, let codeStillGood):
             guard !codeStillGood else {
-                return dependencies.show(RelayPairingText.pollRefused(status: status, wait: wait))
+                return dependencies.progress(.pollRefused(status: status, wait: wait))
             }
             // No poll can follow: the person is told now, not when the code's time is over.
             dependencies.log(RelayPairingText.logWaitPastLifetime(wait), false)
@@ -206,7 +206,7 @@ enum RelayPairer {
             store(notBefore, for: endpoint, dependencies: dependencies)
             var endsIn = 0
             if case .expire(let after) = next { endsIn = Int(after.rounded(.up)) }
-            dependencies.show(RelayPairingText.pollOutlasted(
+            dependencies.progress(.pollOutlasted(
                 status: status, wait: wait, endsIn: endsIn, after: RelayPairingText.clock(notBefore)))
         }
     }

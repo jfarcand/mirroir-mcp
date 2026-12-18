@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: System-boundary protocols for macOS services around a run: privacy panes and grants, display power.
+// ABOUTME: System-boundary protocols for macOS services around a run: privacy panes and grants, display power, launchctl.
 // ABOUTME: Tests stand these in; the live implementations open System Settings, spawn processes, call IOKit.
 
 import Foundation
@@ -54,4 +54,19 @@ protocol UserNotifying: Sendable {
     /// Show `message` under `title`; false when it could not be shown.
     @discardableResult
     func notify(title: String, message: String) -> Bool
+}
+
+// MARK: - Launch Agents
+
+/// What one launchctl run printed and how it ended.
+struct LaunchctlResult: Equatable, Sendable {
+    let status: Int32
+    /// Standard output and standard error, in that order.
+    let output: String
+}
+
+/// launchctl, which loads and unloads the user's LaunchAgents in their login session.
+protocol LaunchctlRunning: Sendable {
+    /// Run `launchctl` with `arguments` and wait for it to end.
+    func run(_ arguments: [String]) -> LaunchctlResult
 }

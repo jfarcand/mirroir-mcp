@@ -159,8 +159,8 @@ final class PairingCommandHarness: @unchecked Sendable {
             return exchange
         }
         environment.isTerminal = { [self] in isTerminal }
-        environment.show = transcript.show
-        environment.ask = { [self] prompt, timeout in
+        environment.progress = transcript.progress
+        environment.confirm = RelayPairingConfirmation.typedYes { [self] prompt, timeout in
             prompts.add(prompt)
             promptTimeouts.add(timeout)
             onAsk?()

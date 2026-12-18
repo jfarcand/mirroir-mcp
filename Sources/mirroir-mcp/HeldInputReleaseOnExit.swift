@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Releases all held input on every server exit path: the touch contact and running hold playbacks.
-// ABOUTME: Keys, buttons or a gesture left down after the server dies would break input for the whole Mac.
+// ABOUTME: Keys, buttons or a gesture left down would break input Mac-wide; an open relay screen is restored first.
 
 import Darwin
 import Dispatch
@@ -55,6 +55,7 @@ enum HeldInputReleaseOnExit {
     /// startup, before the server loop starts.
     static func install() {
         atexit {
+            RelayConsoleDisplay.restoreOpen()
             HeldInputReleaseOnExit.releaseAll(reason: "server exit", session: .shared,
                                               interruption: .shared)
         }
@@ -63,6 +64,8 @@ enum HeldInputReleaseOnExit {
             signal(signalNumber, SIG_IGN)
             let source = DispatchSource.makeSignalSource(signal: signalNumber, queue: queue)
             source.setEventHandler {
+                // The relay terminal app's screen, when it is open, is given back before anything else.
+                RelayConsoleDisplay.restoreOpen()
                 Darwin.exit(terminate(signal: signalNumber, session: .shared, interruption: .shared))
             }
             source.resume()

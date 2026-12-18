@@ -53,12 +53,55 @@ let embacleLinkerSettings: [LinkerSetting] = embacleAvailable
 /// stub otherwise.
 let embacleSwiftSettings: [SwiftSetting] = embacleAvailable ? [.define("EMBACLE")] : []
 
+// MARK: - Optional relay terminal app
+
+/// Where `scripts/build-relay-tui.sh` writes the pre-linked `libmirroir_relay_tui.a`.
+/// Cargo's own archive is never linked: it collides with `libembacle.a` on
+/// `_rust_eh_personality`.
+let relayTUILibraryDirectory = Context.packageDirectory + "/target/relay-tui"
+
+/// Whether the relay terminal app's library has been built in this checkout.
+///
+/// Same reasoning as embacle: the header ships in the repository, so only the
+/// library on disk can say whether the real binding in `RelayTUIFFI.swift` can
+/// link. Without it, `mirroir-mcp relay` prints the manual steps.
+///
+/// SwiftPM caches this manifest and does not notice the library appearing or
+/// disappearing; `scripts/build.sh` builds the library and changes an
+/// environment value so the manifest is read again.
+///
+/// Set `MIRROIR_DISABLE_RELAY_TUI=1` to build the variant without it on a
+/// machine that has the library.
+let relayTUIAvailable: Bool = {
+    if ProcessInfo.processInfo.environment["MIRROIR_DISABLE_RELAY_TUI"] == "1" {
+        return false
+    }
+    return FileManager.default.fileExists(
+        atPath: relayTUILibraryDirectory + "/libmirroir_relay_tui.a"
+    )
+}()
+
+let relayTUITargets: [Target] = relayTUIAvailable
+    ? [.systemLibrary(name: "CMirroirRelayTUI", path: "Sources/CMirroirRelayTUI")]
+    : []
+
+let relayTUIDependencies: [Target.Dependency] = relayTUIAvailable ? ["CMirroirRelayTUI"] : []
+
+/// The `-L` search path, added only when the library is there.
+let relayTUILinkerSettings: [LinkerSetting] = relayTUIAvailable
+    ? [.unsafeFlags(["-L" + relayTUILibraryDirectory])]
+    : []
+
+/// Compiled in only when the library is present; `RelayTUIFFI.swift` selects
+/// its stub otherwise.
+let relayTUISwiftSettings: [SwiftSetting] = relayTUIAvailable ? [.define("RELAY_TUI")] : []
+
 let package = Package(
     name: "mirroir-mcp",
     platforms: [
         .macOS(.v14)
     ],
-    targets: embacleTargets + [
+    targets: embacleTargets + relayTUITargets + [
         .target(
             name: "HelperLib",
             path: "Sources/HelperLib",
@@ -69,7 +112,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "mirroir-mcp",
-            dependencies: ["HelperLib"] + embacleDependencies,
+            dependencies: ["HelperLib"] + embacleDependencies + relayTUIDependencies,
             // Compiled into the executable, not a bundle beside it: an install
             // that copies the binary alone (Homebrew, npm) still carries it.
             resources: [
@@ -85,7 +128,7 @@ let package = Package(
                 .embedInCode("Resources/viewer/oauth.js"),
                 .embedInCode("Resources/viewer/mirroir-logo.svg"),
             ],
-            swiftSettings: embacleSwiftSettings,
+            swiftSettings: embacleSwiftSettings + relayTUISwiftSettings,
             linkerSettings: [
                 .linkedFramework("ApplicationServices"),
                 .linkedFramework("CoreGraphics"),
@@ -93,7 +136,7 @@ let package = Package(
                 .linkedFramework("Vision"),
                 .linkedFramework("CoreML"),
                 .linkedFramework("Network"),
-            ] + embacleLinkerSettings
+            ] + embacleLinkerSettings + relayTUILinkerSettings
         ),
         .executableTarget(
             name: "FakeMirroring",
@@ -110,12 +153,12 @@ let package = Package(
         .testTarget(
             name: "MCPServerTests",
             dependencies: ["mirroir-mcp", "HelperLib"],
-            swiftSettings: embacleSwiftSettings
+            swiftSettings: embacleSwiftSettings + relayTUISwiftSettings
         ),
         .testTarget(
             name: "IntegrationTests",
             dependencies: ["mirroir-mcp", "HelperLib"],
-            swiftSettings: embacleSwiftSettings,
+            swiftSettings: embacleSwiftSettings + relayTUISwiftSettings,
             linkerSettings: [
                 .linkedFramework("Vision"),
             ]
@@ -123,7 +166,7 @@ let package = Package(
         .testTarget(
             name: "TestRunnerTests",
             dependencies: ["mirroir-mcp", "HelperLib"],
-            swiftSettings: embacleSwiftSettings
+            swiftSettings: embacleSwiftSettings + relayTUISwiftSettings
         ),
     ]
 )
