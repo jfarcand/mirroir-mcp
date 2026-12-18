@@ -135,14 +135,19 @@ final class InTestRelayControlSide: @unchecked Sendable {
     private var hello: RelayTunnelFrame.Hello?
     private var readyFlag = false
 
-    init(enrolled key: any RelayDeviceKey, deviceHostname: String = TestRelay.deviceHostname) {
+    /// - Parameters:
+    ///   - enrolled: The key of a Mac the relay already knows, if any.
+    ///   - token: An enrolment token the relay takes once, as the one a pairing delivers.
+    init(enrolled key: (any RelayDeviceKey)? = nil, deviceHostname: String = TestRelay.deviceHostname,
+         token: String? = nil) {
         var relay = TestRelay()
         relay.relayHostname = "localhost"
         relay.limits = .init(deviceHostname: deviceHostname, maxStreams: 8, initialWindow: 1_048_576,
                              pingIntervalSecs: 20, idleTimeoutSecs: 60)
-        if let thumbprint = RelayTunnelSignature.thumbprint(publicKey: key.publicKey) {
+        if let key, let thumbprint = RelayTunnelSignature.thumbprint(publicKey: key.publicKey) {
             relay.enrolled.insert(thumbprint)
         }
+        if let token { relay.validTokens = [Array(token.utf8)] }
         self.relay = relay
     }
 

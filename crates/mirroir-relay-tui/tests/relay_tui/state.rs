@@ -27,7 +27,7 @@ const FULL: &str = r#"{
   "rail": [{"label": "This Mac", "status": "done"}, {"label": "Pair", "status": "current"}, {"label": "Start", "status": "todo"}],
   "checks": [{"name": "Screen Recording", "status": "fail", "detail": "not allowed", "fix_hint": "Turn it on", "fix_url": "x-apple.systempreferences:x"},
              {"name": "Accessibility", "status": "ok", "detail": "allowed", "fix_hint": null}],
-  "pair": {"uri": "https://relay.mirroir.dev/pair", "code": "WDJB-MJHT", "expires_at": 1797595781, "fingerprint": "SHA256:abc", "notice": "retrying"},
+  "pair": {"uri": "https://relay.mirroir.dev/pair", "code": "WDJB-MJHT", "expires_at": 1797595781, "fingerprint": "SHA256:abc", "notice": "retrying", "approved_by": "ada"},
   "confirm": {"account": "a@b.c", "provider": "GitHub", "host": "relay.mirroir.dev", "expires_at": 1797595320},
   "terms": {"hostname": "x.relay.mirroir.dev", "terms_url": "https://letsencrypt.org/terms"},
   "start": {"agent": {"status": "ok", "detail": "installed"}, "tunnel": {"status": "wait", "detail": "connecting"},

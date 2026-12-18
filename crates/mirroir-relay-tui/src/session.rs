@@ -286,7 +286,11 @@ where
     pub fn copy_text(&self, target: CopyTarget) -> Option<&str> {
         let state = self.state.as_ref()?;
         match target {
-            CopyTarget::Code => state.pair.as_ref().map(|pair| pair.code.as_str()),
+            CopyTarget::Code => state
+                .pair
+                .as_ref()
+                .filter(|pair| pair.approved_by.is_none())
+                .map(|pair| pair.code.as_str()),
             CopyTarget::McpUrl => state.mcp_url.as_deref(),
         }
     }

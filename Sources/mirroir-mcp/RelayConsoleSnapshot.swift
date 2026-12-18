@@ -75,10 +75,13 @@ struct RelayConsoleSnapshot: Codable, Equatable, Sendable {
         let expiresAt: UInt64
         let fingerprint: String
         var notice: String?
+        /// The account confirmed here: the code is used, and this Mac is enrolling.
+        var approvedBy: String?
 
         enum CodingKeys: String, CodingKey {
             case uri, code, fingerprint, notice
             case expiresAt = "expires_at"
+            case approvedBy = "approved_by"
         }
     }
 

@@ -77,6 +77,7 @@ pub fn sample(screen: Screen, now: u64) -> State {
                 expires_at: now + 581,
                 fingerprint: "SHA256:q3Vx9mT2rL8kP4wN7cJ1hF6yB0dZ5sA".to_owned(),
                 notice: None,
+                approved_by: None,
             });
         }
         Screen::Confirm => {

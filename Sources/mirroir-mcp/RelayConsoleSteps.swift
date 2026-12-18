@@ -177,6 +177,8 @@ extension RelayConsole {
         return lock.withLock {
             let answer = question?.answer
             question = nil
+            // The enrolment follows a yes: the Pair screen stops asking for the code.
+            if replied, answer == true { pair?.approvedBy = confirmation.account }
             return replied ? answer : nil
         }
     }
@@ -315,8 +317,10 @@ extension RelayConsole {
         }
         snapshot.rail = RelayConsoleState.rail(current: snapshot.screen)
         snapshot.message = message
+        // A used code has nothing left to open or copy.
+        let wanted = snapshot.pair?.approvedBy == nil ? snapshot.pair : nil
         let frame = Frame(checks: snapshot.checks, pending: snapshot.pending, allowed: allowedRows,
-                          pairCode: snapshot.pair?.code, pairURI: snapshot.pair?.uri,
+                          pairCode: wanted?.code, pairURI: wanted?.uri,
                           termsURL: snapshot.terms?.termsURL, mcpURL: snapshot.mcpURL)
         return (snapshot, frame)
     }

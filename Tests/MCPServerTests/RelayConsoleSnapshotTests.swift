@@ -67,7 +67,8 @@ final class RelayConsoleSnapshotTests: XCTestCase {
         snapshot.checks = [.init(name: "Screen Recording", status: .fail, detail: "not allowed", fixHint: "turn it on",
                                  fixURL: PermissionGuidance.Pane.screenRecording.url)]
         snapshot.pair = .init(uri: "https://relay.mirroir.dev/pair", code: "WDJB-MJHT", expiresAt: 1_797_595_781,
-                              fingerprint: "SHA256:abc", notice: "Next try in 20 s.")
+                              fingerprint: "SHA256:abc", notice: "Next try in 20 s.",
+                              approvedBy: "ada")
         snapshot.confirm = .init(account: "ada", provider: "GitHub", host: "relay.mirroir.dev", expiresAt: 1)
         snapshot.terms = .init(hostname: "h.relay.mirroir.dev", termsURL: "https://letsencrypt.org/terms.pdf")
         snapshot.start = .init(agent: row, tunnel: row, certificate: row)

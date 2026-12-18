@@ -101,6 +101,29 @@ fn pair_frame_shows_the_code_in_a_box_with_its_countdown() -> TestResult {
 }
 
 #[test]
+fn an_approved_pairing_no_longer_asks_for_its_code() -> TestResult {
+    let mut state = samples::sample(Screen::Pair, NOW);
+    if let Some(pair) = state.pair.as_mut() {
+        pair.approved_by = Some("ada@example.com".to_owned());
+    }
+    let text = screen_text(&drawn(state, 80, 24, TRUECOLOR)?);
+    assert!(text.contains("Approved by ada@example.com."), "{text}");
+    assert!(
+        text.contains("Registering this Mac with the relay"),
+        "{text}"
+    );
+    for gone in [
+        PAIR_CODE,
+        "Waiting for you",
+        "open the page",
+        "copy the code",
+    ] {
+        assert!(!text.contains(gone), "still shows `{gone}`:\n{text}");
+    }
+    Ok(())
+}
+
+#[test]
 fn pair_frame_shows_a_progress_notice_instead_of_waiting() -> TestResult {
     let mut state = samples::sample(Screen::Pair, NOW);
     if let Some(pair) = state.pair.as_mut() {

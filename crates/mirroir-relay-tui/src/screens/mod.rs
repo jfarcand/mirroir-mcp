@@ -248,11 +248,7 @@ fn key_hints(view: &View) -> Vec<KeyHint> {
     let state = view.state;
     match state.screen {
         Screen::Checks => checks::keys(state),
-        Screen::Pair => vec![
-            KeyHint::new("enter", "open the page", "open"),
-            KeyHint::new("c", "copy the code", "copy"),
-            KeyHint::new("esc", "quit", "quit"),
-        ],
+        Screen::Pair => pair::keys(state),
         Screen::Confirm => vec![
             KeyHint::new("y", "pair this Mac", "pair"),
             KeyHint::new("n", "cancel", "cancel"),

@@ -111,6 +111,9 @@ pub struct Pair {
     /// A progress note replacing "Waiting for you to approve it there".
     #[serde(default)]
     pub notice: Option<String>,
+    /// The account confirmed here: the code is used, and this Mac is enrolling.
+    #[serde(default)]
+    pub approved_by: Option<String>,
 }
 
 /// The account the relay says approved the pairing.

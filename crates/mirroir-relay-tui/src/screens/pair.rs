@@ -21,8 +21,8 @@
 use ratatui::text::{Line, Span};
 
 use crate::screens::text::{countdown, muted, plain};
-use crate::screens::{Body, View};
-use crate::state::Pair;
+use crate::screens::{Body, KeyHint, View};
+use crate::state::{Pair, State};
 use crate::theme::{Glyph, Role, Theme};
 
 /// Columns of space each side of the code inside its box.
@@ -38,7 +38,14 @@ pub fn body(view: &View) -> Body {
         plain("Pair this Mac with your relay account.", theme),
         Line::default(),
     ];
-    if let Some(pair) = &view.state.pair {
+    if let Some(account) = approved_by(view.state) {
+        let ellipsis = theme.glyph(Glyph::Ellipsis);
+        lines.push(plain(&format!("Approved by {account}."), theme));
+        lines.push(Line::styled(
+            format!("Registering this Mac with the relay{ellipsis}"),
+            theme.style(Role::Wait),
+        ));
+    } else if let Some(pair) = &view.state.pair {
         lines.push(Line::from(vec![
             Span::styled("1. Open  ", theme.style(Role::Text)),
             Span::styled(pair.uri.clone(), theme.style(Role::Code)),
@@ -65,6 +72,24 @@ pub fn body(view: &View) -> Body {
         wrap: true,
         focus: None,
     }
+}
+
+/// The account whose pairing was confirmed, once the code has done its work.
+#[must_use]
+pub fn approved_by(state: &State) -> Option<&str> {
+    state.pair.as_ref()?.approved_by.as_deref()
+}
+
+/// The keys: the page and the code only while the code is wanted.
+#[must_use]
+pub fn keys(state: &State) -> Vec<KeyHint> {
+    let mut keys = Vec::new();
+    if approved_by(state).is_none() {
+        keys.push(KeyHint::new("enter", "open the page", "open"));
+        keys.push(KeyHint::new("c", "copy the code", "copy"));
+    }
+    keys.push(KeyHint::new("esc", "quit", "quit"));
+    keys
 }
 
 /// The code in a box, its countdown beside it.
