@@ -248,45 +248,6 @@ const mcpbUrl = "https://github.com/jfarcand/mirroir-mcp/releases/latest/downloa
     <p class="alt-install"><code>mirroir-mcp install-agent --viewer</code> &middot; <a href={`${docs}#viewer`}>How it works</a></p>
   </section>
 
-  <!-- How it works -->
-  <section id="how-it-works">
-    <h2>How it works</h2>
-    <ol class="flow" aria-label="Driving the phone">
-      <li>your agent</li>
-      <li>MCP</li>
-      <li>mirroir</li>
-      <li>iPhone Mirroring</li>
-      <li>your iPhone</li>
-    </ol>
-    <ol class="flow" aria-label="From exploration to CI">
-      <li>explore</li>
-      <li>SKILL.md</li>
-      <li>compile</li>
-      <li>replay, no LLM</li>
-      <li>CI: pass, fail or <code>DRIFT</code></li>
-    </ol>
-    <p>Your agent drives the phone through mirroir's tools. What it learns stays: an exploration becomes a skill, a skill compiles to a replay that needs no model, and the replay runs in CI on a Mac with the phone connected.</p>
-    <ul class="short-list">
-      <li><strong><a href={`${repoDocs}tools.md`} rel="noopener noreferrer">Tools.</a></strong> 47 MCP tools to tap, type, swipe, read the screen and listen.</li>
-      <li><strong><a href={`${repoDocs}skills-and-ci.md`} rel="noopener noreferrer">Skills.</a></strong> <code>generate_skill</code> explores an app and writes SKILL.md files.</li>
-      <li><strong><a href={`${repoDocs}compiled-skills.md`} rel="noopener noreferrer">Compiled replay.</a></strong> <code>mirroir test</code> replays a compiled skill with no AI in the loop.</li>
-      <li><strong><a href={`${repoDocs}mirroir-run.md`} rel="noopener noreferrer">mirroir-run.</a></strong> One scenario across iPhone, browser and HTTP, with a <code>DRIFT</code> verdict.</li>
-      <li><strong><a href={`${docs}#viewer`}>Live viewer.</a></strong> The phone over VNC and in a browser, for clients that can't use MCP, and to watch a run live.</li>
-      <li><strong><a href={`${repoDocs}public-mode.md`} rel="noopener noreferrer">Public mode.</a></strong> One HTTPS address that claude.ai and other remote clients connect to. You approve each one on the Mac.</li>
-    </ul>
-  </section>
-
-  <!-- Safety -->
-  <section id="safety">
-    <h2>Safety</h2>
-    <ul class="short-list">
-      <li><strong>Read-only by default.</strong> Tools that change anything stay hidden until you allow them.</li>
-      <li><strong>Block apps.</strong> List Wallet or your bank, and mirroir won't open them or tap their icons.</li>
-      <li><strong>Stop anytime.</strong> Quit iPhone Mirroring or lock the Mac.</li>
-    </ul>
-    <p><a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/security.md" rel="noopener noreferrer">Security model</a> &middot; <a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/faq.md" rel="noopener noreferrer">FAQ</a></p>
-  </section>
-
   <!-- Coming: the relay -->
   <section id="relay">
     <h2>Coming in January: your phone, from anywhere</h2>
@@ -350,6 +311,45 @@ const mcpbUrl = "https://github.com/jfarcand/mirroir-mcp/releases/latest/downloa
       <a class="btn-primary" href="https://relay.mirroir.dev/" rel="noopener noreferrer">Request access</a>
     </div>
     <p class="alt-install">Sign in with GitHub or Google. We'll let you in as places open.</p>
+  </section>
+
+  <!-- How it works -->
+  <section id="how-it-works">
+    <h2>How it works</h2>
+    <ol class="flow" aria-label="Driving the phone">
+      <li>your agent</li>
+      <li>MCP</li>
+      <li>mirroir</li>
+      <li>iPhone Mirroring</li>
+      <li>your iPhone</li>
+    </ol>
+    <ol class="flow" aria-label="From exploration to CI">
+      <li>explore</li>
+      <li>SKILL.md</li>
+      <li>compile</li>
+      <li>replay, no LLM</li>
+      <li>CI: pass, fail or <code>DRIFT</code></li>
+    </ol>
+    <p>Your agent drives the phone through mirroir's tools. What it learns stays: an exploration becomes a skill, a skill compiles to a replay that needs no model, and the replay runs in CI on a Mac with the phone connected.</p>
+    <ul class="short-list">
+      <li><strong><a href={`${repoDocs}tools.md`} rel="noopener noreferrer">Tools.</a></strong> 47 MCP tools to tap, type, swipe, read the screen and listen.</li>
+      <li><strong><a href={`${repoDocs}skills-and-ci.md`} rel="noopener noreferrer">Skills.</a></strong> <code>generate_skill</code> explores an app and writes SKILL.md files.</li>
+      <li><strong><a href={`${repoDocs}compiled-skills.md`} rel="noopener noreferrer">Compiled replay.</a></strong> <code>mirroir test</code> replays a compiled skill with no AI in the loop.</li>
+      <li><strong><a href={`${repoDocs}mirroir-run.md`} rel="noopener noreferrer">mirroir-run.</a></strong> One scenario across iPhone, browser and HTTP, with a <code>DRIFT</code> verdict.</li>
+      <li><strong><a href={`${docs}#viewer`}>Live viewer.</a></strong> The phone over VNC and in a browser, for clients that can't use MCP, and to watch a run live.</li>
+      <li><strong><a href={`${repoDocs}public-mode.md`} rel="noopener noreferrer">Public mode.</a></strong> One HTTPS address that claude.ai and other remote clients connect to. You approve each one on the Mac.</li>
+    </ul>
+  </section>
+
+  <!-- Safety -->
+  <section id="safety">
+    <h2>Safety</h2>
+    <ul class="short-list">
+      <li><strong>Read-only by default.</strong> Tools that change anything stay hidden until you allow them.</li>
+      <li><strong>Block apps.</strong> List Wallet or your bank, and mirroir won't open them or tap their icons.</li>
+      <li><strong>Stop anytime.</strong> Quit iPhone Mirroring or lock the Mac.</li>
+    </ul>
+    <p><a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/security.md" rel="noopener noreferrer">Security model</a> &middot; <a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/faq.md" rel="noopener noreferrer">FAQ</a></p>
   </section>
 
   <!-- Install -->

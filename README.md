@@ -72,6 +72,31 @@ your agent ──MCP──▶ mirroir ──iPhone Mirroring──▶ your iPhon
 
 What your agent does once stays: an exploration becomes a skill, and a skill compiles to a replay that needs no model. The screen is read by local OCR by default, or by your agent's vision model ([how](docs/screen-intelligence.md)).
 
+## Relay
+
+Coming in January 2027 as a free, invite-only beta at relay.mirroir.dev. `mirroir-mcp serve --relay` exposes your Mac's [public mode](docs/public-mode.md) through an outbound tunnel: no port forward, no public IPv4 address, no inbound firewall rule. The phone is your own iPhone on your own Mac, not a rented device.
+
+```text
+MCP client ──TLS──▶ relay.mirroir.dev ══ outbound tunnel ══▶ your Mac ──▶ iPhone
+     └──────────── TLS end to end: the relay forwards ciphertext ───┘
+```
+
+- **Outbound tunnel.** One WebSocket over TLS 1.3 from the Mac to the relay, authenticated by a P-256 device key made in the Secure Enclave (`mirroir-mcp relay enroll`). It reconnects by itself.
+- **SNI routing, TLS passthrough.** The relay sends each client connection whose SNI is your assigned hostname down the tunnel as its own stream; TLS terminates on the Mac. The relay sees the hostname, client addresses, timing, volume and which connections signed in, not the content.
+- **Certificate on the Mac.** `--acme-agree-tos` obtains and renews a certificate for that hostname from Let's Encrypt (the default ACME directory) with the `tls-alpn-01` challenge, answered through the tunnel. Its key is generated on the Mac and never leaves it.
+- **OAuth 2.1 on the Mac.** mirroir is its own authorization server: PKCE (S256), dynamic client registration, client metadata documents, single-use refresh tokens, each token bound to one resource (`/mcp` or `/rfb`). A new client gets no token until you approve it on the Mac.
+- **One endpoint.** MCP Streamable HTTP at `/mcp` and, with `--viewer`, the live viewer at `/viewer/` (WebSocket `/rfb`), on the same port 443.
+
+What you can do with it:
+
+- **Drive the iPhone from claude.ai:** add the custom connector `https://<assigned hostname>/mcp`, then type the code `mirroir-mcp auth approve` shows on the Mac.
+- **Call the phone from a CI job:** `mirroir-mcp auth client add ci` prints a `client_id` and `client_secret`; the job gets a one-hour token from `/oauth/token` with `grant_type=client_credentials` and calls tools such as `run_steps` on `/mcp`.
+- **Use it from another Mac's mirroir-mcp:** a `mirroir-remote` target with `client_id_env` and `client_secret_env` in `targets.json`, then `switch_target`. `mirroir test` and compiled replay still run on the Mac that holds the phone.
+- **Share it with a teammate or another machine:** approve its client with `mirroir-mcp auth approve`; list with `auth list`, withdraw with `auth revoke <grant-id>` or `auth client remove <id>` (effective within a second). `permissions.json` applies to every client.
+- **Watch the phone from another network:** open `https://<assigned hostname>/viewer/` in a browser and sign in; viewer input goes through the same `permissions.json`.
+
+[Request access](https://relay.mirroir.dev/) · [The relay on mirroir.dev](https://mirroir.dev/relay/) · [Relay docs](docs/relay.md)
+
 ## The framework
 
 - **[Tools](docs/tools.md).** 47 MCP tools: tap, type, swipe, read the screen, listen, and `run_steps` for a sequence in one call.
