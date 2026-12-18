@@ -63,7 +63,7 @@ let relayTUILibraryDirectory = Context.packageDirectory + "/target/relay-tui"
 /// Whether the relay terminal app's library has been built in this checkout.
 ///
 /// Same reasoning as embacle: the header ships in the repository, so only the
-/// library on disk can say whether the real binding in `RelayTUIFFI.swift` can
+/// library on disk can say whether the real binding in `RelayTUIDisplay.swift` can
 /// link. Without it, `mirroir-mcp relay` prints the manual steps.
 ///
 /// SwiftPM caches this manifest and does not notice the library appearing or
@@ -92,81 +92,99 @@ let relayTUILinkerSettings: [LinkerSetting] = relayTUIAvailable
     ? [.unsafeFlags(["-L" + relayTUILibraryDirectory])]
     : []
 
-/// Compiled in only when the library is present; `RelayTUIFFI.swift` selects
+/// Compiled in only when the library is present; `RelayTUIDisplay.swift` selects
 /// its stub otherwise.
 let relayTUISwiftSettings: [SwiftSetting] = relayTUIAvailable ? [.define("RELAY_TUI")] : []
+
+// MARK: - Package
+
+// The lists that join the optional libraries to the rest are typed constants, not expressions
+// inside `Package(...)`: Swift 6.1 (Xcode 16.4) gives up type-checking the call with them in it.
+
+let optionalTargets: [Target] = embacleTargets + relayTUITargets
+
+let serverDependencies: [Target.Dependency] = ["HelperLib"] + embacleDependencies + relayTUIDependencies
+
+/// Shared by the server and the tests that compile against it.
+let serverSwiftSettings: [SwiftSetting] = embacleSwiftSettings + relayTUISwiftSettings
+
+let serverFrameworks: [LinkerSetting] = [
+    .linkedFramework("ApplicationServices"),
+    .linkedFramework("CoreGraphics"),
+    .linkedFramework("AppKit"),
+    .linkedFramework("Vision"),
+    .linkedFramework("CoreML"),
+    .linkedFramework("Network"),
+]
+
+let serverLinkerSettings: [LinkerSetting] = serverFrameworks + embacleLinkerSettings + relayTUILinkerSettings
+
+let packageTargets: [Target] = [
+    .target(
+        name: "HelperLib",
+        path: "Sources/HelperLib",
+        linkerSettings: [
+            .linkedFramework("Carbon"),
+            .linkedFramework("CoreText"),
+        ]
+    ),
+    .executableTarget(
+        name: "mirroir-mcp",
+        dependencies: serverDependencies,
+        // Compiled into the executable, not a bundle beside it: an install
+        // that copies the binary alone (Homebrew, npm) still carries it.
+        resources: [
+            .embedInCode("Resources/system-phrases.md"),
+            // The live viewer's page (ViewerAssets): one entry per file.
+            .embedInCode("Resources/viewer/index.html"),
+            .embedInCode("Resources/viewer/viewer.css"),
+            .embedInCode("Resources/viewer/app.js"),
+            .embedInCode("Resources/viewer/rfb-wire.js"),
+            .embedInCode("Resources/viewer/rfb-session.js"),
+            .embedInCode("Resources/viewer/painter.js"),
+            .embedInCode("Resources/viewer/input.js"),
+            .embedInCode("Resources/viewer/oauth.js"),
+            .embedInCode("Resources/viewer/mirroir-logo.svg"),
+        ],
+        swiftSettings: serverSwiftSettings,
+        linkerSettings: serverLinkerSettings
+    ),
+    .executableTarget(
+        name: "FakeMirroring",
+        dependencies: ["HelperLib"],
+        path: "Sources/FakeMirroring",
+        linkerSettings: [
+            .linkedFramework("AppKit"),
+        ]
+    ),
+    .testTarget(
+        name: "HelperLibTests",
+        dependencies: ["HelperLib"]
+    ),
+    .testTarget(
+        name: "MCPServerTests",
+        dependencies: ["mirroir-mcp", "HelperLib"],
+        swiftSettings: serverSwiftSettings
+    ),
+    .testTarget(
+        name: "IntegrationTests",
+        dependencies: ["mirroir-mcp", "HelperLib"],
+        swiftSettings: serverSwiftSettings,
+        linkerSettings: [
+            .linkedFramework("Vision"),
+        ]
+    ),
+    .testTarget(
+        name: "TestRunnerTests",
+        dependencies: ["mirroir-mcp", "HelperLib"],
+        swiftSettings: serverSwiftSettings
+    ),
+]
 
 let package = Package(
     name: "mirroir-mcp",
     platforms: [
         .macOS(.v14)
     ],
-    targets: embacleTargets + relayTUITargets + [
-        .target(
-            name: "HelperLib",
-            path: "Sources/HelperLib",
-            linkerSettings: [
-                .linkedFramework("Carbon"),
-                .linkedFramework("CoreText"),
-            ]
-        ),
-        .executableTarget(
-            name: "mirroir-mcp",
-            dependencies: ["HelperLib"] + embacleDependencies + relayTUIDependencies,
-            // Compiled into the executable, not a bundle beside it: an install
-            // that copies the binary alone (Homebrew, npm) still carries it.
-            resources: [
-                .embedInCode("Resources/system-phrases.md"),
-                // The live viewer's page (ViewerAssets): one entry per file.
-                .embedInCode("Resources/viewer/index.html"),
-                .embedInCode("Resources/viewer/viewer.css"),
-                .embedInCode("Resources/viewer/app.js"),
-                .embedInCode("Resources/viewer/rfb-wire.js"),
-                .embedInCode("Resources/viewer/rfb-session.js"),
-                .embedInCode("Resources/viewer/painter.js"),
-                .embedInCode("Resources/viewer/input.js"),
-                .embedInCode("Resources/viewer/oauth.js"),
-                .embedInCode("Resources/viewer/mirroir-logo.svg"),
-            ],
-            swiftSettings: embacleSwiftSettings + relayTUISwiftSettings,
-            linkerSettings: [
-                .linkedFramework("ApplicationServices"),
-                .linkedFramework("CoreGraphics"),
-                .linkedFramework("AppKit"),
-                .linkedFramework("Vision"),
-                .linkedFramework("CoreML"),
-                .linkedFramework("Network"),
-            ] + embacleLinkerSettings + relayTUILinkerSettings
-        ),
-        .executableTarget(
-            name: "FakeMirroring",
-            dependencies: ["HelperLib"],
-            path: "Sources/FakeMirroring",
-            linkerSettings: [
-                .linkedFramework("AppKit"),
-            ]
-        ),
-        .testTarget(
-            name: "HelperLibTests",
-            dependencies: ["HelperLib"]
-        ),
-        .testTarget(
-            name: "MCPServerTests",
-            dependencies: ["mirroir-mcp", "HelperLib"],
-            swiftSettings: embacleSwiftSettings + relayTUISwiftSettings
-        ),
-        .testTarget(
-            name: "IntegrationTests",
-            dependencies: ["mirroir-mcp", "HelperLib"],
-            swiftSettings: embacleSwiftSettings + relayTUISwiftSettings,
-            linkerSettings: [
-                .linkedFramework("Vision"),
-            ]
-        ),
-        .testTarget(
-            name: "TestRunnerTests",
-            dependencies: ["mirroir-mcp", "HelperLib"],
-            swiftSettings: embacleSwiftSettings + relayTUISwiftSettings
-        ),
-    ]
+    targets: optionalTargets + packageTargets
 )
