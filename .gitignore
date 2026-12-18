@@ -33,7 +33,7 @@ opencode.json
 package.json
 package-lock.json
 .claude/worktrees/
-.vscode/launch.json
+.vscode/
 website/node_modules/
 website/dist/
 website/.astro/
