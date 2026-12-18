@@ -27,25 +27,21 @@ final class RelayConsoleListener: @unchecked Sendable {
     /// What the panel shows of the wait.
     struct State: Equatable, Sendable {
         var listening: RelayConsoleSnapshot.Listening
-        /// When the current wait ends by itself.
-        var until: Date?
         var pending: [ApprovalSummary]
     }
 
     private let opener: any ApprovalChannelOpening
     private let retryDelay: TimeInterval
-    private let now: @Sendable () -> Date
     private let lock = NSLock()
     private let wake = DispatchSemaphore(value: 0)
-    private var state = State(listening: .noServe, until: nil, pending: [])
+    private var state = State(listening: .noServe, pending: [])
     private var channel: (any ApprovalChannel)?
     private var started = false
     private var stopped = false
 
-    init(opener: any ApprovalChannelOpening, retryDelay: TimeInterval, now: @escaping @Sendable () -> Date) {
+    init(opener: any ApprovalChannelOpening, retryDelay: TimeInterval) {
         self.opener = opener
         self.retryDelay = retryDelay
-        self.now = now
     }
 
     /// The wait as it stands.
@@ -89,7 +85,7 @@ final class RelayConsoleListener: @unchecked Sendable {
             do {
                 opened = try opener.open()
             } catch {
-                update { $0 = State(listening: .noServe, until: nil, pending: []) }
+                update { $0 = State(listening: .noServe, pending: []) }
                 pause()
                 continue
             }
@@ -127,12 +123,11 @@ final class RelayConsoleListener: @unchecked Sendable {
         var began = false
         while let reply = try? opened.receive() {
             switch reply {
-            case .waiting(let seconds):
+            case .waiting:
                 began = true
-                let until = now().addingTimeInterval(TimeInterval(seconds))
-                update { $0.listening = .on; $0.until = until }
+                update { $0.listening = .on }
             case .busy:
-                update { $0 = State(listening: .busy, until: nil, pending: []) }
+                update { $0 = State(listening: .busy, pending: []) }
                 return .busy
             case .pending(let list):
                 update { $0.pending = list }

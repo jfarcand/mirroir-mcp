@@ -119,8 +119,8 @@ final class RelayConsoleStateTests: XCTestCase {
                       grant("g3", client: "viewer", daysAgo: 1), grant("g4", client: "gone", daysAgo: 1)]
         let utc = TimeZone(identifier: "UTC") ?? .current
         XCTAssertEqual(RelayConsoleState.allowed(grants: grants, clients: clients, timeZone: utc), [
-            .init(row: .init(client: "Claude", host: "claude.ai", since: "Dec 3"), grantID: "g1"),
-            .init(row: .init(client: "ChatGPT", host: "chatgpt.com", since: "Dec 16"), grantID: "g2"),
+            .init(id: "g1", client: "Claude", host: "claude.ai", since: "Dec 3"),
+            .init(id: "g2", client: "ChatGPT", host: "chatgpt.com", since: "Dec 16"),
         ])
     }
 }

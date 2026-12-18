@@ -60,7 +60,7 @@ extension RelayConsole {
             // A client already allowed has no reason to ask again, so Connect would wait for nothing.
             if dependencies.allowed().isEmpty { enterConnect() } else { enterPanel() }
         case .connect:
-            if !listener.current.pending.isEmpty || !dependencies.allowed().isEmpty { phase = .panel }
+            if !listener.current.pending.isEmpty || !dependencies.allowed().isEmpty { enterPanel() }
         case .pairing, .terms, .panel:
             return
         }
@@ -113,7 +113,8 @@ extension RelayConsole {
     func enterPanel() {
         phase = .panel
         listener.start()
-        startHealth()
+        // A thread already waiting between two health asks turns to the phone at once.
+        if healthStarted { healthWake.signal() } else { startHealth() }
     }
 
     /// A step failed: back to This Mac's checks with why, where `r` starts again.
@@ -220,12 +221,19 @@ extension RelayConsole {
     }
 
     /// Ask the agent for its health until the console stops: often until it answers, then
-    /// every `healthInterval`, and at once on `r`. Called with `lock` held.
+    /// every `healthInterval`, and at once on `r`. On the panel it asks only for the phone,
+    /// every `phoneInterval`. Called with `lock` held.
     func startHealth() {
         guard !healthStarted else { return }
         healthStarted = true
         background("health") { [self] in
             while !lock.withLock({ stopped }) {
+                if lock.withLock({ phase == .panel }) {
+                    let row = dependencies.agentPhone()
+                    lock.withLock { phone = row }
+                    _ = healthWake.wait(timeout: .now() + dependencies.phoneInterval)
+                    continue
+                }
                 let report = dependencies.agentHealth()
                 lock.withLock { health = report }
                 let wait = report.answered ? dependencies.healthInterval : dependencies.healthRetry
@@ -268,7 +276,7 @@ extension RelayConsole {
     /// The snapshot of the step on screen, and the rows its actions name. Called with `lock` held.
     func snapshotAndFrame() -> (RelayConsoleSnapshot, Frame) {
         var snapshot = RelayConsoleSnapshot(screen: .checks, version: dependencies.version)
-        var allowedRows: [RelayConsoleState.AllowedRow] = []
+        var allowedRows: [RelayConsoleSnapshot.Allowed] = []
         let mcpURL = hostname.map { RelayConsoleText.mcpURL(hostname: $0) }
         switch phase {
         case .checks:
@@ -299,13 +307,11 @@ extension RelayConsole {
             snapshot.mcpURL = mcpURL
             let rows = statusRows()
             let wait = listener.current
-            snapshot.panel = .init(phone: health?.phone ?? RelayAgentHealth.unanswered(RelayConsoleText.phoneUnknown).phone,
-                                   relay: rows.tunnel, certificate: rows.certificate, listening: wait.listening,
-                                   listenUntil: wait.listening == .on
-                                       ? wait.until.map(RelayConsoleSnapshot.epochSeconds) : nil)
+            snapshot.panel = .init(phone: phone ?? .init(status: .wait, detail: RelayConsoleText.phoneUnknown),
+                                   relay: rows.tunnel, certificate: rows.certificate, listening: wait.listening)
             snapshot.pending = RelayConsoleState.pending(wait.pending)
             allowedRows = dependencies.allowed()
-            snapshot.allowed = allowedRows.map(\.row)
+            snapshot.allowed = allowedRows
         }
         snapshot.rail = RelayConsoleState.rail(current: snapshot.screen)
         snapshot.message = message

@@ -87,9 +87,21 @@ fn panel_keys_shorten_in_a_narrow_window() -> TestResult {
 }
 
 #[test]
+fn a_note_wider_than_the_window_ends_with_an_ellipsis() -> TestResult {
+    let mut state = panel();
+    if let Some(rows) = state.panel.as_mut() {
+        rows.phone.note = Some("word ".repeat(30));
+    }
+    let text = screen_text(&drawn(state, 80, 24, TRUECOLOR)?);
+    let row = text.lines().find(|line| line.contains("iPhone"));
+    assert!(row.is_some_and(|line| line.contains('…')), "{text}");
+    Ok(())
+}
+
+#[test]
 fn panel_shows_each_listening_state() -> TestResult {
     for (listening, wanted) in [
-        (Listening::On, "Listening for requests, 7:12 left"),
+        (Listening::On, "Listening for requests"),
         (Listening::Busy, "Busy: `auth approve` is listening"),
         (Listening::NoServe, "Not listening: mirroir is not running"),
     ] {
@@ -99,6 +111,7 @@ fn panel_shows_each_listening_state() -> TestResult {
         }
         let text = screen_text(&drawn(state, 80, 24, TRUECOLOR)?);
         assert!(text.contains(wanted), "{listening:?}:\n{text}");
+        assert!(!text.contains("left"), "{listening:?}:\n{text}");
     }
     Ok(())
 }

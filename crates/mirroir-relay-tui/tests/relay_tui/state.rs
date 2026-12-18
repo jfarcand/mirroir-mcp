@@ -34,9 +34,9 @@ const FULL: &str = r#"{
             "certificate": {"status": "info", "detail": "pending", "note": "first issuance"}},
   "mcp_url": "https://x.relay.mirroir.dev/mcp",
   "panel": {"phone": {"status": "ok", "detail": "connected"}, "relay": {"status": "ok", "detail": "online"},
-            "certificate": {"status": "fail", "detail": "expired"}, "listening": "no_serve", "listen_until": 1797595632},
+            "certificate": {"status": "fail", "detail": "expired"}, "listening": "no_serve"},
   "pending": [{"client": "Claude", "host": "claude.ai", "age_s": 2, "code": "K7QF-3WNA"}],
-  "allowed": [{"client": "ChatGPT", "host": "chatgpt.com", "since": "Dec 16"}],
+  "allowed": [{"id": "g1", "client": "ChatGPT", "host": "chatgpt.com", "since": "Dec 16"}],
   "message": {"kind": "info", "text": "Copied"}
 }"#;
 

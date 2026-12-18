@@ -110,16 +110,17 @@ pub fn sample(screen: Screen, now: u64) -> State {
                 relay: row(Status::Ok, "online", Some("relay.mirroir.dev")),
                 certificate: row(Status::Ok, "valid", Some("renews in 61 days")),
                 listening: Listening::On,
-                listen_until: Some(now + 432),
             });
             state.pending = pending();
             state.allowed = vec![
                 Allowed {
+                    id: "grant-chatgpt".to_owned(),
                     client: "ChatGPT".to_owned(),
                     host: "chatgpt.com".to_owned(),
                     since: "Dec 16".to_owned(),
                 },
                 Allowed {
+                    id: "grant-claude".to_owned(),
                     client: "Claude".to_owned(),
                     host: "claude.ai".to_owned(),
                     since: "Dec 3".to_owned(),

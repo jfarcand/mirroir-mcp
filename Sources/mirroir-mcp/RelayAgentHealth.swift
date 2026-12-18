@@ -22,13 +22,12 @@ import HelperLib
 /// The background agent's view of the phone and its grants, as the relay terminal app shows it.
 enum RelayAgentHealth {
 
-    /// What the agent answered, read into checks and the panel's phone row.
+    /// What the agent answered, read into checks.
     struct Report: Equatable, Sendable {
         /// Whether the agent answered at all.
         let answered: Bool
         /// One check per line of its report.
         let checks: [RelayConsoleSnapshot.Check]
-        let phone: RelayConsoleSnapshot.Row
     }
 
     /// The name the token is known by inside the one call's environment; never set on the process.
@@ -37,6 +36,11 @@ enum RelayAgentHealth {
     /// cold text recognizer takes minutes.
     static let callTimeoutSeconds: Double = 240
     static let toolName = "check_health"
+    /// The longest one phone status may take: it reads the window, nothing more.
+    static let statusTimeoutSeconds: Double = 10
+    static let statusToolName = "status"
+    /// What stands between a status line's state and its words.
+    static let statusSeparator = " — "
 
     /// The marks `MirroringHealth.checkHealth` starts each line with.
     static let marks: [(prefix: String, status: RelayConsoleSnapshot.Status)] = [
@@ -63,17 +67,31 @@ enum RelayAgentHealth {
     /// Ask the agent serving on `port` of this Mac, with `token`.
     static func probe(port: UInt16, token: String,
                       transport: any RemoteTransport = URLSessionRemoteTransport()) -> Report {
+        call(toolName, port: port, token: token, cap: callTimeoutSeconds, transport: transport)
+            .map(report(text:)) ?? unanswered
+    }
+
+    /// The phone as the agent on `port` sees it now, from its `status` tool.
+    static func phone(port: UInt16, token: String,
+                      transport: any RemoteTransport = URLSessionRemoteTransport()) -> RelayConsoleSnapshot.Row {
+        call(statusToolName, port: port, token: token, cap: statusTimeoutSeconds, transport: transport)
+            .map(phone(status:)) ?? .init(status: .wait, detail: RelayConsoleText.agentNotAnswering)
+    }
+
+    /// The text `tool` answers; nil when the agent does not.
+    private static func call(_ tool: String, port: UInt16, token: String, cap: Double,
+                             transport: any RemoteTransport) -> String? {
         guard let url = URL(string: "http://\(LoopbackListener.host):\(port)\(MCPHTTPEndpoint.path)") else {
-            return unanswered(RelayConsoleText.agentNotAnswering)
+            return nil
         }
         let agent = RemoteTarget(name: "agent", url: url, credential: .token(env: tokenVariable))
-        let result = agent.call(tool: toolName, arguments: [:], environment: [tokenVariable: token],
-                                transport: CappedTransport(inner: transport, cap: callTimeoutSeconds))
+        let result = agent.call(tool: tool, arguments: [:], environment: [tokenVariable: token],
+                                transport: CappedTransport(inner: transport, cap: cap))
         switch result {
         case .failure:
-            return unanswered(RelayConsoleText.agentNotAnswering)
+            return nil
         case .success(let fields):
-            return report(text: text(of: fields))
+            return text(of: fields)
         }
     }
 
@@ -85,10 +103,8 @@ enum RelayAgentHealth {
         }
     }
 
-    /// A report for an agent that did not answer: no checks, and a phone nobody can see.
-    static func unanswered(_ detail: String) -> Report {
-        Report(answered: false, checks: [], phone: .init(status: .wait, detail: detail))
-    }
+    /// The report of an agent that did not answer.
+    static let unanswered = Report(answered: false, checks: [])
 
     /// The text of a tool result: its text content items, one after the other.
     static func text(of result: [String: JSONValue]) -> String {
@@ -99,17 +115,28 @@ enum RelayAgentHealth {
         }.joined(separator: "\n")
     }
 
-    /// Read a check_health report: every marked line becomes a check; the phone row is the
-    /// window line's.
+    /// Read a check_health report: every marked line becomes a check.
     static func report(text: String) -> Report {
-        let checks = text.split(separator: "\n").compactMap { check(line: String($0)) }
-        let phone = checks.first { $0.name == phoneName }.map { check in
-            RelayConsoleSnapshot.Row(status: check.status,
-                                     detail: check.status == .ok
-                                         ? RelayConsoleText.phoneConnected : RelayConsoleText.phoneNotConnected,
-                                     note: check.status == .ok ? nil : check.detail)
-        } ?? .init(status: .wait, detail: RelayConsoleText.phoneUnknown)
-        return Report(answered: true, checks: checks, phone: phone)
+        Report(answered: true, checks: text.split(separator: "\n").compactMap { check(line: String($0)) })
+    }
+
+    /// Read the first line of a status answer. A phone that is not usable says why in a few
+    /// words: the title its window shows when there is one, the line's own words otherwise.
+    static func phone(status: String) -> RelayConsoleSnapshot.Row {
+        let line = status.prefix { $0 != "\n" }
+        let hidden = line.contains(MirroringStateReading.hiddenNote)
+        if line.hasPrefix(MirroringStateReading.connectedPrefix), !hidden {
+            return .init(status: .ok, detail: RelayConsoleText.phoneConnected)
+        }
+        let words = line.range(of: statusSeparator).map { String(line[$0.upperBound...]) } ?? String(line)
+        return .init(status: .info, detail: RelayConsoleText.phoneNotConnected,
+                     note: hidden ? MirroringStateReading.hiddenNote : windowTitle(in: words) ?? words)
+    }
+
+    /// The first text a status line quotes from the window: its title.
+    private static func windowTitle(in words: String) -> String? {
+        guard let open = words.firstIndex(of: "“"), let close = words[open...].firstIndex(of: "”") else { return nil }
+        return String(words[words.index(after: open)..<close])
     }
 
     /// One marked line as a check, or nil for a line with no mark (the summary, a blank line).

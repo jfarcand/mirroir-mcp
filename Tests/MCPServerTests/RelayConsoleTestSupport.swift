@@ -176,9 +176,10 @@ final class ConsoleHarness: @unchecked Sendable {
     var agentInstalled = false
     var installOutcome = InstallAgentOutcome(exitCode: 0)
     var health = RelayAgentHealth.Report(
-        answered: true, checks: [.init(name: "Accessibility", status: .ok, detail: "Accessibility: allowed")],
-        phone: .init(status: .ok, detail: RelayConsoleText.phoneConnected))
-    var allowedRows: [RelayConsoleState.AllowedRow] = []
+        answered: true, checks: [.init(name: "Accessibility", status: .ok, detail: "Accessibility: allowed")])
+    /// What the agent says of the phone, one answer per ask; the last one stays.
+    var phones = [RelayConsoleSnapshot.Row(status: .ok, detail: RelayConsoleText.phoneConnected)]
+    var allowedRows: [RelayConsoleSnapshot.Allowed] = []
     var terms: String? = ConsoleHarness.termsURL
     var macFail = false
     /// Seconds between two tries of the approval wait.
@@ -241,6 +242,7 @@ final class ConsoleHarness: @unchecked Sendable {
                 }
             },
             agentHealth: { [self] in read(\.health) },
+            agentPhone: { [self] in lock.withLock { phones.count > 1 ? phones.removeFirst() : phones[0] } },
             tunnel: {
                 (RelayTunnelState(phase: .up, detail: "tunnel up", at: now, pid: getpid()), true)
             },
@@ -263,6 +265,7 @@ final class ConsoleHarness: @unchecked Sendable {
         // Long enough for a step that passed to be drawn before the setup moves on.
         dependencies.stepDwell = 0.05
         dependencies.healthInterval = 0.05
+        dependencies.phoneInterval = 0.05
         dependencies.healthRetry = 0.01
         dependencies.approvalRetry = read(\.approvalRetry)
         return dependencies

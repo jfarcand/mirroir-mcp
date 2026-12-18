@@ -140,17 +140,11 @@ enum RelayConsoleState {
         }
     }
 
-    /// One allowed client, and the grant a remove withdraws.
-    struct AllowedRow: Equatable {
-        let row: Snapshot.Allowed
-        let grantID: String
-    }
-
     /// The grants, one row each, oldest first, joined with their clients for a name and the
     /// host the client's browser goes back to. A grant whose client is not stored belongs to a
     /// client built into the server, which is never listed.
     static func allowed(grants: [OAuthGrant], clients: [OAuthClient], timeZone: TimeZone = .current)
-        -> [AllowedRow] {
+        -> [Snapshot.Allowed] {
         let byID = Dictionary(clients.map { ($0.clientID, $0) }, uniquingKeysWith: { first, _ in first })
         let formatter = DateFormatter()
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -160,8 +154,8 @@ enum RelayConsoleState {
             guard let client = byID[grant.clientID], client.registration != .builtIn else { return nil }
             let host = client.redirectURIs.lazy.compactMap { URL(string: $0)?.host }.first ?? ""
             let name = TerminalText.clean(client.name, max: TimingConstants.oauthApprovalMaxFieldCharacters)
-            return AllowedRow(row: .init(client: name, host: host, since: formatter.string(from: grant.createdAt)),
-                              grantID: grant.grantID)
+            return Snapshot.Allowed(id: grant.grantID, client: name, host: host,
+                                    since: formatter.string(from: grant.createdAt))
         }
     }
 

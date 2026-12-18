@@ -186,9 +186,6 @@ pub struct Panel {
     pub certificate: Row,
     /// Whether requests can arrive.
     pub listening: Listening,
-    /// When the current wait ends, in seconds since the Unix epoch.
-    #[serde(default)]
-    pub listen_until: Option<u64>,
 }
 
 /// A client asking for access.
@@ -209,6 +206,8 @@ pub struct Pending {
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Allowed {
+    /// Its grant: what tells two rows that read the same apart.
+    pub id: String,
     /// The client's name.
     pub client: String,
     /// Its redirect host.

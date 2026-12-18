@@ -241,6 +241,23 @@ fn the_selection_follows_its_allowed_client_when_the_list_changes() -> TestResul
 }
 
 #[test]
+fn the_selection_stays_on_the_second_of_two_clients_that_read_the_same() -> TestResult {
+    let mut state = samples::sample(Screen::Panel, NOW);
+    state.pending.clear();
+    for (client, id) in state.allowed.iter_mut().zip(["first", "second"]) {
+        id.clone_into(&mut client.id);
+        "Claude".clone_into(&mut client.client);
+        "claude.ai".clone_into(&mut client.host);
+        "Dec 16".clone_into(&mut client.since);
+    }
+    let mut session = drawn(state.clone(), 80, 24, TRUECOLOR)?;
+    session.handle_key(press(KeyCode::Down))?;
+    session.draw(state)?;
+    assert_eq!(session.handle_key(key('d'))?, Action::Remove(1));
+    Ok(())
+}
+
+#[test]
 fn a_vanished_client_goes_to_its_nearest_when_the_requests_change_too() -> TestResult {
     let mut session = drawn(samples::sample(Screen::Panel, NOW), 80, 24, TRUECOLOR)?;
     for _ in 0..2 {

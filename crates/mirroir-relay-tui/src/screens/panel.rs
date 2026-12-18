@@ -66,17 +66,15 @@ pub fn selected(state: &State, selection: usize) -> Option<Selected> {
     })
 }
 
-/// What a panel row is, whatever its place: a request by its code, a client by name and host.
+/// What a panel row is, whatever its place: a request by its code, a client by its grant.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RowKey {
     /// The request with this code.
     Pending(String),
-    /// The allowed client with this name and host.
+    /// The allowed client with this grant.
     Allowed {
-        /// The client's name.
-        client: String,
-        /// The client's host.
-        host: String,
+        /// The grant.
+        id: String,
         /// Its place among the allowed clients, for the nearest one when it is gone.
         row: usize,
     },
@@ -91,8 +89,7 @@ pub fn row_key(state: &State, selection: usize) -> Option<RowKey> {
             .get(row)
             .map(|request| RowKey::Pending(request.code.clone())),
         Selected::Allowed(row) => state.allowed.get(row).map(|client| RowKey::Allowed {
-            client: client.client.clone(),
-            host: client.host.clone(),
+            id: client.id.clone(),
             row,
         }),
     }
@@ -115,11 +112,8 @@ pub fn follow(state: &State, key: &RowKey, selection: usize) -> Option<usize> {
                 .position(|request| &request.code == code);
             found.or_else(|| pending.checked_sub(1).map(|last| selection.min(last)))
         }
-        RowKey::Allowed { client, host, row } => {
-            let found = state
-                .allowed
-                .iter()
-                .position(|row| &row.client == client && &row.host == host);
+        RowKey::Allowed { id, row } => {
+            let found = state.allowed.iter().position(|client| &client.id == id);
             let kept = found.or_else(|| {
                 state
                     .allowed
@@ -158,7 +152,7 @@ pub fn body(view: &View, width: u16) -> Body {
             ("Relay", &panel.relay),
             ("Certificate", &panel.certificate),
         ] {
-            lines.push(status_row(label, row, theme));
+            lines.push(status_row(label, row, usize::from(width), theme));
         }
     }
     if let Some(url) = &state.mcp_url {
@@ -170,7 +164,7 @@ pub fn body(view: &View, width: u16) -> Body {
     let width = usize::from(width);
     lines.push(heading("Asking for access", width, theme));
     if let Some(panel) = &state.panel {
-        lines.push(listening_line(panel, view.now, theme));
+        lines.push(listening_line(panel, theme));
     }
     let mut focus = None;
     if state.pending.is_empty() {
@@ -277,7 +271,7 @@ fn client_line(columns: String, chosen: bool, theme: Theme) -> Line<'static> {
     }
 }
 
-fn status_row(label: &str, row: &Row, theme: Theme) -> Line<'static> {
+fn status_row(label: &str, row: &Row, width: usize, theme: Theme) -> Line<'static> {
     let (_, role) = text::mark(row.status);
     let mut line = Line::from(vec![
         Span::styled(pad(label, LABEL_WIDTH, theme), theme.style(Role::Text)),
@@ -288,7 +282,11 @@ fn status_row(label: &str, row: &Row, theme: Theme) -> Line<'static> {
         ),
     ]);
     if let Some(note) = &row.note {
-        line.push_span(Span::styled(note.clone(), theme.style(Role::Muted)));
+        let room = width.saturating_sub(line.width());
+        line.push_span(Span::styled(
+            text::truncate(note, room, theme),
+            theme.style(Role::Muted),
+        ));
     }
     line
 }
@@ -303,17 +301,9 @@ fn heading(title: &str, width: usize, theme: Theme) -> Line<'static> {
     ])
 }
 
-fn listening_line(panel: &Panel, now: u64, theme: Theme) -> Line<'static> {
+fn listening_line(panel: &Panel, theme: Theme) -> Line<'static> {
     let (role, words) = match panel.listening {
-        Listening::On => {
-            let left = panel
-                .listen_until
-                .map(|until| format!(", {} left in this wait", text::countdown(until, now)));
-            (
-                Role::Ok,
-                format!("Listening for requests{}", left.unwrap_or_default()),
-            )
-        }
+        Listening::On => (Role::Ok, "Listening for requests".to_owned()),
         Listening::Busy => (
             Role::Wait,
             "Busy: `auth approve` is listening in another terminal".to_owned(),

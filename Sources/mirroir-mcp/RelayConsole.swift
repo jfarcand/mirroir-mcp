@@ -45,11 +45,13 @@ final class RelayConsole: @unchecked Sendable {
         /// Install the agent for the relay hostname, agreeing to the authority's terms, and start it.
         var installAgent: @Sendable (_ hostname: String) -> InstallAgentOutcome
         var agentHealth: @Sendable () -> RelayAgentHealth.Report
+        /// The phone as the agent sees it now: a light question, asked all the time the panel is open.
+        var agentPhone: @Sendable () -> RelayConsoleSnapshot.Row
         /// The tunnel's last report, and whether the agent that wrote it still runs.
         var tunnel: @Sendable () -> (state: RelayTunnelState?, writerIsAlive: Bool)
         var certificate: @Sendable (_ hostname: String) -> RelayCertificateReport.Facts
         /// The allowed clients, one row per grant.
-        var allowed: @Sendable () -> [RelayConsoleState.AllowedRow]
+        var allowed: @Sendable () -> [RelayConsoleSnapshot.Allowed]
         /// Withdraw one grant, as `auth revoke <grant-id>` does.
         var revoke: @Sendable (_ grantID: String) throws -> Void
         var approvals: any ApprovalChannelOpening
@@ -60,6 +62,8 @@ final class RelayConsole: @unchecked Sendable {
         /// Seconds a step that passed stays on screen before the next: This Mac's checks, Start's rows.
         var stepDwell: TimeInterval = 2
         var healthInterval: TimeInterval = 30
+        /// Seconds between two asks for the panel's phone row.
+        var phoneInterval: TimeInterval = 2
         /// Seconds between two health asks while the agent has not answered yet.
         var healthRetry: TimeInterval = 3
         /// Seconds between two tries of a busy or absent approval wait.
@@ -77,7 +81,7 @@ final class RelayConsole: @unchecked Sendable {
     struct Frame: Equatable {
         var checks: [RelayConsoleSnapshot.Check] = []
         var pending: [RelayConsoleSnapshot.Pending] = []
-        var allowed: [RelayConsoleState.AllowedRow] = []
+        var allowed: [RelayConsoleSnapshot.Allowed] = []
         var pairCode: String?
         var pairURI: String?
         var termsURL: String?
@@ -121,14 +125,14 @@ final class RelayConsole: @unchecked Sendable {
     var termsURL: String?
     var install = Install.notStarted
     var health: RelayAgentHealth.Report?
+    var phone: RelayConsoleSnapshot.Row?
     var healthStarted = false
     var frame = Frame()
     var stopped = false
 
     init(dependencies: Dependencies) {
         self.dependencies = dependencies
-        listener = RelayConsoleListener(opener: dependencies.approvals, retryDelay: dependencies.approvalRetry,
-                                        now: dependencies.now)
+        listener = RelayConsoleListener(opener: dependencies.approvals, retryDelay: dependencies.approvalRetry)
     }
 
     // MARK: - The loop
@@ -228,8 +232,8 @@ final class RelayConsole: @unchecked Sendable {
     private func remove(row: Int) {
         guard let allowed = lock.withLock({ frame.allowed[safe: row] }) else { return }
         do {
-            try dependencies.revoke(allowed.grantID)
-            lock.withLock { say(.info, RelayConsoleText.removed(allowed.row.client)) }
+            try dependencies.revoke(allowed.id)
+            lock.withLock { say(.info, RelayConsoleText.removed(allowed.client)) }
         } catch {
             lock.withLock { say(.error, error.localizedDescription) }
         }

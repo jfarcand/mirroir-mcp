@@ -59,14 +59,41 @@ final class RelayAgentHealthTests: XCTestCase {
         XCTAssertEqual(read.checks[4].detail, "Accessibility: not allowed — turn it on")
         XCTAssertEqual(read.checks[4].fixURL, PermissionGuidance.Pane.accessibility.url)
         XCTAssertNil(read.checks[2].fixURL, "a granted pane has nothing to fix")
-        XCTAssertEqual(read.phone, .init(status: .ok, detail: RelayConsoleText.phoneConnected))
     }
 
-    func testAPhoneThatIsNotConnectedSaysWhy() {
-        let read = RelayAgentHealth.report(text: "[FAIL] 'iPhone Mirroring' window is minimized: bring it back from the Dock")
-        XCTAssertEqual(read.phone, .init(status: .fail, detail: RelayConsoleText.phoneNotConnected,
-                                         note: "'iPhone Mirroring' window is minimized: bring it back from the Dock"))
-        XCTAssertEqual(RelayAgentHealth.report(text: "").phone.status, .wait)
+    private func phone(_ state: WindowState, _ block: SessionBlock? = nil) -> RelayConsoleSnapshot.Row {
+        RelayAgentHealth.phone(status: MirroringStateReading(state: state, info: nil, block: block)
+            .statusLine(name: "iphone") + "\n\nA newer version is available")
+    }
+
+    func testThePhoneRowSaysInAFewWordsWhyItIsNotUsable() {
+        func away(_ note: String) -> RelayConsoleSnapshot.Row {
+            .init(status: .info, detail: RelayConsoleText.phoneNotConnected, note: note)
+        }
+        XCTAssertEqual(phone(.connected), .init(status: .ok, detail: RelayConsoleText.phoneConnected))
+        XCTAssertEqual(phone(.connected, SessionBlock(quoted: [], move: .showMirroring)),
+                       away(MirroringStateReading.hiddenNote))
+        XCTAssertEqual(phone(.paused, SessionBlock(quoted: ["Timed Out", "iPhone Mirroring timed out connecting.",
+                                                            "[Try Again]"], move: .pressConnect)),
+                       away("Timed Out"))
+        XCTAssertEqual(phone(.notRunning), away("'iphone' is not open."))
+        XCTAssertEqual(phone(.noWindow), away("app is running but no mirroring window found"))
+    }
+
+    func testThePhoneProbeCallsStatusWithAShortTimeout() throws {
+        let body = try JSONSerialization.data(withJSONObject: [
+            "jsonrpc": "2.0", "id": 1, "result": ["content": [["type": "text", "text": "Connected — mirroring active"]]],
+        ])
+        let transport = AgentTransport(.success(RemoteReply(status: 200, body: body)))
+        XCTAssertEqual(RelayAgentHealth.phone(port: 8765, token: "serve-token", transport: transport).status, .ok)
+        let (request, timeout) = try XCTUnwrap(transport.requests.first)
+        XCTAssertEqual(timeout, RelayAgentHealth.statusTimeoutSeconds)
+        let sent = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(request.body)) as? [String: Any])
+        XCTAssertEqual((sent["params"] as? [String: Any])?["name"] as? String, "status")
+
+        let silent = AgentTransport(.failure(.call("connection refused")))
+        XCTAssertEqual(RelayAgentHealth.phone(port: 8765, token: "serve-token", transport: silent),
+                       .init(status: .wait, detail: RelayConsoleText.agentNotAnswering))
     }
 
     func testOnlyAMissingGrantHoldsTheStartStep() {
@@ -97,6 +124,5 @@ final class RelayAgentHealthTests: XCTestCase {
         let read = RelayAgentHealth.probe(port: 8765, token: "serve-token", transport: transport)
         XCTAssertFalse(read.answered)
         XCTAssertEqual(read.checks, [])
-        XCTAssertEqual(read.phone.status, .wait)
     }
 }

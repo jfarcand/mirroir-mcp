@@ -30,14 +30,12 @@ final class RelayConsoleListenerTests: XCTestCase {
     func testRefuseNeedsAnOpenWaitAndStopClosesIt() {
         let channel = ScriptedApprovalChannel([.waiting(seconds: 600)])
         let opener = ScriptedApprovalOpener([channel])
-        let clock = Date(timeIntervalSince1970: 1_000)
-        let listener = RelayConsoleListener(opener: opener, retryDelay: 0.01, now: { clock })
+        let listener = RelayConsoleListener(opener: opener, retryDelay: 0.01)
 
         XCTAssertFalse(listener.refuse(code: "K7QF-3WNA"), "no wait before start")
         listener.start()
         listener.start()
         eventually { listener.current.listening == .on }
-        XCTAssertEqual(listener.current.until, clock.addingTimeInterval(600))
         XCTAssertTrue(listener.refuse(code: "K7QF-3WNA"))
         XCTAssertEqual(channel.sent, [.wait, .refuse(code: "K7QF-3WNA")])
 
@@ -48,7 +46,7 @@ final class RelayConsoleListenerTests: XCTestCase {
 
     func testNoServeIsShownAndTriedAgain() {
         let opener = ScriptedApprovalOpener([nil, nil, ScriptedApprovalChannel([.waiting(seconds: 60)])])
-        let listener = RelayConsoleListener(opener: opener, retryDelay: 0.01, now: { Date() })
+        let listener = RelayConsoleListener(opener: opener, retryDelay: 0.01)
         XCTAssertEqual(listener.current.listening, .noServe)
         listener.start()
         eventually { listener.current.listening == .on }

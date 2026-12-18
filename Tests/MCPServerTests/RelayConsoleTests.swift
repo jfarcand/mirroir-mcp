@@ -78,7 +78,6 @@ final class RelayConsoleTests: XCTestCase {
         XCTAssertEqual(panel.rail, [])
         XCTAssertEqual(panel.pending, [.init(client: "Claude", host: "claude.ai", ageS: 3, code: "K7QF-3WNA")])
         XCTAssertEqual(panel.panel?.listening, .on)
-        XCTAssertEqual(panel.panel?.listenUntil, RelayConsoleSnapshot.epochSeconds(harness.clock) + 600)
         XCTAssertEqual(channel.sent.first, .wait)
 
         for json in display.drawnJSON {
@@ -188,7 +187,7 @@ final class RelayConsoleTests: XCTestCase {
         let harness = enrolledHarness(ScriptedApprovalOpener([]))
         harness.set {
             $0.agentInstalled = false
-            $0.allowedRows = [.init(row: .init(client: "Claude", host: "claude.ai", since: "Dec 3"), grantID: "grant-claude")]
+            $0.allowedRows = [.init(id: "grant-claude", client: "Claude", host: "claude.ai", since: "Dec 3")]
         }
         let display = ScriptedConsoleDisplay([
             .when({ $0.screen == .terms && $0.terms != nil }, .acceptTerms),
@@ -206,8 +205,8 @@ final class RelayConsoleTests: XCTestCase {
         let harness = enrolledHarness(ScriptedApprovalOpener([channel]))
         harness.set {
             $0.allowedRows = [
-                .init(row: .init(client: "Claude", host: "claude.ai", since: "Dec 3"), grantID: "grant-claude"),
-                .init(row: .init(client: "ChatGPT", host: "chatgpt.com", since: "Dec 16"), grantID: "grant-chatgpt"),
+                .init(id: "grant-claude", client: "Claude", host: "claude.ai", since: "Dec 3"),
+                .init(id: "grant-chatgpt", client: "ChatGPT", host: "chatgpt.com", since: "Dec 16"),
             ]
         }
         let display = ScriptedConsoleDisplay([
@@ -222,6 +221,19 @@ final class RelayConsoleTests: XCTestCase {
         XCTAssertEqual(channel.sent, [.wait, .refuse(code: "P2XM-8RDC")])
         XCTAssertEqual(harness.read(\.revoked), ["grant-chatgpt"])
         XCTAssertEqual(display.screens, [.panel], "an enrolled Mac whose agent runs the relay opens on the panel")
+    }
+
+    func testThePanelFollowsThePhoneByItself() {
+        let harness = enrolledHarness(ScriptedApprovalOpener([]))
+        let paused = RelayConsoleSnapshot.Row(status: .info, detail: RelayConsoleText.phoneNotConnected, note: "Timed Out")
+        let connected = RelayConsoleSnapshot.Row(status: .ok, detail: RelayConsoleText.phoneConnected)
+        harness.set { $0.phones = [paused, paused, paused, connected] }
+        let display = ScriptedConsoleDisplay([
+            .when({ $0.panel?.phone == paused }, .none),
+            .when({ $0.panel?.phone == connected }, .quit),
+        ])
+
+        XCTAssertEqual(run(harness, display), 0)
     }
 
     func testThePanelListensAgainWhenAWaitEnds() {

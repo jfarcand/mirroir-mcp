@@ -123,13 +123,6 @@ struct RelayConsoleSnapshot: Codable, Equatable, Sendable {
         let relay: Row
         let certificate: Row
         let listening: Listening
-        /// Seconds since the Unix epoch.
-        var listenUntil: UInt64?
-
-        enum CodingKeys: String, CodingKey {
-            case phone, relay, certificate, listening
-            case listenUntil = "listen_until"
-        }
     }
 
     struct Pending: Codable, Equatable, Sendable {
@@ -146,6 +139,8 @@ struct RelayConsoleSnapshot: Codable, Equatable, Sendable {
     }
 
     struct Allowed: Codable, Equatable, Sendable {
+        /// The grant a remove withdraws. Two rows can read the same; their grants differ.
+        let id: String
         let client: String
         let host: String
         /// Already formatted ("Dec 16").

@@ -116,9 +116,15 @@ extension RelayConsole.Dependencies {
             },
             agentHealth: {
                 guard let token = try? ServeToken.load(path: paths.tokenFile) else {
-                    return RelayAgentHealth.unanswered(RelayConsoleText.agentNotAnswering)
+                    return RelayAgentHealth.unanswered
                 }
                 return RelayAgentHealth.probe(port: agentPort(plist: paths.plist), token: token)
+            },
+            agentPhone: {
+                guard let token = try? ServeToken.load(path: paths.tokenFile) else {
+                    return .init(status: .wait, detail: RelayConsoleText.agentNotAnswering)
+                }
+                return RelayAgentHealth.phone(port: agentPort(plist: paths.plist), token: token)
             },
             tunnel: {
                 let state = RelayTunnelState.load(from: relayDirectory)
