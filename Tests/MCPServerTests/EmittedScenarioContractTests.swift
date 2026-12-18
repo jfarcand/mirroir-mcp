@@ -22,7 +22,7 @@ import HelperLib
 
 /// `generate_skill emit=true` writes a `.mirroir/` tree mirroir-run must load,
 /// plan and hand to mirroir-mcp unchanged. The tree for a synthetic Clock
-/// exploration is committed under `runner/tests/fixtures/emitted/`, where the
+/// exploration is committed under `crates/mirroir-run/tests/fixtures/emitted/`, where the
 /// runner's `emitted_scenario_contract` tests read it; this suite regenerates
 /// it from the emitter and fails on any byte of drift.
 ///
@@ -144,7 +144,7 @@ final class EmittedScenarioContractTests: XCTestCase {
     private func goldenDir() -> URL {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("runner/tests/fixtures/emitted")
+            .appendingPathComponent("crates/mirroir-run/tests/fixtures/emitted")
     }
 
     private var regenerating: Bool {

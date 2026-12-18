@@ -308,7 +308,7 @@ pub const SKILLS_ENV: &str = "MIRROIR_SKILLS";
 
 /// The mirroir-skills checkout that owns the global `drift-defaults.yaml`
 /// layer: `$MIRROIR_SKILLS` when set, else the sibling checkout at
-/// `<CARGO_MANIFEST_DIR>/../../mirroir-skills`.
+/// `<CARGO_MANIFEST_DIR>/../../../mirroir-skills`.
 ///
 /// The global layer lives only there; the tests never carry a copy of it.
 ///
@@ -317,7 +317,7 @@ pub const SKILLS_ENV: &str = "MIRROIR_SKILLS";
 /// Returns the failure text, naming both locations, when the resolved
 /// checkout holds no `drift-defaults.yaml`.
 pub fn skills_dir() -> Result<PathBuf, String> {
-    let sibling = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../mirroir-skills");
+    let sibling = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../mirroir-skills");
     let from_env = env::var_os(SKILLS_ENV).map(PathBuf::from);
     let dir = from_env.clone().unwrap_or_else(|| sibling.clone());
     if dir.join(DRIFT_DEFAULTS_FILE).is_file() {

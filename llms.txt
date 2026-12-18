@@ -165,7 +165,7 @@ mirroir test apps/settings/check-about   # auto-detects .compiled.json
 
 ## Web and iOS Replay: mirroir-run and the `.mirroir/` dotfile
 
-The iPhone leg above is half the picture. **mirroir-run** (`runner/`, Rust, Apache-2.0) is the cross-platform replayer for the same `SkillStep` YAML grammar. Web, process and HTTP scenarios run on Linux CI with no macOS dependency; a `target: { kind: ios }` block is handed to `mirroir-mcp test` on a Mac with iPhone Mirroring connected, which drives the phone and writes a Playwright-JSON-shaped report the runner ingests like a web block's. A `cross_surface:` step's `captures:` then compare the page's scrape with the phone's final screen, both taken live by the same run (see docs/web-and-ios.md). mirroir-run is the compiler + orchestrator + oracle of the pair: it compiles a scenario's web steps into a Playwright `.spec.ts` at run time and shells out to `npx playwright test`, while process (`spawn` / `wait_port` / `kill` / `assert_log`), HTTP (`http`), LLM-judge (`judge`), and cross-surface (`cross_surface`) steps execute natively in Rust. Playwright owns the browser — Chromium, Firefox, and WebKit, all three available on Linux. mirroir-run never drives a browser itself. The compiled spec and its config are written to `target/playwright/<sample>/<scenario>/` — the same directory `--emit playwright` writes and a run executes — and the trace, video, and screenshot Playwright records for a failing test stay there afterwards. Every compiled spec also collects uncaught page errors and failed responses, so a page that throws is a failure even when every locator resolved.
+The iPhone leg above is half the picture. **mirroir-run** (`crates/mirroir-run/`, Rust, Apache-2.0) is the cross-platform replayer for the same `SkillStep` YAML grammar. Web, process and HTTP scenarios run on Linux CI with no macOS dependency; a `target: { kind: ios }` block is handed to `mirroir-mcp test` on a Mac with iPhone Mirroring connected, which drives the phone and writes a Playwright-JSON-shaped report the runner ingests like a web block's. A `cross_surface:` step's `captures:` then compare the page's scrape with the phone's final screen, both taken live by the same run (see docs/web-and-ios.md). mirroir-run is the compiler + orchestrator + oracle of the pair: it compiles a scenario's web steps into a Playwright `.spec.ts` at run time and shells out to `npx playwright test`, while process (`spawn` / `wait_port` / `kill` / `assert_log`), HTTP (`http`), LLM-judge (`judge`), and cross-surface (`cross_surface`) steps execute natively in Rust. Playwright owns the browser — Chromium, Firefox, and WebKit, all three available on Linux. mirroir-run never drives a browser itself. The compiled spec and its config are written to `target/playwright/<sample>/<scenario>/` — the same directory `--emit playwright` writes and a run executes — and the trace, video, and screenshot Playwright records for a failing test stay there afterwards. Every compiled spec also collects uncaught page errors and failed responses, so a page that throws is a failure even when every locator resolved.
 
 The recording half is an agent: the maintainers' `mirroir-onboard` skill (private agent knowledge) drives a running web app through `chrome-devtools-mcp`, reads real selectors out of the live accessibility tree, and emits the scenarios. Playwright is replay-only. On iOS, `generate_skill action=explore` plays the same recorder role, and `emit: true` writes what it recorded as a runnable `ios` scenario.
 
@@ -205,7 +205,7 @@ Web scenarios additionally need Node 18+ and `@playwright/test`; point `MIRROIR_
 ```bash
 mirroir-run                                  # discover .mirroir/, compose, replay
 mirroir-run --config path/.mirroir/mirroir.yaml
-mirroir-run --sample runner/samples/web-fixture   # one SAMPLE.md directory
+mirroir-run --sample crates/mirroir-run/samples/web-fixture   # one SAMPLE.md directory
 mirroir-run --run-scenario flow.yaml         # one scenario file
 mirroir-run --validate flow.yaml             # parse, version-gate, build the plan
 mirroir-run --emit playwright flow.yaml      # compile to target/playwright/, don't run
@@ -221,12 +221,12 @@ Drift is measured against `.harness/last-green.json`, what the previous PASS run
 
 `mirroir.lock` is verified, not just diffed: alongside the ref set and each pin's version constraint, every recorded `checksum: sha256:…` is recomputed against the archetype tree on disk, so a locally edited or tampered pack fails `--locked` / `--frozen` under an unchanged pin.
 
-- [Runner README](runner/README.md)
-- [.mirroir/ dotfile format](runner/docs/mirroir-dotfile.md)
-- [SAMPLE.md format](runner/docs/sample-md-format.md)
-- [Drift and accept](runner/docs/drift-and-accept.md)
-- [Playwright setup](runner/docs/playwright-setup.md)
-- [CI integration](runner/docs/ci-integration.md)
+- [Runner README](crates/mirroir-run/README.md)
+- [.mirroir/ dotfile format](crates/mirroir-run/docs/mirroir-dotfile.md)
+- [SAMPLE.md format](crates/mirroir-run/docs/sample-md-format.md)
+- [Drift and accept](crates/mirroir-run/docs/drift-and-accept.md)
+- [Playwright setup](crates/mirroir-run/docs/playwright-setup.md)
+- [CI integration](crates/mirroir-run/docs/ci-integration.md)
 
 ## Security & Permissions
 
@@ -368,8 +368,8 @@ Multi-target configuration via `targets.json` for controlling multiple windows s
 - [FAQ](docs/faq.md) — Common questions
 - [Troubleshooting](docs/troubleshooting.md) — Debug mode, common issues
 - [Contributing](CONTRIBUTING.md) — How to add tools, commands, tests
-- [Runner README](runner/README.md) — mirroir-run: web/process/http replay on Linux CI
-- [.mirroir/ Dotfile](runner/docs/mirroir-dotfile.md) — Consumer-repo plan, lockfile, compose
-- [Playwright Setup](runner/docs/playwright-setup.md) — Node install, emitted spec, selector strategy
-- [Drift and accept](runner/docs/drift-and-accept.md) — the DRIFT verdict, the fail-closed threshold hierarchy, and `mirroir-run accept`
-- [CI Integration](runner/docs/ci-integration.md) — Installing mirroir-run in another repo's CI
+- [Runner README](crates/mirroir-run/README.md) — mirroir-run: web/process/http replay on Linux CI
+- [.mirroir/ Dotfile](crates/mirroir-run/docs/mirroir-dotfile.md) — Consumer-repo plan, lockfile, compose
+- [Playwright Setup](crates/mirroir-run/docs/playwright-setup.md) — Node install, emitted spec, selector strategy
+- [Drift and accept](crates/mirroir-run/docs/drift-and-accept.md) — the DRIFT verdict, the fail-closed threshold hierarchy, and `mirroir-run accept`
+- [CI Integration](crates/mirroir-run/docs/ci-integration.md) — Installing mirroir-run in another repo's CI

@@ -70,16 +70,16 @@ Both spawn their own static server (ports 18903 / 18904) rather than the
 sample's, so they run standalone:
 
 ```bash
-cd runner
+cd crates/mirroir-run
 mirroir-run --run-scenario samples/web-fixture/scenarios/wrong-selector.yaml   # exits 1
 ```
 
-The spawn's `cwd` is relative to `runner/`; run them from there.
+The spawn's `cwd` is relative to `crates/mirroir-run/`; run them from there.
 
 ## Serving it by hand
 
 ```bash
-cd runner/samples/web-fixture/public && python3 -m http.server --bind 127.0.0.1 18902
+cd crates/mirroir-run/samples/web-fixture/public && python3 -m http.server --bind 127.0.0.1 18902
 ```
 
 Then open <http://127.0.0.1:18902/>.

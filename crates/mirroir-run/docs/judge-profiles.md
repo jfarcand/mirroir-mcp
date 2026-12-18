@@ -2,8 +2,8 @@
 
 The `judge:` step scores a captured response against an "expected signal"
 using an LLM. Source of truth: `JudgeProfile` and `builtin_profiles()` live in
-`runner/src/oracle/judge_profiles.rs` (`runner/src/oracle/judge.rs` re-exports
-them); the scoring call itself is `runner/src/oracle/judge.rs`. CI uses
+`crates/mirroir-run/src/oracle/judge_profiles.rs` (`crates/mirroir-run/src/oracle/judge.rs` re-exports
+them); the scoring call itself is `crates/mirroir-run/src/oracle/judge.rs`. CI uses
 **Ollama** exclusively — no remote LLM, no secret keys.
 
 ## Built-in profiles
@@ -21,7 +21,7 @@ it is not exercised by CI to keep runs free of remote-LLM dependencies.
 
 ## Wire format
 
-A profile's `api_target` picks the client (`runner/src/oracle/llm_client.rs`,
+A profile's `api_target` picks the client (`crates/mirroir-run/src/oracle/llm_client.rs`,
 one `LlmClient` trait) and the endpoint's path. `base_url` is the provider's
 host without a path, as in mirroir-mcp's agent profiles; the request goes to
 `base_url` followed by the path below:
@@ -51,7 +51,7 @@ not change `base_url`.
 ## Prompt template
 
 The runner builds the prompt verbatim from this template
-(`runner/src/oracle/judge.rs::build_prompt`):
+(`crates/mirroir-run/src/oracle/judge.rs::build_prompt`):
 
 ```
 You are a deterministic test oracle. Given an AI agent's response,
@@ -73,7 +73,7 @@ Score:
 The `user_prompt_template_hash` field on the YAML `judge:` step pins the
 SHA-256 of the canonical prompt template (formatted `sha256:<hex>`). The runner
 verifies it on **every** invocation: `verify_template_hash` runs first thing in
-`run_judge` (`runner/src/oracle/judge.rs::run_judge`), and a mismatch hard-fails
+`run_judge` (`crates/mirroir-run/src/oracle/judge.rs::run_judge`), and a mismatch hard-fails
 the step with `OracleError::TemplateMismatch` — the scenario must be
 re-pinned. This keeps a score calibrated against one prompt from silently
 running against a changed prompt.
@@ -81,7 +81,7 @@ running against a changed prompt.
 ## System prompt pin
 
 Every profile carries a system prompt pinned by sha256. The built-ins use the
-canonical prompt compiled in from `runner/src/oracle/prompts/judge-system.md`.
+canonical prompt compiled in from `crates/mirroir-run/src/oracle/prompts/judge-system.md`.
 A `profiles.yaml` entry may name its own, relative to that file, with its pin:
 
 ```yaml
@@ -160,12 +160,12 @@ profiles:
 
 To change a built-in's endpoint or credential binding, redeclare its `name`
 in the same file. (Built-ins can also be added directly in
-`runner/src/oracle/judge_profiles.rs::builtin_profiles()`.)
+`crates/mirroir-run/src/oracle/judge_profiles.rs::builtin_profiles()`.)
 
 ## Profile trust model
 
 Overlay files are loaded by trust level (`JudgeRegistry::load` in
-`runner/src/oracle/judge_profiles.rs`), so a checked-out repository cannot
+`crates/mirroir-run/src/oracle/judge_profiles.rs`), so a checked-out repository cannot
 redirect judge prompts and API keys to an attacker-controlled host:
 
 - **Trusted** — built-in profiles and `~/.mirroir/oracles/profiles.yaml` (the
@@ -213,7 +213,7 @@ the comparison is against `.harness/last-green.json`; `drift_baseline_file`
 names an explicit file to compare against instead, and
 `response_drift.max_levenshtein_pct` overrides the resolved ceiling for that one
 step. Implementation lives in
-`runner/src/oracle/drift.rs` (Jaccard fingerprint + normalized Levenshtein
+`crates/mirroir-run/src/oracle/drift.rs` (Jaccard fingerprint + normalized Levenshtein
 distance, pure functions, no I/O).
 
 Drift verdict:

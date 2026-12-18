@@ -16,7 +16,7 @@ extensions = "swift,rs,ts,tsx,js,mjs"
 
 # The register's scope, declared once: CI and the pre-push validation call the
 # gate with no directories so both read this line.
-scan_dirs = "Sources,runner/src,npm,scripts,website/src"
+scan_dirs = "Sources,crates,npm,scripts,website/src"
 
 # Every dark-launched feature must be ledgered, so an unarmed phase always
 # carries a review date.
@@ -26,7 +26,7 @@ require_ledger = true
 # language. Past 400 lines, extract a focused helper (see the pattern catalog).
 max_file_lines = 500
 
-# The clippy lints that may be silenced inline in runner/src — the single
+# The clippy lints that may be silenced inline in crates/*/src — the single
 # source of truth for the list AGENTS.md documents. Anything else means
 # fixing the underlying issue, not adding an allow.
 allowed_inline_allows = "cast_possible_truncation,cast_sign_loss,cast_precision_loss,cast_possible_wrap,missing_const_for_fn,struct_excessive_bools,too_many_lines,significant_drop_tightening,module_name_repetitions,let_unit_value,option_if_let_else,bool_to_int_with_if,type_complexity,too_many_arguments,use_self"

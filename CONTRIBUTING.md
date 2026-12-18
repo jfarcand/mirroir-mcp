@@ -269,8 +269,9 @@ rm -rf .registre "$(git rev-parse --git-dir)/modules/.registre"
    - **MCP compliance** — validates protocol version, server name, and tool schema (when MCP files change)
 
 **`.asyncio/hooks/pre-push`** — a push that changes a path listed in
-`scripts/ci/pre-push-validated-paths` (`runner/`, workflows, `registre.toml`) needs a fresh
-marker from `scripts/ci/pre-push-validate.sh` for the exact commit being pushed.
+`scripts/ci/pre-push-validated-paths` (`crates/`, the root Cargo and Rust toolchain files,
+workflows, `registre.toml`) needs a fresh marker from `scripts/ci/pre-push-validate.sh` for the
+exact commit being pushed.
 
 ### Limitation Register
 

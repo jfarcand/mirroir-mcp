@@ -4,7 +4,7 @@
 runs them via `npx playwright test`. This document covers the one-time
 installation and how `MIRROIR_PLAYWRIGHT_HOME` connects the two.
 
-Source of truth: `runner/src/compile/invoke.rs`.
+Source of truth: `crates/mirroir-run/src/compile/invoke.rs`.
 
 ## One-time setup (local dev)
 

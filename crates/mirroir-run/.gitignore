@@ -1,8 +1,11 @@
+# What a run from this directory writes under target/ (target/playwright/,
+# target/mirroir-ios/). Cargo's build output is the workspace's target/ at the
+# repo root.
 /target/
 *.compiled.json.tmp
 # Review artifacts a run writes under the invocation directory: the last-green
 # baseline drift is measured against, and the candidate rows a human reviews.
-# Ignored here because the only runs invoked from runner/ are the fixture and
+# Ignored here because the only runs invoked from crates/mirroir-run/ are the fixture and
 # mega-sample suites, whose baselines are scratch. A consumer repo that wants
 # cross-run drift detection commits its own .harness/ — see
 # docs/drift-and-accept.md.

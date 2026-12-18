@@ -1,8 +1,8 @@
 name: Runner Release
 
-# Releases the Rust `mirroir-run` binary (lives in runner/) independently of the
+# Releases the Rust `mirroir-run` binary (lives in crates/mirroir-run/) independently of the
 # Swift MCP server. Its own tag namespace `runner-v*` avoids colliding with the
-# Swift `v*` tags. Manual dispatch bumps runner/Cargo.toml, tags, cross-builds
+# Swift `v*` tags. Manual dispatch bumps crates/mirroir-run/Cargo.toml, tags, cross-builds
 # native binaries for macOS/Linux/Windows, publishes a GitHub Release + crates.io,
 # and updates the shared Homebrew tap.
 
@@ -61,9 +61,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      - name: Bump version in runner/Cargo.toml
+      - name: Bump version in crates/mirroir-run/Cargo.toml
         id: bump
-        working-directory: runner
+        working-directory: crates/mirroir-run
         env:
           BUMP: ${{ inputs.bump }}
         run: |
@@ -85,7 +85,7 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="${{ steps.bump.outputs.version }}"
-          git add runner/Cargo.toml runner/Cargo.lock
+          git add crates/mirroir-run/Cargo.toml Cargo.lock
           git commit -m "release(runner): mirroir-run v${VERSION}"
           git push origin HEAD:main
 
@@ -133,40 +133,39 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: runner -> target
+          workspaces: . -> target
 
       - name: Install musl build tools
         if: matrix.target == 'x86_64-unknown-linux-musl'
         run: sudo apt-get update && sudo apt-get install -y musl-tools
 
       - name: Build release binary
-        working-directory: runner
         run: cargo build --release --locked --target ${{ matrix.target }}
 
       - name: Package (Unix)
         if: matrix.archive == 'tar.gz'
-        working-directory: runner
+        working-directory: crates/mirroir-run
         run: |
           set -euo pipefail
           VERSION="${{ needs.version.outputs.version }}"
           TARGET="${{ matrix.target }}"
           DIR="mirroir-run-v${VERSION}-${TARGET}"
           mkdir "$DIR"
-          cp "target/${TARGET}/release/mirroir-run" "$DIR/"
+          cp "../../target/${TARGET}/release/mirroir-run" "$DIR/"
           cp README.md LICENSE "$DIR/"
           tar czf "${DIR}.tar.gz" "$DIR"
           shasum -a 256 "${DIR}.tar.gz" > "${DIR}.tar.gz.sha256"
 
       - name: Package (Windows)
         if: matrix.archive == 'zip'
-        working-directory: runner
+        working-directory: crates/mirroir-run
         shell: pwsh
         run: |
           $VERSION = "${{ needs.version.outputs.version }}"
           $TARGET  = "${{ matrix.target }}"
           $DIR     = "mirroir-run-v${VERSION}-${TARGET}"
           New-Item -ItemType Directory -Path $DIR | Out-Null
-          Copy-Item "target/${TARGET}/release/mirroir-run.exe" "$DIR/"
+          Copy-Item "../../target/${TARGET}/release/mirroir-run.exe" "$DIR/"
           Copy-Item README.md, LICENSE "$DIR/"
           Compress-Archive -Path "$DIR/*" -DestinationPath "${DIR}.zip"
           (Get-FileHash "${DIR}.zip" -Algorithm SHA256).Hash.ToLower() | Out-File -Encoding ascii "${DIR}.zip.sha256"
@@ -175,7 +174,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: mirroir-run-${{ matrix.target }}
-          path: runner/mirroir-run-v*
+          path: crates/mirroir-run/mirroir-run-v*
           retention-days: 7
 
   publish:
@@ -205,7 +204,7 @@ jobs:
           files: artifacts/mirroir-run-v*
 
       - name: Publish to crates.io
-        working-directory: runner
+        working-directory: crates/mirroir-run
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         # Treat ONLY "already uploaded" as benign (re-run after a partial

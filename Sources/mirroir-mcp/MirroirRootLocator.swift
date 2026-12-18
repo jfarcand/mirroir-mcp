@@ -20,7 +20,7 @@ import Foundation
 
 /// Locates the consumer repository's `.mirroir/` dotfile directory — the runner's
 /// consumer root, distinct from the Swift MCP's `~/.mirroir-mcp/` home. Mirrors the
-/// runner's own walk-up discovery (`runner/src/mirroir/discover.rs`).
+/// runner's own walk-up discovery (`crates/mirroir-run/src/mirroir/discover.rs`).
 enum MirroirRootLocator {
 
     /// Directory name of the consumer-side mirroir tree.

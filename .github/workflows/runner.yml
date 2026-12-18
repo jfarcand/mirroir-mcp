@@ -1,4 +1,5 @@
-# CI for runner/ (mirroir-run Rust binary). Four per-push lanes:
+# CI for the Cargo workspace at the repo root and its crates/mirroir-run (the
+# mirroir-run Rust binary). Four per-push lanes:
 #   - runner-fast      : fmt + clippy + test + diff-text smoke on linux + macos.
 #   - runner-smoke     : process + http + web + cross_surface end-to-end (no Ollama).
 #   - runner-full-loop : the thirteen-phase acceptance test for the whole loop,
@@ -11,7 +12,13 @@ name: runner
 on:
   push:
     paths:
-      - 'runner/**'
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - 'clippy.toml'
+      - 'deny.toml'
+      - 'rustfmt.toml'
       - '.github/workflows/runner.yml'
       - '.github/actions/setup-playwright/**'
     # Every branch, not just main: this repo squash-merges locally and opens no
@@ -20,7 +27,13 @@ on:
     # concurrency group below cancels superseded runs on the same branch.
   pull_request:
     paths:
-      - 'runner/**'
+      - 'crates/**'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - 'rust-toolchain.toml'
+      - 'clippy.toml'
+      - 'deny.toml'
+      - 'rustfmt.toml'
       - '.github/workflows/runner.yml'
       - '.github/actions/setup-playwright/**'
   # Sunday 03:00 UTC — gates the all-browsers lane.
@@ -39,7 +52,7 @@ concurrency:
 env:
   # The Rust toolchain is the Async-IO pin (.asyncio/cargo/rust-toolchain.toml), written
   # as the dtolnay/rust-toolchain@<version> ref of each install step so clippy and
-  # rustfmt land on the exact toolchain runner/rust-toolchain.toml selects and CI never
+  # rustfmt land on the exact toolchain the root rust-toolchain.toml selects and CI never
   # floats on `stable`. .asyncio/validation/validate.sh fails any copy that drifts.
   # Suppress Cargo's interactive progress; CI logs are nicer without it.
   CARGO_TERM_COLOR: always
@@ -74,50 +87,46 @@ jobs:
       - name: Cache cargo registry + git + runner target
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: runner -> target
+          workspaces: . -> target
           shared-key: runner-fast-${{ matrix.os }}
 
       - name: cargo fmt --check
-        working-directory: runner
         run: cargo fmt --all -- --check
 
       - name: cargo clippy (deny pedantic+nursery)
-        working-directory: runner
         run: cargo clippy --all-targets --all-features -- -D warnings
 
       - name: cargo test (all targets)
-        working-directory: runner
         run: cargo test --all-targets --all-features --no-fail-fast
 
       - name: cargo build --release (smoke)
-        working-directory: runner
         run: cargo build --release --bin mirroir-run
 
       - name: --validate sample scenarios (sanity)
-        working-directory: runner
+        working-directory: crates/mirroir-run
         run: |
           for f in samples/mega-sample/scenarios/*.yaml; do
             echo "::group::validate $f"
-            ./target/release/mirroir-run --validate "$f"
+            ../../target/release/mirroir-run --validate "$f"
             echo "::endgroup::"
           done
 
       - name: --diff-text MATCH path
-        working-directory: runner
+        working-directory: crates/mirroir-run
         run: |
           echo "Hello world from mirroir" > /tmp/diff-a.txt
           echo "Hello world from mirroir" > /tmp/diff-b.txt
-          ./target/release/mirroir-run --diff-text /tmp/diff-a.txt /tmp/diff-b.txt
+          ../../target/release/mirroir-run --diff-text /tmp/diff-a.txt /tmp/diff-b.txt
 
       # DRIFT has its own exit code (65) so a lane can tell "the semantics
       # moved" from "something broke" (1). Pinning the code here keeps that
       # distinction from regressing into a plain failure.
       - name: --diff-text DRIFT path (expected exit 65)
-        working-directory: runner
+        working-directory: crates/mirroir-run
         run: |
           echo "Completely unrelated text from a parallel universe" > /tmp/diff-c.txt
           set +e
-          ./target/release/mirroir-run --diff-text /tmp/diff-a.txt /tmp/diff-c.txt
+          ../../target/release/mirroir-run --diff-text /tmp/diff-a.txt /tmp/diff-c.txt
           status=$?
           set -e
           if [ "$status" != "65" ]; then
@@ -148,24 +157,22 @@ jobs:
       - name: Cache cargo registry + git + runner target
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: runner -> target
+          workspaces: . -> target
           shared-key: runner-windows
 
       - name: cargo clippy (deny pedantic+nursery)
-        working-directory: runner
         run: cargo clippy --all-targets --all-features -- -D warnings
 
       - name: cargo build --release
-        working-directory: runner
         run: cargo build --release --bin mirroir-run
 
       - name: --diff-text MATCH path
-        working-directory: runner
+        working-directory: crates/mirroir-run
         shell: bash
         run: |
           echo "Hello world from mirroir" > "$RUNNER_TEMP/diff-a.txt"
           echo "Hello world from mirroir" > "$RUNNER_TEMP/diff-b.txt"
-          ./target/release/mirroir-run.exe --diff-text "$RUNNER_TEMP/diff-a.txt" "$RUNNER_TEMP/diff-b.txt"
+          ../../target/release/mirroir-run.exe --diff-text "$RUNNER_TEMP/diff-a.txt" "$RUNNER_TEMP/diff-b.txt"
 
   runner-smoke:
     name: process + http + web + cross_surface smoke (${{ matrix.os }})
@@ -196,21 +203,20 @@ jobs:
       - name: Cache cargo registry + git + runner target
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: runner -> target
+          workspaces: . -> target
           shared-key: runner-smoke-${{ matrix.os }}
 
       - name: Setup Playwright + chromium
         uses: ./.github/actions/setup-playwright
 
       - name: Build release binary
-        working-directory: runner
         run: cargo build --release --bin mirroir-run
 
       - name: Verify python3 available (used by smoke http server)
         run: python3 --version
 
       - name: --run-scenario with process + http (spawn python http.server)
-        working-directory: runner
+        working-directory: crates/mirroir-run
         run: |
           cat > /tmp/smoke-process-http.yaml <<'EOF'
           version: 1
@@ -226,10 +232,10 @@ jobs:
                 expect_body_contains: ["Directory listing"]
             - kill: { id: server, grace_s: 2 }
           EOF
-          ./target/release/mirroir-run --run-scenario /tmp/smoke-process-http.yaml
+          ../../target/release/mirroir-run --run-scenario /tmp/smoke-process-http.yaml
 
       - name: --run-scenario with cross_surface (pairwise equivalence)
-        working-directory: runner
+        working-directory: crates/mirroir-run
         run: |
           mkdir -p /tmp/cs
           printf 'Atmosphere supports WebSocket, SSE, and long-polling transports.\n' > /tmp/cs/web.txt
@@ -244,10 +250,10 @@ jobs:
                   - "/tmp/cs/ios.txt"
                 min_similarity: 0.5
           EOF
-          ./target/release/mirroir-run --run-scenario /tmp/cs-pass.yaml
+          ../../target/release/mirroir-run --run-scenario /tmp/cs-pass.yaml
 
       - name: --run-scenario with cross_surface mismatch (expected exit 1)
-        working-directory: runner
+        working-directory: crates/mirroir-run
         run: |
           printf 'Completely unrelated text about quantum physics and gravity.\n' > /tmp/cs/bad.txt
           cat > /tmp/cs-fail.yaml <<'EOF'
@@ -261,7 +267,7 @@ jobs:
                 min_similarity: 0.5
           EOF
           set +e
-          ./target/release/mirroir-run --run-scenario /tmp/cs-fail.yaml
+          ../../target/release/mirroir-run --run-scenario /tmp/cs-fail.yaml
           status=$?
           set -e
           if [ "$status" != "1" ]; then
@@ -271,18 +277,18 @@ jobs:
           echo "cross_surface mismatch path correctly exited 1"
 
       - name: --sample with a real web scenario (web-fixture through Playwright)
-        working-directory: runner
+        working-directory: crates/mirroir-run
         run: |
           # samples/web-fixture boots a python http.server over static pages and
           # signs in through Playwright. There is no way to ask the runner to
           # skip the web block, so a lane without Node fails here instead of
           # reporting a green run over assertions that never executed.
-          ./target/release/mirroir-run --sample samples/web-fixture
+          ../../target/release/mirroir-run --sample samples/web-fixture
 
       - name: --emit playwright writes the workspace a run executes
-        working-directory: runner
+        working-directory: crates/mirroir-run
         run: |
-          ./target/release/mirroir-run --emit playwright samples/web-fixture --scenarios all
+          ../../target/release/mirroir-run --emit playwright samples/web-fixture --scenarios all
           for f in target/playwright/web-fixture/login/login.spec.ts \
                    target/playwright/web-fixture/login/playwright.config.ts \
                    target/playwright/web-fixture/order-summary/order-summary.spec.ts; do
@@ -296,16 +302,16 @@ jobs:
           echo "--emit playwright wrote both scenario workspaces"
 
       - name: negative web scenarios (expected exit 1)
-        working-directory: runner
+        working-directory: crates/mirroir-run
         run: |
           # console-error.html: every locator resolves and both assertions hold,
           # and the page throws — the compiled spec's pageerror collector is the
           # only thing that catches it. wrong-selector: a locator naming nothing
           # must fail by name AND leave its trace on disk.
           set +e
-          ./target/release/mirroir-run --run-scenario samples/web-fixture/scenarios/console-error.yaml
+          ../../target/release/mirroir-run --run-scenario samples/web-fixture/scenarios/console-error.yaml
           console_status=$?
-          ./target/release/mirroir-run --run-scenario samples/web-fixture/scenarios/wrong-selector.yaml
+          ../../target/release/mirroir-run --run-scenario samples/web-fixture/scenarios/wrong-selector.yaml
           selector_status=$?
           set -e
           if [ "$console_status" != "1" ]; then
@@ -328,7 +334,7 @@ jobs:
   # boot, one browser invocation, the capture channel, the oracle, the
   # runner-side hooks, PASS, an idempotent rerun, DRIFT, accept, green again,
   # a real break, the artifacts it leaves, and the lockfile gate. The suite
-  # lives in runner/tests/e2e_full_loop.rs and needs a browser, which is why it
+  # lives in crates/mirroir-run/tests/e2e_full_loop.rs and needs a browser, which is why it
   # runs here rather than in runner-fast. The cross-surface parity gate rides
   # along for the same reason: it drives a real chromium too.
   runner-full-loop:
@@ -363,7 +369,7 @@ jobs:
       - name: Cache cargo registry + git + runner target
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: runner -> target
+          workspaces: . -> target
           shared-key: runner-full-loop-${{ matrix.os }}
 
       - name: Setup Playwright + chromium
@@ -373,7 +379,6 @@ jobs:
         run: python3 --version
 
       - name: The thirteen-phase loop
-        working-directory: runner
         run: |
           set -euo pipefail
           # On a host that provisioned no browser the suite reports "NOT RUN"
@@ -391,7 +396,6 @@ jobs:
       # "fixing" accept into a comparison of the web capture with itself. It has
       # to run somewhere, and this is the lane with a browser.
       - name: The cross-surface parity gate
-        working-directory: runner
         run: |
           set -euo pipefail
           cargo test --test cross_surface_gate -- --nocapture 2>&1 | tee /tmp/parity.log
@@ -430,7 +434,7 @@ jobs:
       - name: Cache cargo registry + git + runner target
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: runner -> target
+          workspaces: . -> target
           shared-key: runner-e2e-${{ matrix.os }}
 
       - name: Setup Playwright + chromium
@@ -490,13 +494,12 @@ jobs:
           ollama list
 
       - name: Build release binary
-        working-directory: runner
         run: cargo build --release --bin mirroir-run
 
       - name: Run mega-sample (Playwright + Ollama judge + drift + cross-surface)
-        working-directory: runner
+        working-directory: crates/mirroir-run
         run: |
-          ./target/release/mirroir-run --sample samples/mega-sample
+          ../../target/release/mirroir-run --sample samples/mega-sample
 
       - name: Tail Ollama log on failure
         if: failure()
@@ -542,7 +545,7 @@ jobs:
       - name: Cache cargo + target
         uses: Swatinem/rust-cache@v2
         with:
-          workspaces: runner -> target
+          workspaces: . -> target
           shared-key: runner-e2e-allbrowsers-${{ matrix.os }}
 
       - name: Setup Playwright + all browsers
@@ -594,11 +597,10 @@ jobs:
           ollama pull "$OLLAMA_JUDGE_MODEL"
 
       - name: Build release binary
-        working-directory: runner
         run: cargo build --release --bin mirroir-run
 
       - name: Run mega-sample with three browsers
-        working-directory: runner
+        working-directory: crates/mirroir-run
         run: |
           # The per-push lane keeps web scenarios chromium-only; here we patch
           # the cross-browser scenario up to all three projects so firefox +
@@ -606,7 +608,7 @@ jobs:
           sed -i.bak 's/browsers: \[chrome\]/browsers: [chrome, firefox, webkit]/' \
             samples/mega-sample/scenarios/web-cross-browser.yaml
           rm -f samples/mega-sample/scenarios/web-cross-browser.yaml.bak
-          ./target/release/mirroir-run --sample samples/mega-sample
+          ../../target/release/mirroir-run --sample samples/mega-sample
 
       - name: Stop Ollama daemon
         if: always()
@@ -615,8 +617,8 @@ jobs:
             kill "$(cat /tmp/ollama.pid)" 2>/dev/null || true
           fi
 
-  # Security / license / source audit over runner/ — runs the committed
-  # deny.toml (advisories, license allowlist, bans, crates.io-only sources).
+  # Security / license / source audit over the Cargo workspace — runs the
+  # committed root deny.toml (advisories, license allowlist, bans, crates.io-only sources).
   runner-deny:
     name: cargo deny check
     runs-on: ubuntu-latest
@@ -630,7 +632,7 @@ jobs:
       - name: cargo-deny check
         uses: EmbarkStudios/cargo-deny-action@v2
         with:
-          manifest-path: runner/Cargo.toml
+          manifest-path: Cargo.toml
           arguments: --all-features
 
   # Rehearse `cargo publish` so crates.io packaging never silently drifts from
@@ -648,8 +650,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.100.0
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: runner -> target
+          workspaces: . -> target
           shared-key: runner-publish-rehearsal
       - name: cargo publish --dry-run
-        working-directory: runner
-        run: cargo publish --dry-run --locked
+        run: cargo publish --dry-run --locked -p mirroir-run

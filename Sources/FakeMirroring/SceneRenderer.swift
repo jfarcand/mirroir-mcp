@@ -42,7 +42,7 @@ enum SceneRenderer {
     /// view, its top 200pt below the view's top, so it clears the header and
     /// stays above the y~600 band CI displays clip. A scene skill calibrates
     /// its grid control on this square as window fractions; moving it moves
-    /// every such calibration (runner/samples/board-scene/skills/).
+    /// every such calibration (crates/mirroir-run/samples/board-scene/skills/).
     static let boardRect = CGRect(x: 55, y: 200, width: 300, height: 300)
 
     /// Build the ScenarioData for a screen (no active obstacle).

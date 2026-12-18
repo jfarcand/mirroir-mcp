@@ -16,7 +16,8 @@ rust-version = "1.100"
 keywords = ["testing", "e2e", "playwright", "scenario", "automation"]
 categories = ["development-tools::testing", "command-line-utilities"]
 # Ship a lean binary crate: source + README + license only. Dev/CI fixtures
-# (samples/, docs/, scripts/, deny.toml, clippy.toml) are not part of the crate.
+# (samples/, docs/, scripts/) and the workspace's deny.toml and clippy.toml at the
+# repo root are not part of the crate.
 include = ["src/**", "README.md", "LICENSE"]
 
 [[bin]]
@@ -58,16 +59,6 @@ nix = { version = "0.32", default-features = false, features = ["signal"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "test-util"] }
-
-[profile.release]
-lto = "thin"
-codegen-units = 16
-panic = "abort"
-strip = true
-
-[profile.release-lto]
-inherits = "release"
-lto = "fat"
 
 # ============================================================================
 # Lint Configuration

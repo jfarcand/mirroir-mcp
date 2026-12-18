@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Pins the AI-only step seam between mirroir-mcp and mirroir-run to shared fixtures in runner/.
+// ABOUTME: Pins the AI-only step seam between mirroir-mcp and mirroir-run to shared fixtures in crates/mirroir-run/.
 // ABOUTME: The AI-only kinds list, and the byte-exact report a skill with a not-evaluated step produces.
 
 import XCTest
@@ -25,7 +25,7 @@ import XCTest
 final class AIOnlyStepContractTests: XCTestCase {
 
     /// `SkillParser.aiOnlyStepTypes` is exactly the list the runner's
-    /// `AI_ONLY_STEP_KINDS` is pinned to (runner/src/parser/surface.rs).
+    /// `AI_ONLY_STEP_KINDS` is pinned to (crates/mirroir-run/src/parser/surface.rs).
     func testAIOnlyStepTypesMatchTheRunnerFixture() throws {
         let data = try Data(contentsOf: runnerFixture("ai-only-step-kinds.json"))
         let kinds = try JSONDecoder().decode([String].self, from: data)
@@ -64,7 +64,7 @@ final class AIOnlyStepContractTests: XCTestCase {
     private func runnerFixture(_ name: String) -> URL {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("runner/src/target/fixtures")
+            .appendingPathComponent("crates/mirroir-run/src/target/fixtures")
             .appendingPathComponent(name)
     }
 }

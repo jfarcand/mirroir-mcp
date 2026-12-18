@@ -23,8 +23,8 @@ on:
     branches: [main]
     # The build inputs, scoped here by the trigger since a pull request is
     # never gated by the `changes` job. Without it, dependabot bumps for
-    # /website and /runner burn a full macOS release build on code this
-    # workflow never compiles.
+    # /website and the Cargo workspace burn a full macOS release build on code
+    # this workflow never compiles.
     paths:
       - 'Sources/**'
       - 'Package.swift'

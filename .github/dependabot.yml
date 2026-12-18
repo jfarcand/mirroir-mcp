@@ -12,7 +12,7 @@
 version: 2
 updates:
   - package-ecosystem: "cargo"
-    directory: "/runner"
+    directory: "/"
     schedule:
       interval: "weekly"
     cooldown:

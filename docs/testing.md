@@ -149,7 +149,7 @@ These tests prove the installed binary (from any install path) can discover Fake
 ### mirroir-run → mirroir-mcp (CI workflow)
 
 The `Build` workflow's macOS job, with FakeMirroring already running, also installs the Rust
-toolchain, builds `mirroir-run`, and runs `runner/samples/ios-fixture` with `MIRROIR_MCP_BIN`
+toolchain, builds `mirroir-run`, and runs `crates/mirroir-run/samples/ios-fixture` with `MIRROIR_MCP_BIN`
 pointing at the release `mirroir-mcp`. The scenario is one `target: { kind: ios }` block plus a
 `cross_surface:` step that compares the block's live OCR capture against committed expected
 text. The step fails unless the log shows the hand-off to mirroir-mcp, the capture being

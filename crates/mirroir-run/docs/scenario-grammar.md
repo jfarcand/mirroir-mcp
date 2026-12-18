@@ -8,8 +8,8 @@ exercises a step end-to-end depends on the invocation flag
 (`--sample` / `--validate` / `--run-scenario` / `--emit playwright` /
 `--diff-text`).
 
-Source of truth: `runner/src/parser/step.rs`. Run `cargo doc --open` from
-`runner/` for the auto-generated rustdoc; this file gives the prose view
+Source of truth: `crates/mirroir-run/src/parser/step.rs`. Run `cargo doc --open` from
+`crates/mirroir-run/` for the auto-generated rustdoc; this file gives the prose view
 keyed by scenario-author concerns.
 
 ## Top-level shape
@@ -66,7 +66,7 @@ Every artifact the runner loads carries a root `version:` — scenarios,
 `archetype.md`, `drift-defaults.yaml`, `oracles/profiles.yaml`, the `APP.md`
 block read for `drift_defaults:`, `.harness/last-green.json`, and the compose
 cache's `.compose-manifest.json`. One seam gates them all
-(`runner/src/parser/version.rs`):
+(`crates/mirroir-run/src/parser/version.rs`):
 
 - `version: 1` (an integer) is the canonical form and means major 1, minor 0.
   A quoted `"MAJOR.MINOR"` string such as `"1.2"` carries a minor. A bare
@@ -555,7 +555,7 @@ Each frame the picker gets one JSON object on stdin (`run_id`, `frame`,
 `"control": "none"` to wait a frame without touching. The skill side — the
 `- board: grid 8x8 from x,y to x,y` control line, cell naming, and the action
 shapes — is documented in
-[`docs/skills-marketplace.md#scenes`](../../docs/skills-marketplace.md#scenes).
+[`docs/skills-marketplace.md#scenes`](../../../docs/skills-marketplace.md#scenes).
 
 ### The scene report
 

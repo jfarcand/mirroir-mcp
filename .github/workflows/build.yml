@@ -22,8 +22,9 @@ on:
       - 'Package.swift'
       - 'Package.resolved'
       - 'scripts/**'
-      # Not runner/**: runner.yml owns the Rust side, so a runner-only push
-      # starts no Swift build. The lanes below meet the runner on every Swift push.
+      # Not crates/** nor the root Cargo files: runner.yml owns the Rust side,
+      # so a Rust-only push starts no Swift build. The lanes below meet the
+      # runner on every Swift push.
       - '.github/actions/setup-embacle/**'
       - '.github/actions/setup-fake-mirroring/**'
       - '.github/actions/setup-playwright/**'
@@ -32,7 +33,7 @@ on:
     branches: [main]
     # Same list as `push` — the Actions parser has no YAML anchors, so it is
     # repeated (as in runner.yml and limitation-register.yml). Without it every
-    # dependabot bump for /website, /runner or /npm burns both macOS jobs on
+    # dependabot bump for /website, the Cargo workspace or /npm burns both macOS jobs on
     # code this workflow never compiles.
     paths:
       - 'Sources/**'
@@ -41,8 +42,9 @@ on:
       - 'Package.swift'
       - 'Package.resolved'
       - 'scripts/**'
-      # Not runner/**: runner.yml owns the Rust side, so a runner-only push
-      # starts no Swift build. The lanes below meet the runner on every Swift push.
+      # Not crates/** nor the root Cargo files: runner.yml owns the Rust side,
+      # so a Rust-only push starts no Swift build. The lanes below meet the
+      # runner on every Swift push.
       - '.github/actions/setup-embacle/**'
       - '.github/actions/setup-fake-mirroring/**'
       - '.github/actions/setup-playwright/**'
@@ -149,7 +151,6 @@ jobs:
 
       - name: Build mirroir-run (runner)
         timeout-minutes: 15
-        working-directory: runner
         run: cargo build --locked
 
       # mirroir-run kills a hung block at the budget its steps earn, and the
@@ -157,7 +158,7 @@ jobs:
       - name: mirroir-run → mirroir-mcp ios block (FakeMirroring)
         if: matrix.lanes == 'ios-and-games'
         timeout-minutes: 15
-        working-directory: runner
+        working-directory: crates/mirroir-run
         env:
           MIRROIR_BUNDLE_ID: com.jfarcand.FakeMirroring
           MIRROIR_MCP_BIN: ${{ github.workspace }}/.build/release/mirroir-mcp
@@ -169,7 +170,7 @@ jobs:
           RUST_LOG: info,mirroir_run::target::ios=debug
         run: |
           set -euo pipefail
-          ./target/debug/mirroir-run --sample samples/ios-fixture 2>&1 | tee ios-fixture.log
+          ../../target/debug/mirroir-run --sample samples/ios-fixture 2>&1 | tee ios-fixture.log
           # A skipped block must not pass as green: the run has to show the
           # hand-off, the live capture, and the comparison it fed.
           plain=$(cat ios-fixture.log)
@@ -197,7 +198,7 @@ jobs:
       - name: mirroir-run → game shell and result screen (FakeMirroring)
         if: matrix.lanes == 'ios-and-games'
         timeout-minutes: 15
-        working-directory: runner
+        working-directory: crates/mirroir-run
         env:
           MIRROIR_BUNDLE_ID: com.jfarcand.FakeMirroring
           MIRROIR_MCP_BIN: ${{ github.workspace }}/.build/release/mirroir-mcp
@@ -207,7 +208,7 @@ jobs:
           set -euo pipefail
           for sample in game-shell game-result; do
             echo "=== $sample ==="
-            ./target/debug/mirroir-run --sample "samples/$sample" 2>&1 | tee "$sample.log"
+            ../../target/debug/mirroir-run --sample "samples/$sample" 2>&1 | tee "$sample.log"
             plain=$(cat "$sample.log")
             grep -qF "dispatching the scenario's ios block to mirroir-mcp" <<<"$plain" \
               || { echo "$sample: no ios block was handed to mirroir-mcp"; exit 1; }
@@ -235,7 +236,7 @@ jobs:
       - name: mirroir-run → scene step loop mechanics (FakeMirroring)
         if: matrix.lanes == 'ios-and-games'
         timeout-minutes: 20
-        working-directory: runner
+        working-directory: crates/mirroir-run
         env:
           MIRROIR_BUNDLE_ID: com.jfarcand.FakeMirroring
           MIRROIR_MCP_BIN: ${{ github.workspace }}/.build/release/mirroir-mcp
@@ -269,7 +270,7 @@ jobs:
             local scenario=$1 expected=$2
             rm -rf target/mirroir-ios
             set +e
-            ./target/debug/mirroir-run --run-scenario "samples/game-scene/scenarios/$scenario.yaml" \
+            ../../target/debug/mirroir-run --run-scenario "samples/game-scene/scenarios/$scenario.yaml" \
               > "scene-$scenario.log" 2>&1
             local code=$?
             set -e
@@ -303,7 +304,7 @@ jobs:
           grep -qF "Refusing to run: 1 scene step(s) cannot play." scene-forbidden.log \
             || { echo "forbidden: no scene refusal"; exit 1; }
 
-          if ./target/debug/mirroir-run --validate samples/game-scene/scenarios/budget-typo.yaml; then
+          if ../../target/debug/mirroir-run --validate samples/game-scene/scenarios/budget-typo.yaml; then
             echo "budget-typo: a max_touches budget key validated"; exit 1
           fi
 
@@ -320,7 +321,7 @@ jobs:
       - name: mirroir-run → board scene (FakeMirroring)
         if: matrix.lanes == 'board-emit-viewer'
         timeout-minutes: 20
-        working-directory: runner
+        working-directory: crates/mirroir-run
         env:
           MIRROIR_BUNDLE_ID: com.jfarcand.FakeMirroring
           MIRROIR_MCP_BIN: ${{ github.workspace }}/.build/release/mirroir-mcp
@@ -365,7 +366,7 @@ jobs:
             local scenario=$1 expected=$2
             rm -rf target/mirroir-ios
             set +e
-            ./target/debug/mirroir-run --run-scenario "samples/board-scene/scenarios/$scenario.yaml" \
+            ../../target/debug/mirroir-run --run-scenario "samples/board-scene/scenarios/$scenario.yaml" \
               > "board-$scenario.log" 2>&1
             local code=$?
             set -e
@@ -440,7 +441,7 @@ jobs:
           SCENARIO="$CONSUMER/.mirroir/apps/calculator/scenarios/calculator-add.ios.yaml"
           test -f "$SCENARIO" || { echo "record wrote no scenario at $SCENARIO"; exit 1; }
           cat "$SCENARIO"
-          runner/target/debug/mirroir-run --validate "$SCENARIO"
+          target/debug/mirroir-run --validate "$SCENARIO"
           REFUSED="$RUNNER_TEMP/record-fixme-consumer"
           status=0
           output=$("$BIN" record --from-recording Tests/Fixtures/recordings/calculator-fixme.recording.json \
@@ -557,7 +558,7 @@ jobs:
       - name: mirroir-run replays the emitted Clock scenario (FakeMirroring)
         if: matrix.lanes == 'board-emit-viewer'
         timeout-minutes: 10
-        working-directory: runner
+        working-directory: crates/mirroir-run
         env:
           MIRROIR_BUNDLE_ID: com.jfarcand.FakeMirroring
           MIRROIR_MCP_BIN: ${{ github.workspace }}/.build/release/mirroir-mcp
@@ -582,7 +583,7 @@ jobs:
           # their own dir once checked, so the next run starts from none.
           BLOCKS=target/mirroir-ios/clock
           rm -rf "$BLOCKS"
-          ./target/debug/mirroir-run --sample "$APP_DIR" 2>&1 | tee "$CONTRACT_DIR/$consumer-replay.log"
+          ../../target/debug/mirroir-run --sample "$APP_DIR" 2>&1 | tee "$CONTRACT_DIR/$consumer-replay.log"
           plain=$(cat "$CONTRACT_DIR/$consumer-replay.log")
           for marker in \
               "dispatching the scenario's ios block to mirroir-mcp" \
@@ -653,7 +654,7 @@ jobs:
           if-no-files-found: ignore
           path: |
             ${{ runner.temp }}/clock-contract/
-            runner/target/mirroir-ios/clock/
+            crates/mirroir-run/target/mirroir-ios/clock/
 
       - name: Binary info
         if: matrix.lanes == 'ios-and-games'

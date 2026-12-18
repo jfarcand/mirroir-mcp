@@ -20,7 +20,7 @@
 //!
 //! It compiles web steps to Playwright `.spec.ts`, drives generic process and HTTP
 //! targets natively in Rust, and evaluates LLM judge steps as a post-hook. See the
-//! parent `AGENTS.md` for the Rust discipline this workspace enforces.
+//! repository-root `AGENTS.md` for the Rust discipline this workspace enforces.
 
 use std::env as std_env;
 use std::error::Error as StdError;

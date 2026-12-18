@@ -436,7 +436,7 @@ capture needs its `selector`, and the scenario must open a block for every
 captured surface — `--validate` refuses each of those before anything runs.
 
 `samples/web-fixture/scenarios/parity.yaml` is the web half of this shape
-against a committed `parity.ios.txt`, and `runner/tests/cross_surface_gate.rs`
+against a committed `parity.ios.txt`, and `crates/mirroir-run/tests/cross_surface_gate.rs`
 pins the sequence it produces: agree, reword and refuse, accept, refuse again.
 
 Without `captures` the step only **compares** files that already exist, so both

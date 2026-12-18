@@ -38,3 +38,6 @@ website/node_modules/
 website/dist/
 website/.astro/
 website/src/data/skills-index.json
+
+# The Cargo workspace build output at the root (crates/*/target holds run outputs).
+/target/

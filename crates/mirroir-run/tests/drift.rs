@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: The third verdict end-to-end — a reworded page drifts, a broken page fails, a bare metric or a missing layer errors.
-// ABOUTME: Drives the built binary against runner/samples/web-fixture with a stub npx and a stub oracle.
+// ABOUTME: Drives the built binary against crates/mirroir-run/samples/web-fixture with a stub npx and a stub oracle.
 
 //! DRIFT verdict suite.
 //!

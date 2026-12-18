@@ -55,7 +55,7 @@ Windows are attached to each [`runner-v*` release](https://github.com/jfarcand/m
 To build from source (contributors):
 
 ```bash
-cd runner
+cd crates/mirroir-run
 cargo build --release
 ```
 
@@ -385,7 +385,7 @@ This runner does **not** port mirroir's Swift code. Both read the shared
   replays a Clock scenario that `generate_skill` emitted on FakeMirroring in the
   same job, and requires every emitted step to pass.
 
-The runner owns its own `.mirroir/` consumer pipeline (`runner/src/mirroir/`): a
+The runner owns its own `.mirroir/` consumer pipeline (`crates/mirroir-run/src/mirroir/`): a
 checked-out repo carries a `.mirroir/mirroir.yaml` plan that lists samples plus
 archetype references. The runner discovers it by walking `cwd ↑`, resolves each
 archetype against `~/.mirroir/skills/`, verifies the `mirroir.lock` — the locked
@@ -400,8 +400,8 @@ the Swift MCP server's home directory for element patterns and skills.
 
 ## Discipline
 
-This workspace enforces a strict Rust posture documented in the parent
-[`AGENTS.md`](../AGENTS.md#rust-workspace-runner). The headlines:
+This workspace enforces a strict Rust posture documented in the repository-root
+[`AGENTS.md`](../../AGENTS.md#rust-workspace-crates). The headlines:
 
 - `unsafe_code = "deny"`. No FFI; any `unsafe` is a hard fail.
 - Clippy `all`/`pedantic`/`nursery` at `deny`. `unwrap_used` / `expect_used` /

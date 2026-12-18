@@ -97,7 +97,7 @@ final class DocClaimsTests: XCTestCase {
     /// Every `MIRROIR_*` variable some code reads: literal names in the Swift
     /// and Rust sources, and the names EnvConfig derives from its settings keys.
     private static var variablesInCode: Set<String> {
-        let sources = files(under: "Sources", extensions: ["swift"]) + files(under: "runner/src", extensions: ["rs"])
+        let sources = files(under: "Sources", extensions: ["swift"]) + files(under: "crates/mirroir-run/src", extensions: ["rs"])
             + files(under: "npm", extensions: ["js"]) + ["Package.swift", "mirroir.sh", "get-mirroir.sh"]
         var names: Set<String> = []
         for file in sources {

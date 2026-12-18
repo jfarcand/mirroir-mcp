@@ -4,8 +4,8 @@
 Markdown body is for human readers; the runner extracts the **first
 fenced ` ```yaml ` (or ` ```yml `) block** and deserializes it.
 
-Source of truth: `runner/src/parser/sample.rs`. Reference example:
-`runner/samples/mega-sample/SAMPLE.md`.
+Source of truth: `crates/mirroir-run/src/parser/sample.rs`. Reference example:
+`crates/mirroir-run/samples/mega-sample/SAMPLE.md`.
 
 ## Minimal manifest
 
@@ -141,7 +141,7 @@ mirroir-run --sample samples/mega-sample --scenarios all
 
 ## Reference: the `mega-sample` walk-through
 
-`runner/samples/mega-sample/` exercises every primitive in five scenarios:
+`crates/mirroir-run/samples/mega-sample/` exercises every primitive in five scenarios:
 
 | Scenario | Drives |
 |---|---|
@@ -151,7 +151,7 @@ mirroir-run --sample samples/mega-sample --scenarios all
 | `scenarios/judge-and-drift.yaml` | Ollama judge + drift vs. baseline |
 | `scenarios/cross-surface.yaml` | Pairwise fingerprint equivalence (web ↔ iOS captures) |
 
-`runner/samples/web-fixture/` is the hermetic companion: static HTML served by
+`crates/mirroir-run/samples/web-fixture/` is the hermetic companion: static HTML served by
 `python3 -m http.server`, driven through Playwright with no Ollama and no
 network. Its `scenarios/login.yaml` is the reference contiguous web block —
 process lifecycle and HTTP probes in Rust, one adjacent run of web steps
@@ -160,7 +160,7 @@ between them.
 Run it locally:
 
 ```bash
-cd runner
+cd crates/mirroir-run
 MIRROIR_PLAYWRIGHT_HOME=/path/to/playwright \
   cargo run --release --bin mirroir-run -- --sample samples/mega-sample
 ```

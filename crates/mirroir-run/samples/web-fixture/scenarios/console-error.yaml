@@ -8,7 +8,7 @@ description: |
 
   This scenario is expected to FAIL. It is the negative half of the web leg,
   so it belongs to no scenario set; the CI lane runs it by name and asserts
-  the non-zero exit. Run it from `runner/`: the spawn's `cwd` is relative.
+  the non-zero exit. Run it from `crates/mirroir-run/`: the spawn's `cwd` is relative.
 tags: ["web-fixture", "negative", "console"]
 steps:
   - spawn:

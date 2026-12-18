@@ -62,7 +62,7 @@ steps:
   - screenshot: "logged-in"
 ```
 
-imported from this flow (`runner/tests/fixtures/maestro/login.yaml`):
+imported from this flow (`crates/mirroir-run/tests/fixtures/maestro/login.yaml`):
 
 ```yaml
 appId: com.example.shop

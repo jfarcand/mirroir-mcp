@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# ABOUTME: Pre-push gate for the runner/ Rust workspace: the fixture-mode check, then the shared
+# ABOUTME: Pre-push gate for the root Cargo workspace (crates/): the fixture-mode check, then the shared
 # ABOUTME: Async-IO satellite gate (validate.sh, fmt, clippy, tests) which stamps the marker hooks/pre-push reads.
 #
 # Tiers, run in order; the first failure aborts:
-#   runner/scripts/ci/check-fixture-modes.sh  a sample fixture with a shebang must be
-#                                             mode 100755 in the git index
-#   .asyncio/validation/satellite-pre-push-validate.sh with SATELLITE_CARGO_DIR=runner:
+#   crates/mirroir-run/scripts/ci/check-fixture-modes.sh
+#           a sample fixture with a shebang must be mode 100755 in the git index
+#   .asyncio/validation/satellite-pre-push-validate.sh on the workspace at the repo root:
 #     Tier 0  .asyncio/validation/validate.sh (architectural scans, the Rust toolchain pin's
 #             copies, the llm-registre limitation gates over registre.toml's scan_dirs)
 #     Tier 1  cargo fmt --all -- --check
@@ -32,12 +32,12 @@ fi
 # so a stale marker must go here too, or a fixture failure would leave one behind.
 rm -f "$(git rev-parse --absolute-git-dir)/validation-passed"
 
-echo "--- runner fixture modes (runner/scripts/ci/check-fixture-modes.sh) ---"
-if ! bash runner/scripts/ci/check-fixture-modes.sh; then
+echo "--- mirroir-run fixture modes (crates/mirroir-run/scripts/ci/check-fixture-modes.sh) ---"
+if ! bash crates/mirroir-run/scripts/ci/check-fixture-modes.sh; then
     echo ""
     echo "BLOCKED: a sample fixture lost its executable bit."
     exit 1
 fi
 echo ""
 
-SATELLITE_CARGO_DIR=runner SATELLITE_FEATURES="--all-features" exec bash "$GATE" "$@"
+SATELLITE_FEATURES="--all-features" exec bash "$GATE" "$@"

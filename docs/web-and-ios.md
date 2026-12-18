@@ -87,7 +87,7 @@ is not connected), the run fails with its stderr — never a pass.
 
 | For | You need |
 |---|---|
-| web blocks | Node and `@playwright/test` with its browsers — see [`runner/docs/playwright-setup.md`](../runner/docs/playwright-setup.md); point `MIRROIR_PLAYWRIGHT_HOME` at the install |
+| web blocks | Node and `@playwright/test` with its browsers — see [`crates/mirroir-run/docs/playwright-setup.md`](../crates/mirroir-run/docs/playwright-setup.md); point `MIRROIR_PLAYWRIGHT_HOME` at the install |
 | iOS blocks | macOS, iPhone Mirroring connected, and `mirroir-mcp` on `PATH` or named by `MIRROIR_MCP_BIN` |
 
 On Linux, a scenario with an iOS block is refused with `IosNeedsMacosHost`. Web, process and
@@ -151,10 +151,10 @@ with a `cross_surface:` step as above.
 - Swift's report writer is pinned byte for byte to a fixture the runner's ingest tests read,
   so a format change on either side fails a test on that side.
 - The emitter's output for a synthetic Clock walk is committed under
-  `runner/tests/fixtures/emitted/`. A Swift test regenerates it byte for byte; Rust tests load
+  `crates/mirroir-run/tests/fixtures/emitted/`. A Swift test regenerates it byte for byte; Rust tests load
   it through the runner's own loaders, plan it, render every step for mirroir-mcp and run it as
   a sample against a stub `mirroir-mcp`.
-- CI's `Build` workflow runs `runner/samples/ios-fixture` through both binaries against
+- CI's `Build` workflow runs `crates/mirroir-run/samples/ios-fixture` through both binaries against
   FakeMirroring and fails unless the log shows the hand-off, the capture, the comparison and a
   passing verdict.
 - The same workflow explores the Clock pack on FakeMirroring with `generate_skill` (`emit: true`)
@@ -175,7 +175,7 @@ with a `cross_surface:` step as above.
 
 ## Reference
 
-- Step grammar: [`runner/docs/scenario-grammar.md`](../runner/docs/scenario-grammar.md)
-- `.mirroir/` plan and cross-surface pairing: [`runner/docs/mirroir-dotfile.md`](../runner/docs/mirroir-dotfile.md)
-- `accept` and drift: [`runner/docs/drift-and-accept.md`](../runner/docs/drift-and-accept.md)
-- The runner's own README: [`runner/README.md`](../runner/README.md)
+- Step grammar: [`crates/mirroir-run/docs/scenario-grammar.md`](../crates/mirroir-run/docs/scenario-grammar.md)
+- `.mirroir/` plan and cross-surface pairing: [`crates/mirroir-run/docs/mirroir-dotfile.md`](../crates/mirroir-run/docs/mirroir-dotfile.md)
+- `accept` and drift: [`crates/mirroir-run/docs/drift-and-accept.md`](../crates/mirroir-run/docs/drift-and-accept.md)
+- The runner's own README: [`crates/mirroir-run/README.md`](../crates/mirroir-run/README.md)

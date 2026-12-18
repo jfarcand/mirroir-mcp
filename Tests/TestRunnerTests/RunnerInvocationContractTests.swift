@@ -21,7 +21,7 @@ import HelperLib
 @testable import mirroir_mcp
 
 /// mirroir-run spawns `mirroir-mcp test` with flags it builds in Rust
-/// (runner/src/target/ios.rs). The runner's own test pins what it builds to
+/// (crates/mirroir-run/src/target/ios.rs). The runner's own test pins what it builds to
 /// this file; these tests pin what the Swift parser makes of it.
 final class RunnerInvocationContractTests: XCTestCase {
 
@@ -34,7 +34,7 @@ final class RunnerInvocationContractTests: XCTestCase {
     private func contract() throws -> Contract {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("runner/src/target/fixtures/mirroir-mcp-test-invocation.json")
+            .appendingPathComponent("crates/mirroir-run/src/target/fixtures/mirroir-mcp-test-invocation.json")
         return try JSONDecoder().decode(Contract.self, from: Data(contentsOf: url))
     }
 

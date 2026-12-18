@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Tests how a scene: step runs in mirroir test: the gate before any step, the report the runner reads, never compiled.
-// ABOUTME: The report bytes are pinned to runner/src/target fixtures that the Rust contract tests read too.
+// ABOUTME: The report bytes are pinned to crates/mirroir-run/src/target fixtures that the Rust contract tests read too.
 
 import HelperLib
 import XCTest
@@ -96,7 +96,7 @@ final class SceneRunTests: XCTestCase {
     private func runnerFixture(_ name: String) throws -> String {
         let url = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("runner/src/target/fixtures")
+            .appendingPathComponent("crates/mirroir-run/src/target/fixtures")
             .appendingPathComponent(name)
         return try String(contentsOf: url, encoding: .utf8)
     }

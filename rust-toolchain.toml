@@ -1,4 +1,4 @@
-# ABOUTME: Pins the runner Rust workspace to the Async-IO toolchain (.asyncio/cargo/rust-toolchain.toml)
+# ABOUTME: Pins the Cargo workspace (crates/) to the Async-IO toolchain (.asyncio/cargo/rust-toolchain.toml)
 # ABOUTME: so rustup selects it automatically; validate.sh fails this copy when it drifts from the pin.
 
 [toolchain]

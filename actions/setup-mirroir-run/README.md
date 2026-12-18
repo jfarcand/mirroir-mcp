@@ -1,6 +1,6 @@
 # setup-mirroir-run
 
-A GitHub Action that installs [`mirroir-run`](../../runner/README.md), the CLI
+A GitHub Action that installs [`mirroir-run`](../../crates/mirroir-run/README.md), the CLI
 that replays mirroir scenarios against web (Playwright), process, and HTTP
 targets, on a GitHub Actions runner.
 
@@ -83,7 +83,7 @@ steps:
 ```
 
 For the details of how `MIRROIR_PLAYWRIGHT_HOME` is used, see
-[runner/docs/playwright-setup.md](../../runner/docs/playwright-setup.md).
+[crates/mirroir-run/docs/playwright-setup.md](../../crates/mirroir-run/docs/playwright-setup.md).
 
 Process and HTTP targets do not need Playwright.
 

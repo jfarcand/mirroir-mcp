@@ -2,7 +2,7 @@
 
 How downstream consumers (e.g., Atmosphere samples, mirroir-skills test
 suites) call `mirroir-run` from their own CI. The reference is
-[`.github/workflows/runner.yml`](../../.github/workflows/runner.yml) in
+[`.github/workflows/runner.yml`](../../../.github/workflows/runner.yml) in
 this repository.
 
 ## Job shape
@@ -32,7 +32,7 @@ push / PR                                                nightly Sun 03:00 UTC +
 ```
 
 `runner-full-loop` and `runner-smoke` both branch off `runner-fast`;
-`runner-full-loop` runs `runner/tests/e2e_full_loop.rs`, the acceptance test
+`runner-full-loop` runs `crates/mirroir-run/tests/e2e_full_loop.rs`, the acceptance test
 that drives the whole loop against a real chromium in one run — boot, one
 Playwright invocation, the capture channel, the judge, the runner-side hooks,
 PASS, an idempotent rerun, DRIFT, `accept`, green again, a real break, the
@@ -46,15 +46,16 @@ PRs that have a basic regression.
 
 ## Path filters
 
-The workflow only triggers when files under `runner/**` or the workflow
-file itself change. This keeps Swift-only commits from spending runner
+The workflow only triggers when files under `crates/**`, the workspace's
+root files (`Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`, `clippy.toml`,
+`deny.toml`, `rustfmt.toml`) or the workflow file itself change. This keeps Swift-only commits from spending runner
 time on Rust CI and vice versa.
 
 ## Caching strategy
 
 | Cache | Key | What it stores |
 |---|---|---|
-| Cargo registry + git + `runner/target` | `Swatinem/rust-cache@v2`, shared-key per lane | crates.io index, downloaded crates, incremental compilation artifacts |
+| Cargo registry + git + `target` (the workspace's, at the repo root) | `Swatinem/rust-cache@v2`, shared-key per lane | crates.io index, downloaded crates, incremental compilation artifacts |
 | Playwright browsers | `playwright-${{ runner.os }}-<cache-key>`, set by `.github/actions/setup-playwright` | `~/.cache/ms-playwright` (Linux), `~/Library/Caches/ms-playwright` (macOS) |
 | Ollama models | `ollama-${{ runner.os }}-qwen2.5:0.5b-v1` | `~/.ollama/models` (~400 MB for the qwen2.5:0.5b judge model) |
 
@@ -247,7 +248,7 @@ unchanged.
 Set `RUST_LOG=debug` to see the dispatcher's per-step trace:
 
 ```yaml
-- run: RUST_LOG=debug ./target/release/mirroir-run --sample samples/foo
+- run: RUST_LOG=debug ../../target/release/mirroir-run --sample samples/foo
 ```
 
 Logs are line-oriented `tracing-subscriber` output on stderr (stdout
@@ -260,14 +261,14 @@ log on failure for post-mortem.
 The workflow runs on `[ubuntu-latest, macos-latest]`, and a `windows-latest`
 job builds the runner under the strict lints. `kill:`, a timeout, a failed
 run and Ctrl-C stop a subprocess's whole tree on every platform
-(`runner/src/subprocess.rs`): through its process group on unix, with
+(`crates/mirroir-run/src/subprocess.rs`): through its process group on unix, with
 `taskkill /T /F` on Windows. The integration tests drive `#!/bin/sh` stubs,
 so they run on unix only.
 
 ## Sample expansion: driving many samples
 
 This repository ships a single end-to-end fixture,
-[`runner/samples/mega-sample`](../samples/mega-sample), exercised by the
+[`crates/mirroir-run/samples/mega-sample`](../samples/mega-sample), exercised by the
 `runner-e2e` lane. A downstream consumer drops a `SAMPLE.md` next to each
 source it wants `mirroir-run` coverage for, then runs each from its own
 CI:

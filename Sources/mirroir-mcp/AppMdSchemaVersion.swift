@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Gates an APP.md `version:` front-matter value — a different major is refused, a newer minor tolerated.
-// ABOUTME: The same rule mirroir-run applies to every artifact it loads (runner/src/parser/version.rs).
+// ABOUTME: The same rule mirroir-run applies to every artifact it loads (crates/mirroir-run/src/parser/version.rs).
 
 import Foundation
 

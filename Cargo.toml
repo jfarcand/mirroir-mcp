@@ -1,0 +1,17 @@
+# ABOUTME: The Cargo workspace of mirroir-mcp's Rust crates, beside the Swift package at the root.
+# ABOUTME: Members live under crates/; the lock file, toolchain pin, clippy and deny settings are shared here.
+
+[workspace]
+members = ["crates/mirroir-run"]
+resolver = "3"
+
+# Profiles apply only from the workspace root.
+[profile.release]
+lto = "thin"
+codegen-units = 16
+panic = "abort"
+strip = true
+
+[profile.release-lto]
+inherits = "release"
+lto = "fat"

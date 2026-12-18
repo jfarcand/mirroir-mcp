@@ -24,7 +24,7 @@ import HelperLib
 /// against the `.compiled.json` a passing `--compiled-out` run recorded next to
 /// the scenario. The scenario, the compiled skill a stub Clock walk records from
 /// it, and two reports — one whose screens match that skill, one whose step 2
-/// screen drifted — are committed under `runner/tests/fixtures/compiled/`; this
+/// screen drifted — are committed under `crates/mirroir-run/tests/fixtures/compiled/`; this
 /// suite regenerates them from the real writers and fails on any byte of drift.
 ///
 /// Set `MIRROIR_REGENERATE_COMPILED_GOLDEN=1` to rewrite the fixtures after an
@@ -96,7 +96,7 @@ final class CompiledDriftContractTests: XCTestCase {
     private func goldenDir() -> URL {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("runner/tests/fixtures/compiled")
+            .appendingPathComponent("crates/mirroir-run/tests/fixtures/compiled")
     }
 
     private var regenerating: Bool {

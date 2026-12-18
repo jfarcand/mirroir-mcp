@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# ABOUTME: Fails when a sample fixture script under runner/samples/*/fixtures/ that starts
+# ABOUTME: Fails when a sample fixture script under crates/mirroir-run/samples/*/fixtures/ that starts
 # ABOUTME: with a shebang is not mode 100755 in the git index — CI execs some with no shell.
 #
 # A fixture the runner execs directly (a scene decider, for one) loses its
@@ -11,7 +11,7 @@
 set -euo pipefail
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
-FIXTURES='runner/samples/*/fixtures/*'
+FIXTURES='crates/mirroir-run/samples/*/fixtures/*'
 
 bad=0
 # `git ls-files -s` prints "<mode> <object> <stage>\t<path>".

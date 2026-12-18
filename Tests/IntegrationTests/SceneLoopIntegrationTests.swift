@@ -86,7 +86,7 @@ final class SceneLoopIntegrationTests: XCTestCase {
     private func header() throws -> SceneHeader {
         let path = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("runner/samples/game-scene/skills/scene-frames-reach.md").path
+            .appendingPathComponent("crates/mirroir-run/samples/game-scene/skills/scene-frames-reach.md").path
         let content = try String(contentsOfFile: path, encoding: .utf8)
         return try SceneHeaderParser.parse(content: content, name: "scene-frames-reach").get()
     }
@@ -126,7 +126,7 @@ final class SceneLoopIntegrationTests: XCTestCase {
         usleep(800_000)
         let path = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("runner/samples/board-scene/skills/grid-frames-reach.md").path
+            .appendingPathComponent("crates/mirroir-run/samples/board-scene/skills/grid-frames-reach.md").path
         let content = try String(contentsOfFile: path, encoding: .utf8)
         let board = try SceneHeaderParser.parse(content: content, name: "grid-frames-reach").get()
         let capture = ScreenCapture(bridge: bridge)

@@ -87,7 +87,7 @@ final class PlaywrightReportWriterTests: XCTestCase {
     }
 
     /// The contract with mirroir-run, pinned byte for byte: this document is
-    /// the fixture `runner/src/target/ios.rs` ingests with the same parser it
+    /// the fixture `crates/mirroir-run/src/target/ios.rs` ingests with the same parser it
     /// runs on Playwright's reports. A change to the writer that the runner
     /// has not been taught fails here, on the Swift side, first.
     func testCanonicalReportMatchesTheRunnerFixture() throws {
@@ -102,7 +102,7 @@ final class PlaywrightReportWriterTests: XCTestCase {
         let actual = String(decoding: data, as: UTF8.self)
         let fixture = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("runner/src/target/fixtures/mirroir-mcp-report.json")
+            .appendingPathComponent("crates/mirroir-run/src/target/fixtures/mirroir-mcp-report.json")
         let expected = try String(contentsOf: fixture, encoding: .utf8)
         XCTAssertEqual(actual, expected, "writer output drifted from the runner fixture:\n\(actual)")
     }

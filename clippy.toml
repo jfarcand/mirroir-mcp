@@ -1,4 +1,4 @@
-# ABOUTME: Clippy configuration for the runner: the Async-IO shared settings (.asyncio/cargo/clippy.toml)
+# ABOUTME: Clippy configuration for the Cargo workspace (crates/): the Async-IO shared settings (.asyncio/cargo/clippy.toml)
 # ABOUTME: merged with the runner's stricter rules — anyhow::Context banned, no unwrap/expect/panic in tests.
 
 # From the shared file: a function past this cognitive complexity fails clippy.

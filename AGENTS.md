@@ -2,7 +2,7 @@
 
 **An MCP server that drives a real iPhone through macOS iPhone Mirroring**: tap, swipe, type,
 read the screen by OCR, and record and replay skills. A Swift package (the MCP server and its
-CLI, `Sources/`), a Rust scenario runner (`runner/`, mirroir-run), the npm installer (`npm/`)
+CLI, `Sources/`), a Rust scenario runner (`crates/mirroir-run/`, mirroir-run), the npm installer (`npm/`)
 and the website (`website/`). See [README.md](README.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Project map
@@ -10,7 +10,8 @@ and the website (`website/`). See [README.md](README.md) and [CONTRIBUTING.md](C
 - `Sources/` — Swift targets: the `mirroir-mcp` server and CLI, `HelperLib` (types shared with
   the tests), `FakeMirroring` (the stand-in for the iPhone that CI drives).
 - `Tests/` — XCTest and swift-testing suites, run by `scripts/unit-tests.sh`.
-- `runner/` — Cargo workspace of mirroir-run, which replays scenarios on Linux CI.
+- `crates/` — the Cargo workspace members (`crates/mirroir-run/`, which replays scenarios on Linux
+  CI); the workspace manifest, `Cargo.lock` and the Rust toolchain files sit at the repo root.
 - `.asyncio/` — git submodule of the public `Async-IO/build-config`: the shared hooks, the
   validation and the limitation-register gates (`.asyncio/vendor/llm-registre`).
 
@@ -132,16 +133,17 @@ This project uses **Swift Package Manager** (SPM) exclusively. The `Package.swif
 | Clean | `swift package clean` |
 | Resolve dependencies | `swift package resolve` |
 
-## Rust Workspace: `runner/`
+## Rust Workspace: `crates/`
 
-The `runner/` subdirectory holds **mirroir-run**, a Rust binary that replays
-mirroir YAML scenarios against web (Playwright), generic process, and HTTP
+The Cargo workspace is the repo root (`Cargo.toml`, `Cargo.lock`, build output in `target/`);
+its members live under `crates/`. `crates/mirroir-run/` holds **mirroir-run**, a Rust binary
+that replays mirroir YAML scenarios against web (Playwright), generic process, and HTTP
 targets. It exists so mirroir scenarios can run on Linux CI without macOS-only
 AppKit dependencies; the private rules link its design spec.
 
 ### Toolchain
 
-| Task | Command (run from `runner/`) |
+| Task | Command (run from the repo root) |
 |------|------------------------------|
 | Format check | `cargo fmt --all -- --check` |
 | Lint (zero warnings) | `cargo clippy --all-targets --all-features -- -D warnings` |
@@ -149,15 +151,15 @@ AppKit dependencies; the private rules link its design spec.
 | Security / license / source audit | `cargo deny check` |
 | Build release (static-musl Linux) | `cargo build --release --target=x86_64-unknown-linux-musl` |
 
-The toolchain is pinned in `runner/rust-toolchain.toml`; `.asyncio/validation/validate.sh`
-(run with `SATELLITE_CARGO_DIR=runner`) fails on a copy of the version that drifts from the pin,
-and on the patterns below.
+The toolchain is pinned in `rust-toolchain.toml` at the repo root; `.asyncio/validation/validate.sh`
+(run from the repo root, its default Cargo directory) fails on a copy of the version that drifts
+from the pin, and on the patterns below.
 
 ### Error Handling
 
 All fallible operations return `crate::error::Result<T>` (alias for
 `std::result::Result<T, RunnerError>`). New error categories add a variant to
-`RunnerError` (thiserror-derived enum in `runner/src/error.rs`) with structured
+`RunnerError` (thiserror-derived enum in `crates/mirroir-run/src/error.rs`) with structured
 fields and a `#[source]` for chaining where applicable. External crate errors
 are converted via `#[from]` or `.map_err(|source| RunnerError::Variant { ..., source })`.
 
@@ -169,7 +171,7 @@ When constructing errors:
 3. **Add a new variant if none fits** — with structured fields and a `#[source]`,
    not a `Message(String)` catch-all that re-introduces stringly errors.
 4. **Carry context as fields, not as `.context()`** — `anyhow::Context` is a hard
-   clippy fail here (`runner/clippy.toml`); the context lives in the variant's
+   clippy fail here (`clippy.toml` at the repo root); the context lives in the variant's
    fields.
 
 ```rust
