@@ -69,10 +69,13 @@ final class RelayServe: Sendable {
     private let client: RelayTunnelClient
     /// Signalled when the client reports that it stopped.
     private let stopped: DispatchSemaphore
+    /// The line recorded when the tunnel stops because serve halted it, in place of a plain shutdown.
+    private let haltLine: OSAllocatedUnfairLock<String?>
 
-    private init(client: RelayTunnelClient, stopped: DispatchSemaphore) {
+    private init(client: RelayTunnelClient, stopped: DispatchSemaphore, haltLine: OSAllocatedUnfairLock<String?>) {
         self.client = client
         self.stopped = stopped
+        self.haltLine = haltLine
     }
 
     /// Check what the tunnel needs: an enrolment whose hostname is the public
@@ -123,8 +126,10 @@ final class RelayServe: Sendable {
             proxyHeader: relayed != nil, random: { TimeInterval.random(in: $0) })
         let expected = prepared.enrolment.deviceHostname
         let stopped = DispatchSemaphore(value: 0)
+        let haltLine = OSAllocatedUnfairLock<String?>(initialState: nil)
         let client = RelayTunnelClient(setup: setup) { status in
-            let line = describe(status, relay: prepared.endpoint.url, expectedHostname: expected)
+            var line = describe(status, relay: prepared.endpoint.url, expectedHostname: expected)
+            if case .stopped = status, let halted = haltLine.withLock({ $0 }) { line = halted }
             DebugLog.persist("relay", line)
             record(status, line: line, in: directory)
             if let alarm = alarm(for: status, relay: prepared.endpoint.url) {
@@ -138,7 +143,26 @@ final class RelayServe: Sendable {
             if case .stopped = status { stopped.signal() }
         }
         client.start()
-        return RelayServe(client: client, stopped: stopped)
+        return RelayServe(client: client, stopped: stopped, haltLine: haltLine)
+    }
+
+    /// Close the tunnel for good, with `line` as the reason `relay status` and doctor show.
+    ///
+    /// - Returns: Whether the tunnel had stopped when the wait ended.
+    @discardableResult
+    func halt(line: String, waitingUpTo timeout: TimeInterval = RelayServe.exitTimeout) -> Bool {
+        // The tunnel's last status logs and records it.
+        haltLine.withLock { $0 = line }
+        // Closed here already: the exiting process has nothing left to wait for.
+        Self.atExit.withLock { if $0 === self { $0 = nil } }
+        return stop(waitingUpTo: timeout)
+    }
+
+    /// Record that serve keeps the tunnel down, for `line`, where `relay status` and doctor read it.
+    static func recordHeldOff(line: String, in directory: String = RelayEnrolmentStore.defaultDirectory) {
+        DebugLog.persist("relay", line)
+        save(RelayTunnelState(phase: .stopped, detail: line, at: Date(),
+                              pid: ProcessInfo.processInfo.processIdentifier), in: directory)
     }
 
     /// The notification a tunnel status calls for: one when another machine took the tunnel
@@ -153,8 +177,11 @@ final class RelayServe: Sendable {
 
     /// Keep the tunnel's last state where `relay status` and doctor read it.
     private static func record(_ status: RelayTunnelClient.Status, line: String, in directory: String) {
-        let state = RelayTunnelState(phase: RelayTunnelState.phase(of: status), detail: line, at: Date(),
-                                     pid: ProcessInfo.processInfo.processIdentifier)
+        save(RelayTunnelState(phase: RelayTunnelState.phase(of: status), detail: line, at: Date(),
+                              pid: ProcessInfo.processInfo.processIdentifier), in: directory)
+    }
+
+    private static func save(_ state: RelayTunnelState, in directory: String) {
         do {
             try state.save(to: directory)
         } catch {

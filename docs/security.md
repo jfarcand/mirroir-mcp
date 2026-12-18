@@ -84,6 +84,17 @@ What it does not protect against:
 - **The tunnel is TLS 1.3**, checked against the system roots, or against the `--ca-file` alone when you gave one, with no option to skip the check. The Mac proves itself with a device key made in the Secure Enclave.
 - **The certificate is ordered on the Mac.** With `--acme-agree-tos`, the certificate's key and the ACME account key are made on the Mac and never leave it; the account key is in the Secure Enclave. The `tls-alpn-01` check reaches a loopback listener only while an order waits for it.
 
+### Certificate watch
+
+The relay routes this Mac's hostname, so its operator, someone who takes over its DNS, or a thief of this Mac's relay key could get a publicly trusted certificate for the name and intercept clients. `serve --relay` watches Certificate Transparency for its own hostname through SSLMate's Cert Spotter API, about once an hour. A certificate whose key this Mac did not make (the key is recorded before each order, and the installed certificate's key is read from disk) raises an alarm: a notification, a log line, and the tunnel closed until the owner accepts the certificate with `relay trust-certificate` or pairs again. See [Relay](relay.md#certificate-watch).
+
+What it does not do:
+
+- **It is detection, not prevention.** A misissued certificate works until someone acts. It reaches the logs within their maximum merge delay (24 hours), and the watch reads them about once an hour.
+- **It depends on Cert Spotter.** When the API is down, rate-limited or answers what cannot be read, serving goes on and `doctor` says when the logs were last read. Cert Spotter sees the hostname and the Mac's IP address.
+- **It does not judge what was logged before it existed.** Its first check excuses certificates for exactly this hostname issued before the one installed now, so a certificate misissued before the watch existed and before this Mac's current one goes unseen. Every certificate logged after that first check is judged.
+- **CAA does not close the gap.** mirroir.dev's CAA record allows only Let's Encrypt to issue. RFC 8657's `accounturi` could bind issuance to one ACME account, but the relay controls the DNS of every hostname under it, so it cannot pin one account per Mac in a way the relay could not change.
+
 ## No Root Required
 
 The MCP server runs as a regular user process. Input is posted as CGEvents and, through macOS 27.2, as event records addressed to the iPhone Mirroring window. Accessibility is the grant it needs: no root privileges, no kernel extensions, and no daemon unless you install the opt-in `serve` agent.

@@ -95,6 +95,7 @@ extension EnvConfig {
             ("Relay", [
                 ("serveRelay", "\(serveRelay)"),
                 ("relayCAFile", relayCAFile.isEmpty ? "(system roots)" : relayCAFile),
+                ("certSpotterAPIKey", certSpotterAPIKey.isEmpty ? "(none)" : "(set)"),
                 ("acmeAgreeTOS", "\(acmeAgreeTOS)"),
                 ("acmeDirectoryURL", acmeDirectoryURL),
                 ("acmeContactEmail", acmeContactEmail.isEmpty ? "(none)" : acmeContactEmail),

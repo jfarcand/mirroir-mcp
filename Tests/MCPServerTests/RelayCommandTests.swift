@@ -49,7 +49,7 @@ final class RelayCommandTests: XCTestCase {
     }
 
     func testRefusedCommandLines() {
-        let missing = CLIArgumentError.missingArgument("a command: enroll or status", command: "relay")
+        let missing = CLIArgumentError.missingArgument("a command: enroll, status or trust-certificate", command: "relay")
         XCTAssertThrowsError(try RelayCommand.parseArguments([])) { XCTAssertEqual($0 as? CLIArgumentError, missing) }
         XCTAssertThrowsError(try RelayCommand.parseArguments(["--relay"])) {
             XCTAssertEqual($0 as? CLIArgumentError, missing)

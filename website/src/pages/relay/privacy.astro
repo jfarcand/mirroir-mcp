@@ -119,6 +119,7 @@ const contact = "jfarcand@async-io.org";
       <li><strong>Fly.io</strong> hosts the relay and its data in Toronto, Canada.</li>
       <li><strong>GitHub</strong> and <strong>Google</strong> handle sign-in, under their own policies, in the United States.</li>
       <li><strong>Let's Encrypt</strong> issues the relay's certificate. With <code>--acme-agree-tos</code>, your Mac gets its own certificate from Let's Encrypt. The relay never holds it or its key.</li>
+      <li><strong>SSLMate</strong> runs Cert Spotter, which each Mac asks about its own relay hostname about once an hour. That sends the hostname and the Mac's IP address to SSLMate.</li>
       <li><strong>Slack</strong> carries the operator's notices, under its own policy. A request to join or a new account sends your provider, GitHub username and verified email. A Mac's first pairing sends its hostname.</li>
     </ul>
     <p>

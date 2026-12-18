@@ -193,7 +193,7 @@ final class ACMECertificateManager: @unchecked Sendable {
         defer { if client.hasAccount { accountKeys.accountWorks(for: directoryURL) } }
         do {
             let issued = try ACMEIssuance.run(request, client: client, responder: responder, session: session,
-                                              now: current)
+                                              now: current, recordKey: recordKey)
             try ACMEStore.installCertificate(chainPEM: issued.chainPEM, keyPEM: issued.keyPEM,
                                              certificatePath: certificatePath, keyPath: keyPath)
             record(.issued, in: &state, at: current)
@@ -215,6 +215,13 @@ final class ACMECertificateManager: @unchecked Sendable {
             log("backing off: the next order for \(hostname) goes out at \(retry)")
             return .failed(error.localizedDescription, retry: retry)
         }
+    }
+
+    /// Keep the SPKI digest of a certificate key about to be ordered, where the certificate watch reads it.
+    private func recordKey(_ key: P256.Signing.PublicKey) throws {
+        let digest = CertificateKeyLedger.spkiSHA256(of: key)
+        try CertificateKeyLedger.record(digest, hostname: hostname, source: .ordered, at: now(), in: stateDirectory)
+        log("recorded the key of the certificate about to be ordered for \(hostname) (SPKI SHA-256 \(digest))")
     }
 
     /// When to renew `identity`: in ARI's window when the directory offers ARI, else at 2/3 of its life.

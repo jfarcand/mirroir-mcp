@@ -88,7 +88,8 @@ final class ACMEPebbleIssuanceTests: XCTestCase {
         let issued: ACMEIssuance.Issued
         do {
             issued = try ACMEIssuance.run(.init(hostname: path.hostname, agreeToTerms: true, contact: nil, replaces: nil),
-                                          client: client, responder: path.responder, session: session)
+                                          client: client, responder: path.responder, session: session,
+                                          recordKey: { _ in })
         } catch {
             XCTFail("issuance failed: \(error.localizedDescription)\nPebble log:\n\(path.pebble.log)")
             return

@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: System-boundary protocols for services outside the Mac's own APIs: a vision model, a scene's move picker,
-// ABOUTME: the HTTP listener, another Mac's serve, an ACME authority. Window, input and capture boundaries have their own *Protocols.swift.
+// ABOUTME: the HTTP listener, another Mac's serve, an ACME authority, a Certificate Transparency monitor. Window, input and capture boundaries have their own *Protocols.swift.
 
 import CryptoKit
 import Foundation
@@ -155,4 +155,29 @@ protocol ACMEChallengeServing: Sendable {
     func serve(certificate: [UInt8], key: P256.Signing.PrivateKey) throws -> UInt16
     /// Stop presenting it.
     func stop()
+}
+
+// MARK: - Certificate Transparency
+
+/// One answer of a Certificate Transparency monitor, as the wire gave it.
+struct CertificateLogResponse: Sendable, Equatable {
+    let status: Int
+    /// Header fields, names lowercased.
+    let headers: [String: String]
+    let body: Data
+
+    /// The value of the header `name`, matched without case.
+    func header(_ name: String) -> String? {
+        headers[name.lowercased()]
+    }
+}
+
+/// Asks a Certificate Transparency monitor which certificates were logged for a hostname.
+/// Boundary: the network (SSLMate's Cert Spotter API).
+protocol CertificateLogFetching: Sendable {
+    /// The issuances for `hostname`, wildcards that cover it included, logged after the issuance
+    /// `cursor` names (from the first when nil).
+    ///
+    /// - Throws: `CertificateWatchError.transport` when no answer came back.
+    func issuances(hostname: String, after cursor: String?) throws -> CertificateLogResponse
 }

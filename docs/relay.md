@@ -86,6 +86,21 @@ The account key is a P-256 key in the Secure Enclave, one per directory URL; `~/
 
 **Status: tested against Pebble, a test ACME authority, which validated the challenge through a relay tunnel on loopback and issued. It has not run against Let's Encrypt, through a relay on the internet, under the launchd agent, or on macOS 26.**
 
+## Certificate watch
+
+The relay routes this Mac's hostname, so whoever controls the relay's DNS, or holds this Mac's relay key, could get a publicly trusted certificate for that name and impersonate this Mac. Every public certificate is logged in Certificate Transparency, so `serve --relay` watches those logs for its own hostname, wildcards that cover it included.
+
+**What it checks.** About once an hour, and a few minutes after `serve` starts, it asks SSLMate's [Cert Spotter](https://sslmate.com/certspotter/) API which certificates were logged for the hostname since its last check. A certificate is this Mac's when its key is one this Mac made: `serve` records the SHA-256 of each certificate key in `~/.mirroir-mcp/acme/certificate-keys.json` before the certificate request leaves the Mac, and the key of the certificate installed in `--tls-cert`. On the very first check only, certificates logged before the watch existed are excused when already expired, issued during an order this Mac recorded as issued, or for exactly this hostname and issued before the certificate installed now (the one it renewed). Anything else is foreign.
+
+**The alarm.** A foreign certificate is recorded in `~/.mirroir-mcp/relay/certificate-watch.json`, macOS shows a notification, the debug log says so, and `serve` closes the tunnel and does not reconnect, also after a restart, until you act. Loopback and public mode without the relay keep serving. `relay status` and `doctor` show the certificate and what to do:
+
+- **You ordered it** (another Mac or tool of yours): `mirroir-mcp relay trust-certificate <sha256-prefix>`, with the start of the SHA-256 status shows. Its key is then known, and `serve` uses the relay at its next start.
+- **You do not recognise it:** someone who controls the relay's DNS or holds this Mac's relay key may be able to impersonate this Mac. Keep relay serving off, serve public mode directly if you need it, and pair again with `mirroir-mcp relay enroll --relay <url> --new-key`.
+
+**When a check fails.** No answer, a timeout, HTTP 429 or 5xx, or a reply that does not read never stops serving: `relay status` and `doctor` say "not checked since <time>" with the reason (also when no check has finished for three hours, as when `serve --relay` is not running), and the next check comes about an hour later, later still when Cert Spotter asks for it with `Retry-After`. Its free API needs no key; `certSpotterAPIKey` gives one for a higher rate limit ([Configuration](configuration.md#relay)).
+
+**Its limits.** It detects; it does not prevent. A certificate can be used before it shows in the logs, up to the logs' maximum merge delay (24 hours), plus the hour between checks. It relies on Cert Spotter being up and honest. Each check sends the hostname and the Mac's IP address to SSLMate. See [Security](security.md#certificate-watch).
+
 ## What to know
 
 - **Each client keeps its own address.** The tunnel tells the public listener which address the relay saw for each client, so the per-address limits and the log count relayed clients one by one. Only the tunnel can do that: the same claim from any other connection is a refused connection.

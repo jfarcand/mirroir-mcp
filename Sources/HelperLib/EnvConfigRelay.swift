@@ -13,8 +13,8 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Settings for reaching serve's public mode through a relay: whether serve holds the tunnel, and an extra CA file.
-// ABOUTME: Each has a serve flag of the same meaning; the flag wins over the setting.
+// ABOUTME: Settings for reaching serve's public mode through a relay: whether serve holds the tunnel, an extra CA file,
+// ABOUTME: and a Cert Spotter API key for the certificate watch. The first two have a serve flag, which wins over the setting.
 
 import Foundation
 
@@ -33,5 +33,15 @@ extension EnvConfig {
     /// roots alone, or the file given at enrolment.
     public static var relayCAFile: String {
         (readString("relayCAFile", default: "") as NSString).expandingTildeInPath
+    }
+
+    /// The variable the Cert Spotter API key is read from when settings.json does not set it.
+    public static let certSpotterAPIKeyVariable = "MIRROIR_CERT_SPOTTER_API_KEY"
+
+    /// An SSLMate Cert Spotter API key the certificate watch sends as a bearer token, for a higher
+    /// rate limit than the free one. Empty asks without one. Never logged or printed.
+    public static var certSpotterAPIKey: String {
+        readString("certSpotterAPIKey", envVar: certSpotterAPIKeyVariable, default: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }

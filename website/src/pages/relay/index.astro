@@ -47,7 +47,8 @@ const relayGuide = "https://github.com/jfarcand/mirroir-mcp/blob/main/docs/relay
       <p>
         One limit: the relay routes your Mac's hostname, so its operator, or anyone who steals your
         Mac's relay key, could get a certificate for it and intercept. That would show in public
-        Certificate Transparency logs.
+        Certificate Transparency logs: your Mac watches them, and stops serving through the relay
+        if a certificate it did not order appears.
       </p>
       <p><a href={privacyPath}>Everything the relay keeps, and for how long</a></p>
     </section>

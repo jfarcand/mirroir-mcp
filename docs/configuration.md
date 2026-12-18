@@ -120,6 +120,7 @@ Reaching public mode through a [relay](relay.md). No public relay runs today; a 
 |---------|---------|-------------|
 | `serveRelay` | `false` | `serve` also holds a tunnel to the relay this Mac is enrolled with (`--relay`) |
 | `relayCAFile` | `""` | PEM certificates trusted for the relay's own certificate when a private authority issued it, instead of the system roots (`--relay-ca-file`). Empty uses the file given at enrolment, if any |
+| `certSpotterAPIKey` | `""` | An SSLMate Cert Spotter API key for the [certificate watch](relay.md#certificate-watch), sent as a bearer token for a higher rate limit. Also read from `MIRROIR_CERT_SPOTTER_API_KEY`. Empty uses the free API. Never logged: the configuration logged at startup shows only whether it is set |
 | `acmeAgreeTOS` | `false` | Accept the ACME authority's terms of service (its directory's `meta.termsOfService`) and let `serve --relay` obtain and renew the hostname's certificate (`--acme-agree-tos`). See [Relay](relay.md#certificate) |
 | `acmeDirectoryURL` | `https://acme-v02.api.letsencrypt.org/directory` | The ACME directory certificates are ordered from, `https` only (`--acme-directory`). Let's Encrypt production by default |
 | `acmeContactEmail` | `""` | An email address the authority may write to about the account (`--acme-email`). Empty sends none |

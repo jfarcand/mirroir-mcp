@@ -28,7 +28,7 @@ enum ACMECertificateID {
     /// `[3] extensions` of a TBSCertificate.
     private static let extensionsTag: UInt8 = 0xA3
     /// `[0] version` of a TBSCertificate.
-    private static let versionTag: UInt8 = 0xA0
+    static let versionTag: UInt8 = 0xA0
 
     /// The identifier of `certificate` (DER), or nil when it has no authority key identifier or does not parse.
     static func of(_ certificate: [UInt8]) -> String? {
@@ -92,6 +92,14 @@ enum ACMECertificateID {
             guard peekTag == tag, let (start, length) = header() else { return nil }
             position = start + length
             return Array(bytes[start..<(start + length)])
+        }
+
+        /// The whole next element, its tag and length included, when its tag is `tag`.
+        mutating func element(tag: UInt8) -> [UInt8]? {
+            guard peekTag == tag, let (start, length) = header() else { return nil }
+            let begin = position
+            position = start + length
+            return Array(bytes[begin..<position])
         }
 
         /// Step over the next element.

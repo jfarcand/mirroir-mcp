@@ -359,16 +359,26 @@ enum ServeCommand {
         }
         if let relay {
             routes.setPublicListener(publicServe?.boundPort)
-            // Held until the process exits, which closes it.
-            RelayServe.start(relay, routes: routes, relayed: relayed,
-                             onTunnel: { [certificates] in certificates?.tunnelChanged(up: $0) }).stopAtExit()
-            if let certificates, let options = config.publicMode {
-                let viewerOn = config.viewer != nil
-                RelayCertificateStartup.run(certificates, running: publicServe, routes: routes, startPublic: {
-                    try startPublic(try PublicServe.prepare(options, oauthDirectory: OAuthStateFile.defaultDirectory,
-                                                            viewer: viewerOn))
-                }, onFailure: exitOnFailure)
+            let hostname = relay.enrolment.deviceHostname
+            var tunnel: RelayServe?
+            // A certificate this Mac did not order keeps the tunnel down until the owner acts.
+            if !RelayCertificateWatchStartup.alarmHoldsTunnelOff(hostname: hostname) {
+                // Held until the process exits, which closes it.
+                let started = RelayServe.start(relay, routes: routes, relayed: relayed,
+                                               onTunnel: { [certificates] in certificates?.tunnelChanged(up: $0) })
+                started.stopAtExit()
+                tunnel = started
+                if let certificates, let options = config.publicMode {
+                    let viewerOn = config.viewer != nil
+                    RelayCertificateStartup.run(certificates, running: publicServe, routes: routes, startPublic: {
+                        try startPublic(try PublicServe.prepare(options, oauthDirectory: OAuthStateFile.defaultDirectory,
+                                                                viewer: viewerOn))
+                    }, onFailure: exitOnFailure)
+                }
             }
+            RelayCertificateWatchStartup.watch(
+                hostname: hostname, running: tunnel,
+                certificatePath: config.publicMode?.certificatePath ?? EnvConfig.serveTLSCertificate)
         }
         mainThread.run()
     }

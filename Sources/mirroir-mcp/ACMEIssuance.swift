@@ -46,12 +46,18 @@ enum ACMEIssuance {
 
     /// Order, validate, finalize and download a certificate for `request.hostname`.
     ///
-    /// - Throws: `ACMEError`; `validationFailed` when the authority could not validate the challenge.
+    /// - Parameter recordKey: Given the public half of the certificate's fresh key before the certificate
+    ///   request is sent, so a certificate logged while the order runs is known as this Mac's. When it
+    ///   throws, nothing is sent and the order fails.
+    /// - Throws: `ACMEError`; `validationFailed` when the authority could not validate the challenge;
+    ///   whatever `recordKey` throws.
     static func run(_ request: Request, client: ACMEClient, responder: any ACMEChallengeServing,
-                    session: ACMEOrderSession, now: Date = Date()) throws -> Issued {
+                    session: ACMEOrderSession, now: Date = Date(),
+                    recordKey: (P256.Signing.PublicKey) throws -> Void) throws -> Issued {
         session.begin(hostname: request.hostname, at: now)
         do {
-            let issued = try issue(request, client: client, responder: responder, session: session)
+            let issued = try issue(request, client: client, responder: responder, session: session,
+                                   recordKey: recordKey)
             session.issued(notAfter: issued.notAfter)
             return issued
         } catch {
@@ -61,7 +67,8 @@ enum ACMEIssuance {
     }
 
     private static func issue(_ request: Request, client: ACMEClient, responder: any ACMEChallengeServing,
-                              session: ACMEOrderSession) throws -> Issued {
+                              session: ACMEOrderSession,
+                              recordKey: (P256.Signing.PublicKey) throws -> Void) throws -> Issued {
         try client.account(agreeToTerms: request.agreeToTerms, contact: request.contact)
         let (orderURL, order) = try client.newOrder(hostname: request.hostname, replaces: request.replaces)
         session.ordered()
@@ -74,6 +81,8 @@ enum ACMEIssuance {
             throw ACMEError.validationFailed(ready.error?.summary ?? "the order is \(ready.status)")
         }
         let key = P256.Signing.PrivateKey()
+        // Recorded, and on disk, before the request that names it leaves the Mac.
+        try recordKey(key.publicKey)
         var done = ready
         if ready.status == "ready" {
             session.finalizing()
