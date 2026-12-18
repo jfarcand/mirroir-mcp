@@ -6,13 +6,25 @@ The relay forwards TLS as it is. The certificate and its private key, the OAuth 
 
 A hosted relay runs at relay.mirroir.dev as a free, invite-only beta. Like any relay, it forwards each client's TLS connection as it is: the certificate and its key, the OAuth sign-in and the phone stay on your Mac, so the relay cannot read the traffic. This page covers the Mac side, which ships in mirroir-mcp.
 
-**Status: the Mac side is built and unit-tested against the relay's wire specification. On macOS 27 the tunnel has run against a relay on the internet: enrolment with a token, an OAuth token, and MCP calls that read, opened an app and tapped on a real iPhone, before approval moved to the Mac (it used an owner key, which this version no longer has). Pairing with an account has run once against relay.mirroir.dev, on macOS 27 (2026-12-16). Approval (the Mac shows a code, the browser that asked types it) is tested by unit tests only; it has not run against a relay, a real browser or claude.ai. The viewer through a relay, the launchd agent with `--relay` and macOS 26 have not been measured.**
+**Status: the Mac side is built and unit-tested against the relay's wire specification. On macOS 27 the tunnel has run against a relay on the internet: enrolment with a token, an OAuth token, and MCP calls that read, opened an app and tapped on a real iPhone, before approval moved to the Mac (it used an owner key, which this version no longer has). Pairing with an account, and approving claude.ai with a code, have run against relay.mirroir.dev on macOS 27 (2026-12-16), and so has the setup below with its launchd agent (2026-12-18). The viewer through a relay and macOS 26 have not been measured.**
 
 ## What you need
 
 - A relay and its URL, and either an account on it or a one-time enrolment token from its operator. An account holds a limited number of Macs (10 unless the operator sets another); past it, enrolment is refused. Revoke a Mac to free a place.
 - A certificate on your Mac for the hostname the relay assigns you, in the same files public mode uses (`~/.mirroir-mcp/tls/`). `serve --relay --acme-agree-tos` obtains and renews it by itself ([Certificate](#certificate)); otherwise you put it there. The relay never holds it or its key.
 - Nothing else: the device key is made in the Secure Enclave and never leaves it. `~/.mirroir-mcp/relay/` keeps a file only you can read, which is useless on another Mac. Pairing needs a Mac with Apple silicon or a T2 chip, the same Macs iPhone Mirroring needs. A Mac paired by an earlier version with a key in a file keeps working; `doctor` and `relay status` ask it to pair again with `--new-key`.
+
+## Set up
+
+```bash
+mirroir-mcp relay
+```
+
+In a terminal, also over ssh, this opens the setup screens: it checks this Mac, pairs it with your account at relay.mirroir.dev, asks you to accept the certificate authority's terms, installs and starts the launchd agent, and shows the address to add in Claude or ChatGPT. A step that is already done is skipped.
+
+Once the Mac is set up, the same command opens the live panel: the iPhone, the relay and the certificate, the clients asking for access with the code each one's page wants, and the clients that have access. Enter shows a client's details, and only there does `d` remove its access. Closing the panel stops nothing; while it is open it does what `auth approve` does.
+
+The screens need a build that has them: the released binaries and Homebrew do, and a build from source does when `cargo` is installed. Without them, or with no terminal, the command prints the steps, which the rest of this page describes one by one.
 
 ## Enrol
 

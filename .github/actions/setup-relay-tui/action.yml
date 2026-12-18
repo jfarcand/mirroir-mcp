@@ -1,0 +1,21 @@
+# ABOUTME: Builds the relay terminal app's static library for jobs that build mirroir-mcp with it.
+# ABOUTME: One definition for every workflow; every later `swift` command of the job links the library.
+name: Setup relay terminal app
+description: >
+  Build target/relay-tui/libmirroir_relay_tui.a from crates/mirroir-relay-tui with
+  the toolchain rust-toolchain.toml pins, where Package.swift looks for it, and
+  export its digest so SwiftPM reads the manifest with the library present. Run it
+  before the job's first `swift` command.
+
+runs:
+  using: composite
+  steps:
+    - name: Build the relay terminal app
+      shell: bash
+      run: |
+        set -euo pipefail
+        # The rustup proxy installs the pinned toolchain on first use.
+        rustc --version
+        bash scripts/build-relay-tui.sh
+        digest="$(shasum -a 256 target/relay-tui/libmirroir_relay_tui.a | cut -d' ' -f1)"
+        echo "MIRROIR_RELAY_TUI_BUILT=$digest" >> "$GITHUB_ENV"

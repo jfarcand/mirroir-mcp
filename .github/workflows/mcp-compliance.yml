@@ -21,6 +21,7 @@ on:
       - 'scripts/package-fake-app.sh'
       - 'Resources/**'
       - '.github/actions/setup-embacle/**'
+      - '.github/actions/setup-relay-tui/**'
       - '.github/actions/setup-fake-mirroring/**'
       - '.github/workflows/mcp-compliance.yml'
   pull_request:
@@ -36,6 +37,7 @@ on:
       - 'scripts/package-fake-app.sh'
       - 'Resources/**'
       - '.github/actions/setup-embacle/**'
+      - '.github/actions/setup-relay-tui/**'
       - '.github/actions/setup-fake-mirroring/**'
       - '.github/workflows/mcp-compliance.yml'
   workflow_dispatch:
@@ -61,6 +63,8 @@ jobs:
         uses: actions/checkout@v7
 
       - uses: ./.github/actions/setup-embacle
+
+      - uses: ./.github/actions/setup-relay-tui
 
       - name: Clone skills repo
         run: |

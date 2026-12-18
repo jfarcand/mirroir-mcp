@@ -29,6 +29,8 @@ on:
       - 'Sources/**'
       - 'Package.swift'
       - '.github/actions/setup-embacle/**'
+      - 'crates/mirroir-relay-tui/**'
+      - '.github/actions/setup-relay-tui/**'
       - '.github/workflows/install.yml'
       # Not a build input. Path filters ARE evaluated for tag pushes, against
       # the tagged commit's own diff, so `paths` now gates the v* release lane
@@ -71,7 +73,8 @@ jobs:
         run: >-
           bash scripts/ci/changed-paths.sh
           'Package.swift' 'Package.resolved' 'scripts/ci/changed-paths.sh'
-          '.github/actions/setup-embacle/*' '.github/workflows/install.yml'
+          '.github/actions/setup-embacle/*' '.github/actions/setup-relay-tui/*'
+          'scripts/build-relay-tui.sh' '.github/workflows/install.yml'
 
   install-test:
     needs: changes
@@ -87,6 +90,8 @@ jobs:
 
       - uses: ./.github/actions/setup-embacle
 
+      - uses: ./.github/actions/setup-relay-tui
+
       - name: Build release binaries
         run: swift build -c release
 
@@ -94,6 +99,7 @@ jobs:
         run: |
           test -x .build/release/$MCP_BIN || { echo "FAIL: $MCP_BIN not found or not executable"; exit 1; }
           file .build/release/$MCP_BIN
+          nm .build/release/$MCP_BIN | grep -q " T _mirroir_relay_tui_draw" || { echo "FAIL: the relay terminal app is not linked"; exit 1; }
           echo "Binary built successfully."
 
       # --- MCP binary from build path ---

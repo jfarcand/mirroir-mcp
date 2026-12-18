@@ -25,7 +25,14 @@ echo "Swift: $(swift --version 2>&1 | head -1)"
 
 echo ""
 echo "=== Building ==="
-swift build -c release
+# The screens of `mirroir relay` are a Rust library: optional, and built when cargo is here.
+if command -v cargo >/dev/null 2>&1; then
+    bash scripts/build.sh -c release
+else
+    echo "No cargo: \`mirroir relay\` will print its steps instead of opening its screens."
+    echo "  To have them, install Rust (https://rustup.rs) and run this script again."
+    MIRROIR_DISABLE_RELAY_TUI=1 swift build -c release
+fi
 
 echo "Built: .build/release/$MCP_BIN"
 

@@ -15,8 +15,21 @@ esac
 
 cd "$(dirname "$0")/.."
 
-# Build with the real home, so the compiler and package caches stay where they are.
-swift build --build-tests
+# Build with the real home, so the compiler and package caches stay where they are. With cargo
+# the tests run on the binary that ships, the relay terminal app linked; without it, or with
+# MIRROIR_DISABLE_RELAY_TUI=1, on the one that prints the manual steps. The digest stays in the
+# environment because SwiftPM caches the manifest per environment: the `swift` calls below
+# would otherwise read the one made before the library existed.
+if [ "${MIRROIR_DISABLE_RELAY_TUI:-}" != "1" ] && command -v cargo >/dev/null; then
+    echo "Relay terminal app: linked"
+    bash scripts/build.sh --build-tests
+    MIRROIR_RELAY_TUI_BUILT="$(shasum -a 256 target/relay-tui/libmirroir_relay_tui.a | cut -d' ' -f1)"
+    export MIRROIR_RELAY_TUI_BUILT
+else
+    echo "Relay terminal app: not linked"
+    export MIRROIR_DISABLE_RELAY_TUI=1
+    swift build --build-tests
+fi
 
 home="$(mktemp -d "${TMPDIR:-/tmp}/mirroir-unit-tests.XXXXXX")"
 trap 'rm -rf "$home"' EXIT
