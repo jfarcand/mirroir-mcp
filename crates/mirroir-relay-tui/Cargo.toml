@@ -1,0 +1,34 @@
+# ABOUTME: Cargo manifest for mirroir-relay-tui, the full-screen `mirroir-mcp relay` terminal app.
+# ABOUTME: A static library the Swift binary links over a C ABI: Swift sends JSON state, Rust draws and maps keys.
+
+[package]
+name = "mirroir-relay-tui"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "The terminal screens of `mirroir-mcp relay`: draws a JSON snapshot from Swift and turns key presses into actions."
+repository = "https://github.com/jfarcand/mirroir-mcp"
+# The Async-IO Rust pin (.asyncio/cargo/rust-toolchain.toml), the only Rust CI builds.
+rust-version = "1.100"
+publish = false
+
+[lib]
+name = "mirroir_relay_tui"
+path = "src/lib.rs"
+# staticlib for the Swift link (scripts/build-relay-tui.sh pre-links it); rlib for the tests
+# and the preview binary.
+crate-type = ["staticlib", "rlib"]
+
+[[bin]]
+# Renders every screen from built-in sample states; a development tool, never installed.
+name = "preview"
+path = "src/bin/preview.rs"
+
+[dependencies]
+ratatui = { version = "0.30", default-features = false, features = ["crossterm"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[lints]
+workspace = true

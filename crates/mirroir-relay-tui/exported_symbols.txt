@@ -1,0 +1,7 @@
+_mirroir_relay_tui_abi_version
+_mirroir_relay_tui_open
+_mirroir_relay_tui_draw
+_mirroir_relay_tui_next_action
+_mirroir_relay_tui_close
+_mirroir_relay_tui_restore
+_mirroir_relay_tui_error_message
