@@ -42,7 +42,7 @@ pub const KIND_ACCEPT_TERMS: u32 = 7;
 pub const KIND_OPEN_TERMS: u32 = 8;
 /// Action kind: `x` on the panel, refuse the selected request (index = pending row).
 pub const KIND_REFUSE: u32 = 9;
-/// Action kind: `d` on the panel, remove the selected client's access (index = allowed row).
+/// Action kind: `d` on a client's details, remove the selected client's access (index = allowed row).
 pub const KIND_REMOVE: u32 = 10;
 /// Action kind: `c`, copy a value on this Mac (index = [`CopyTarget`]).
 pub const KIND_COPY: u32 = 11;
@@ -94,6 +94,10 @@ pub enum Intent {
     Refuse,
     /// Remove the selected client's access.
     Remove,
+    /// Show the selected row's details.
+    Details,
+    /// Leave the details for the panel.
+    Back,
     /// Copy a value.
     Copy(CopyTarget),
     /// Move the selection up.
@@ -233,6 +237,17 @@ pub fn map_key(key: KeyEvent, screen: Screen) -> Intent {
     }
 }
 
+/// Maps a key event on a panel row's details: Esc goes back to the panel, and no key moves the
+/// selection under them. The other keys mean what they mean on the panel.
+#[must_use]
+pub fn map_details_key(key: KeyEvent) -> Intent {
+    match map_key(key, Screen::Panel) {
+        Intent::Quit if key.code == KeyCode::Esc => Intent::Back,
+        Intent::Up | Intent::Down | Intent::Details => Intent::Nothing,
+        other => other,
+    }
+}
+
 fn map_checks(code: KeyCode) -> Intent {
     match code {
         KeyCode::Char('r') => Intent::Recheck,
@@ -245,6 +260,7 @@ fn map_panel(code: KeyCode) -> Intent {
     match code {
         KeyCode::Char('x') => Intent::Refuse,
         KeyCode::Char('d') => Intent::Remove,
+        KeyCode::Enter => Intent::Details,
         KeyCode::Char('c') => Intent::Copy(CopyTarget::McpUrl),
         other => map_move(other),
     }

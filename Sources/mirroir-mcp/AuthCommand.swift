@@ -197,7 +197,7 @@ enum AuthCommand {
         return grants.map { grant in
             [grant.grantID, grant.clientID, grant.resource, "created " + formatter.string(from: grant.createdAt),
              "used " + formatter.string(from: grant.lastUsedAt),
-             "ends " + formatter.string(from: min(grant.refreshExpiresAt, grant.familyExpiresAt))]
+             "ends " + formatter.string(from: grant.endsAt)]
                 .joined(separator: "  ")
         }.joined(separator: "\n")
     }

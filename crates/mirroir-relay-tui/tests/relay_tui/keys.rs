@@ -126,6 +126,7 @@ fn panel_keys_have_no_listen_key() {
         &[
             (key('x'), Intent::Refuse),
             (key('d'), Intent::Remove),
+            (press(KeyCode::Enter), Intent::Details),
             (key('c'), Intent::Copy(CopyTarget::McpUrl)),
             (press(KeyCode::Down), Intent::Down),
             (key('k'), Intent::Up),

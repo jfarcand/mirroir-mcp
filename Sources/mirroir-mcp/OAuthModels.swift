@@ -212,6 +212,10 @@ struct OAuthGrant: Codable, Equatable, Sendable {
     /// it was stolen, and revokes the grant.
     var retiredRefreshHashes: [String]
     var lastUsedAt: Date
+
+    /// When the client loses access unless it renews before: a renewal moves this on, never
+    /// past `familyExpiresAt`.
+    var endsAt: Date { min(refreshExpiresAt, familyExpiresAt) }
 }
 
 /// An authorization code waiting to be exchanged. Memory only.

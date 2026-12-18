@@ -26,7 +26,7 @@ use ratatui::backend::Backend;
 use ratatui::crossterm::event::{Event, KeyEvent};
 
 use crate::error::{Result, TuiError};
-use crate::keys::{Action, CopyTarget, Intent, map_key};
+use crate::keys::{Action, CopyTarget, Intent, map_details_key, map_key};
 use crate::screens::checks::{fixable_rows, selected_row};
 use crate::screens::panel::{Selected, follow, row_count, row_key, selected};
 use crate::screens::{self, View};
@@ -55,6 +55,7 @@ pub struct Session<B: Backend> {
     clock: fn() -> u64,
     state: Option<State>,
     selection: Option<usize>,
+    details: bool,
     too_small: bool,
 }
 
@@ -75,6 +76,7 @@ where
             clock,
             state: None,
             selection: Some(0),
+            details: false,
             too_small: false,
         })
     }
@@ -89,7 +91,8 @@ where
 
     /// Draws a snapshot. A new screen resets the selection. On the same screen the panel's
     /// selection follows its row (see [`follow`]), and with no row selected the first request
-    /// to arrive is selected; other screens keep the selection in range.
+    /// to arrive is selected; other screens keep the selection in range. Open details close
+    /// when their row is gone, so they never show another one.
     ///
     /// # Errors
     /// [`TuiError::Backend`] when drawing fails.
@@ -98,6 +101,10 @@ where
             .state
             .as_ref()
             .filter(|last| last.screen == state.screen);
+        let opened = last
+            .filter(|_| self.details)
+            .and_then(|last| row_key(last, self.selection?));
+        self.details = opened.is_some_and(|key| key.is_in(&state));
         self.selection = match (last, self.selection) {
             (None, _) => Some(0),
             (Some(_), None) => (!state.pending.is_empty()).then_some(0),
@@ -127,6 +134,7 @@ where
             state,
             theme: self.theme,
             selection: self.selection,
+            details: self.details,
             now: (self.clock)(),
         };
         let mut too_small = false;
@@ -165,7 +173,11 @@ where
             .state
             .as_ref()
             .map_or(Screen::Start, |state| state.screen);
-        let intent = map_key(key, screen);
+        let intent = if self.details && !self.too_small {
+            map_details_key(key)
+        } else {
+            map_key(key, screen)
+        };
         if self.state.is_none() || self.too_small {
             return Ok(match intent {
                 Intent::Quit => Action::Quit,
@@ -176,6 +188,16 @@ where
         match intent {
             Intent::Up => self.move_selection(false),
             Intent::Down => self.move_selection(true),
+            Intent::Details => self.open_details(|_| true),
+            // On the panel `d` opens the client's details; only there does it remove.
+            Intent::Remove if !self.details => {
+                self.open_details(|row| matches!(row, Selected::Allowed(_)))
+            }
+            Intent::Back => {
+                self.details = false;
+                self.redraw()?;
+                Ok(Action::None)
+            }
             other => Ok(self.resolve(other)),
         }
     }
@@ -194,6 +216,19 @@ where
         Ok(Action::None)
     }
 
+    /// Opens the details of the selected row when there is one and `wanted` accepts it.
+    fn open_details(&mut self, wanted: impl Fn(Selected) -> bool) -> Result<Action> {
+        let row = self
+            .state
+            .as_ref()
+            .and_then(|state| selected(state, self.selection?));
+        if row.is_some_and(wanted) {
+            self.details = true;
+            self.redraw()?;
+        }
+        Ok(Action::None)
+    }
+
     fn resolve(&self, intent: Intent) -> Action {
         let Some(state) = &self.state else {
             return Action::None;
@@ -203,7 +238,9 @@ where
             .selection
             .and_then(|selection| selected(state, selection));
         match intent {
-            Intent::Nothing | Intent::Up | Intent::Down => Action::None,
+            Intent::Nothing | Intent::Up | Intent::Down | Intent::Details | Intent::Back => {
+                Action::None
+            }
             Intent::Quit => Action::Quit,
             Intent::Recheck => Action::Recheck,
             Intent::OpenFix => self

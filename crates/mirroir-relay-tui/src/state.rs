@@ -200,6 +200,8 @@ pub struct Pending {
     pub age_s: u64,
     /// The code the person types on the client's page.
     pub code: String,
+    /// The address the request came from.
+    pub address: String,
 }
 
 /// A client already allowed.
@@ -214,6 +216,12 @@ pub struct Allowed {
     pub host: String,
     /// When it was allowed, already formatted ("Dec 16").
     pub since: String,
+    /// When it was allowed, to the minute, already formatted ("Dec 16, 16:07").
+    pub created: String,
+    /// When it last renewed its access, already formatted.
+    pub renewed: String,
+    /// When its access ends, already formatted.
+    pub ends: String,
 }
 
 /// Whether a message reports a failure.

@@ -109,13 +109,17 @@ fn drive(backend: CrosstermBackend<Stdout>, start: usize) -> Result<()> {
                     status = help(screen_at(position));
                     continue;
                 }
-                KeyCode::Char('q') | KeyCode::Esc => return Ok(()),
+                KeyCode::Char('q') => return Ok(()),
                 KeyCode::Char('c') if key.modifiers.contains(KeyModifiers::CONTROL) => {
                     return Ok(());
                 }
                 _ => {}
             }
             let action = session.handle_event(&event)?;
+            // Esc on a panel row's details only goes back; the session tells the two apart.
+            if action == Action::Quit {
+                return Ok(());
+            }
             status = describe(key, action);
         } else {
             session.handle_event(&event)?;

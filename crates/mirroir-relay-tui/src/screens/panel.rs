@@ -80,6 +80,17 @@ pub enum RowKey {
     },
 }
 
+impl RowKey {
+    /// Whether a snapshot still has this row, wherever it is.
+    #[must_use]
+    pub fn is_in(&self, state: &State) -> bool {
+        match self {
+            Self::Pending(code) => state.pending.iter().any(|request| &request.code == code),
+            Self::Allowed { id, .. } => state.allowed.iter().any(|client| &client.id == id),
+        }
+    }
+}
+
 /// The key of the row a selection points at.
 #[must_use]
 pub fn row_key(state: &State, selection: usize) -> Option<RowKey> {
@@ -319,7 +330,8 @@ fn listening_line(panel: &Panel, theme: Theme) -> Line<'static> {
     ])
 }
 
-/// The keys: select, refuse and remove when there are rows for them, copy the address, quit.
+/// The keys: select, details and refuse when there are rows for them, copy the address, quit. `d`
+/// also opens a client's details, which name it.
 #[must_use]
 pub fn keys(view: &View) -> Vec<KeyHint> {
     let state = view.state;
@@ -327,11 +339,11 @@ pub fn keys(view: &View) -> Vec<KeyHint> {
     if row_count(state) > 1 {
         keys.push(KeyHint::new("updown", "select", "select"));
     }
+    if row_count(state) > 0 {
+        keys.push(KeyHint::new("enter", "details", "open"));
+    }
     if !state.pending.is_empty() {
         keys.push(KeyHint::new("x", "refuse", "refuse"));
-    }
-    if !state.allowed.is_empty() {
-        keys.push(KeyHint::new("d", "remove access", "remove"));
     }
     if state.mcp_url.is_some() {
         keys.push(KeyHint::new("c", "copy address", "copy"));

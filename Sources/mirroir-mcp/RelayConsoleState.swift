@@ -28,6 +28,7 @@ enum RelayConsoleState {
     static let secondsPerDay: TimeInterval = 86_400
     /// How a grant's start is shown under Allowed.
     static let sinceFormat = "MMM d"
+    static let momentFormat = "MMM d, HH:mm"
 
     /// The rail with `screen`'s step current. Confirm is part of Pair; the panel has no rail.
     static func rail(current screen: Snapshot.Screen) -> [Snapshot.RailStep] {
@@ -136,7 +137,7 @@ enum RelayConsoleState {
     static func pending(_ summaries: [ApprovalSummary]) -> [Snapshot.Pending] {
         summaries.map {
             Snapshot.Pending(client: $0.clientName, host: $0.redirectHost, ageS: UInt64(max(0, $0.ageSeconds)),
-                             code: $0.code)
+                             code: $0.code, address: $0.address)
         }
     }
 
@@ -146,17 +147,26 @@ enum RelayConsoleState {
     static func allowed(grants: [OAuthGrant], clients: [OAuthClient], timeZone: TimeZone = .current)
         -> [Snapshot.Allowed] {
         let byID = Dictionary(clients.map { ($0.clientID, $0) }, uniquingKeysWith: { first, _ in first })
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = timeZone
-        formatter.dateFormat = sinceFormat
+        let day = formatter(sinceFormat, timeZone)
+        let moment = formatter(momentFormat, timeZone)
         return grants.sorted { ($0.createdAt, $0.grantID) < ($1.createdAt, $1.grantID) }.compactMap { grant in
             guard let client = byID[grant.clientID], client.registration != .builtIn else { return nil }
             let host = client.redirectURIs.lazy.compactMap { URL(string: $0)?.host }.first ?? ""
             let name = TerminalText.clean(client.name, max: TimingConstants.oauthApprovalMaxFieldCharacters)
             return Snapshot.Allowed(id: grant.grantID, client: name, host: host,
-                                    since: formatter.string(from: grant.createdAt))
+                                    since: day.string(from: grant.createdAt),
+                                    created: moment.string(from: grant.createdAt),
+                                    renewed: moment.string(from: grant.lastUsedAt),
+                                    ends: moment.string(from: grant.endsAt))
         }
+    }
+
+    private static func formatter(_ format: String, _ timeZone: TimeZone) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = timeZone
+        formatter.dateFormat = format
+        return formatter
     }
 
     private static func days(until date: Date, now: Date) -> Int {

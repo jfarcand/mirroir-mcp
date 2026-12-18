@@ -21,6 +21,7 @@
 pub mod checks;
 pub mod confirm;
 pub mod connect;
+pub mod details;
 pub mod pair;
 pub mod panel;
 pub mod rail;
@@ -58,6 +59,8 @@ pub struct View<'a> {
     /// The selected row of the screen's list (checks with a fix, or the panel's rows); `None`
     /// when no row is selected.
     pub selection: Option<usize>,
+    /// Whether the panel shows the selected row's details instead of its lists.
+    pub details: bool,
     /// Seconds since the Unix epoch, for countdowns.
     pub now: u64,
 }
@@ -236,6 +239,7 @@ fn screen_body(view: &View, width: u16) -> Body {
         Screen::Terms => terms::body(view),
         Screen::Start => start::body(view, width),
         Screen::Connect => connect::body(view, width),
+        Screen::Panel if view.details => details::body(view, width),
         Screen::Panel => panel::body(view, width),
     }
 }
@@ -268,6 +272,7 @@ fn key_hints(view: &View) -> Vec<KeyHint> {
             KeyHint::new("c", "copy the address", "copy"),
             KeyHint::new("esc", "quit", "quit"),
         ],
+        Screen::Panel if view.details => details::keys(view),
         Screen::Panel => panel::keys(view),
     }
 }

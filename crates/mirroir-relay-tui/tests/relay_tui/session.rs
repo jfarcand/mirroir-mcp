@@ -16,6 +16,7 @@
 // ABOUTME: Session tests: selection moves and clamps, screens reset it, keys resolve to rows of the last state.
 // ABOUTME: Also resize, the copy targets and the too-small screen, where only quitting works.
 
+use std::error::Error;
 use std::io;
 
 use mirroir_relay_tui::app::draw_into;
@@ -34,14 +35,14 @@ use crate::common::{TRUECOLOR, TestResult, clock, drawn, key, press, screen_text
 fn refuse_and_remove_act_on_the_selected_row_only() -> TestResult {
     let mut session = drawn(samples::sample(Screen::Panel, NOW), 80, 24, TRUECOLOR)?;
     assert_eq!(session.handle_key(key('x'))?, Action::Refuse(0));
-    assert_eq!(session.handle_key(key('d'))?, Action::None);
+    assert_eq!(remove_selected(&mut session)?, Action::None);
     assert_eq!(session.handle_key(press(KeyCode::Down))?, Action::None);
     assert_eq!(session.handle_key(key('x'))?, Action::Refuse(1));
     session.handle_key(press(KeyCode::Down))?;
     assert_eq!(session.handle_key(key('x'))?, Action::None);
-    assert_eq!(session.handle_key(key('d'))?, Action::Remove(0));
+    assert_eq!(remove_selected(&mut session)?, Action::Remove(0));
     session.handle_key(press(KeyCode::Down))?;
-    assert_eq!(session.handle_key(key('d'))?, Action::Remove(1));
+    assert_eq!(remove_selected(&mut session)?, Action::Remove(1));
     Ok(())
 }
 
@@ -202,6 +203,72 @@ fn a_copy_on_this_mac_goes_to_swift_and_writes_nothing() -> TestResult {
     Ok(())
 }
 
+/// What `d` then `d` on its details returns for the selected row, back on the panel after.
+fn remove_selected(session: &mut Session<TestBackend>) -> Result<Action, Box<dyn Error>> {
+    assert_eq!(session.handle_key(key('d'))?, Action::None);
+    let action = session.handle_key(key('d'))?;
+    session.handle_key(press(KeyCode::Esc))?;
+    Ok(action)
+}
+
+#[test]
+fn enter_opens_the_details_and_esc_goes_back() -> TestResult {
+    let mut session = drawn(samples::sample(Screen::Panel, NOW), 80, 24, TRUECOLOR)?;
+    assert_eq!(session.handle_key(press(KeyCode::Enter))?, Action::None);
+    let request = screen_text(&session);
+    for wanted in [
+        "203.0.113.7",
+        "claude.ai",
+        "K7QF-3WNA",
+        "x refuse   esc back",
+    ] {
+        assert!(request.contains(wanted), "{wanted}:\n{request}");
+    }
+    assert_eq!(session.handle_key(press(KeyCode::Down))?, Action::None);
+    assert_eq!(session.handle_key(key('x'))?, Action::Refuse(0));
+    assert_eq!(session.handle_key(press(KeyCode::Esc))?, Action::None);
+    assert!(screen_text(&session).contains("Asking for access"));
+    assert_eq!(session.handle_key(press(KeyCode::Esc))?, Action::Quit);
+    Ok(())
+}
+
+#[test]
+fn access_is_removed_only_from_the_details() -> TestResult {
+    let mut state = samples::sample(Screen::Panel, NOW);
+    state.pending.clear();
+    let mut session = drawn(state.clone(), 80, 24, TRUECOLOR)?;
+    assert_eq!(session.handle_key(key('d'))?, Action::None);
+    let text = screen_text(&session);
+    for wanted in [
+        "Dec 16, 16:07",
+        "Dec 18, 11:42",
+        "Jan 15, 16:07",
+        "d remove access   esc back",
+    ] {
+        assert!(text.contains(wanted), "{wanted}:\n{text}");
+    }
+    session.draw(state)?;
+    assert_eq!(session.handle_key(key('d'))?, Action::Remove(0));
+    Ok(())
+}
+
+#[test]
+fn details_close_when_their_client_is_gone() -> TestResult {
+    let mut state = samples::sample(Screen::Panel, NOW);
+    state.pending.clear();
+    let mut session = drawn(state.clone(), 80, 24, TRUECOLOR)?;
+    session.handle_key(press(KeyCode::Enter))?;
+    state.allowed.remove(0);
+    session.draw(state)?;
+    assert!(screen_text(&session).contains("Asking for access"));
+    assert_eq!(
+        session.handle_key(key('d'))?,
+        Action::None,
+        "another client is selected now"
+    );
+    Ok(())
+}
+
 /// The panel sample with `codes` as its requests, each named after its code.
 fn panel_with_requests(codes: &[&str]) -> State {
     let mut state = samples::sample(Screen::Panel, NOW);
@@ -212,6 +279,7 @@ fn panel_with_requests(codes: &[&str]) -> State {
             host: "example.com".to_owned(),
             age_s: 1,
             code: (*code).to_owned(),
+            address: "203.0.113.7".to_owned(),
         })
         .collect();
     state
@@ -232,11 +300,11 @@ fn the_selection_follows_its_allowed_client_when_the_list_changes() -> TestResul
     for _ in 0..3 {
         session.handle_key(press(KeyCode::Down))?;
     }
-    assert_eq!(session.handle_key(key('d'))?, Action::Remove(1));
+    assert_eq!(remove_selected(&mut session)?, Action::Remove(1));
     let mut reordered = samples::sample(Screen::Panel, NOW);
     reordered.allowed.reverse();
     session.draw(reordered)?;
-    assert_eq!(session.handle_key(key('d'))?, Action::Remove(0));
+    assert_eq!(remove_selected(&mut session)?, Action::Remove(0));
     Ok(())
 }
 
@@ -253,7 +321,7 @@ fn the_selection_stays_on_the_second_of_two_clients_that_read_the_same() -> Test
     let mut session = drawn(state.clone(), 80, 24, TRUECOLOR)?;
     session.handle_key(press(KeyCode::Down))?;
     session.draw(state)?;
-    assert_eq!(session.handle_key(key('d'))?, Action::Remove(1));
+    assert_eq!(remove_selected(&mut session)?, Action::Remove(1));
     Ok(())
 }
 
@@ -263,12 +331,12 @@ fn a_vanished_client_goes_to_its_nearest_when_the_requests_change_too() -> TestR
     for _ in 0..2 {
         session.handle_key(press(KeyCode::Down))?;
     }
-    assert_eq!(session.handle_key(key('d'))?, Action::Remove(0));
+    assert_eq!(remove_selected(&mut session)?, Action::Remove(0));
     let mut next = samples::sample(Screen::Panel, NOW);
     next.pending.clear();
     next.allowed.remove(0);
     session.draw(next)?;
-    assert_eq!(session.handle_key(key('d'))?, Action::Remove(0));
+    assert_eq!(remove_selected(&mut session)?, Action::Remove(0));
     Ok(())
 }
 
@@ -277,7 +345,7 @@ fn a_vanished_request_clamps_within_the_requests() -> TestResult {
     let mut session = drawn(panel_with_requests(&["AAAA", "BBBB"]), 80, 24, TRUECOLOR)?;
     session.handle_key(press(KeyCode::Down))?;
     session.draw(panel_with_requests(&["AAAA"]))?;
-    assert_eq!(session.handle_key(key('d'))?, Action::None);
+    assert_eq!(remove_selected(&mut session)?, Action::None);
     assert_eq!(session.handle_key(key('x'))?, Action::Refuse(0));
     Ok(())
 }
@@ -286,14 +354,14 @@ fn a_vanished_request_clamps_within_the_requests() -> TestResult {
 fn the_last_request_vanishing_selects_no_allowed_client() -> TestResult {
     let mut session = drawn(panel_with_requests(&["AAAA"]), 80, 24, TRUECOLOR)?;
     session.draw(panel_with_requests(&[]))?;
-    assert_eq!(session.handle_key(key('d'))?, Action::None);
+    assert_eq!(remove_selected(&mut session)?, Action::None);
     assert!(
         !screen_text(&session).contains('▶'),
         "{}",
         screen_text(&session)
     );
     session.handle_key(press(KeyCode::Down))?;
-    assert_eq!(session.handle_key(key('d'))?, Action::Remove(0));
+    assert_eq!(remove_selected(&mut session)?, Action::Remove(0));
     Ok(())
 }
 

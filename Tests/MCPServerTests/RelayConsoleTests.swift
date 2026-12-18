@@ -76,7 +76,8 @@ final class RelayConsoleTests: XCTestCase {
 
         let panel = try XCTUnwrap(drawn.last { $0.screen == .panel })
         XCTAssertEqual(panel.rail, [])
-        XCTAssertEqual(panel.pending, [.init(client: "Claude", host: "claude.ai", ageS: 3, code: "K7QF-3WNA")])
+        XCTAssertEqual(panel.pending, [.init(client: "Claude", host: "claude.ai", ageS: 3, code: "K7QF-3WNA",
+                                       address: "203.0.113.7")])
         XCTAssertEqual(panel.panel?.listening, .on)
         XCTAssertEqual(channel.sent.first, .wait)
 
@@ -187,7 +188,8 @@ final class RelayConsoleTests: XCTestCase {
         let harness = enrolledHarness(ScriptedApprovalOpener([]))
         harness.set {
             $0.agentInstalled = false
-            $0.allowedRows = [.init(id: "grant-claude", client: "Claude", host: "claude.ai", since: "Dec 3")]
+            $0.allowedRows = [.init(id: "grant-claude", client: "Claude", host: "claude.ai", since: "Dec 3",
+                             created: "Dec 3", renewed: "Dec 3", ends: "Dec 3")]
         }
         let display = ScriptedConsoleDisplay([
             .when({ $0.screen == .terms && $0.terms != nil }, .acceptTerms),
@@ -205,8 +207,10 @@ final class RelayConsoleTests: XCTestCase {
         let harness = enrolledHarness(ScriptedApprovalOpener([channel]))
         harness.set {
             $0.allowedRows = [
-                .init(id: "grant-claude", client: "Claude", host: "claude.ai", since: "Dec 3"),
-                .init(id: "grant-chatgpt", client: "ChatGPT", host: "chatgpt.com", since: "Dec 16"),
+                .init(id: "grant-claude", client: "Claude", host: "claude.ai", since: "Dec 3",
+                             created: "Dec 3", renewed: "Dec 3", ends: "Dec 3"),
+                .init(id: "grant-chatgpt", client: "ChatGPT", host: "chatgpt.com", since: "Dec 16",
+                             created: "Dec 16", renewed: "Dec 16", ends: "Dec 16"),
             ]
         }
         let display = ScriptedConsoleDisplay([

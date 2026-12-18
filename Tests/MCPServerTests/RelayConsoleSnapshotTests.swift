@@ -73,8 +73,10 @@ final class RelayConsoleSnapshotTests: XCTestCase {
         snapshot.start = .init(agent: row, tunnel: row, certificate: row)
         snapshot.mcpURL = "https://h.relay.mirroir.dev/mcp"
         snapshot.panel = .init(phone: row, relay: row, certificate: row, listening: .noServe)
-        snapshot.pending = [.init(client: "Claude", host: "claude.ai", ageS: 2, code: "K7QF-3WNA")]
-        snapshot.allowed = [.init(id: "g1", client: "Claude", host: "claude.ai", since: "Dec 3")]
+        snapshot.pending = [.init(client: "Claude", host: "claude.ai", ageS: 2, code: "K7QF-3WNA",
+                                       address: "203.0.113.7")]
+        snapshot.allowed = [.init(id: "g1", client: "Claude", host: "claude.ai", since: "Dec 3",
+                             created: "Dec 3", renewed: "Dec 3", ends: "Dec 3")]
         snapshot.message = .init(kind: .error, text: "failed")
         return snapshot
     }

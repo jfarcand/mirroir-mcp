@@ -118,12 +118,18 @@ pub fn sample(screen: Screen, now: u64) -> State {
                     client: "ChatGPT".to_owned(),
                     host: "chatgpt.com".to_owned(),
                     since: "Dec 16".to_owned(),
+                    created: "Dec 16, 16:07".to_owned(),
+                    renewed: "Dec 18, 11:42".to_owned(),
+                    ends: "Jan 15, 16:07".to_owned(),
                 },
                 Allowed {
                     id: "grant-claude".to_owned(),
                     client: "Claude".to_owned(),
                     host: "claude.ai".to_owned(),
                     since: "Dec 3".to_owned(),
+                    created: "Dec 3, 10:30".to_owned(),
+                    renewed: "Dec 18, 09:15".to_owned(),
+                    ends: "Jan 2, 10:30".to_owned(),
                 },
             ];
         }
@@ -155,12 +161,14 @@ pub fn pending() -> Vec<Pending> {
             host: "claude.ai".to_owned(),
             age_s: 2,
             code: CLAUDE_CODE.to_owned(),
+            address: "203.0.113.7".to_owned(),
         },
         Pending {
             client: "ChatGPT".to_owned(),
             host: "chatgpt.com".to_owned(),
             age_s: 74,
             code: CHATGPT_CODE.to_owned(),
+            address: "203.0.113.7".to_owned(),
         },
     ]
 }

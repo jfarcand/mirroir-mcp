@@ -35,8 +35,8 @@ const FULL: &str = r#"{
   "mcp_url": "https://x.relay.mirroir.dev/mcp",
   "panel": {"phone": {"status": "ok", "detail": "connected"}, "relay": {"status": "ok", "detail": "online"},
             "certificate": {"status": "fail", "detail": "expired"}, "listening": "no_serve"},
-  "pending": [{"client": "Claude", "host": "claude.ai", "age_s": 2, "code": "K7QF-3WNA"}],
-  "allowed": [{"id": "g1", "client": "ChatGPT", "host": "chatgpt.com", "since": "Dec 16"}],
+  "pending": [{"client": "Claude", "host": "claude.ai", "age_s": 2, "code": "K7QF-3WNA", "address": "203.0.113.7"}],
+  "allowed": [{"id": "g1", "client": "ChatGPT", "host": "chatgpt.com", "since": "Dec 16", "created": "Dec 16, 16:07", "renewed": "Dec 18, 11:42", "ends": "Jan 15, 16:07"}],
   "message": {"kind": "info", "text": "Copied"}
 }"#;
 
@@ -91,7 +91,7 @@ fn unknown_fields_are_refused_at_every_level() {
     for json in [
         r#"{"screen": "panel", "token": "secret"}"#,
         r#"{"screen": "pair", "pair": {"uri": "u", "code": "c", "expires_at": 1, "fingerprint": "f", "device_code": "d"}}"#,
-        r#"{"screen": "panel", "pending": [{"client": "c", "host": "h", "age_s": 1, "code": "k", "id": "g"}]}"#,
+        r#"{"screen": "panel", "pending": [{"client": "c", "host": "h", "age_s": 1, "code": "k", "address": "a", "id": "g"}]}"#,
         r#"{"screen": "start", "start": {"agent": {"status": "ok", "detail": "d", "x": 1}, "tunnel": {"status": "ok", "detail": "d"}, "certificate": {"status": "ok", "detail": "d"}}}"#,
         r#"{"screen": "checks", "rail": [{"label": "l", "status": "done", "extra": true}]}"#,
         r#"{"screen": "panel", "message": {"kind": "info", "text": "t", "level": 2}}"#,
@@ -109,7 +109,7 @@ fn unknown_values_and_bad_shapes_are_refused() {
         r#"{"screen": "settings"}"#,
         r#"{"screen": "panel", "panel": {"phone": {"status": "ok", "detail": "d"}, "relay": {"status": "ok", "detail": "d"}, "certificate": {"status": "ok", "detail": "d"}, "listening": "off"}}"#,
         r#"{"screen": "checks", "checks": [{"name": "n", "status": "passed", "detail": "d"}]}"#,
-        r#"{"screen": "panel", "pending": [{"client": "c", "host": "h", "age_s": -1, "code": "k"}]}"#,
+        r#"{"screen": "panel", "pending": [{"client": "c", "host": "h", "age_s": -1, "code": "k", "address": "a"}]}"#,
     ] {
         assert!(refused(json), "{json}");
     }

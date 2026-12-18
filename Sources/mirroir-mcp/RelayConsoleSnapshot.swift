@@ -131,9 +131,11 @@ struct RelayConsoleSnapshot: Codable, Equatable, Sendable {
         let ageS: UInt64
         /// The code the person types on the client's page, as `ApprovalCode.display` groups it.
         let code: String
+        /// The address the request came from.
+        let address: String
 
         enum CodingKeys: String, CodingKey {
-            case client, host, code
+            case client, host, code, address
             case ageS = "age_s"
         }
     }
@@ -145,6 +147,11 @@ struct RelayConsoleSnapshot: Codable, Equatable, Sendable {
         let host: String
         /// Already formatted ("Dec 16").
         let since: String
+        /// When it was allowed, when it last renewed its access and when its access ends,
+        /// already formatted ("Dec 16, 16:07").
+        let created: String
+        let renewed: String
+        let ends: String
     }
 
     struct Message: Codable, Equatable, Sendable {

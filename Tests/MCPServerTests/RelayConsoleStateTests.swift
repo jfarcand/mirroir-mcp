@@ -95,8 +95,10 @@ final class RelayConsoleStateTests: XCTestCase {
             try ConsoleHarness.request("Claude", code: "K7QF-3WNA", redirect: "https://claude.ai/cb"),
             try ConsoleHarness.request("ChatGPT", code: "P2XM-8RDC", redirect: "https://chatgpt.com/cb"),
         ])
-        XCTAssertEqual(rows, [.init(client: "Claude", host: "claude.ai", ageS: 3, code: "K7QF-3WNA"),
-                              .init(client: "ChatGPT", host: "chatgpt.com", ageS: 3, code: "P2XM-8RDC")])
+        XCTAssertEqual(rows, [.init(client: "Claude", host: "claude.ai", ageS: 3, code: "K7QF-3WNA",
+                                    address: "203.0.113.7"),
+                              .init(client: "ChatGPT", host: "chatgpt.com", ageS: 3, code: "P2XM-8RDC",
+                                    address: "203.0.113.7")])
     }
 
     func testGrantsAreJoinedWithTheirClientsOldestFirstWithoutBuiltInClients() {
@@ -109,8 +111,8 @@ final class RelayConsoleStateTests: XCTestCase {
             let created = now.addingTimeInterval(-86_400 * daysAgo)
             return OAuthGrant(grantID: id, clientID: client, scope: ["mcp"], resource: "https://h/mcp",
                               createdAt: created, familyExpiresAt: now.addingTimeInterval(86_400),
-                              refreshHash: "r", refreshExpiresAt: now.addingTimeInterval(86_400),
-                              retiredRefreshHashes: [], lastUsedAt: created)
+                              refreshHash: "r", refreshExpiresAt: now.addingTimeInterval(43_200),
+                              retiredRefreshHashes: [], lastUsedAt: created.addingTimeInterval(86_400))
         }
         let clients = [client("c1", "Claude", .dynamic, redirect: "https://claude.ai/api/callback"),
                        client("c2", "ChatGPT", .metadataDocument, redirect: "https://chatgpt.com/cb"),
@@ -119,8 +121,10 @@ final class RelayConsoleStateTests: XCTestCase {
                       grant("g3", client: "viewer", daysAgo: 1), grant("g4", client: "gone", daysAgo: 1)]
         let utc = TimeZone(identifier: "UTC") ?? .current
         XCTAssertEqual(RelayConsoleState.allowed(grants: grants, clients: clients, timeZone: utc), [
-            .init(id: "g1", client: "Claude", host: "claude.ai", since: "Dec 3"),
-            .init(id: "g2", client: "ChatGPT", host: "chatgpt.com", since: "Dec 16"),
+            .init(id: "g1", client: "Claude", host: "claude.ai", since: "Dec 3",
+                  created: "Dec 3, 12:00", renewed: "Dec 4, 12:00", ends: "Dec 19, 00:00"),
+            .init(id: "g2", client: "ChatGPT", host: "chatgpt.com", since: "Dec 16",
+                  created: "Dec 16, 12:00", renewed: "Dec 17, 12:00", ends: "Dec 19, 00:00"),
         ])
     }
 }
