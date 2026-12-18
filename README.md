@@ -89,7 +89,7 @@ MCP client ──TLS──▶ relay.mirroir.dev ══ outbound tunnel ══▶
 
 What you can do with it:
 
-- **Drive the iPhone from claude.ai:** add the custom connector `https://<assigned hostname>/mcp`, then type the code `mirroir-mcp auth approve` shows on the Mac.
+- **Drive the iPhone from claude.ai, ChatGPT or any MCP client:** add `https://<assigned hostname>/mcp` as a remote MCP server (Streamable HTTP, OAuth 2.1; a custom connector in claude.ai and ChatGPT), then type the code `mirroir-mcp auth approve` shows on the Mac.
 - **Call the phone from a CI job:** `mirroir-mcp auth client add ci` prints a `client_id` and `client_secret`; the job gets a one-hour token from `/oauth/token` with `grant_type=client_credentials` and calls tools such as `run_steps` on `/mcp`.
 - **Use it from another Mac's mirroir-mcp:** a `mirroir-remote` target with `client_id_env` and `client_secret_env` in `targets.json`, then `switch_target`. `mirroir test` and compiled replay still run on the Mac that holds the phone.
 - **Share it with a teammate or another machine:** approve its client with `mirroir-mcp auth approve`; list with `auth list`, withdraw with `auth revoke <grant-id>` or `auth client remove <id>` (effective within a second). `permissions.json` applies to every client.
