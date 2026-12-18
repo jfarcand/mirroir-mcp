@@ -94,6 +94,28 @@ final class ApprovalDeskTests: XCTestCase {
         XCTAssertEqual(harness.triesLeft(handle), maxTries, "the request still waits")
     }
 
+    func testRefusingOneCodeRefusesThatRequestAloneAndTheWaitGoesOn() throws {
+        harness.bytes.script(["WDJBMJKL", "XRTKLMNP"])
+        let waiter = try harness.enter()
+        let refused = try harness.open(from: "198.51.100.1")
+        let kept = try harness.open(from: "198.51.100.2")
+        XCTAssertTrue(desk.owner.refuse(code: "WDJB-MJKL", as: waiter))
+        guard case .refused = desk.browser.outcome(handle: refused) else { return XCTFail("not refused") }
+        XCTAssertEqual(desk.owner.pending().count, 1, "the other request still waits")
+        XCTAssertEqual(desk.browser.submit(handle: kept, typed: try harness.code(of: kept)), .answered,
+                       "the wait went on, so the other code still approves")
+    }
+
+    func testRefusingACodeNoRequestShowsChangesNothing() throws {
+        let stale = try harness.enter()
+        desk.owner.leave(stale)
+        let waiter = try harness.enter()
+        let handle = try harness.open()
+        XCTAssertFalse(desk.owner.refuse(code: "AAAA-AAAA", as: waiter))
+        XCTAssertFalse(desk.owner.refuse(code: try harness.code(of: handle), as: stale), "only the owner who waits refuses")
+        XCTAssertEqual(desk.owner.pending().count, 1)
+    }
+
     func testTheWaitEndsByItselfAfterItsTime() throws {
         _ = try harness.enter()
         harness.clock.advance(TimeInterval(TimingConstants.oauthApprovalWaitSeconds) - 1)

@@ -61,6 +61,9 @@ enum ApprovalRequest: Codable, Equatable, Sendable {
     case wait
     /// Refuse every waiting request.
     case refuseAll
+    /// Refuse the one waiting request that shows `code`; the wait goes on.
+    /// The list pushed after it is the answer.
+    case refuse(code: String)
 }
 
 /// What serve sends to `auth approve`.

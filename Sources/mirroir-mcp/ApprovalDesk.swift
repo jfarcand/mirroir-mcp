@@ -83,6 +83,10 @@ final class ApprovalDesk: @unchecked Sendable {
         /// Refuse every waiting request. `.refused`, or `.timeLimit` when `waiter`'s wait is over.
         func refuseAll(as waiter: WaiterID) -> ApprovalReply { desk.refuseAll(as: waiter) }
 
+        /// Refuse the one waiting request that shows `code`, and keep waiting.
+        /// False when `waiter`'s wait is over or no waiting request shows that code.
+        func refuse(code: String, as waiter: WaiterID) -> Bool { desk.refuse(code: code, as: waiter) }
+
         /// Run `hook` each time the waiting requests change, and when a page
         /// approves its request. One hook: a new one replaces the last.
         func onChange(_ hook: @escaping @Sendable (Change) -> Void) { desk.setHook(hook) }
@@ -290,6 +294,20 @@ final class ApprovalDesk: @unchecked Sendable {
             let count = pending.count
             endWait(&effects, at: current, refusing: true, why: "\(count) waiting requests refused")
             return .refused(count: count)
+        }
+    }
+
+    private func refuse(code: String, as id: WaiterID) -> Bool {
+        transact { current, effects in
+            guard waiter?.id == id,
+                  let shown = ApprovalCode.normalized(code, length: TimingConstants.oauthApprovalCodeLength),
+                  let index = pending.firstIndex(where: { Self.same($0.code, shown) }) else {
+                return false
+            }
+            record(pending.remove(at: index), approved: false, at: current)
+            effects.changed = true
+            effects.lines.append("approval: one waiting request refused")
+            return true
         }
     }
 

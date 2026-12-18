@@ -269,6 +269,23 @@ final class ApprovalSocketTests: XCTestCase {
         guard case .refused = harness.desk.browser.outcome(handle: handle) else { return XCTFail("not refused") }
     }
 
+    func testRefusingOneCodePushesTheListWithoutItAndNoStillAnswers() throws {
+        try start()
+        let channel = try waitingChannel()
+        harness.bytes.script(["WDJBMJKL", "XRTKLMNP"])
+        let refused = try harness.open(from: "198.51.100.1")
+        XCTAssertEqual(try channel.receive(), .pending(harness.desk.owner.pending()))
+        let kept = try harness.open(from: "198.51.100.2")
+        XCTAssertEqual(try channel.receive(), .pending(harness.desk.owner.pending()))
+        try channel.send(.refuse(code: try harness.code(of: refused)))
+        guard case .pending(let listed) = try channel.receive() else { return XCTFail("no list after the refusal") }
+        XCTAssertEqual(listed.map(\.code), [try harness.code(of: kept)])
+        guard case .refused = harness.desk.browser.outcome(handle: refused) else { return XCTFail("not refused") }
+        try channel.send(.refuseAll)
+        XCTAssertEqual(try channel.receive(), .refused(count: 1))
+        XCTAssertNil(try channel.receive())
+    }
+
     func testAnApprovalJustBeforeNoIsToldAndNoIsNotAnswered() throws {
         try start()
         let channel = try waitingChannel()
