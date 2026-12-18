@@ -127,15 +127,18 @@ struct LiveMirroringProbe: MirroringSystemProbing {
     }
 
     func frameIsBlank(windowID: CGWindowID) -> Bool {
+        // The capture's provider is made for this one call and keeps nothing
+        // between captures, so the window frame it would compare is not needed.
         guard windowID != 0,
-              case .captured(let data) = ScreenCaptureKitShot.capture(windowID: windowID)
+              case .captured(let data) = ScreenCaptureKitShot.capture(windowID: windowID, windowFrame: .zero)
         else { return true }
         return BlankFrameDetector.isBlank(pngData: data)
     }
 
     func frameText(window: WindowInfo) -> [TapPoint]? {
         guard window.windowID != 0,
-              case .captured(let data) = ScreenCaptureKitShot.capture(windowID: window.windowID),
+              case .captured(let data) = ScreenCaptureKitShot.capture(
+                windowID: window.windowID, windowFrame: CGRect(origin: window.position, size: window.size)),
               let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
         if BlankFrameDetector.isBlank(image) { return [] }

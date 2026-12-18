@@ -28,12 +28,16 @@ enum DoctorCaptureCheck {
     static let name = "Screen read"
 
     /// Capture the mirror and OCR it, read-only: nothing is tapped or typed.
-    static func run(grantee: HostApp.Grantee?) -> DoctorCheck {
+    /// A frame that reads also gets the framing check (`DoctorFramingCheck`).
+    static func run(grantee: HostApp.Grantee?) -> [DoctorCheck] {
         let target = IPhoneMirroringTarget.build(config: nil, launchPolicy: nil)
         let size = target.bridge.getWindowInfo()?.size
         let result = target.ocrDescriber.describe(settleTimeoutUs: 0)
-        return verdict(result, windowSize: size, grantee: grantee,
-                       miss: result == nil ? CaptureStats.shared.lastMiss() : nil)
+        let read = verdict(result, windowSize: size, grantee: grantee,
+                           miss: result == nil ? CaptureStats.shared.lastMiss() : nil)
+        guard read.status == .passed, let result,
+              let framing = DoctorFramingCheck.run(frameBase64: result.screenshotBase64) else { return [read] }
+        return [read, framing]
     }
 
     /// The check for what one describe of the mirror returned.

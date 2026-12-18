@@ -87,16 +87,17 @@ enum ScreenCaptureKitShot {
     /// shareable, or a provider that never answered, is not.
     static func capture(
         windowID: CGWindowID,
+        windowFrame: CGRect,
         provider: any WindowImageProviding = ScreenCaptureKitProvider(),
         timeout: DispatchTimeInterval = timeout,
         attempts: Int = briefFailureAttempts,
         retryDelay: TimeInterval = briefFailureDelay
     ) -> WindowShotOutcome {
-        var outcome = attempt(windowID: windowID, provider: provider, timeout: timeout)
+        var outcome = attempt(windowID: windowID, windowFrame: windowFrame, provider: provider, timeout: timeout)
         var remaining = attempts - 1
         while remaining > 0, case .unavailable(let failure) = outcome, failure.isBrief {
             Thread.sleep(forTimeInterval: retryDelay)
-            outcome = attempt(windowID: windowID, provider: provider, timeout: timeout)
+            outcome = attempt(windowID: windowID, windowFrame: windowFrame, provider: provider, timeout: timeout)
             remaining -= 1
         }
         return outcome
@@ -105,13 +106,14 @@ enum ScreenCaptureKitShot {
     /// One capture request, bridged from the provider's completion.
     private static func attempt(
         windowID: CGWindowID,
+        windowFrame: CGRect,
         provider: any WindowImageProviding,
         timeout: DispatchTimeInterval
     ) -> WindowShotOutcome {
         let latch = ShotLatch()
         // The sentinel lives only in the closure's capture list: when the
         // provider releases the closure, the sentinel goes with it.
-        provider.captureWindowImage(windowID: windowID) {
+        provider.captureWindowImage(windowID: windowID, windowFrame: windowFrame) {
             [sentinel = ReplySentinel(latch: latch)] reply in
             sentinel.deliver(reply)
         }
@@ -183,35 +185,55 @@ enum ScreenCaptureKitWindow {
 }
 
 /// Production `WindowImageProviding`: ScreenCaptureKit's completion-handler API.
+///
+/// The window's lookup is kept between captures (`ScreenCaptureKitWindowCache`),
+/// which also owns the fall back to a fresh lookup when a kept one fails.
 struct ScreenCaptureKitProvider: WindowImageProviding {
 
+    private let windowCache: ScreenCaptureKitWindowCache<ScreenCaptureKitWindowLookup>
+
+    init(windowCache: ScreenCaptureKitWindowCache<ScreenCaptureKitWindowLookup> = .init()) {
+        self.windowCache = windowCache
+    }
+
     func captureWindowImage(
-        windowID: CGWindowID, reply: @escaping @Sendable (WindowImageReply) -> Void
+        windowID: CGWindowID, windowFrame: CGRect, reply: @escaping @Sendable (WindowImageReply) -> Void
     ) {
-        ScreenCaptureKitWindow.lookUp(windowID: windowID) { lookup in
-            let filter: SCContentFilter
-            let retry: DisplayRetry?
-            switch lookup {
-            case .found(let found, let window, let displays):
-                filter = found
-                retry = DisplayRetry(window: window, displays: displays)
-            case .notShareable: reply(.windowNotShareable); return
-            case .failed(let message): reply(.failed(message)); return
+        windowCache.capture(
+            windowID: windowID, windowFrame: windowFrame,
+            lookUp: { found in ScreenCaptureKitWindow.lookUp(windowID: windowID, reply: found) },
+            isFound: { if case .found = $0 { return true } else { return false } },
+            captureWith: Self.capture,
+            reply: reply)
+    }
+
+    /// Capture the window a lookup found, retrying through its display when
+    /// the single-window capture gives no image.
+    private static func capture(
+        _ lookup: ScreenCaptureKitWindowLookup, reply: @escaping @Sendable (WindowImageReply) -> Void
+    ) {
+        let filter: SCContentFilter
+        let retry: DisplayRetry?
+        switch lookup {
+        case .found(let found, let window, let displays):
+            filter = found
+            retry = DisplayRetry(window: window, displays: displays)
+        case .notShareable: reply(.windowNotShareable); return
+        case .failed(let message): reply(.failed(message)); return
+        }
+        SCScreenshotManager.captureImage(
+            contentFilter: filter, configuration: ScreenCaptureKitWindow.configuration(for: filter)
+        ) { image, error in
+            if let image, let png = Self.png(from: image) {
+                reply(.image(png))
+                return
             }
-            SCScreenshotManager.captureImage(
-                contentFilter: filter, configuration: ScreenCaptureKitWindow.configuration(for: filter)
-            ) { image, error in
-                if let image, let png = Self.png(from: image) {
-                    reply(.image(png))
-                    return
-                }
-                let windowFailure = error.map { "\($0)" } ?? "no image"
-                guard let retry else {
-                    reply(.failed("window: \(windowFailure); display: no display holds the whole window"))
-                    return
-                }
-                retry.capture(windowFailure: windowFailure, reply: reply)
+            let windowFailure = error.map { "\($0)" } ?? "no image"
+            guard let retry else {
+                reply(.failed("window: \(windowFailure); display: no display holds the whole window"))
+                return
             }
+            retry.capture(windowFailure: windowFailure, reply: reply)
         }
     }
 
