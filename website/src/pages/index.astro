@@ -228,26 +228,6 @@ const mcpbUrl = "https://github.com/jfarcand/mirroir-mcp/releases/latest/downloa
 
   <SkillBrowser />
 
-  <!-- Viewer -->
-  <section id="viewer">
-    <h2>Reach the phone without MCP</h2>
-    <div class="viewer-block">
-      <div class="viewer-copy">
-        <p>The viewer opens the same phone, live, to clients that can't use MCP, and lets you watch any run as it happens.</p>
-        <ul class="short-list">
-          <li><strong>Over VNC.</strong> A VNC client can see and drive the phone. Tested with macOS Screen Sharing.</li>
-          <li><strong>In a browser.</strong> The viewer page streams the phone and takes clicks and keys, for a browser agent such as Claude in Chrome.</li>
-          <li><strong>Same rules.</strong> Input from either becomes the same tool calls as an agent's, under the same permissions.</li>
-        </ul>
-      </div>
-      <figure class="viewer-shot">
-        <img src={`${import.meta.env.BASE_URL}viewer-clients.png`} alt="The same iPhone screen, Clock's stopwatch, open at once in macOS Screen Sharing over VNC and in the mirroir viewer page in Chrome." width="825" height="900" loading="lazy" />
-        <figcaption>Screen Sharing over VNC, left; the viewer page in Chrome, right.</figcaption>
-      </figure>
-    </div>
-    <p class="alt-install"><code>mirroir-mcp install-agent --viewer</code> &middot; <a href={`${docs}#viewer`}>How it works</a></p>
-  </section>
-
   <!-- Coming: the relay -->
   <section id="relay">
     <h2>Coming in January: your phone, from anywhere</h2>
@@ -303,6 +283,14 @@ const mcpbUrl = "https://github.com/jfarcand/mirroir-mcp/releases/latest/downloa
         <text class="relay-sealed-label" x="150" y="324" font-size="15" text-anchor="middle">Private from your client to your Mac.</text>
       </svg>
     </figure>
+    <h3>What you can do</h3>
+    <ul class="short-list">
+      <li><strong>Drive it from claude.ai.</strong> Add <code>https://&lt;your Mac&gt;/mcp</code> as a custom connector, then approve it on the Mac with <code>mirroir-mcp auth approve</code>.</li>
+      <li><strong>Call it from CI.</strong> <code>mirroir-mcp auth client add ci</code> gives the job a client ID and secret; it gets a token and calls tools such as <code>run_steps</code>.</li>
+      <li><strong>Use it from another Mac.</strong> Add it as a <code>mirroir-remote</code> target, then <code>switch_target</code>.</li>
+      <li><strong>Share it.</strong> Approve a teammate's client on the Mac; withdraw it with <code>mirroir-mcp auth revoke</code>.</li>
+      <li><strong>Watch it live.</strong> Open <code>https://&lt;your Mac&gt;/viewer/</code> in any browser and sign in.</li>
+    </ul>
     <ul class="short-list">
       <li><strong>Private by design.</strong> Your connection stays encrypted all the way to your Mac, which holds the keys and approves each client. The relay sees which Mac is online, the address of each client and when it connects, and how much passes; never what. <a href={`${import.meta.env.BASE_URL}relay/`}>How it works</a></li>
       <li><strong>Free during the beta.</strong> Invite-only, opening in January 2027.</li>
@@ -311,6 +299,26 @@ const mcpbUrl = "https://github.com/jfarcand/mirroir-mcp/releases/latest/downloa
       <a class="btn-primary" href="https://relay.mirroir.dev/" rel="noopener noreferrer">Request access</a>
     </div>
     <p class="alt-install">Sign in with GitHub or Google. We'll let you in as places open.</p>
+  </section>
+
+  <!-- Viewer -->
+  <section id="viewer">
+    <h2>Reach the phone without MCP</h2>
+    <div class="viewer-block">
+      <div class="viewer-copy">
+        <p>The viewer opens the same phone, live, to clients that can't use MCP, and lets you watch any run as it happens.</p>
+        <ul class="short-list">
+          <li><strong>Over VNC.</strong> A VNC client can see and drive the phone. Tested with macOS Screen Sharing.</li>
+          <li><strong>In a browser.</strong> The viewer page streams the phone and takes clicks and keys, for a browser agent such as Claude in Chrome.</li>
+          <li><strong>Same rules.</strong> Input from either becomes the same tool calls as an agent's, under the same permissions.</li>
+        </ul>
+      </div>
+      <figure class="viewer-shot">
+        <img src={`${import.meta.env.BASE_URL}viewer-clients.png`} alt="The same iPhone screen, Clock's stopwatch, open at once in macOS Screen Sharing over VNC and in the mirroir viewer page in Chrome." width="825" height="900" loading="lazy" />
+        <figcaption>Screen Sharing over VNC, left; the viewer page in Chrome, right.</figcaption>
+      </figure>
+    </div>
+    <p class="alt-install"><code>mirroir-mcp install-agent --viewer</code> &middot; <a href={`${docs}#viewer`}>How it works</a></p>
   </section>
 
   <!-- How it works -->
