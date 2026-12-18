@@ -48,7 +48,7 @@ private final class ScriptedProvider: WindowImageProviding, @unchecked Sendable 
     }
 
     func captureWindowImage(
-        windowID: CGWindowID, reply: @escaping @Sendable (WindowImageReply) -> Void
+        windowID: CGWindowID, windowFrame: CGRect, reply: @escaping @Sendable (WindowImageReply) -> Void
     ) {
         switch script {
         case .replyNow(let value):
@@ -90,7 +90,7 @@ private final class SequencedProvider: WindowImageProviding, @unchecked Sendable
     }
 
     func captureWindowImage(
-        windowID: CGWindowID, reply: @escaping @Sendable (WindowImageReply) -> Void
+        windowID: CGWindowID, windowFrame: CGRect, reply: @escaping @Sendable (WindowImageReply) -> Void
     ) {
         let next = lock.withLock { () -> WindowImageReply? in
             requests += 1
@@ -104,13 +104,14 @@ final class ScreenCaptureKitShotTests: XCTestCase {
 
     private let png = Data([0x89, 0x50, 0x4E, 0x47])
     private let windowID: CGWindowID = 42
+    private let windowFrame = CGRect(x: 40, y: 60, width: 326, height: 720)
 
     private func capture(
         _ provider: ScriptedProvider, timeout: DispatchTimeInterval = .seconds(5)
     ) -> (WindowShotOutcome, TimeInterval) {
         let start = Date()
         let outcome = ScreenCaptureKitShot.capture(
-            windowID: windowID, provider: provider, timeout: timeout)
+            windowID: windowID, windowFrame: windowFrame, provider: provider, timeout: timeout)
         return (outcome, Date().timeIntervalSince(start))
     }
 
@@ -148,7 +149,7 @@ final class ScreenCaptureKitShotTests: XCTestCase {
     func testBriefErrorIsTriedAgainAndCaptures() {
         let provider = SequencedProvider([.failed("-3811"), .image(png)])
         let outcome = ScreenCaptureKitShot.capture(
-            windowID: windowID, provider: provider, retryDelay: 0)
+            windowID: windowID, windowFrame: windowFrame, provider: provider, retryDelay: 0)
         guard case .captured(let data) = outcome else {
             return XCTFail("expected captured, got \(outcome)")
         }
@@ -159,7 +160,7 @@ final class ScreenCaptureKitShotTests: XCTestCase {
     func testReleasedHandlerIsTriedAgainAndCaptures() {
         let provider = SequencedProvider([nil, .image(png)])
         let outcome = ScreenCaptureKitShot.capture(
-            windowID: windowID, provider: provider, retryDelay: 0)
+            windowID: windowID, windowFrame: windowFrame, provider: provider, retryDelay: 0)
         guard case .captured = outcome else {
             return XCTFail("expected captured, got \(outcome)")
         }
@@ -169,7 +170,7 @@ final class ScreenCaptureKitShotTests: XCTestCase {
     func testBriefFailureStopsAfterItsAttempts() {
         let provider = SequencedProvider([.failed("a"), .failed("b"), .failed("c"), .image(png)])
         let outcome = ScreenCaptureKitShot.capture(
-            windowID: windowID, provider: provider, retryDelay: 0)
+            windowID: windowID, windowFrame: windowFrame, provider: provider, retryDelay: 0)
         XCTAssertEqual(failure(of: outcome), .captureError)
         XCTAssertEqual(provider.requests, ScreenCaptureKitShot.briefFailureAttempts)
     }
@@ -177,7 +178,7 @@ final class ScreenCaptureKitShotTests: XCTestCase {
     func testWindowNotShareableIsNotTriedAgain() {
         let provider = SequencedProvider([.windowNotShareable, .image(png)])
         let outcome = ScreenCaptureKitShot.capture(
-            windowID: windowID, provider: provider, retryDelay: 0)
+            windowID: windowID, windowFrame: windowFrame, provider: provider, retryDelay: 0)
         XCTAssertEqual(failure(of: outcome), .windowNotShareable)
         XCTAssertEqual(provider.requests, 1)
     }

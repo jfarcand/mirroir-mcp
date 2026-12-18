@@ -62,7 +62,8 @@ final class ScreenCapture: Sendable {
         var sckFailure = WindowShotFailure.noWindowID
         let shot: WindowShotOutcome = info.windowID == 0
             ? .unavailable(.noWindowID)
-            : ScreenCaptureKitShot.capture(windowID: info.windowID, provider: windowImages)
+            : ScreenCaptureKitShot.capture(windowID: info.windowID, windowFrame: CGRect(origin: info.position, size: info.size),
+                                         provider: windowImages)
         switch shot {
         case .captured(let data):
             stats.recordSCK()

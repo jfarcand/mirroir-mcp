@@ -57,9 +57,13 @@ enum WindowImageReply: Sendable {
 /// `reply` is called at most once. A provider that drops `reply` without
 /// calling it is a failure the caller detects the moment the closure is
 /// released, so it must not keep it alive past the request.
+///
+/// `windowFrame` is the window's frame in points as the caller last read it: a
+/// provider that keeps what it learned about a window between requests uses it
+/// to tell that the window was moved, rotated or resized.
 protocol WindowImageProviding: Sendable {
     func captureWindowImage(
-        windowID: CGWindowID, reply: @escaping @Sendable (WindowImageReply) -> Void)
+        windowID: CGWindowID, windowFrame: CGRect, reply: @escaping @Sendable (WindowImageReply) -> Void)
 }
 
 /// Where a window frame stream stands, as its subscribers are told.

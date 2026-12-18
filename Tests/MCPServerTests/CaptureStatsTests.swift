@@ -26,7 +26,7 @@ private struct FixedProvider: WindowImageProviding {
     let reply: WindowImageReply
 
     func captureWindowImage(
-        windowID: CGWindowID, reply: @escaping @Sendable (WindowImageReply) -> Void
+        windowID: CGWindowID, windowFrame: CGRect, reply: @escaping @Sendable (WindowImageReply) -> Void
     ) {
         reply(self.reply)
     }
