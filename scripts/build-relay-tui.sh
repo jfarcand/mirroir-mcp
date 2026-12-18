@@ -44,8 +44,9 @@ trap 'rm -rf "$work"' EXIT
 # one relocatable object and the exported-symbols list turns every other global into a local
 # one, so nothing but the seven mirroir_relay_tui_* names can collide. Measured: the same
 # `ld -r` without -exported_symbols_list still collides; with it, a C main linked against this
-# archive and libembacle.a, in either order, calls both. Apple's nm cannot read Rust 1.100's
-# std objects, so the linker is the judge of the input; the pre-linked object nm does read.
+# archive and libembacle.a, in either order, calls both. The std objects carry LLVM bitcode newer
+# than Apple's nm reads, and Xcode 16.4's linker keeps it in the pre-linked object, so nm is told
+# to leave bitcode alone and list the machine code's symbols.
 relay_object="$work/relay_tui.o"
 xcrun ld -r -arch "$arch" -platform_version macos "$macos_version" "$macos_version" \
     -exported_symbols_list "$exports" \
@@ -53,8 +54,8 @@ xcrun ld -r -arch "$arch" -platform_version macos "$macos_version" "$macos_versi
     -o "$relay_object"
 
 expected="$(grep -c . "$exports")"
-exported="$(xcrun nm -gU "$relay_object" | grep -c ' T _mirroir_relay_tui_' || true)"
-global="$(xcrun nm -gU "$relay_object" | grep -c . || true)"
+exported="$(xcrun nm --no-llvm-bc -gU "$relay_object" | grep -c ' T _mirroir_relay_tui_' || true)"
+global="$(xcrun nm --no-llvm-bc -gU "$relay_object" | grep -c . || true)"
 if [ "$exported" != "$expected" ] || [ "$global" != "$expected" ]; then
     echo "Error: the pre-linked object has $global global symbols, $exported of them exports; expected exactly $expected" >&2
     exit 1
