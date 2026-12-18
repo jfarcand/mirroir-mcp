@@ -19,7 +19,9 @@
 import XCTest
 @testable import mirroir_mcp
 
-final class RelayConsoleIntegrationTests: XCTestCase {
+/// Not named "...IntegrationTests": CI runs `swift test --filter IntegrationTests` for the suite that
+/// drives FakeMirroring, in jobs that install no Pebble, and the filter matches on any part of a name.
+final class RelayConsoleRealServerTests: XCTestCase {
 
     private var directory = ""
     private var server: ApprovalSocketServer?
