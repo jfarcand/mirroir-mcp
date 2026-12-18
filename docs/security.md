@@ -77,7 +77,7 @@ What it does not protect against:
 
 ## Relay
 
-`serve --relay` reaches public mode through an outbound tunnel to a [relay](relay.md). No public relay runs today; a hosted relay at relay.mirroir.dev opens as a free, invite-only beta in January 2027.
+`serve --relay` reaches public mode through an outbound tunnel to a [relay](relay.md). A hosted relay, relay.mirroir.dev, opens as a free beta in January 2027 to people on its waitlist.
 
 - **The relay forwards TLS as it is.** The certificate and its key, the OAuth sign-in, the approval code and the phone stay on the Mac; the relay sees encrypted bytes and the hostname a client asked for, so it cannot read the traffic. Everything under [Public mode](#public-mode) applies to relayed clients unchanged.
 - **It learns which connections signed in.** For a connection whose request carried a valid OAuth access token, `serve` tells the relay so, never the token.

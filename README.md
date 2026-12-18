@@ -18,6 +18,7 @@
   <a href="#skills">Skills</a> ·
   <a href="docs/onboarding.md">Set up with your agent</a> ·
   <a href="docs/tools.md">Tools</a> ·
+  <a href="#coming-in-january-your-iphone-from-anywhere">Relay waitlist</a> ·
   <a href="CHANGELOG.md">Changelog</a>
 </p>
 
@@ -61,6 +62,12 @@ npx -y mirroir-mcp doctor     # names anything left to fix
 ```
 
 Other clients (Claude Desktop, OpenClaw, Hermes Agent, VS Code): [Install](docs/install.md).
+
+## Coming in January: your iPhone, from anywhere
+
+Use your iPhone from claude.ai or any MCP client, away from your Mac. Your Mac connects out to relay.mirroir.dev, so there is no port to open, and the connection stays encrypted from your client to your Mac: the relay can't read it. Free during the beta, opening in January 2027 to people on the waitlist.
+
+**[Join the waitlist](https://relay.mirroir.dev/)** (sign in with GitHub or Google) · [How it works](https://mirroir.dev/relay/?utm_source=github&utm_medium=readme&utm_campaign=relay) · [Setup guide](docs/relay.md)
 
 ## How it works
 

@@ -112,7 +112,7 @@ Env-var names are derived from the camelCase key by inserting `_` before every u
 
 ## Relay
 
-Reaching public mode through a [relay](relay.md). No public relay runs today; a hosted one opens as a free, invite-only beta in January 2027. Each has a `serve` flag of the same meaning, which wins over the setting.
+Reaching public mode through a [relay](relay.md). A hosted one, relay.mirroir.dev, opens as a free beta in January 2027 to people on its waitlist. Each has a `serve` flag of the same meaning, which wins over the setting.
 
 | Setting | Default | Description |
 |---------|---------|-------------|
