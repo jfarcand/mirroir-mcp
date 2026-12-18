@@ -50,16 +50,6 @@ Use `--json` for machine-readable output. Colors appear only in a terminal: pipe
 
 Doctor also warns about each prompt file that overrides a built-in AI system prompt, with its path. Older `mirroir.sh` installs copied both `diagnosis.md` and `screen-describe.md` into `~/.mirroir-mcp/prompts/`; a copy you did not write is stale — delete it (see [System Prompts](configuration.md#system-prompts)).
 
-## Development Watch Mode
-
-During development, use `mirroir-watch.sh` to automatically rebuild and restart the server when source files change:
-
-```bash
-./mirroir-watch.sh --debug --dangerously-skip-permissions
-```
-
-The script uses `fswatch` to monitor `Sources/` for `.swift` file changes, rebuilds via `swift build`, and restarts the server process. Install fswatch with `brew install fswatch` if needed. The MCP client will need to reconnect after each restart.
-
 ## Common Issues
 
 **Typed text never appears on the iPhone** — Keystrokes are addressed to the iPhone Mirroring process, so they cannot land in another app. When `type_text` reports success but nothing shows up, the phone side has stopped accepting typed keys (taps and Cmd shortcuts often still work). Quit iPhone Mirroring and open it again; the next input call reconnects. If the text appears but differs from what was sent, iOS autocorrect rewrote it: `type_text` says so in its result.
