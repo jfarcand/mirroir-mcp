@@ -78,8 +78,12 @@ enum AppSwitcherCardLocator {
         switcherElements: [TapPoint],
         windowWidth: Double
     ) -> Double? {
+        // The detector's generic icon label is no text the app shows: every
+        // card carries icons, so it matches whichever card holds the most of
+        // them, and a text-light app (an error page) would quit its neighbor.
         let appTexts = Set(
             appElements
+                .filter { $0.text != CoreMLElementDetector.iconLabel }
                 .map { normalize($0.text) }
                 .filter { $0.count >= minTextLength }
         )

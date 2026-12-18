@@ -193,6 +193,45 @@ final class AppSwitcherCardLocatorTests: XCTestCase {
             "A single short-token intersection is not evidence of the card")
     }
 
+    /// Safari on a "cannot open the page" screen reads no text at all, only
+    /// the icon detector's generic labels. Every card in the switcher carries
+    /// icons too, so matching on them located the Claude card next to it, and
+    /// the drag quit Claude. A fingerprint of icons alone locates nothing.
+    func testIconLabelsAloneDoNotLocate() {
+        let icon = CoreMLElementDetector.iconLabel
+        let app: [TapPoint] = [
+            tap(icon, x: 243, y: 75), tap(icon, x: 413), tap(icon, x: 164),
+            tap(icon, x: 143), tap(icon, x: 98), tap(icon, x: 253),
+        ]
+        let switcher: [TapPoint] = [
+            tap(icon, x: 243, y: 75), tap(icon, x: 413, y: 157),
+            tap(icon, x: 164, y: 163), tap(icon, x: 143, y: 255),
+            tap(icon, x: 98, y: 354), tap(icon, x: 148, y: 552),
+            tap(icon, x: 163, y: 618), tap(icon, x: 253, y: 709),
+            tap(icon, x: 406, y: 853),
+        ]
+        XCTAssertNil(AppSwitcherCardLocator.locateCardX(
+            appElements: app, switcherElements: switcher, windowWidth: 488))
+    }
+
+    /// Icon labels beside real text add nothing to a card's score: the card
+    /// whose text matches wins even when another card holds more icons.
+    func testIconLabelsDoNotOutvoteMatchingText() {
+        let icon = CoreMLElementDetector.iconLabel
+        let app: [TapPoint] = [
+            tap("Bonjour Montréal", x: 120), tap("Prévisions horaires", x: 200),
+            tap(icon, x: 60), tap(icon, x: 300),
+        ]
+        let switcher: [TapPoint] = [
+            tap(icon, x: 150), tap(icon, x: 155), tap(icon, x: 160),
+            tap(icon, x: 165), tap(icon, x: 170), tap(icon, x: 175),
+            tap("Bonjour Montréal", x: 400), tap("Prévisions horaires", x: 410),
+        ]
+        let located = AppSwitcherCardLocator.locateCardX(
+            appElements: app, switcherElements: switcher, windowWidth: 488)
+        XCTAssertEqual(located ?? -1, 410, accuracy: 1.0)
+    }
+
     func testRichOverlapStillLocatesAboveMinScore() {
         // A genuine card preview shares several full lines — comfortably above
         // the minimum-evidence floor.
