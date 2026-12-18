@@ -82,7 +82,7 @@ enum DoctorCommand {
         checks.append(screenRecording)
         // Reading the screen proves the grant is in effect, which needs a live mirror.
         if connected.status == .passed, screenRecording.status == .passed {
-            checks.append(DoctorCaptureCheck.run(grantee: grantee))
+            checks.append(contentsOf: DoctorCaptureCheck.run(grantee: grantee))
         }
         checks.append(checkAccessibility(grantee: grantee))
         checks.append(InputGrantCheck.run(grantee: grantee))
