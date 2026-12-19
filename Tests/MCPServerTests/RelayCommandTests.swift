@@ -46,11 +46,11 @@ final class RelayCommandTests: XCTestCase {
             try RelayCommand.parseArguments(["enroll", "--token-stdin", "--relay", "https://tunnel.relay.example"]),
             .enrol(.init(endpoint: endpoint, token: .standardInput, caFile: nil, newKey: false)))
         XCTAssertEqual(try RelayCommand.parseArguments(["status"]), .status)
+        XCTAssertEqual(try RelayCommand.parseArguments([]), .console, "no verb opens the terminal app")
     }
 
     func testRefusedCommandLines() {
         let missing = CLIArgumentError.missingArgument("a command: enroll, status or trust-certificate", command: "relay")
-        XCTAssertThrowsError(try RelayCommand.parseArguments([])) { XCTAssertEqual($0 as? CLIArgumentError, missing) }
         XCTAssertThrowsError(try RelayCommand.parseArguments(["--relay"])) {
             XCTAssertEqual($0 as? CLIArgumentError, missing)
         }

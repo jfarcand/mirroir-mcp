@@ -42,7 +42,7 @@ final class RelayPairerTests: XCTestCase {
             endpoint: try endpoint(), key: PublicOnlyDeviceKey(publicKey: try RelayPairingFixtures.publicKey()),
             deviceName: "studio",
             dependencies: .init(exchange: exchange, scheduler: scheduler, now: { [wallClock] in wallClock },
-                                directory: directory, show: transcript.show, log: transcript.log))
+                                directory: directory, progress: transcript.progress, log: transcript.log))
     }
 
     private func failure(_ answers: [RelayPairingExchangeResult], file: StaticString = #filePath,
@@ -119,7 +119,7 @@ final class RelayPairerTests: XCTestCase {
             endpoint: try endpoint(), key: PublicOnlyDeviceKey(publicKey: try RelayPairingFixtures.publicKey()),
             deviceName: "studio",
             dependencies: .init(exchange: exchangeOfMany, scheduler: later, now: { [wallClock] in wallClock },
-                                directory: directory, show: { _ in }, log: { _, _ in }))) {
+                                directory: directory, progress: { _ in }, log: { _, _ in }))) {
             XCTAssertEqual($0 as? RelayPairer.Failure, .startOutlasted(status: 429, notBefore: wallClock.addingTimeInterval(250)))
         }
         XCTAssertEqual(later.delays, [250, 250])

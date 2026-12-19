@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: `relay enroll` with no token: pair this Mac with an account on the relay, ask its owner to confirm the account, then enrol.
-// ABOUTME: Nothing is enrolled without a typed yes, and the token the pairing delivers goes to the tunnel's ENROL and nowhere else.
+// ABOUTME: Nothing is enrolled without a yes, and the token the pairing delivers goes to the tunnel's ENROL and nowhere else.
 
 import Foundation
 import HelperLib
@@ -50,7 +50,8 @@ enum RelayEnrolPairing {
             deviceName: RelayPairingRequest.deviceName(from: environment.computerName()),
             dependencies: .init(exchange: try environment.pairingExchange(request.endpoint, request.caFile),
                                 scheduler: environment.scheduler, now: environment.now,
-                                directory: environment.directory, show: environment.show, log: environment.log))
+                                directory: environment.directory, progress: environment.progress,
+                                log: environment.log))
         try confirm(approval, host: request.endpoint.host, environment: environment)
         do {
             return try RelayCommand.enrol(request, token: approval.enrolmentToken.reveal(), key: key, dialer: dialer,
@@ -60,22 +61,24 @@ enum RelayEnrolPairing {
         }
     }
 
-    /// Show the account the relay names and wait, for as long as the token lives, for a typed yes.
+    /// Show the account the relay names and wait, for as long as the token lives, for a yes.
     ///
     /// - Throws: `RelayCommand.Failure.notConfirmed` or `.noAnswer`.
     private static func confirm(_ approval: RelayPairingApproval, host: String,
                                 environment: RelayCommand.Environment) throws {
-        let prompt = RelayPairingText.confirmation(
-            accountName: TerminalText.clean(approval.accountName, max: maxShownName),
-            provider: TerminalText.clean(approval.accountProvider, max: maxShownName), host: host)
-        guard let answer = environment.ask(prompt, TimeInterval(approval.tokenLifetime)) else {
+        let question = RelayPairingConfirmation(
+            account: TerminalText.clean(approval.accountName, max: maxShownName),
+            provider: TerminalText.clean(approval.accountProvider, max: maxShownName), host: host,
+            timeout: TimeInterval(approval.tokenLifetime))
+        switch environment.confirm(question) {
+        case nil:
             environment.log(RelayPairingText.logNotConfirmed, false)
             throw RelayCommand.Failure.noAnswer(seconds: approval.tokenLifetime)
-        }
-        guard answer.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == yes else {
+        case false?:
             environment.log(RelayPairingText.logNotConfirmed, false)
             throw RelayCommand.Failure.notConfirmed
+        case true?:
+            environment.log(RelayPairingText.logConfirmed, false)
         }
-        environment.log(RelayPairingText.logConfirmed, false)
     }
 }

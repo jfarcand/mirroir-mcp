@@ -188,7 +188,7 @@ npx -y mirroir-mcp@latest install
 brew upgrade mirroir-mcp
 
 # From source
-git pull && swift build -c release
+git pull && ./mirroir.sh
 ```
 
 ## Uninstall

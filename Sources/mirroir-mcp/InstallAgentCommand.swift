@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: CLI command that writes the LaunchAgent which keeps `mirroir-mcp serve` running in the login session.
-// ABOUTME: Creates the token file when absent and prints the launchctl commands; it starts nothing itself.
+// ABOUTME: Creates the token file when absent and prints the launchctl commands; with --start it starts the agent too.
 
 import Darwin
 import Foundation
@@ -31,6 +31,8 @@ struct InstallAgentConfig: Equatable {
     var publicMode: PublicServe.Options?
     /// Hold the relay tunnel too, with these settings.
     var relay: RelayServe.Options?
+    /// Start the agent once written, replacing a running one (`AgentLaunch`).
+    var start = false
 }
 
 /// Where `install-agent` reads and writes. Tests point it at a temporary directory.
@@ -91,7 +93,7 @@ enum InstallAgentCommand {
         is signed with a self-signed certificate it keeps in your login keychain,
         so those grants hold across upgrades. Run install-agent again after
         upgrading mirroir-mcp.
-        It does not start the agent: it prints the command that does.
+        It does not start the agent unless --start says so: it prints the command that does.
 
         Options:
           --port <n>   Port the agent serves on (default: \(ServeCommand.defaultPort))
@@ -108,6 +110,7 @@ enum InstallAgentCommand {
                                to the authority's terms of service)
           --acme-directory <url>, --acme-email <address>, --acme-ca-file <path>
                                The ACME settings serve takes (see `mirroir-mcp serve --help`)
+          --start      Start the agent once written, replacing the running one
           --print      Print the plist and write nothing
           --help, -h   Show this help
         """
@@ -120,6 +123,7 @@ enum InstallAgentCommand {
         var port = ServeCommand.defaultPort
         var printOnly = false
         var viewer = false
+        var start = false
         var serveArguments: [String] = []
         var i = 0
         func value(for flag: String) throws -> String {
@@ -134,6 +138,8 @@ enum InstallAgentCommand {
                 printOnly = true
             case "--viewer":
                 viewer = true
+            case startFlag:
+                start = true
             case _ where publicFlags.contains(arg):
                 serveArguments += [arg, try value(for: arg)]
             case relayFlag, acmeAgreeFlag:
@@ -145,13 +151,19 @@ enum InstallAgentCommand {
             }
             i += 1
         }
+        if start, printOnly {
+            throw CLIArgumentError.invalidValue(flag: startFlag, value: "--print",
+                                                expected: "one of them: --print writes nothing to start")
+        }
         // serve's own parser judges the public and relay flags, so the agent is
         // never written with a public mode or a relay serve would refuse.
         let serve = serveArguments.isEmpty ? nil : try ServeCommand.parseArguments(serveArguments)
         return InstallAgentConfig(port: port, printOnly: printOnly, viewer: viewer, publicMode: serve?.publicMode,
-                                  relay: serve?.relay)
+                                  relay: serve?.relay, start: start)
     }
 
+    /// Starts the agent once written.
+    static let startFlag = "--start"
     /// The `serve` flags of the relay tunnel, passed through to the agent.
     static let relayFlag = "--relay"
     static let relayCAFileFlag = "--relay-ca-file"
@@ -202,8 +214,9 @@ enum InstallAgentCommand {
             fputs("Error: \(error.localizedDescription)\n", stderr)
             return CLIDispatch.usageExitCode
         }
-        let outcome = install(config: config, paths: .live, sign: ServeSigningIdentity.signWithLocalIdentity,
-                              publicSetting: publicSetting, relaySetting: relaySetting)
+        let outcome = installAndStart(config: config, paths: .live, sign: ServeSigningIdentity.signWithLocalIdentity,
+                                      publicSetting: publicSetting, relaySetting: relaySetting,
+                                      launchctl: ProcessLaunchctl())
         if !outcome.standardOutput.isEmpty { print(outcome.standardOutput) }
         if !outcome.standardError.isEmpty { fputs(outcome.standardError + "\n", stderr) }
         return outcome.exitCode

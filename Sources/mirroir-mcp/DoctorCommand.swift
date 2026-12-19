@@ -46,6 +46,15 @@ struct DoctorCheck {
     let fixHint: String?
     /// A link that opens the place to fix it (a System Settings pane), when there is one.
     var fixURL: String? = nil
+
+    /// The check as `doctor --json` prints it: name, status and detail, then the fix hint and
+    /// link when there are any.
+    var jsonObject: [String: Any] {
+        var entry: [String: Any] = ["name": name, "status": status.rawValue, "detail": detail]
+        if let fixHint { entry["fix_hint"] = fixHint }
+        if let fixURL { entry["fix_url"] = fixURL }
+        return entry
+    }
 }
 
 /// Runs diagnostic checks on the iPhone Mirroring setup and reports results
@@ -88,6 +97,7 @@ enum DoctorCommand {
         checks.append(InputGrantCheck.run(grantee: grantee))
         checks.append(UpdateCheck.doctorCheck())
         checks.append(EmbacleVersionCheck.run())
+        checks.append(RelayTUICheck.run())
         checks.append(contentsOf: PromptOverrideCheck.run())
         checks.append(contentsOf: checkConfiguredTargets())
         checks.append(DoctorViewerCheck.run())
@@ -401,21 +411,7 @@ enum DoctorCommand {
     }
 
     private static func printJSON(checks: [DoctorCheck]) {
-        var results = [[String: Any]]()
-        for check in checks {
-            var entry: [String: Any] = [
-                "name": check.name,
-                "status": check.status.rawValue,
-                "detail": check.detail,
-            ]
-            if let hint = check.fixHint {
-                entry["fix_hint"] = hint
-            }
-            if let url = check.fixURL {
-                entry["fix_url"] = url
-            }
-            results.append(entry)
-        }
+        let results = checks.map(\.jsonObject)
 
         let passed = checks.filter { $0.status == .passed }.count
         let failed = checks.filter { $0.status == .failed }.count

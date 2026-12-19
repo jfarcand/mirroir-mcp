@@ -86,7 +86,7 @@ final class RelayPairingCodeFormTests: XCTestCase {
             endpoint: endpoint, key: PublicOnlyDeviceKey(publicKey: try RelayPairingFixtures.publicKey()),
             deviceName: "studio",
             dependencies: .init(exchange: exchange, scheduler: scheduler, now: { wallClock }, directory: directory,
-                                show: { _ in }, log: { _, _ in }))
+                                progress: { _ in }, log: { _, _ in }))
         return (scheduler, exchange, startedAt)
     }
 

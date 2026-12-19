@@ -199,6 +199,7 @@ mirroir-mcp/
 |------|---------|
 | Build | `swift build` |
 | Build release | `swift build -c release` |
+| Build with the `mirroir relay` screens | `scripts/build.sh [swift build options]` (needs `cargo`) |
 | Run the unit tests | `scripts/unit-tests.sh` (a bare `swift test` deadlocks) |
 | Run specific test | `scripts/unit-tests.sh xctest --filter <TestClassName>/<testMethodName>` |
 | Clean | `swift package clean` |
@@ -225,6 +226,8 @@ scripts/unit-tests.sh
 ```
 
 `scripts/unit-tests.sh` runs XCTest and swift-testing in two passes (together they deadlock) under a throwaway home directory, so your own `~/.mirroir-mcp` and `settings.json` cannot change a result. Run the suites without it and the isolation guard tests fail, naming the script.
+
+The screens of `mirroir-mcp relay` are a Rust library, `crates/mirroir-relay-tui`, linked when `scripts/build.sh` has built it. SwiftPM does not notice that library appear, so a bare `swift build` may link the variant that prints the steps instead. `scripts/unit-tests.sh` builds with the screens when `cargo` is installed and says which variant it tests; `MIRROIR_DISABLE_RELAY_TUI=1` chooses the other. To look at the screens alone, on any system: `cargo run -p mirroir-relay-tui --bin preview`.
 
 ### Git Hooks
 

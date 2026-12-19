@@ -39,6 +39,14 @@ enum DebugLog {
         set { _enabled.withLock { $0 = newValue } }
     }
 
+    /// Whether lines go to the log file alone: set while a full-screen terminal app is open,
+    /// where a line on stderr would tear the screen.
+    private static let _fileOnly = OSAllocatedUnfairLock(initialState: false)
+    static var fileOnly: Bool {
+        get { _fileOnly.withLock { $0 } }
+        set { _fileOnly.withLock { $0 = newValue } }
+    }
+
     /// Whether a command line or the environment asks for verbose logging:
     /// `--debug` anywhere in `arguments`, or `debugLogging` on in the settings.
     static func isRequested(arguments: [String], setting: Bool = EnvConfig.debugLogging) -> Bool {
@@ -91,11 +99,11 @@ enum DebugLog {
         rename(path, rotatedPath)
     }
 
-    /// Write a tagged line to the log file and stderr unconditionally.
+    /// Write a tagged line to the log file, and to stderr unless `fileOnly`, whatever `enabled` says.
     /// Use for startup messages that must always be recorded.
     static func persist(_ tag: String, _ message: String) {
         let text = line(tag: tag, time: timestamp, pid: getpid(), message: message)
-        fputs(text, stderr)
+        if !fileOnly { fputs(text, stderr) }
         appendToFile(text, path: logPath)
     }
 
@@ -107,12 +115,12 @@ enum DebugLog {
         appendToFile(line(tag: tag, time: timestamp, pid: getpid(), message: message), path: path)
     }
 
-    /// Write a tagged debug line to stderr and the log file when verbose logging is on.
+    /// Write a tagged debug line to the log file, and to stderr unless `fileOnly`, when verbose logging is on.
     /// Use for per-request diagnostic messages gated by --debug.
     static func log(_ tag: String, _ message: String) {
         guard enabled else { return }
         let text = line(tag: tag, time: timestamp, pid: getpid(), message: message)
-        fputs(text, stderr)
+        if !fileOnly { fputs(text, stderr) }
         appendToFile(text, path: logPath)
     }
 

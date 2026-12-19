@@ -227,9 +227,15 @@ final class ApprovalSocketServer: @unchecked Sendable {
                 connection.end()
             }
         }
-        // The one line that may follow is `no`. An approval comes from a
+        // What may follow: any number of one-request refusals, each answered by
+        // the list `changed` pushes, then `no`. An approval comes from a
         // request's page, and `changed` tells this connection of it.
-        guard let request = try? reader.next(ApprovalRequest.self), request == .refuseAll else { return }
+        var request = try? reader.next(ApprovalRequest.self)
+        while case .refuse(let code)? = request {
+            _ = owner.refuse(code: code, as: waiter)
+            request = try? reader.next(ApprovalRequest.self)
+        }
+        guard request == .refuseAll else { return }
         // Its answer is the last line: the emptied list is not pushed to it
         // first. The answer goes through the push queue, behind an approval a
         // page sent just before `no`: that approval is told and ends the

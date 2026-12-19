@@ -23,6 +23,8 @@ jobs:
 
       - uses: ./.github/actions/setup-embacle
 
+      - uses: ./.github/actions/setup-relay-tui
+
       - name: Clone skills repo
         run: |
           git clone https://github.com/jfarcand/mirroir-skills.git ../mirroir-skills
@@ -79,6 +81,8 @@ jobs:
           fetch-depth: 0
 
       - uses: ./.github/actions/setup-embacle
+
+      - uses: ./.github/actions/setup-relay-tui
 
       - name: Determine current version
         id: current
@@ -160,6 +164,11 @@ jobs:
             plugins/openclaw/openclaw.plugin.json plugins/openclaw/package.json
           git commit -m "chore: bump version to $VERSION"
           git push origin "HEAD:refs/tags/v$VERSION"
+
+      - name: The binary carries both optional libraries
+        run: |
+          nm .build/release/mirroir-mcp | grep -q embacle_init
+          nm .build/release/mirroir-mcp | grep -q " T _mirroir_relay_tui_draw"
 
       - name: Create tarball and checksum
         run: |

@@ -30,6 +30,9 @@ on:
       - 'npm/**'
       - 'scripts/package-fake-app.sh'
       - '.github/actions/setup-embacle/**'
+      - 'crates/mirroir-relay-tui/**'
+      - 'scripts/build*.sh'
+      - '.github/actions/setup-relay-tui/**'
       - '.github/actions/setup-fake-mirroring/**'
       - '.github/workflows/installers.yml'
   workflow_dispatch:
@@ -70,8 +73,8 @@ jobs:
         run: >-
           bash scripts/ci/changed-paths.sh
           'mirroir.sh' 'agents/*' 'npm/*' 'Package.swift' 'Package.resolved'
-          'scripts/package-fake-app.sh' 'scripts/ci/changed-paths.sh' 'scripts/ci/changed-paths-test.sh'
-          '.github/actions/setup-embacle/*' '.github/actions/setup-fake-mirroring/*'
+          'scripts/package-fake-app.sh' 'scripts/build.sh' 'scripts/build-relay-tui.sh' 'scripts/ci/changed-paths.sh' 'scripts/ci/changed-paths-test.sh'
+          '.github/actions/setup-embacle/*' '.github/actions/setup-relay-tui/*' '.github/actions/setup-fake-mirroring/*'
           '.github/workflows/installers.yml'
 
   source-install:
@@ -106,6 +109,9 @@ jobs:
 
       - name: Verify embacle FFI linked
         run: nm .build/release/mirroir-mcp | grep -q embacle_init
+
+      - name: Verify the relay terminal app is linked
+        run: nm .build/release/mirroir-mcp | grep -q " T _mirroir_relay_tui_draw"
 
       - uses: ./.github/actions/setup-fake-mirroring
       - name: Integration tests (FakeMirroring)
@@ -209,9 +215,11 @@ jobs:
             depends_on :macos
             depends_on xcode: ["15.0", :build]
             depends_on "dravr-ai/tap/embacle-ffi"
+            depends_on "rust" => :build
 
             def install
               embacle_lib = Formula["embacle-ffi"].opt_lib
+              system "bash", "scripts/build-relay-tui.sh"
               system "swift", "build", "-c", "release", "--disable-sandbox",
                 "-Xlinker", "-L#{embacle_lib}"
               bin.install ".build/release/mirroir-mcp"
@@ -241,6 +249,9 @@ jobs:
 
       - name: Verify embacle FFI linked
         run: nm "$(brew --prefix)/bin/mirroir-mcp" | grep -q embacle_init
+
+      - name: Verify the relay terminal app is linked
+        run: nm "$(brew --prefix)/bin/mirroir-mcp" | grep -q " T _mirroir_relay_tui_draw"
 
       - uses: ./.github/actions/setup-fake-mirroring
       - name: Integration tests (FakeMirroring)
@@ -290,6 +301,8 @@ jobs:
 
       - uses: ./.github/actions/setup-embacle
 
+      - uses: ./.github/actions/setup-relay-tui
+
       - name: Clone skills repo
         run: |
           git clone https://github.com/jfarcand/mirroir-skills.git ../mirroir-skills
@@ -301,6 +314,9 @@ jobs:
 
       - name: Verify embacle FFI linked
         run: nm .build/release/mirroir-mcp | grep -q embacle_init
+
+      - name: Verify the relay terminal app is linked
+        run: nm .build/release/mirroir-mcp | grep -q " T _mirroir_relay_tui_draw"
 
       - name: Stage binaries into npm/bin/ (simulates install.js postinstall)
         run: |

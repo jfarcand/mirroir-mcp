@@ -27,15 +27,15 @@ enum RelayPairingText {
     // MARK: - Shown
 
     /// What a person does to pair, shown once the relay has answered with a code.
-    static func instructions(host: String, grant: RelayPairingGrant, fingerprint: String) -> String {
+    static func instructions(host: String, uri: String, code: String, lifetime: Int, fingerprint: String) -> String {
         """
         Pair this Mac with your account at \(host).
 
-          1. Open   \(grant.verificationURI)   and sign in.
-          2. Type this code:   \(grant.userCode)
+          1. Open   \(uri)   and sign in.
+          2. Type this code:   \(code)
           3. Check that the page shows this fingerprint:   \(fingerprint)
 
-        The code is good for \(duration(grant.lifetime)). Waiting for you to approve it there.
+        The code is good for \(duration(lifetime)). Waiting for you to approve it there.
         """
     }
 

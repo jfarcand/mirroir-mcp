@@ -39,6 +39,11 @@ struct MirroringStateReading {
         return MirroringStateReading(state: state, info: info, block: block)
     }
 
+    /// How the status line of a connected, usable phone starts.
+    static let connectedPrefix = "Connected"
+    /// What the status line adds when the connected app is hidden.
+    static let hiddenNote = "Its app is hidden, so input will not reach it."
+
     /// The advice for a paused session: the interstitial's words when they could be read.
     private var pausedAdvice: String {
         block.map { "the window says \($0.said). \($0.move.advice)" }
@@ -74,9 +79,9 @@ struct MirroringStateReading {
             let posDesc = info.map { "pos=(\(Int($0.position.x)),\(Int($0.position.y)))" } ?? "pos=unknown"
             let orientDesc = info?.orientation.rawValue ?? "unknown"
             let hiddenNote = block.map {
-                ". Its app is hidden, so input will not reach it. \($0.move.advice)"
+                ". \(Self.hiddenNote) \($0.move.advice)"
             } ?? ""
-            return "Connected — mirroring active (window: \(sizeDesc), \(posDesc), "
+            return "\(Self.connectedPrefix) — mirroring active (window: \(sizeDesc), \(posDesc), "
                 + "\(orientDesc))\(hiddenNote)"
         case .paused:
             return "Paused — " + pausedAdvice

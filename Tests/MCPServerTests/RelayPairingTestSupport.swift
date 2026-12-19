@@ -259,6 +259,9 @@ final class PairingTranscript: @unchecked Sendable {
 
     func show(_ text: String) { lock.withLock { shownLines.append(text) } }
 
+    /// Records a pairing event as the text the command line prints for it.
+    func progress(_ event: RelayPairingProgress) { show(event.cliText) }
+
     func log(_ line: String, verbose: Bool) {
         lock.withLock {
             loggedLines.append(line)
