@@ -114,20 +114,17 @@ const relayGuide = "https://github.com/jfarcand/mirroir-mcp/blob/main/docs/relay
       <ol class="relay-steps">
         <li>
           <strong>Pair your Mac.</strong> Once your access is approved, run
-          <code>mirroir-mcp relay enroll --relay https://relay.mirroir.dev</code>. Open the address
-          it shows, sign in, type its code and check that the fingerprint matches. Type
-          <code>yes</code> on the Mac. It prints your Mac's hostname.
+          <code>mirroir-mcp relay</code> in a terminal (version 0.57.0 or later). Open the address it
+          shows, sign in, type its code and check that the fingerprint matches. Then confirm the
+          account on the Mac.
         </li>
         <li>
-          <strong>Start serve.</strong> Run
-          <code>mirroir-mcp serve --relay --acme-agree-tos --public-url https://&lt;your hostname&gt;</code>.
-          Your Mac gets its own certificate from Let's Encrypt (you accept its terms) and renews it.
-          The key never leaves the Mac.
+          <strong>Accept the certificate terms.</strong> Your Mac gets its own certificate from Let's
+          Encrypt and renews it, and the relay starts in the background. The key never leaves the Mac.
         </li>
         <li>
-          <strong>Add the connector.</strong> On your Mac, run <code>mirroir-mcp auth approve</code>
-          first. Then give your agent <code>https://&lt;your hostname&gt;/mcp</code>. The Mac shows a
-          code: type it on the page your agent opens.
+          <strong>Add the connector.</strong> Give your agent the address the Mac shows. When your
+          agent opens a page asking for a code, type the one on the Mac.
         </li>
       </ol>
       <p><a href={relayGuide} rel="noopener noreferrer">The full setup guide</a></p>

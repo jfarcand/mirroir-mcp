@@ -20,7 +20,7 @@ A hosted relay, relay.mirroir.dev, opens as a free beta in January 2027: sign in
 mirroir-mcp relay
 ```
 
-In a terminal, also over ssh, this opens the setup screens: it checks this Mac, pairs it with your account at relay.mirroir.dev, asks you to accept the certificate authority's terms, installs and starts the launchd agent, and shows the address to add in Claude or ChatGPT. A step that is already done is skipped.
+In a terminal, also over ssh, this opens the setup screens: it checks this Mac, pairs it with your account at relay.mirroir.dev, asks you to accept the certificate authority's terms, installs and starts the launchd agent, and shows the address to add to your agent. A step that is already done is skipped.
 
 Once the Mac is set up, the same command opens the live panel: the iPhone, the relay and the certificate, the clients asking for access with the code each one's page wants, and the clients that have access. Enter shows a client's details, and only there does `d` remove its access. Closing the panel stops nothing; while it is open it does what `auth approve` does.
 
@@ -34,7 +34,7 @@ The screens need a build that has them: the released binaries and Homebrew do, a
 mirroir-mcp relay enroll --relay https://relay.example
 ```
 
-The command shows an address on the relay, a code and a fingerprint. Open the address, sign in, type the code, and check that the page shows the same fingerprint. Without an invitation, your first sign-in asks for access, and the page says you are on the list. Once the operator approves, sign in again within 30 days. The command then shows the account the relay names and asks you to type `yes`. The relay supplies that name; your Mac cannot check it.
+The command shows an address on the relay, a code and a fingerprint. Open the address, sign in, type the code, and check that the page shows the same fingerprint. Without an invitation, your first sign-in asks for access, and the page says you are on the list. Once the operator approves, relay.mirroir.dev e-mails you; sign in again within 30 days. The command then shows the account the relay names and asks you to type `yes`. The relay supplies that name; your Mac cannot check it.
 
 If the relay is busy the command waits and tries again; the code stays good. If the Mac sleeps meanwhile the code may run out: run the command again. The command opens no link, and shows nothing if the address is not on the relay you named. It needs a terminal and a relay on port 443. A Mac that is already enrolled does not pair again. A relay without accounts says so: use a token.
 

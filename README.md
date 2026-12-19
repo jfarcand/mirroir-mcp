@@ -81,7 +81,8 @@ MCP client ──TLS──▶ relay.mirroir.dev ══ outbound tunnel ══▶
      └──────────── TLS end to end: the relay forwards ciphertext ───┘
 ```
 
-- **Outbound tunnel.** One WebSocket over TLS 1.3 from the Mac to the relay, authenticated by a P-256 device key made in the Secure Enclave (`mirroir-mcp relay enroll`). It reconnects by itself.
+- **One command to set up.** `mirroir-mcp relay` pairs the Mac, gets its certificate and starts the background agent, then shows who asks for access and who has it.
+- **Outbound tunnel.** One WebSocket over TLS 1.3 from the Mac to the relay, authenticated by a P-256 device key made in the Secure Enclave. It reconnects by itself.
 - **SNI routing, TLS passthrough.** The relay sends each client connection whose SNI is your assigned hostname down the tunnel as its own stream; TLS terminates on the Mac. The relay sees the hostname, client addresses, timing, volume and which connections signed in, not the content.
 - **Certificate on the Mac.** `--acme-agree-tos` obtains and renews a certificate for that hostname from Let's Encrypt (the default ACME directory) with the `tls-alpn-01` challenge, answered through the tunnel. Its key is generated on the Mac and never leaves it.
 - **OAuth 2.1 on the Mac.** mirroir is its own authorization server: PKCE (S256), dynamic client registration, client metadata documents, single-use refresh tokens, each token bound to one resource (`/mcp` or `/rfb`). A new client gets no token until you approve it on the Mac.
@@ -89,7 +90,7 @@ MCP client ──TLS──▶ relay.mirroir.dev ══ outbound tunnel ══▶
 
 What you can do with it:
 
-- **Drive the iPhone from claude.ai, ChatGPT or any MCP client:** add `https://<assigned hostname>/mcp` as a remote MCP server (Streamable HTTP, OAuth 2.1; a custom connector in claude.ai and ChatGPT), then type the code `mirroir-mcp auth approve` shows on the Mac.
+- **Drive the iPhone from claude.ai or any MCP client:** add `https://<assigned hostname>/mcp` as a remote MCP server (Streamable HTTP, OAuth 2.1; a custom connector in claude.ai), then type the code `mirroir-mcp relay` or `mirroir-mcp auth approve` shows on the Mac.
 - **Call the phone from a CI job:** `mirroir-mcp auth client add ci` prints a `client_id` and `client_secret`; the job gets a one-hour token from `/oauth/token` with `grant_type=client_credentials` and calls tools such as `run_steps` on `/mcp`.
 - **Use it from another Mac's mirroir-mcp:** a `mirroir-remote` target with `client_id_env` and `client_secret_env` in `targets.json`, then `switch_target`. `mirroir test` and compiled replay still run on the Mac that holds the phone.
 - **Share it with a teammate or another machine:** approve its client with `mirroir-mcp auth approve`; list with `auth list`, withdraw with `auth revoke <grant-id>` or `auth client remove <id>` (effective within a second). `permissions.json` applies to every client.

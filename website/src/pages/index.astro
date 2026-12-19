@@ -285,7 +285,7 @@ const mcpbUrl = "https://github.com/jfarcand/mirroir-mcp/releases/latest/downloa
     </figure>
     <h3>What you can do</h3>
     <ul class="short-list">
-      <li><strong>Drive it from claude.ai, ChatGPT or any MCP client.</strong> Add <code>https://&lt;your Mac&gt;/mcp</code> as a remote MCP server (a custom connector in claude.ai and ChatGPT), then approve it on the Mac with <code>mirroir-mcp auth approve</code>.</li>
+      <li><strong>Drive it from claude.ai or any MCP client.</strong> Add <code>https://&lt;your Mac&gt;/mcp</code> as a remote MCP server (a custom connector in claude.ai), then approve it on the Mac with <code>mirroir-mcp auth approve</code>.</li>
       <li><strong>Call it from CI.</strong> <code>mirroir-mcp auth client add ci</code> gives the job a client ID and secret; it gets a token and calls tools such as <code>run_steps</code>.</li>
       <li><strong>Use it from another Mac.</strong> Add it as a <code>mirroir-remote</code> target, then <code>switch_target</code>.</li>
       <li><strong>Share it.</strong> Approve a teammate's client on the Mac; withdraw it with <code>mirroir-mcp auth revoke</code>.</li>

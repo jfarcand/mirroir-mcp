@@ -21,7 +21,7 @@ const contact = "jfarcand@async-io.org";
 >
   <header class="page-header">
     <h1>mirroir relay privacy policy</h1>
-    <p class="subtitle">Effective <time datetime="2026-12-17">2026-12-17</time></p>
+    <p class="subtitle">Effective <time datetime="2026-12-19">2026-12-19</time></p>
   </header>
 
   <main id="main" class="legal">
@@ -72,8 +72,9 @@ const contact = "jfarcand@async-io.org";
     <p>
       One limit: the relay routes each Mac's hostname, so its operator, or anyone who steals a
       Mac's relay key, could get a certificate for it and intercept traffic. That would show in
-      public Certificate Transparency logs.
-      To rule it out, run your own relay on your own domain.
+      public Certificate Transparency logs. Each Mac checks those logs about once an hour and stops
+      using the relay if a certificate it did not order appears. That detects an interception; it
+      cannot prevent one.
     </p>
   </section>
 
