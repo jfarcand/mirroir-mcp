@@ -50,8 +50,9 @@ const contact = "jfarcand@async-io.org";
     <h2>What we collect</h2>
     <ul>
       <li><strong>Sign-in.</strong> You sign in with GitHub or Google. We never see your password. We keep the provider, your user id there, your GitHub username, and your email if the provider verified it. We ask GitHub for <code>user:email</code> and Google for <code>openid email</code>. We use this data to sign you in, to decide on a request to join, to tell the operator about a new request or account, and to e-mail you about your account or the beta. We never store the provider's tokens.</li>
-      <li><strong>Access requests.</strong> If you sign in without an invitation, we keep a request to join: the provider, your user id there, your GitHub username and verified email, and when you asked.</li>
-      <li><strong>Invitations.</strong> The email or provider user id an invitation is for. We send no email.</li>
+      <li><strong>Access requests.</strong> If you sign in without an invitation, we keep a request to join: the provider, your user id there, your GitHub username and verified email, when you asked, and the network you asked from (the IPv6 /48 or IPv4 /24 around your IP address, and the wider /32 or /16), which caps how many requests one network can make.</li>
+      <li><strong>Invitations.</strong> The email or provider user id an invitation is for.</li>
+      <li><strong>Approval e-mail.</strong> When we approve your request, we e-mail your verified address once, in plain text, with the date to finish signing up by.</li>
       <li><strong>Sessions.</strong> Your IP address and the first 200 characters of your browser's user agent at sign-in. Also when the session started and was last used.</li>
       <li><strong>Macs.</strong> A random label (the Mac's hostname), its public key, the name the Mac reports at pairing, and dates. For each pairing, the IP addresses that started and approved it.</li>
       <li><strong>Usage.</strong> Per Mac and per day: time connected, connections, and bytes each way. No IP addresses.</li>
@@ -96,7 +97,7 @@ const contact = "jfarcand@async-io.org";
       <tbody>
         <tr><th scope="row">Account, identities, email</th><td>Until you remove them or delete the account</td></tr>
         <tr><th scope="row">Sessions</th><td>End after 30 days, or 7 days idle. Deleted 30 days after you sign out, and at most 60 days after sign-in</td></tr>
-        <tr><th scope="row">Access requests</th><td>Until you sign up, or we decide. A declined request keeps only the provider and your user id there, so it stays declined. Email us to remove it.</td></tr>
+        <tr><th scope="row">Access requests</th><td>Until you sign up. A request still waiting after 14 days is removed, and an approved one once its date to sign up by has passed. A declined request keeps only the provider and your user id there, so it stays declined. Email us to remove it.</td></tr>
         <tr><th scope="row">Invitations</th><td>Until we remove an unused one, or the account is deleted</td></tr>
         <tr><th scope="row">Security log</th><td>At most 90 days</td></tr>
         <tr><th scope="row">Application logs</th><td>7 days at our host</td></tr>
@@ -121,6 +122,7 @@ const contact = "jfarcand@async-io.org";
       <li><strong>Let's Encrypt</strong> issues the relay's certificate. With <code>--acme-agree-tos</code>, your Mac gets its own certificate from Let's Encrypt. The relay never holds it or its key.</li>
       <li><strong>SSLMate</strong> runs Cert Spotter, which each Mac asks about its own relay hostname about once an hour. That sends the hostname and the Mac's IP address to SSLMate.</li>
       <li><strong>Slack</strong> carries the operator's notices, under its own policy. A request to join or a new account sends your provider, GitHub username and verified email. A Mac's first pairing sends its hostname.</li>
+      <li><strong>Resend</strong> sends the approval e-mail, under its own policy. It receives your verified email and the date to sign up by.</li>
     </ul>
     <p>
       Public certificates appear in Certificate Transparency logs, so Mac hostnames are public.
@@ -131,10 +133,11 @@ const contact = "jfarcand@async-io.org";
   <section id="rights">
     <h2>Your rights</h2>
     <p>
-      On the relay's Devices page you can rename and revoke Macs and sign out. Email us to access,
-      copy, correct or delete your data, Slack notices included, or to delete your account. This
-      also works without an account, for example after a request to join. You can also complain
-      to your data protection authority.
+      Signed in to the relay, you can see your Macs, usage, sessions and account activity, with the
+      IP addresses we hold for them. You can rename and revoke Macs, unlink a sign-in, end sessions
+      and delete your account yourself. Email us to access, copy, correct or delete anything else,
+      Slack notices included. This also works without an account, for example after a request to
+      join. You can also complain to your data protection authority.
     </p>
   </section>
 
