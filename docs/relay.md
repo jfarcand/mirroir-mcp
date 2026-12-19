@@ -96,7 +96,7 @@ With `--acme-agree-tos`, `serve` gets the certificate for the assigned hostname 
 
 The account key is a P-256 key in the Secure Enclave, one per directory URL; `~/.mirroir-mcp/acme/<authority>/account.enclave-key` (mode 0600) holds a blob only this Mac can use. An account key an earlier version kept in `account.key` is replaced by itself: serve makes a new key, registers a new account with it, and removes the old file once the authority has accepted the account. The certificate's own key stays a 0600 file beside the certificate, and a new one is made at each renewal. `uninstall-mirroir.sh` removes `~/.mirroir-mcp/acme/`.
 
-**Status: tested against Pebble, a test ACME authority, which validated the challenge through a relay tunnel on loopback and issued. It has not run against Let's Encrypt, through a relay on the internet, under the launchd agent, or on macOS 26.**
+**Status: tested against Pebble, a test ACME authority, which validated the challenge through a relay tunnel on loopback and issued. On macOS 27 it has also obtained a Let's Encrypt certificate through relay.mirroir.dev (2026-12-16), which the launchd agent serves. A renewal and macOS 26 have not been measured.**
 
 ## Certificate watch
 
