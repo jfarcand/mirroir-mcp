@@ -74,7 +74,7 @@ What your agent does once stays: an exploration becomes a skill, and a skill com
 
 ## Relay
 
-Coming in January 2027 as a free beta at relay.mirroir.dev, to people on the waitlist. `mirroir-mcp serve --relay` exposes your Mac's [public mode](docs/public-mode.md) through an outbound tunnel: no port forward, no public IPv4 address, no inbound firewall rule. The phone is your own iPhone on your own Mac, not a rented device.
+Coming in January 2027 as a free beta at [relay.mirroir.dev](https://relay.mirroir.dev/), to people on the waitlist. `mirroir-mcp serve --relay` exposes your Mac's [public mode](docs/public-mode.md) through an outbound tunnel: no port forward, no public IPv4 address, no inbound firewall rule. The phone is your own iPhone on your own Mac, not a rented device.
 
 ```text
 MCP client ──TLS──▶ relay.mirroir.dev ══ outbound tunnel ══▶ your Mac ──▶ iPhone
