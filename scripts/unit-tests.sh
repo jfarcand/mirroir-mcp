@@ -84,7 +84,15 @@ run_all_xctest() {
 
     echo "XCTest: $(wc -l < "$logs/queue" | tr -d ' ') classes on $workers workers"
     local queue_status=0
+    # Each class gets its own Foundation home. A pause or permission written by
+    # one process must never affect another. Share only the framework caches.
     LOGS="$logs" xargs -P "$workers" -L1 sh -c '
+        set -eu
+        class_home=$(mktemp -d "$LOGS/home.XXXXXXXX")
+        mkdir -p "$class_home/Library"
+        ln -s "$PWD/.build/unit-test-caches" "$class_home/Library/Caches"
+        export CFFIXED_USER_HOME="$class_home"
+        export MIRROIR_SETTINGS_FILE="$class_home/settings.json"
         xcrun xctest -XCTest "$1" "$2" > "$LOGS/$1.log" 2>&1 \
             || { echo "FAILED: $1"; cat "$LOGS/$1.log"; exit 1; }
     ' sh < "$logs/queue" || queue_status=$?
