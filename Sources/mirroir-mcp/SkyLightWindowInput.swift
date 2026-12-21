@@ -89,6 +89,10 @@ final class SkyLightWindowPoster: WindowEventPosting, @unchecked Sendable {
         static let pressureOffset = 0x90
         static let mouseDown: UInt8 = 1
         static let mouseUp: UInt8 = 2
+        static let otherMouseDown: UInt8 = 25
+        static let otherMouseUp: UInt8 = 26
+        /// Hold interval between middle-button down and up when parking the virtual pointer.
+        static let pointerParkHoldUs: UInt32 = 15_000
         /// An AppKit-defined event; with `applicationActivated` in the
         /// event-number field it is the window server's "application
         /// activated" record.
@@ -156,6 +160,34 @@ final class SkyLightWindowPoster: WindowEventPosting, @unchecked Sendable {
         Self.focusKeyFills.allSatisfy { post(to: window, fill: $0) }
     }
 
+    /// Position iPhone Mirroring's virtual pointer at `point` using a middle-button
+    /// SkyLight record pair (types 25/26). Unlike right-click, middle-click does not
+    /// open iOS context menus, while iPhone Mirroring still forwards the pointer
+    /// coordinates so subsequent background scroll events land inside the scrollable
+    /// region even on a cold session or right after tapping a fixed navigation/tab bar.
+    func positionPointer(at point: CGPoint, in window: WindowInfo) -> Bool {
+        let number = nextEventNumber()
+        func send(_ type: UInt8, pressure: UInt8) -> Bool {
+            post(to: window) { record in
+                record.storeBytes(of: type, toByteOffset: Record.typeOffset, as: UInt8.self)
+                record.storeBytes(of: Double(window.position.x + point.x),
+                                  toByteOffset: Record.globalLocationOffset, as: Double.self)
+                record.storeBytes(of: Double(window.position.y + point.y),
+                                  toByteOffset: Record.globalLocationOffset + 8, as: Double.self)
+                record.storeBytes(of: Double(point.x),
+                                  toByteOffset: Record.windowLocationOffset, as: Double.self)
+                record.storeBytes(of: Double(point.y),
+                                  toByteOffset: Record.windowLocationOffset + 8, as: Double.self)
+                record.storeBytes(of: number, toByteOffset: Record.eventNumberOffset, as: Int16.self)
+                record.storeBytes(of: Int32(1), toByteOffset: Record.clickStateOffset, as: Int32.self)
+                record.storeBytes(of: pressure, toByteOffset: Record.pressureOffset, as: UInt8.self)
+            }
+        }
+        guard send(Record.otherMouseDown, pressure: Record.fullPressure) else { return false }
+        pause(microseconds: Record.pointerParkHoldUs)
+        return send(Record.otherMouseUp, pressure: 0)
+    }
+
     /// Fills one event record's fields.
     typealias RecordFill = @Sendable (UnsafeMutableRawPointer) -> Void
 
@@ -209,6 +241,7 @@ final class SkyLightWindowPoster: WindowEventPosting, @unchecked Sendable {
     /// Setting an event's location clears its window location, so that comes last.
     func stamp(_ event: CGEvent, at point: CGPoint, in window: WindowInfo) {
         event.location = CGPoint(x: window.position.x + point.x, y: window.position.y + point.y)
+        event.setIntegerValueField(.eventTargetUnixProcessID, value: Int64(window.pid))
         for field in Self.windowNumberFields {
             event.setIntegerValueField(field, value: Int64(window.windowID))
         }

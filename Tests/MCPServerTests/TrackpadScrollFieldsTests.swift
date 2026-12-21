@@ -98,6 +98,8 @@ final class TrackpadScrollFieldsTests: XCTestCase {
             momentumPhase: 2, senderID: sender)
         XCTAssertEqual(event.getIntegerValueField(field(87)), Int64(sender))
         XCTAssertEqual(event.getIntegerValueField(field(45)), 1)
+        XCTAssertGreaterThan(event.getIntegerValueField(field(58)), 0)
+        XCTAssertEqual(event.getIntegerValueField(field(101)), 4)
         XCTAssertEqual(event.getIntegerValueField(field(137)), 1)
         XCTAssertEqual(event.getIntegerValueField(field(173)), 2)
         XCTAssertEqual(event.flags, [])
