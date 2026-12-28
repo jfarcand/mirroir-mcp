@@ -73,14 +73,9 @@ extension RelayConsole.Dependencies {
         let enrolment: @Sendable () -> RelayEnrolment? = { try? RelayEnrolmentStore.load(from: relayDirectory) }
         return RelayConsole.Dependencies(
             macFacts: {
-                let executable = URL(fileURLWithPath: InstallAgentCommand.invokedExecutablePath())
-                    .resolvingSymlinksInPath().path
-                return RelayConsoleState.MacFacts(
+                RelayConsoleState.MacFacts(
                     version: MirroirVersion.current, macOS: DoctorCommand.checkMacOSVersion(),
                     canCreateKeys: RelayDeviceKeyStore().canCreateKeys,
-                    channel: InstallChannel.of(executable: executable) {
-                        FileManager.default.fileExists(atPath: $0 + "/.git")
-                    },
                     enrolledHostname: enrolment()?.deviceHostname)
             },
             enrolment: enrolment,

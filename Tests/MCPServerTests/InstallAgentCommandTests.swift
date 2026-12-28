@@ -131,15 +131,22 @@ final class InstallAgentCommandTests: XCTestCase {
                        "no agent is installed over a token it could not start with")
     }
 
-    func testAnNpxCopyIsRefused() {
-        let npx = paths(executable: "/Users/someone/.npm/_npx/abc123/node_modules/mirroir-mcp/bin/mirroir-mcp")
+    /// The agent runs the bundle's copy, so it outlives the npx cache it was installed from.
+    func testAnAgentInstalledFromTheNpxCacheDoesNotDependOnIt() throws {
+        let cache = directory + "/_npx/abc123/node_modules/mirroir-mcp/bin"
+        try FileManager.default.createDirectory(atPath: cache, withIntermediateDirectories: true)
+        let native = cache + "/mirroir-mcp-native"
+        try FileManager.default.copyItem(atPath: paths().executable, toPath: native)
+        let npx = paths(executable: native)
         let outcome = install(paths: npx)
-        XCTAssertEqual(outcome.exitCode, 1)
-        XCTAssertEqual(outcome.standardError,
-                       "This copy runs from the npx cache, whose path changes. Install with Homebrew first: "
-                       + "brew install jfarcand/tap/mirroir-mcp")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: npx.plist))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: npx.tokenFile))
+        XCTAssertEqual(outcome.exitCode, 0, outcome.standardError)
+        try FileManager.default.removeItem(atPath: directory + "/_npx")
+
+        let plist = try String(contentsOfFile: npx.plist, encoding: .utf8)
+        XCTAssertFalse(plist.contains("_npx"), "launchd never starts the cached copy")
+        let job = try decode(Data(plist.utf8))
+        let program = try XCTUnwrap((job["ProgramArguments"] as? [String])?.first)
+        XCTAssertTrue(FileManager.default.isExecutableFile(atPath: program), program)
     }
 
     func testPrintWritesNothing() throws {

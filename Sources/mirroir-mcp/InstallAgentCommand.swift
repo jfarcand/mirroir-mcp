@@ -254,14 +254,6 @@ enum InstallAgentCommand {
                         publicSetting: PublicServe.Options? = nil,
                         relaySetting: Bool = false) -> InstallAgentOutcome {
         let resolved = URL(fileURLWithPath: paths.executable).resolvingSymlinksInPath().path
-        let channel = InstallChannel.of(executable: resolved) {
-            FileManager.default.fileExists(atPath: $0 + "/.git")
-        }
-        if channel == .npx {
-            return InstallAgentOutcome(exitCode: 1, standardError:
-                "This copy runs from the npx cache, whose path changes. Install with Homebrew first: "
-                + "brew install jfarcand/tap/mirroir-mcp")
-        }
 
         let data: Data
         do {
@@ -404,7 +396,7 @@ enum InstallAgentCommand {
     }
 
     /// The absolute path this process was started from, with symlinks kept.
-    /// `install` resolves it to find the install channel and the file it copies.
+    /// `install` resolves it to find the file it copies.
     static func invokedExecutablePath() -> String {
         var size = UInt32(MAXPATHLEN)
         var buffer = [CChar](repeating: 0, count: Int(size))

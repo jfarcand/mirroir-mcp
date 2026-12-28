@@ -64,10 +64,6 @@ enum RelayConsoleText {
     static let deviceKeyReady = "the Secure Enclave can hold it"
     static let deviceKeyMissing = "this Mac has no Secure Enclave"
     static let deviceKeyFix = "The relay needs a Mac with Apple silicon or a T2 chip."
-    static let installCheck = "Install"
-    static let installFromNpx = "runs from the npx cache, whose path changes"
-    static let installFix = "Install with Homebrew: brew install jfarcand/tap/mirroir-mcp"
-    static let installStable = "a stable path the agent can run from"
     static let relayCheck = "Relay"
     static let relayNotPaired = "not paired: the next step pairs it"
 

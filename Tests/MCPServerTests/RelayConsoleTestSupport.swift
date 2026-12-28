@@ -214,7 +214,7 @@ final class ConsoleHarness: @unchecked Sendable {
                 RelayConsoleState.MacFacts(
                     version: "0.56.0",
                     macOS: DoctorCheck(name: "macOS version", status: .passed, detail: "macOS 27.2.1", fixHint: nil),
-                    canCreateKeys: !read(\.macFail), channel: .homebrew,
+                    canCreateKeys: !read(\.macFail),
                     enrolledHostname: read(\.enrolment)?.deviceHostname)
             },
             enrolment: { [self] in read(\.enrolment) },

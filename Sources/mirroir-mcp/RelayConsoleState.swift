@@ -65,7 +65,6 @@ enum RelayConsoleState {
         let macOS: DoctorCheck
         /// Whether a device key can be made in the Secure Enclave.
         let canCreateKeys: Bool
-        let channel: InstallChannel
         /// The hostname of the enrolment, when this Mac is enrolled.
         let enrolledHostname: String?
     }
@@ -78,10 +77,6 @@ enum RelayConsoleState {
             ? .init(name: RelayConsoleText.deviceKeyCheck, status: .ok, detail: RelayConsoleText.deviceKeyReady)
             : .init(name: RelayConsoleText.deviceKeyCheck, status: .fail, detail: RelayConsoleText.deviceKeyMissing,
                     fixHint: RelayConsoleText.deviceKeyFix))
-        checks.append(facts.channel == .npx
-            ? .init(name: RelayConsoleText.installCheck, status: .fail, detail: RelayConsoleText.installFromNpx,
-                    fixHint: RelayConsoleText.installFix)
-            : .init(name: RelayConsoleText.installCheck, status: .ok, detail: RelayConsoleText.installStable))
         checks.append(facts.enrolledHostname.map {
             .init(name: RelayConsoleText.relayCheck, status: .ok, detail: RelayConsoleText.relayPaired(host: $0))
         } ?? .init(name: RelayConsoleText.relayCheck, status: .info, detail: RelayConsoleText.relayNotPaired))

@@ -38,17 +38,17 @@ final class RelayConsoleStateTests: XCTestCase {
         XCTAssertEqual(RelayConsoleState.check(.init(name: "n", status: .passed, detail: "d", fixHint: nil)).status, .ok)
     }
 
-    func testThisMacFailsWithoutASecureEnclaveOrFromTheNpxCache() {
+    func testThisMacFailsWithoutASecureEnclave() {
         let macOS = DoctorCheck(name: "macOS version", status: .passed, detail: "macOS 27.2.1", fixHint: nil)
         let good = RelayConsoleState.macChecks(.init(version: "0.56.0", macOS: macOS, canCreateKeys: true,
-                                                     channel: .homebrew, enrolledHostname: nil))
+                                                     enrolledHostname: nil))
         XCTAssertFalse(good.contains { $0.status == .fail })
         XCTAssertEqual(good.last, .init(name: RelayConsoleText.relayCheck, status: .info,
                                         detail: RelayConsoleText.relayNotPaired))
         let bad = RelayConsoleState.macChecks(.init(version: "0.56.0", macOS: macOS, canCreateKeys: false,
-                                                    channel: .npx, enrolledHostname: "h.relay.mirroir.dev"))
+                                                    enrolledHostname: "h.relay.mirroir.dev"))
         XCTAssertEqual(bad.filter { $0.status == .fail }.map(\.name),
-                       [RelayConsoleText.deviceKeyCheck, RelayConsoleText.installCheck])
+                       [RelayConsoleText.deviceKeyCheck])
         XCTAssertEqual(bad.last?.detail, RelayConsoleText.relayPaired(host: "h.relay.mirroir.dev"))
     }
 
