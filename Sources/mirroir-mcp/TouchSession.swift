@@ -81,6 +81,8 @@ final class TouchSession: @unchecked Sendable {
 
     /// A held contact.
     private struct Contact {
+        /// Whose touch it is: no other client moves it, lifts it or is told where it is.
+        let caller: ToolCaller
         /// Current point, window-relative.
         var windowPoint: CGPoint
         /// The latest known frame of the target window.
@@ -141,10 +143,27 @@ final class TouchSession: @unchecked Sendable {
     /// The error a pointing operation named `tool` returns while a contact is
     /// held, or nil when it may proceed.
     func heldRefusal(tool: String) -> String? {
-        guard let point = lock.withLock({ contact?.windowPoint }) else { return nil }
+        guard let (holder, point) = lock.withLock({ contact.map { ($0.caller, $0.windowPoint) } })
+        else { return nil }
+        guard holder == ToolCaller.current else { return Self.otherClientHolds }
         return "A touch is held at (\(Int(point.x)), \(Int(point.y))), so \(tool) is refused: "
             + "a click would lift it. Finish it with touch(action:\"end\") or release it "
             + "with touch(action:\"cancel\") first."
+    }
+
+    /// What a caller is told of a touch another client holds.
+    static var otherClientHolds: String {
+        "Another client of this server holds a touch, so nothing was sent. Try again once it is lifted; "
+            + "one left idle is released after \(Int(defaultInactivityTimeout))s."
+    }
+
+    /// Why `command` must not reach the held contact: another client holds
+    /// it. The owner, whose Mac it is, may still cancel it.
+    func refusalOfAnothersTouch(_ command: TouchCommand) -> TouchSessionError? {
+        let caller = ToolCaller.current
+        guard let holder = lock.withLock({ contact?.caller }), holder != caller else { return nil }
+        if command == .cancel, caller == .owner { return nil }
+        return .rejected(Self.otherClientHolds)
     }
 
     /// Press at `windowPoint` of `window` and keep the contact held.
@@ -169,7 +188,7 @@ final class TouchSession: @unchecked Sendable {
             return .failure(.eventPostFailed(action: "begin"))
         }
         generation += 1
-        contact = Contact(windowPoint: windowPoint, window: window, screenPoint: screenPoint,
+        contact = Contact(caller: ToolCaller.current, windowPoint: windowPoint, window: window, screenPoint: screenPoint,
                           targetPID: targetPID, restorePoint: restorePoint,
                           pointerEngaged: engaged, afterRelease: afterRelease,
                           lastActivity: .now(), generation: generation)

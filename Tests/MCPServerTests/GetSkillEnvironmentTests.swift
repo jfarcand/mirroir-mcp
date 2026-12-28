@@ -48,7 +48,7 @@ final class GetSkillEnvironmentTests: XCTestCase {
     private func getSkill(over transport: MCPTransport) -> String {
         let server = MCPServer(policy: PermissionPolicy(skipPermissions: false, config: nil), transport: transport)
         let registry = makeTestRegistry(bridge: StubBridge(), input: StubInput(), describer: StubDescriber())
-        MirroirMCP.registerSkillTools(server: server, registry: registry, session: CompilationSession())
+        MirroirMCP.registerSkillTools(server: server, registry: registry, sessions: PerCaller { CompilationSession() })
         let request = JSONRPCRequest(
             jsonrpc: "2.0", id: .number(1), method: "tools/call",
             params: .object(["name": .string("get_skill"), "arguments": .object(["name": .string(skillName)])]))

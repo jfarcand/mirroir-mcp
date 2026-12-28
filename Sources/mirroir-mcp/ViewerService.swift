@@ -62,19 +62,19 @@ enum ViewerAssets {
     }
 }
 
-/// The window of whichever target is active right now, so the one frame
+/// The window of the target a client last switched to, so the one frame
 /// stream follows `switch_target`: a new window ID makes it reopen.
 struct ActiveTargetWindowBridge: WindowBridging {
     let registry: TargetRegistry
 
-    /// The active target's own bridge, with the capabilities this wrapper
+    /// The shown target's own bridge, with the capabilities this wrapper
     /// does not forward (resuming a paused session, among them).
-    var current: any WindowBridging { registry.activeTarget.bridge }
+    var current: any WindowBridging { registry.shownTarget.bridge }
     private var bridge: any WindowBridging { current }
 
-    /// The active local target's registry name, which a tool's `target`
+    /// The shown target's registry name, which a tool's `target`
     /// argument takes.
-    var targetName: String { registry.activeTargetName }
+    var targetName: String { registry.shownTarget.name }
     func findProcess() -> NSRunningApplication? { bridge.findProcess() }
     func getWindowInfo() -> WindowInfo? { bridge.getWindowInfo() }
     func getState() -> WindowState { bridge.getState() }

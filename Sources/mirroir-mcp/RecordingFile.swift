@@ -52,7 +52,7 @@ enum RecordingFile {
         let path = folder + "/" + name
         if FileManager.default.fileExists(atPath: path) {
             return .failure(RecordingFileRefusal(message:
-                "\(path) already exists; choose another file_name. A recording never replaces a file."))
+                "A recording named \(name) already exists; choose another file_name. A recording never replaces a file."))
         }
         return .success(path)
     }
@@ -67,11 +67,12 @@ enum RecordingFile {
         return .success(value)
     }
 
-    /// A file name from the time the recording starts.
+    /// A file name from the time the recording starts, with a part no other
+    /// client can guess.
     static func generatedName(at date: Date) -> String {
         let timestamp = ISO8601DateFormatter().string(from: date)
             .replacingOccurrences(of: ":", with: "-")
-        return "mirroir-recording-\(timestamp)\(fileExtension)"
+        return "mirroir-recording-\(timestamp)-\(UUID().uuidString.prefix(8))\(fileExtension)"
     }
 }
 

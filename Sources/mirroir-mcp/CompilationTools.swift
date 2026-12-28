@@ -20,22 +20,22 @@ import Foundation
 import HelperLib
 
 extension MirroirMCP {
-    /// Register record_step and save_compiled on `session`, the one get_skill marks
-    /// a skill's start screen on.
+    /// Register record_step and save_compiled on the caller's own session of
+    /// `sessions`, the one get_skill marks a skill's start screen on.
     static func registerCompilationTools(
         server: MCPServer,
         registry: TargetRegistry,
-        session: CompilationSession
+        sessions: PerCaller<CompilationSession>
     ) {
-        registerRecordStepTool(server: server, session: session, registry: registry)
-        registerSaveCompiledTool(server: server, session: session, registry: registry)
+        registerRecordStepTool(server: server, sessions: sessions, registry: registry)
+        registerSaveCompiledTool(server: server, sessions: sessions, registry: registry)
     }
 
     // MARK: - record_step
 
     private static func registerRecordStepTool(
         server: MCPServer,
-        session: CompilationSession,
+        sessions: PerCaller<CompilationSession>,
         registry: TargetRegistry
     ) {
         server.registerTool(MCPToolDefinition(
@@ -111,7 +111,7 @@ extension MirroirMCP {
                 "required": .array([.string("step_index"), .string("type")]),
             ],
             handler: { args in
-                RecordStepHandler.handle(args: args, session: session, target: registry.activeTarget)
+                RecordStepHandler.handle(args: args, session: sessions.current, target: registry.activeTarget)
             }
         ))
     }
@@ -131,7 +131,7 @@ extension MirroirMCP {
 
     private static func registerSaveCompiledTool(
         server: MCPServer,
-        session: CompilationSession,
+        sessions: PerCaller<CompilationSession>,
         registry: TargetRegistry
     ) {
         server.registerTool(MCPToolDefinition(
@@ -181,7 +181,7 @@ extension MirroirMCP {
                     return .error(refusal)
                 }
                 return SaveCompiledHandler.handle(
-                    args: args, session: session, target: registry.activeTarget)
+                    args: args, session: sessions.current, target: registry.activeTarget)
             }
         ))
     }

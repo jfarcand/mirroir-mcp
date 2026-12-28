@@ -14,14 +14,15 @@
  * the License.
  */
 // ABOUTME: Who a tool call comes from, as the server itself established it: the owner, the viewer or one OAuth grant.
-// ABOUTME: State a reply quotes back (run_steps drafts, the repeated-sequence offer) is kept per caller, never shared.
+// ABOUTME: Active target, sessions, recordings and the state a reply quotes back are kept per caller, never shared.
 
 import Foundation
 import HelperLib
 
 /// The party behind a tool call. Every admitted caller may drive the phone,
-/// but what one caller sent is not another's to read back: state that a reply
-/// quotes is keyed by this. Nothing a request carries sets it: the grant comes
+/// but what one caller sent or chose is not another's to read back or change:
+/// the target it switched to, its sessions, and state that a reply quotes are
+/// keyed by this. Nothing a request carries sets it: the grant comes
 /// from the access token the listener verified, and the viewer's scope is
 /// bound by the viewer alone.
 enum ToolCaller: Hashable, Sendable {
@@ -31,6 +32,12 @@ enum ToolCaller: Hashable, Sendable {
     case viewer
     /// A client holding an access token of this OAuth grant.
     case grant(String)
+
+    /// The caller of the tool call being served on this thread. Bound by
+    /// `MCPServer` around the whole call, so its checks, its route and its
+    /// handler all act for the same caller; the owner outside any call (the
+    /// CLI's own replays, startup).
+    @TaskLocal static var current: ToolCaller = .owner
 
     /// The caller of the call running on this thread under `call`.
     static func of(_ call: MCPCallControl) -> ToolCaller {

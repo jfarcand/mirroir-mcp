@@ -21,9 +21,9 @@ import HelperLib
 
 extension MirroirMCP {
     /// Register list_skills and get_skill. get_skill marks the skill's start screen
-    /// on `session`, which save_compiled fingerprints the compiled file with.
+    /// on the caller's session of `sessions`, which save_compiled fingerprints the compiled file with.
     static func registerSkillTools(
-        server: MCPServer, registry: TargetRegistry, session: CompilationSession
+        server: MCPServer, registry: TargetRegistry, sessions: PerCaller<CompilationSession>
     ) {
         // list_skills — discover available skills from config directories
         server.registerTool(MCPToolDefinition(
@@ -99,7 +99,7 @@ extension MirroirMCP {
 
                         // Read before the AI runs step 1: the screen this skill starts from.
                         markSkillStart(skillPath: path, content: content,
-                                       session: session, target: registry.activeTarget)
+                                       session: sessions.current, target: registry.activeTarget)
 
                         // Append compilation status for AI decision-making
                         let status = SkillLibrary.compilationStatus(for: path)

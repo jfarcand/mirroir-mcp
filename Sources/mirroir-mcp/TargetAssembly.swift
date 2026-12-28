@@ -118,11 +118,8 @@ enum TargetAssembly {
             }
             resolvedDefault = sortedNames.first!  // Safe: configs was checked !isEmpty above
         }
-        let registry = TargetRegistry(targets: targets, defaultName: resolvedDefault, remotes: remotes)
-        if let specified = defaultName, remotes[specified] != nil {
-            _ = registry.switchActive(to: specified)
-        }
-        return registry
+        return TargetRegistry(targets: targets, defaultName: resolvedDefault, remotes: remotes,
+                              defaultRemote: defaultName)
     }
 
     /// Build the text recognizer `ocrBackend` names:

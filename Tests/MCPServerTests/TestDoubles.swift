@@ -294,6 +294,7 @@ final class StubCapture: ScreenCapturing, @unchecked Sendable {
 // MARK: - StubRecorder
 
 final class StubRecorder: ScreenRecording, @unchecked Sendable {
+    var isRecording = false
     var startResult: String?
     var stopResult = RecordingStop(filePath: "/tmp/test.mov", error: nil)
 

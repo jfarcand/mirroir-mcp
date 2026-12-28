@@ -202,7 +202,9 @@ final class MCPServer: Sendable {
             return handleToolsList(request, modern: isModern)
         case "tools/call":
             let started = DispatchTime.now()
-            let response = handleToolsCall(request, modern: isModern, call: call)
+            let response = ToolCaller.$current.withValue(ToolCaller.of(call)) {
+                handleToolsCall(request, modern: isModern, call: call)
+            }
             if EnvConfig.activityLog, let tool = request.params?.getToolName() {
                 let elapsed = (DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000
                 let now = Date()
@@ -471,7 +473,7 @@ final class MCPServer: Sendable {
 
         var replyContent = toolResult.content
         let advice = sequenceAdvisor.observe(
-            tool: toolName, arguments: arguments, failed: toolResult.isError, caller: ToolCaller.of(call))
+            tool: toolName, arguments: arguments, failed: toolResult.isError, caller: ToolCaller.current)
         if let advice, policy.isToolVisible("run_steps") {
             replyContent.append(.text(advice))
         }

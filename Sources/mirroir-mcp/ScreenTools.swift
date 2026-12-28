@@ -332,7 +332,9 @@ extension MirroirMCP {
                 case .failure(let refusal): return .error(refusal.message)
                 }
                 let fileName = args["file_name"]?.asString()
-                if let error = recorder.startRecording(fileName: fileName, maxSeconds: maxSeconds) {
+                if let error = registry.recordings.start(
+                    recorder, target: ctx.name, caller: ToolCaller.current,
+                    fileName: fileName, maxSeconds: maxSeconds) {
                     return .error(error)
                 }
                 return .text("Recording started")
@@ -361,7 +363,7 @@ extension MirroirMCP {
                 }
                 let recorder = ctx.recorder
 
-                let result = recorder.stopRecording()
+                let result = registry.recordings.stop(recorder, target: ctx.name, caller: ToolCaller.current)
                 if let error = result.error {
                     return .error(error)
                 }

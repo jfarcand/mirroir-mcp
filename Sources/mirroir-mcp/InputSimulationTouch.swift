@@ -27,6 +27,7 @@ extension InputSimulation {
     /// releases the contact when the window changed size or is gone); `end`
     /// and `cancel` need no target at all, so a contact can always be released.
     func touch(_ command: TouchCommand) -> Result<TouchOutcome, TouchSessionError> {
+        if let refusal = touchSession.refusalOfAnothersTouch(command) { return .failure(refusal) }
         switch command {
         case .begin(let x, let y):
             return beginTouch(x: x, y: y)

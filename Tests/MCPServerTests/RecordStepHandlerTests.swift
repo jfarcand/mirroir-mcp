@@ -37,7 +37,7 @@ final class RecordStepHandlerTests: XCTestCase {
             capture: StubCapture(), describer: describer, recorder: StubRecorder())
         let registry = TargetRegistry(targets: ["iphone": context], defaultName: "iphone")
         MirroirMCP.registerCompilationTools(
-            server: server, registry: registry, session: session)
+            server: server, registry: registry, sessions: PerCaller { [session] in session! })
     }
 
     private func recordStep(_ args: [String: JSONValue]) -> (isError: Bool, text: String) {

@@ -43,8 +43,8 @@ extension MirroirMCP {
                           inputGrants: InputGrantCheck.live,
                           makeTextRecognizer: { TargetAssembly.textRecognizer() })
         // get_skill marks the start screen of the skill save_compiled then saves.
-        let compilationSession = CompilationSession()
-        registerSkillTools(server: server, registry: registry, session: compilationSession)
+        let compilations = PerCaller { CompilationSession() }
+        registerSkillTools(server: server, registry: registry, sessions: compilations)
         registerScrollToTools(server: server, registry: registry)
         registerScrollToTopTool(server: server, registry: registry)
         registerClipboardTools(server: server, registry: registry)
@@ -56,7 +56,7 @@ extension MirroirMCP {
         registerNotesTools(server: server)
         registerNotificationTools(server: server, policy: policy)
         registerListenTools(server: server, registry: registry)
-        registerCompilationTools(server: server, registry: registry, session: compilationSession)
+        registerCompilationTools(server: server, registry: registry, sessions: compilations)
         registerGenerateSkillTools(server: server, registry: registry, policy: policy)
         registerComponentTools(server: server, registry: registry)
         registerRunStepsTools(server: server, registry: registry, policy: policy)

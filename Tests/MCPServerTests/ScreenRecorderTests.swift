@@ -169,7 +169,8 @@ final class ScreenRecorderTests: XCTestCase {
 
     func testWithoutANameTheRecordingGetsATimestampedOneInTheFolder() throws {
         let path = try RecordingFile.path(named: nil, in: directory, now: Date(timeIntervalSince1970: 0)).get()
-        XCTAssertEqual(path, directory + "/mirroir-recording-1970-01-01T00-00-00Z.mov")
+        XCTAssertTrue(path.hasPrefix(directory + "/mirroir-recording-1970-01-01T00-00-00Z-"), path)
+        XCTAssertTrue(path.hasSuffix(".mov"), path)
     }
 
     func testAProcessThatDiesAtOnceIsAFailedStart() {

@@ -25,7 +25,8 @@ extension MirroirMCP {
         registry: TargetRegistry,
         policy: PermissionPolicy
     ) {
-        let session = ExplorationSession()
+        // One exploration per client: a capture or a finish never lands in another's.
+        let sessions = PerCaller { ExplorationSession() }
 
         server.registerTool(MCPToolDefinition(
             name: "generate_skill",
@@ -170,6 +171,7 @@ extension MirroirMCP {
                     return .error(refusal)
                 }
 
+                let session = sessions.current
                 switch action {
                 case "start":
                     return handleStart(args: args, session: session, registry: registry)

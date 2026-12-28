@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Multi-target registry that tracks all configured window targets.
-// ABOUTME: Maintains an active target and resolves per-call target overrides.
+// ABOUTME: Maintains an active target per caller and resolves per-call target overrides.
 
 import Foundation
 import HelperLib
@@ -66,18 +66,44 @@ struct TargetContext: Target, Sendable {
 
 /// Registry of all configured targets with an active-target model.
 ///
-/// Thread-safe: the active target name is protected by an unfair lock.
+/// Each caller has an active target of its own: the one it switched to, or
+/// the configured default. A client that switches sends no other client's
+/// next tap to another window.
+///
+/// Thread-safe: the active targets are protected by an unfair lock.
 /// The targets dictionary is immutable after construction.
 final class TargetRegistry: @unchecked Sendable {
+    /// What a caller's calls act on when they name no target. Local tools
+    /// keep using the local target while a remote one is active, so
+    /// `resolve()` never answers with a remote one.
+    private struct Active {
+        var local: String
+        /// The remote target `switch_target` made active, if any.
+        var remote: String?
+    }
+
+    private struct State {
+        /// The callers that switched. Never dropped, a withdrawn grant's
+        /// included: a tap of its that still waits its turn would land on
+        /// another window. Only a grant the owner approved adds one, a name long.
+        var active: [ToolCaller: Active] = [:]
+        /// The local target the viewer shows: the last one any caller switched to.
+        var shown: String
+    }
+
     private let targets: [String: TargetContext]
-    private let lock = OSAllocatedUnfairLock(initialState: "")
+    /// Where a caller that never switched is.
+    private let initial: Active
+    private let state: OSAllocatedUnfairLock<State>
     /// Other Macs' serves (carnet#102), by target name. Immutable after construction.
     let remotes: [String: RemoteTarget]
-    /// The remote target `switch_target` made active, if any. Local tools keep using the
-    /// active local target, so `resolve()` never answers with a remote one.
-    private let activeRemote = OSAllocatedUnfairLock(initialState: String?.none)
+    /// Whose recording each target's recorder holds.
+    let recordings = RecordingClaims()
 
-    init(targets: [String: TargetContext], defaultName: String, remotes: [String: RemoteTarget] = [:]) {
+    /// - Parameter defaultRemote: the remote target every caller starts on, when
+    ///   targets.json makes one the default.
+    init(targets: [String: TargetContext], defaultName: String, remotes: [String: RemoteTarget] = [:],
+         defaultRemote: String? = nil) {
         self.remotes = remotes
         precondition(!targets.isEmpty, "TargetRegistry requires at least one target")
         precondition(
@@ -85,29 +111,47 @@ final class TargetRegistry: @unchecked Sendable {
             "TargetRegistry default '\(defaultName)' not found in targets: \(targets.keys.sorted())"
         )
         self.targets = targets
-        self.lock.withLock { $0 = defaultName }
+        initial = Active(local: defaultName, remote: defaultRemote.flatMap { remotes[$0]?.name })
+        state = OSAllocatedUnfairLock(initialState: State(shown: defaultName))
     }
 
-    /// Resolve a target by name. If name is nil, returns the active target.
+    /// What the caller of the running tool call acts on. The viewer acts on
+    /// the window it shows.
+    private var active: Active {
+        let caller = ToolCaller.current
+        return state.withLock {
+            caller == .viewer ? Active(local: $0.shown, remote: nil) : $0.active[caller] ?? initial
+        }
+    }
+
+    /// Resolve a target by name. If name is nil, returns the caller's active target.
     func resolve(_ name: String? = nil) -> TargetContext? {
-        let resolved = name ?? lock.withLock { $0 }
-        return targets[resolved]
+        targets[name ?? active.local]
     }
 
-    /// Switch the active target, local or remote. Returns false if the name is unknown.
+    /// Switch the caller's active target, local or remote. Returns false if the name is unknown.
     func switchActive(to name: String) -> Bool {
+        let caller = ToolCaller.current
         if remotes[name] != nil {
-            activeRemote.withLock { $0 = name }
+            state.withLock { $0.active[caller, default: initial].remote = name }
             return true
         }
         guard targets[name] != nil else { return false }
-        lock.withLock { $0 = name }
-        activeRemote.withLock { $0 = nil }
+        state.withLock {
+            $0.active[caller] = Active(local: name, remote: nil)
+            $0.shown = name
+        }
         return true
     }
 
-    /// The name of the active remote target, or nil while a local one is active.
-    var activeRemoteName: String? { activeRemote.withLock { $0 } }
+    /// The name of the caller's active remote target, or nil while a local one is active.
+    var activeRemoteName: String? { active.remote }
+
+    /// The local target the viewer shows: the last one any caller switched to.
+    var shownTarget: TargetContext {
+        let name = state.withLock { $0.shown }
+        return targets[name]!  // swiftlint:disable:this force_unwrapping
+    }
 
     /// The remote target a call of `tool` with `arguments` goes to: the one its `target`
     /// names, or the active remote one when it names none. Nil for a local target, and
@@ -120,18 +164,15 @@ final class TargetRegistry: @unchecked Sendable {
         return activeRemoteName.flatMap { remotes[$0] }
     }
 
-    /// The currently active target context.
+    /// The caller's active target context.
     var activeTarget: TargetContext {
-        let name = lock.withLock { $0 }
         // The active target name is always valid — set only via switchActive
         // which guards against unknown names, or via init which is caller-validated.
-        return targets[name]!  // swiftlint:disable:this force_unwrapping
+        return targets[active.local]!  // swiftlint:disable:this force_unwrapping
     }
 
-    /// Name of the currently active target.
-    var activeTargetName: String {
-        lock.withLock { $0 }
-    }
+    /// Name of the caller's active target.
+    var activeTargetName: String { active.local }
 
     /// All configured targets.
     var allTargets: [TargetContext] {

@@ -232,6 +232,8 @@ struct RecordingStop: Equatable, Sendable {
 
 /// Abstracts video recording of the mirroring window.
 protocol ScreenRecording: Sendable {
+    /// Whether a recording is running now.
+    var isRecording: Bool { get }
     func startRecording(fileName: String?, maxSeconds: Int) -> String?
     func stopRecording() -> RecordingStop
 }
