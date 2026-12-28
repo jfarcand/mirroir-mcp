@@ -111,19 +111,26 @@ jobs:
       - name: Run MCP compliance validation
         run: ./scripts/ci/ensure-mcp-compliance.sh
 
+      # Build covers Swift changes on branch pushes and PRs. Keep full
+      # validation for tags and manual runs, including non-release tags.
       - name: Install Pebble (pinned ACME test authority for the issuance test)
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
         run: scripts/ci/install-pebble.sh
 
       - name: Run unit tests (XCTest)
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
         timeout-minutes: 15
         run: scripts/unit-tests.sh xctest
 
       - name: Run unit tests (Swift Testing)
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
         timeout-minutes: 5
         run: scripts/unit-tests.sh swift-testing
 
       - uses: ./.github/actions/setup-fake-mirroring
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
       - name: Integration tests (FakeMirroring)
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
         env:
           MIRROIR_BUNDLE_ID: com.jfarcand.FakeMirroring
         run: swift test --filter IntegrationTests

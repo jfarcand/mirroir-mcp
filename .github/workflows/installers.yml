@@ -77,6 +77,8 @@ jobs:
           '.github/actions/setup-embacle/*' '.github/actions/setup-relay-tui/*' '.github/actions/setup-fake-mirroring/*'
           '.github/workflows/installers.yml'
 
+  # Build runs both integration shards on Swift changes. Keep the installed
+  # binary checks below on every run and repeat the suite on tags and dispatch.
   source-install:
     name: Source install (mirroir.sh)
     needs: changes
@@ -115,6 +117,7 @@ jobs:
 
       - uses: ./.github/actions/setup-fake-mirroring
       - name: Integration tests (FakeMirroring)
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
         run: swift test --filter IntegrationTests
 
       - name: MCP initialize (installed binary)
@@ -255,6 +258,7 @@ jobs:
 
       - uses: ./.github/actions/setup-fake-mirroring
       - name: Integration tests (FakeMirroring)
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
         run: swift test --filter IntegrationTests
 
       - name: MCP initialize (brew-installed binary)
@@ -326,6 +330,7 @@ jobs:
 
       - uses: ./.github/actions/setup-fake-mirroring
       - name: Integration tests (FakeMirroring)
+        if: github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')
         run: swift test --filter IntegrationTests
 
       - name: MCP initialize (npx wrapper)
