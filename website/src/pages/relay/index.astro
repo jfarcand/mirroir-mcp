@@ -45,7 +45,7 @@ const relayGuide = "https://github.com/jfarcand/mirroir-mcp/blob/main/docs/relay
         <li>The IP address of your Mac and of each client that connects.</li>
         <li>Which connections to your Mac signed in.</li>
         <li>When each connection happens, how long it lasts, and how many bytes it carries.</li>
-        <li>Your account: your GitHub or Google login and verified email, your Macs, and when each one is connected.</li>
+        <li>Your account: how you sign in (GitHub, Google or your e-mail address), your verified e-mail, your Macs, and when each one is connected.</li>
         <li>When you ask for access, sign up or pair your first Mac, the operator gets a Slack message with your login and email.</li>
       </ul>
       <p>
@@ -114,7 +114,8 @@ const relayGuide = "https://github.com/jfarcand/mirroir-mcp/blob/main/docs/relay
       <ol class="relay-steps">
         <li>
           <strong>Pair your Mac.</strong> Once your access is approved, run
-          <code>mirroir-mcp relay</code> in a terminal (version 0.57.0 or later). Open the address it
+          <code>mirroir-mcp relay</code> in a terminal (version 0.57.0 or later). If you installed with
+          npx, type <code>npx -y mirroir-mcp relay</code>. Open the address it
           shows, sign in, type its code and check that the fingerprint matches. Then confirm the
           account on the Mac.
         </li>
@@ -134,7 +135,7 @@ const relayGuide = "https://github.com/jfarcand/mirroir-mcp/blob/main/docs/relay
       <h2 id="beta-title">Free beta</h2>
       <p>
         The hosted relay is free while it is in beta. It may change or stop. To join the waitlist, sign in at
-        <a href="https://relay.mirroir.dev/" rel="noopener noreferrer">relay.mirroir.dev</a> with GitHub or Google.
+        <a href="https://relay.mirroir.dev/" rel="noopener noreferrer">relay.mirroir.dev</a> with GitHub, Google or a code sent to your e-mail.
         We let people in from January 2027 and e-mail you when you're in: then sign in again
         within 30 days to make your account.
       </p>

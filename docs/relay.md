@@ -4,7 +4,7 @@
 
 The relay forwards TLS as it is. The certificate and its private key, the OAuth sign-in, the approval of each application and the phone's screen stay on your Mac, and the relay sees encrypted bytes, the hostname a client asked for, and which connections signed in ([What to know](#what-to-know)). Everything [public mode](public-mode.md) says about OAuth, approval and `permissions.json` applies unchanged.
 
-A hosted relay, relay.mirroir.dev, opens as a free beta in January 2027: sign in there with GitHub or Google to join the waitlist. Like any relay, it forwards each client's TLS connection as it is: the certificate and its key, the OAuth sign-in and the phone stay on your Mac, so the relay cannot read the traffic. This page covers the Mac side, which ships in mirroir-mcp.
+A hosted relay, relay.mirroir.dev, opens as a free beta in January 2027: sign in there with GitHub, Google or your e-mail to join the waitlist. Like any relay, it forwards each client's TLS connection as it is: the certificate and its key, the OAuth sign-in and the phone stay on your Mac, so the relay cannot read the traffic. This page covers the Mac side, which ships in mirroir-mcp.
 
 **Status: the Mac side is built and unit-tested against the relay's wire specification. On macOS 27 the tunnel has run against a relay on the internet: enrolment with a token, an OAuth token, and MCP calls that read, opened an app and tapped on a real iPhone, before approval moved to the Mac (it used an owner key, which this version no longer has). Pairing with an account, and approving claude.ai with a code, have run against relay.mirroir.dev on macOS 27 (2026-12-16), and so has the setup below with its launchd agent (2026-12-18). The viewer through a relay and macOS 26 have not been measured.**
 
@@ -17,7 +17,7 @@ A hosted relay, relay.mirroir.dev, opens as a free beta in January 2027: sign in
 ## Set up
 
 ```bash
-mirroir-mcp relay
+mirroir-mcp relay    # installed with npx: npx -y mirroir-mcp relay
 ```
 
 In a terminal, also over ssh, this opens the setup screens: it checks this Mac, pairs it with your account at relay.mirroir.dev, asks you to accept the certificate authority's terms, installs and starts the launchd agent, and shows the address to add to your agent. A step that is already done is skipped.
@@ -119,5 +119,5 @@ The relay routes this Mac's hostname, so whoever controls the relay's DNS, or ho
 - **The relay learns which connections signed in.** When a request on a relayed connection carries a valid OAuth access token, `serve` tells the relay so, once per connection. It never sends the token.
 - **The public listener still binds every interface**, on `--public-port`. A relay makes the inbound port unnecessary; your firewall or router decides whether it is reachable.
 - **The connection to the relay is TLS 1.3**, checked against the system roots, or against the `--ca-file` alone when one is given. There is no option to skip that check. A certificate that fails it gets no HELLO, no token and no key material.
-- **One machine holds the tunnel.** When another machine attaches with this Mac's device key, the relay gives it the tunnel and this Mac stops: macOS shows a notification at once, the log and `mirroir-mcp doctor` say so, and serve does not reconnect. If it was another serve of yours, stop it and start serve again. If not, the key may be stolen: revoke this Mac on the relay's Devices page and enrol again with `--new-key`.
+- **One machine holds the tunnel.** When another machine attaches with this Mac's device key, the relay gives it the tunnel and this Mac stops: macOS shows a notification at once, the log and `mirroir-mcp doctor` say so, and serve does not reconnect. If it was another serve of yours, stop it and start serve again. If not, the key may be stolen: revoke this Mac on the relay's Macs page and enrol again with `--new-key`.
 - **To remove it:** delete `~/.mirroir-mcp/relay/` and revoke the device on the relay's site, or ask its operator. `uninstall-mirroir.sh` removes the directory too.
