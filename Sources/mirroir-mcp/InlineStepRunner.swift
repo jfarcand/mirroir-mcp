@@ -101,6 +101,19 @@ enum InlineStepRunner {
         return .success(steps)
     }
 
+    /// The first of `rawSteps` that `policy` denies, or nil. Each step is read
+    /// on its own, so a step this Mac cannot read hides none after it: what a
+    /// call forwarded to another Mac must pass here, whatever that Mac makes
+    /// of the rest.
+    static func firstDenial(in rawSteps: [String], policy: PermissionPolicy) -> Refusal? {
+        for (index, raw) in rawSteps.enumerated() {
+            guard let step = SkillParser.parseStep(raw), let reason = denial(for: step, policy: policy)
+            else { continue }
+            return .denied(index: index, step: step.displayName, reason: reason)
+        }
+        return nil
+    }
+
     /// Run `steps` in order on `executor`, skipping the rest after a failure,
     /// then read the screen once. When the last step is a passing text tap
     /// and the executor reads through a `RecordingDescriber`, the read the
@@ -202,7 +215,7 @@ enum InlineStepRunner {
         _ step: SkillStep, executor: StepExecutor, policy: PermissionPolicy
     ) -> StepResult? {
         guard let refusal = DrivingGuard.refusal(
-            tool: toolName(of: step), policy: policy, read: { executor.describer.describe() })
+            tools: checkedTools(of: step), policy: policy, read: { executor.describer.describe() })
         else { return nil }
         return StepResult(step: step, status: .failed, message: refusal, durationSeconds: 0)
     }
@@ -268,7 +281,9 @@ enum InlineStepRunner {
     /// Why `policy` refuses `step`, or nil when it may run. A tool that does on
     /// its own what a step does (`measure`, `reset_app`) asks the same question.
     static func denial(for step: SkillStep, policy: PermissionPolicy) -> String? {
-        if case .denied(let reason) = policy.checkTool(toolName(of: step)) { return reason }
+        for tool in checkedTools(of: step) {
+            if case .denied(let reason) = policy.checkTool(tool) { return reason }
+        }
         switch step {
         case .launch(let app), .resetApp(let app):
             if case .denied(let reason) = policy.checkAppLaunch(app) { return reason }
@@ -286,6 +301,20 @@ enum InlineStepRunner {
             break
         }
         return nil
+    }
+
+    /// The MCP tools a step is checked as, by the policy, the owner's pause and
+    /// driving mode: `toolName(of:)`, and `press_key` too for a shortcut sent
+    /// with another modifier, as the same key press is on its own.
+    static func checkedTools(of step: SkillStep) -> [String] {
+        switch step {
+        case .pressKey(let key, let modifiers):
+            return MirroringShortcutKeys.pressKeyTools(key: key, modifiers: modifiers)
+        case .condition(_, let action), .repeatUntil(_, _, let action), .expectChange(let action):
+            return checkedTools(of: action)
+        default:
+            return [toolName(of: step)]
+        }
     }
 
     /// The MCP tool whose permission a step needs: the tool that does the same

@@ -65,10 +65,12 @@ extension MirroirMCP {
                     return .error("Missing required parameter: name (string)")
                 }
 
-                let appDecision = policy.checkAppLaunch(appName)
-                DebugLog.log("permission", "checkAppLaunch(\(appName))=\(appDecision)")
-                if case .denied(let reason) = appDecision {
-                    return .error(reason)
+                // The launch_app step's check, which a call forwarded to another
+                // Mac passes too (`ForwardedCallCheck`).
+                let denial = InlineStepRunner.denial(for: .launch(appName: appName), policy: policy)
+                DebugLog.log("permission", "launch_app(\(appName))=\(denial == nil ? "allowed" : "denied")")
+                if let denial {
+                    return .error(denial)
                 }
 
                 if let error = input.launchApp(name: appName) {
@@ -111,11 +113,8 @@ extension MirroirMCP {
                 guard let url = args["url"]?.asString() else {
                     return .error("Missing required parameter: url (string)")
                 }
-                if case .denied(let reason) = policy.checkAppLaunch(InputSimulation.openURLAppName) {
-                    return .error(reason)
-                }
-                if case .denied(let reason) = policy.checkURLOpen(url) {
-                    return .error(reason)
+                if let denial = InlineStepRunner.denial(for: .openURL(url: url), policy: policy) {
+                    return .error(denial)
                 }
 
                 if let error = input.openURL(url) {

@@ -35,6 +35,11 @@ public final class MCPCallControl: @unchecked Sendable {
         case finished
     }
 
+    /// The credential the transport verified for this call, when it tells
+    /// callers apart: the grant of an OAuth access token. Nil where every
+    /// caller is the one owner (stdio, the static serve token).
+    public let caller: String?
+
     private let lock = NSLock()
     private let progressToken: JSONValue?
     private let emit: Emit?
@@ -47,7 +52,10 @@ public final class MCPCallControl: @unchecked Sendable {
     ///     or nil when it asked for no progress.
     ///   - emit: How a progress notification reaches the client, or nil when
     ///     this transport cannot carry one.
-    public init(progressToken: JSONValue? = nil, emit: Emit? = nil) {
+    ///   - caller: The verified credential that tells this caller from
+    ///     others, or nil for the one owner.
+    public init(progressToken: JSONValue? = nil, emit: Emit? = nil, caller: String? = nil) {
+        self.caller = caller
         self.progressToken = progressToken
         self.emit = emit
     }

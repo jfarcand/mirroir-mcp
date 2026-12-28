@@ -263,6 +263,20 @@ extension MirroirMCP {
 
     // MARK: - Explore Handler
 
+    /// The tools an exploration sends.
+    static let exploreTools = ["tap", "swipe", "type_text", "press_key"]
+
+    /// Why `policy` refuses to explore `appName`, or nil: the app must be one
+    /// it lets open, with every tool the explorer sends allowed for it.
+    static func exploreDenial(appName: String, policy: PermissionPolicy) -> String? {
+        if case .denied(let reason) = policy.checkAppLaunch(appName) { return reason }
+        let denied = policy.toolsDenied(for: appName, requiredTools: exploreTools)
+        guard !denied.isEmpty else { return nil }
+        return "Cannot explore '\(appName)': permissions.json perApp rules deny "
+            + "tools needed by the explorer: \(denied.joined(separator: ", ")). "
+            + "Adjust perApp.\(appName).deny to permit exploration."
+    }
+
     static func handleExplore(
         args: [String: JSONValue],
         session: ExplorationSession,
@@ -291,16 +305,8 @@ extension MirroirMCP {
         // Permission checks must run BEFORE any destructive action. A blocked
         // app should never have its current session force-quit/reset, even
         // if reset_before_explore is set in APP.md.
-        if case .denied(let reason) = policy.checkAppLaunch(appName) {
-            return .error(reason)
-        }
-        let requiredTools = ["tap", "swipe", "type_text", "press_key"]
-        let denied = policy.toolsDenied(for: appName, requiredTools: requiredTools)
-        if !denied.isEmpty {
-            return .error(
-                "Cannot explore '\(appName)': permissions.json perApp rules deny "
-                + "tools needed by the explorer: \(denied.joined(separator: ", ")). "
-                + "Adjust perApp.\(appName).deny to permit exploration.")
+        if let denial = exploreDenial(appName: appName, policy: policy) {
+            return .error(denial)
         }
 
         // Load APP.md description — needed below to check reset_before_explore.

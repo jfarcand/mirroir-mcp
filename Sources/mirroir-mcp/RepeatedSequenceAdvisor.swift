@@ -26,6 +26,9 @@ import HelperLib
 /// names the steps to pass. Calls that only read the screen do not break a
 /// sequence, because agents check between actions; a failed call or an input
 /// tool with no step form starts over. Each shape is offered once.
+///
+/// The calls are kept per caller: the offer quotes them back, typed text
+/// included, so one caller's calls never complete or appear in another's.
 final class RepeatedSequenceAdvisor: @unchecked Sendable {
 
     /// Sequence lengths worth batching: a single call repeated is a retry or a
@@ -37,32 +40,56 @@ final class RepeatedSequenceAdvisor: @unchecked Sendable {
         let step: String
     }
 
+    /// What one caller has run and been offered.
+    private struct History {
+        var calls: [Call] = []
+        var offered: Set<[String]> = []
+    }
+
+    /// Callers remembered at once; the least recently seen one is dropped past it.
+    static let maxCallers = 16
+
     private let lock = NSLock()
-    private var calls: [Call] = []
-    private var offered: Set<[String]> = []
+    private var histories: [ToolCaller: History] = [:]
+    /// Callers, least recently seen first.
+    private var order: [ToolCaller] = []
 
     /// The tool that saves a note: it writes mirroir's own files, not the phone.
     static let noteTool = "save_note"
 
-    /// Record one finished tools/call. Returns the advice when this call
-    /// completes a sequence's second run.
-    func observe(tool: String, arguments: [String: JSONValue], failed: Bool) -> String? {
+    /// Record one finished tools/call of `caller`. Returns the advice when
+    /// this call completes a sequence's second run by that caller.
+    func observe(
+        tool: String, arguments: [String: JSONValue], failed: Bool, caller: ToolCaller = .owner
+    ) -> String? {
         lock.lock()
         defer { lock.unlock() }
         // A read changes nothing on the phone, and neither does a note about
         // it: neither breaks a sequence of actions in two.
         if PermissionPolicy.readonlyTools.contains(tool) || tool == Self.noteTool { return nil }
+        // The viewer is a person at the screen, not an agent to advise:
+        // what they type is not kept.
+        if caller == .viewer { return nil }
+        var history = histories[caller] ?? History()
+        defer {
+            histories[caller] = history
+            order.removeAll { $0 == caller }
+            order.append(caller)
+            while order.count > Self.maxCallers {
+                histories.removeValue(forKey: order.removeFirst())
+            }
+        }
         guard !failed, let step = Self.step(tool: tool, arguments: arguments) else {
-            calls.removeAll()
+            history.calls.removeAll()
             return nil
         }
-        calls.append(Call(tool: tool, step: step))
-        calls = Array(calls.suffix(Self.sequenceLengths.upperBound * 2))
-        guard let repeated = Self.repeatedRun(in: calls),
-              offered.insert(Self.cycle(of: repeated.map(\.tool))).inserted else {
+        history.calls.append(Call(tool: tool, step: step))
+        history.calls = Array(history.calls.suffix(Self.sequenceLengths.upperBound * 2))
+        guard let repeated = Self.repeatedRun(in: history.calls),
+              history.offered.insert(Self.cycle(of: repeated.map(\.tool))).inserted else {
             return nil
         }
-        calls.removeAll()
+        history.calls.removeAll()
         return Self.advice(for: repeated.map(\.step))
     }
 

@@ -286,13 +286,7 @@ extension InputSimulation {
         DebugLog.log("pressKey", "key=\(keyName)\(modStr)")
 
         // Resolve the virtual keycode: try special key names first, then single characters
-        let keycode: UInt16
-        if let specialCode = AppleScriptKeyMap.keyCode(for: keyName) {
-            keycode = specialCode
-        } else if keyName.count == 1, let char = keyName.first,
-                  let mapping = CGKeyMap.lookup(Character(String(char).lowercased())) {
-            keycode = mapping.keycode
-        } else {
+        guard let keycode = CGKeyMap.keycode(named: keyName) else {
             return TypeResult(
                 success: false,
                 error: "Unknown key '\(keyName)'. Supported: \(AppleScriptKeyMap.supportedKeys.joined(separator: ", ")), or a single character.")

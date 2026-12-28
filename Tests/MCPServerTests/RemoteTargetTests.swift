@@ -76,6 +76,88 @@ final class RemoteTargetTests: XCTestCase {
         return TargetRegistry(targets: ["iphone": ctx], defaultName: "iphone", remotes: ["xr": remote()])
     }
 
+    // MARK: - This Mac's policy before forwarding
+
+    private func restricted(allow: [String], blockedApps: [String] = []) -> PermissionPolicy {
+        PermissionPolicy(skipPermissions: false, config: PermissionConfig(allow: allow, blockedApps: blockedApps))
+    }
+
+    func testAnAppThisMacBlocksIsNotForwarded() {
+        let policy = restricted(allow: ["*"], blockedApps: ["Wallet"])
+        for (tool, arguments) in [
+            ("launch_app", ["name": JSONValue.string("wallet")]),
+            ("reset_app", ["name": .string("Wallet")]),
+            ("measure", ["action": .string("launch:Wallet"), "until": .string("Pay")]),
+            ("generate_skill", ["action": .string("explore"), "app_name": .string("Wallet")]),
+            ("run_steps", ["steps": .array([.string("home"), .string("launch: Wallet")])]),
+        ] {
+            let denial = ForwardedCallCheck.denial(tool: tool, arguments: arguments, policy: policy)
+            XCTAssertTrue(denial?.contains("blocked by permissions config") ?? false, "\(tool): \(denial ?? "forwarded")")
+        }
+        let deepLink = ForwardedCallCheck.denial(
+            tool: "open_url", arguments: ["url": .string("wallet://pay")], policy: policy)
+        XCTAssertTrue(deepLink?.contains("opens an app") ?? false, deepLink ?? "forwarded")
+    }
+
+    func testAStepWhoseToolThisMacDeniesIsNotForwardedInsideRunSteps() {
+        let policy = restricted(allow: ["run_steps", "tap"])
+        let denial = ForwardedCallCheck.denial(
+            tool: "run_steps", arguments: ["steps": .array([.string("tap: Notes"), .string("launch: Notes")])],
+            policy: policy)
+        XCTAssertTrue(denial?.contains("'launch_app'") ?? false, denial ?? "forwarded")
+    }
+
+    func testAStepThisMacCannotReadHidesNoDeniedStepAfterIt() {
+        let policy = restricted(allow: ["*"], blockedApps: ["Wallet"])
+        let denial = ForwardedCallCheck.denial(
+            tool: "run_steps",
+            arguments: ["steps": .array([.string("no such step"), .string("launch: Wallet")])], policy: policy)
+        XCTAssertTrue(denial?.contains("Step 2") ?? false, denial ?? "forwarded")
+        XCTAssertTrue(denial?.contains("blocked by permissions config") ?? false, denial ?? "forwarded")
+    }
+
+    func testAnExplorationThisMacsPerAppRulesDenyIsNotForwarded() {
+        let config = PermissionConfig(allow: ["*"], perApp: ["Notes": AppToolRules(deny: ["tap"])])
+        let policy = PermissionPolicy(skipPermissions: false, config: config)
+        let explore: [String: JSONValue] = ["action": .string("explore"), "app_name": .string("Notes")]
+        let denial = ForwardedCallCheck.denial(tool: "generate_skill", arguments: explore, policy: policy)
+        XCTAssertTrue(denial?.contains("Cannot explore 'Notes'") ?? false, denial ?? "forwarded")
+        XCTAssertNil(ForwardedCallCheck.denial(
+            tool: "generate_skill", arguments: ["action": .string("explore"), "app_name": .string("Weather")],
+            policy: policy))
+    }
+
+    func testWhatThisMacAllowsIsForwarded() {
+        let policy = restricted(allow: ["*"], blockedApps: ["Wallet"])
+        for (tool, arguments) in [
+            ("launch_app", ["name": JSONValue.string("Notes")]),
+            ("open_url", ["url": .string("https://example.com")]),
+            ("measure", ["action": .string("tap:Notes"), "until": .string("Folders")]),
+            ("run_steps", ["steps": .array([.string("launch: Notes"), .string("tap: Folders")])]),
+            ("tap", ["x": .number(10), "y": .number(10)]),
+        ] {
+            XCTAssertNil(ForwardedCallCheck.denial(tool: tool, arguments: arguments, policy: policy), tool)
+        }
+        // Steps this Mac cannot read are the remote's to refuse, in its own words.
+        XCTAssertNil(ForwardedCallCheck.denial(
+            tool: "run_steps", arguments: ["steps": .array([.string("no such step")])], policy: policy))
+    }
+
+    func testTheServerRefusesBeforeAnythingLeavesThisMac() {
+        let policy = restricted(allow: ["*"], blockedApps: ["Wallet"])
+        let server = MCPServer(policy: policy, transport: .stdio)
+        MirroirMCP.registerTools(server: server, registry: registry(), policy: policy)
+        let request = JSONRPCRequest(
+            jsonrpc: "2.0", id: .number(1), method: "tools/call",
+            params: .object(["name": .string("launch_app"),
+                             "arguments": .object(["name": .string("Wallet"), "target": .string("xr")])]))
+        guard let response = server.handleRequest(request), case .object(let result) = response.result,
+              case .array(let content) = result["content"], case .object(let first) = content.first,
+              case .string(let text) = first["text"] else { return XCTFail("no reply") }
+        XCTAssertEqual(result["isError"], .bool(true))
+        XCTAssertTrue(text.contains("blocked by permissions config"), text)
+    }
+
     func testACallGoesToTheRemoteItNamesOrTheActiveOne() {
         let registry = registry()
         XCTAssertNil(registry.remoteTarget(tool: "tap", arguments: [:]), "the local iPhone is active")

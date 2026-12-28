@@ -74,30 +74,46 @@ enum MCPHTTPEndpoint {
     /// A valid OAuth access token is told to `report`; the static serve token is not.
     static func refusalBeforeBody(_ request: HTTPRequest, config: Config,
                                   report: HTTPAuthenticationReport) -> HTTPResponse? {
+        if case .failure(let refusal) = admission(request, config: config, report: report) {
+            return refusal.response
+        }
+        return nil
+    }
+
+    /// The head checks of `refusalBeforeBody`, and on success the OAuth grant
+    /// the request's access token belongs to (nil for the static serve
+    /// token): one verdict of the gate gives both, so a call never runs as a
+    /// caller other than the one just admitted.
+    private static func admission(_ request: HTTPRequest, config: Config,
+                                  report: HTTPAuthenticationReport) -> Result<String?, Refusal> {
         guard request.path == path else {
-            return .text(404, "The MCP endpoint is \(path).")
+            return .failure(Refusal(response: .text(404, "The MCP endpoint is \(path).")))
         }
         guard request.method == "POST" else {
-            return .text(405, "The MCP endpoint accepts POST only.", headers: ["Allow": "POST"])
+            return .failure(Refusal(response: .text(
+                405, "The MCP endpoint accepts POST only.", headers: ["Allow": "POST"])))
         }
         if let origin = request.headers["origin"], !config.allowedOrigins.contains(origin) {
-            return .text(403, "Origin \(origin) is not allowed. Pass --allow-origin to accept it.")
+            return .failure(Refusal(response: .text(
+                403, "Origin \(origin) is not allowed. Pass --allow-origin to accept it.")))
         }
         let bearer = request.headers["authorization"]
             .flatMap { $0.hasPrefix(bearerPrefix) ? String($0.dropFirst(bearerPrefix.count)) : nil }
+        let caller: String?
         switch config.gate.admit(bearer: bearer) {
         case .refused(let challenge):
-            return .text(401, "Send the header Authorization: Bearer <token>.",
-                         headers: ["WWW-Authenticate": challenge])
+            return .failure(Refusal(response: .text(
+                401, "Send the header Authorization: Bearer <token>.", headers: ["WWW-Authenticate": challenge])))
         case .admitted(let grant):
             if grant != nil { report.authenticated() }
+            caller = grant?.grantID
         }
         let contentType = request.headers["content-type"]?
             .split(separator: ";").first?.trimmingCharacters(in: .whitespaces).lowercased()
         guard contentType == "application/json" else {
-            return .text(415, "Content-Type must be application/json.")
+            return .failure(Refusal(response: .text(415, "Content-Type must be application/json.")))
         }
-        return nil
+        return .success(caller)
     }
 
     /// Answer one HTTP request. `dispatch` is called at most once, and only for
@@ -127,6 +143,9 @@ enum MCPHTTPEndpoint {
         let http: HTTPRequest
         let rpc: JSONRPCRequest
         let modern: Bool
+        /// The OAuth grant the request's access token belongs to; nil for the
+        /// static serve token, whose holders are one owner.
+        let caller: String?
     }
 
     /// The HTTP answer that ends a request before it is dispatched.
@@ -147,7 +166,8 @@ enum MCPHTTPEndpoint {
             emit: { params in
                 streams.set()
                 channel.sendEvent(notification(method: ProgressNotification.method, params: params))
-            })
+            },
+            caller: checked.caller)
         channel.onAbandon { call.cancel(reason: "the client closed the connection") }
 
         let response = dispatch(rpc, call)
@@ -184,7 +204,11 @@ enum MCPHTTPEndpoint {
     /// Every check a request passes before it is dispatched, in order.
     static func check(_ request: HTTPRequest, config: Config) -> Result<CheckedRequest, Refusal> {
         // The listener's head check reported the token already.
-        if let refusal = refusalBeforeBody(request, config: config, report: .ignored) { return refused(refusal) }
+        let caller: String?
+        switch admission(request, config: config, report: .ignored) {
+        case .failure(let refusal): return .failure(refusal)
+        case .success(let admitted): caller = admitted
+        }
         guard nestingDepth(of: request.body) <= maxNestingDepth else {
             return refused(rpcError(400, code: ErrorCode.invalidRequest,
                             message: "Invalid request: nested deeper than \(maxNestingDepth) levels"))
@@ -224,7 +248,7 @@ enum MCPHTTPEndpoint {
             return refused(encoded(MCPServer.unsupportedVersionError(id: rpc.id, requested: versionHeader), status: 400))
         }
 
-        return .success(CheckedRequest(http: request, rpc: rpc, modern: modernVersion != nil))
+        return .success(CheckedRequest(http: request, rpc: rpc, modern: modernVersion != nil, caller: caller))
     }
 
     private static func refused(_ response: HTTPResponse) -> Result<CheckedRequest, Refusal> {

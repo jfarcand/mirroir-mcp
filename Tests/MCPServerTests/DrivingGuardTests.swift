@@ -117,6 +117,21 @@ final class DrivingGuardTests: XCTestCase {
         XCTAssertNotNil(DrivingGuard.refusal(tool: "press_key", policy: driving, read: { self.navigationScreen }))
     }
 
+    func testACallCheckedAsSeveralToolsIsRefusedWhenAnyOfThemIs() {
+        var reads = 0
+        let read: () -> ScreenDescriber.DescribeResult? = { reads += 1; return self.navigationScreen }
+        // Command+1 held with another key is press_home's work and a hold_keys:
+        // leaving the navigation screen does not excuse the rest.
+        let refusal = DrivingGuard.refusal(tools: ["press_home", "hold_keys"], policy: driving, read: read)
+        XCTAssertTrue(refusal?.contains("'hold_keys' was not sent") == true, refusal ?? "nil")
+        XCTAssertEqual(reads, 1, "the screen is read once for the whole call")
+        XCTAssertNil(DrivingGuard.refusal(tools: ["press_home"], policy: driving, read: read))
+        // A scrolling read is a read, which is not checked, and a swipe, which is.
+        XCTAssertNotNil(DrivingGuard.refusal(tools: ["describe_screen", "swipe"], policy: driving, read: read))
+        XCTAssertNil(DrivingGuard.refusal(tools: ["describe_screen", "swipe"], policy: driving,
+                                          read: { self.homeScreen }))
+    }
+
     func testAnUnreadableScreenRefusesTheInput() {
         let refusal = DrivingGuard.refusal(tool: "swipe", policy: driving, read: { nil })
         XCTAssertTrue(refusal?.contains("could not be read") == true, refusal ?? "nil")

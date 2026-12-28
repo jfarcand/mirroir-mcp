@@ -34,38 +34,52 @@ enum MirroringShortcutKeys {
     /// The modifier the shortcuts are sent with.
     static let modifier = "command"
 
-    /// The tool each shortcut key does the work of.
-    static let tools: [String: String] = [
-        home: "press_home", appSwitcher: "press_app_switcher", spotlight: "spotlight",
-    ]
-
-    /// The same three, by the keycode `hold_keys` holds (kVK_ANSI_1, 2, 3).
+    /// The tool each shortcut key does the work of, by the keycode sent
+    /// (kVK_ANSI_1, 2, 3): what `hold_keys` holds and `press_key` posts.
     static let toolsByKeycode: [UInt16: String] = [0x12: "press_home", 0x13: "press_app_switcher", 0x14: "spotlight"]
 
     /// The tool a key press with `modifiers` does the work of, or nil when it
     /// is no shortcut.
     static func equivalentTool(key: String, modifiers: [String]) -> String? {
         guard modifiers.contains(where: { $0.lowercased() == modifier }) else { return nil }
-        return tools[key.lowercased()]
+        // By the keycode the press posts, so a character on the same key
+        // ("!" for "1") is the same shortcut.
+        return CGKeyMap.keycode(named: key).flatMap { toolsByKeycode[$0] }
     }
 
+    /// The tools a key press with `modifiers` is checked as. Command with 1, 2
+    /// or 3 and nothing else is the shortcut's tool alone; with another
+    /// modifier it is also a `press_key`, which is what sends the rest.
+    static func pressKeyTools(key: String, modifiers: [String]) -> [String] {
+        guard let equivalent = equivalentTool(key: key, modifiers: modifiers) else { return [pressKeyTool] }
+        let shortcutAlone = modifiers.allSatisfy { $0.lowercased() == modifier }
+        return shortcutAlone ? [equivalent] : [pressKeyTool, equivalent]
+    }
+
+    /// The tool that presses a key.
+    static let pressKeyTool = "press_key"
+
     /// The tools a call to `tool` with `arguments` is checked as: each tool a
-    /// shortcut it sends does the work of, or `tool` itself when it sends none.
-    /// A `hold_keys` holding Command with several digits is checked as each.
+    /// shortcut it sends does the work of, and `tool` itself when it sends
+    /// anything more than those shortcuts, or none of them. A `hold_keys`
+    /// holding Command with several digits is checked as each; holding another
+    /// key with them, or dragging, it is a `hold_keys` too.
     static func checkedTools(_ tool: String, arguments: [String: JSONValue]) -> [String] {
-        let equivalents: [String]
         switch tool {
-        case "press_key":
-            equivalents = arguments["key"]?.asString().flatMap {
-                equivalentTool(key: $0, modifiers: arguments["modifiers"]?.asStringArray() ?? [])
-            }.map { [$0] } ?? []
-        case "hold_keys":
+        case pressKeyTool:
+            guard let key = arguments["key"]?.asString() else { return [tool] }
+            return pressKeyTools(key: key, modifiers: arguments["modifiers"]?.asStringArray() ?? [])
+        case HeldKeysRequest.toolName:
             guard case .success(let request) = MirroirMCP.parseHoldKeys(arguments),
                   request.keys.contains(where: { $0.modifier == .maskCommand }) else { return [tool] }
-            equivalents = request.keys.compactMap { toolsByKeycode[$0.keycode] }
+            let equivalents = request.keys.compactMap { toolsByKeycode[$0.keycode] }
+            guard !equivalents.isEmpty else { return [tool] }
+            let shortcutsAlone = request.drag == nil && request.keys.allSatisfy {
+                $0.modifier == .maskCommand || toolsByKeycode[$0.keycode] != nil
+            }
+            return shortcutsAlone ? equivalents : [tool] + equivalents
         default:
-            equivalents = []
+            return [tool]
         }
-        return equivalents.isEmpty ? [tool] : equivalents
     }
 }

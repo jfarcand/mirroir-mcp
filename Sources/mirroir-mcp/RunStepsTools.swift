@@ -92,7 +92,8 @@ extension MirroirMCP {
                 case .success(let steps):
                     let executor = InlineStepRunner.executor(for: ctx, registry: registry, call: context.call)
                     let report = InlineStepRunner.run(steps, executor: executor, policy: policy)
-                    let text = task.map { report.text + "\n\n" + drafts.note(task: $0, report: report, steps: steps) }
+                    let text = task.map { report.text + "\n\n" + drafts.note(
+                        task: $0, report: report, steps: steps, caller: ToolCaller.of(context.call)) }
                         ?? report.text
                     return report.failed ? .error(text) : .text(text)
                 }

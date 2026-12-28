@@ -384,6 +384,13 @@ final class MCPServer: Sendable {
         return JSONRPCResponse(id: request.id, result: result, error: nil)
     }
 
+    /// The answer to a tool call a check refused: `text` as the tool's error.
+    private func refusedCall(_ request: JSONRPCRequest, _ text: String, modern: Bool) -> JSONRPCResponse {
+        let result = completeResult(
+            ["content": .array([MCPContent.text(text).toJSON()]), "isError": .bool(true)], modern: modern)
+        return JSONRPCResponse(id: request.id, result: result, error: nil)
+    }
+
     private func handleToolsCall(_ request: JSONRPCRequest, modern: Bool, call: MCPCallControl) -> JSONRPCResponse {
         guard let toolName = request.params?.getToolName() else {
             return JSONRPCResponse(
@@ -402,41 +409,35 @@ final class MCPServer: Sendable {
         }
 
         let arguments = request.params?.getArguments() ?? [:]
-        // A read that scrolls sends swipes: it passes the checks a swipe passes.
-        // A call that does another tool's work is checked as that tool, as each
-        // of them when it does several.
-        let checkedTools = MirroringShortcutKeys.checkedTools(
-            ScrollingRead.checkedTool(toolName, arguments: arguments), arguments: arguments)
-        let checkedTool = checkedTools[0]
+        // A read that scrolls sends swipes: it passes the checks a swipe passes
+        // as well as its own. A call that does another tool's work is checked
+        // as that tool, as each of them when it does several, and as itself
+        // too when it does more than their work. Every check below asks each.
+        let checkedTools = ScrollingRead.checkedTools(toolName, arguments: arguments)
+            .flatMap { MirroringShortcutKeys.checkedTools($0, arguments: arguments) }
         let decisions = checkedTools.map { policy.checkTool($0) }
         DebugLog.log("permission", "checkTool(\(checkedTools))=\(decisions)")
         if let reason = decisions.lazy.compactMap({ decision -> String? in
             if case .denied(let reason) = decision { return reason }
             return nil
         }).first {
-            let content: JSONValue = .array([
-                MCPContent.text(reason).toJSON()
-            ])
-            let result = completeResult([
-                "content": content,
-                "isError": .bool(true),
-            ], modern: modern)
-            return JSONRPCResponse(id: request.id, result: result, error: nil)
+            return refusedCall(request, reason, modern: modern)
         }
 
         // The owner's pause covers every phone this server drives, a remote one included.
         if let refusal = OwnerPause.refusal(
-            tool: checkedTool, arguments: arguments, state: OwnerPause.current()) {
+            tools: checkedTools, arguments: arguments, state: OwnerPause.current()) {
             DebugLog.log("permission", "owner pause refused \(toolName)")
-            let result = completeResult([
-                "content": .array([MCPContent.text(refusal).toJSON()]),
-                "isError": .bool(true),
-            ], modern: modern)
-            return JSONRPCResponse(id: request.id, result: result, error: nil)
+            return refusedCall(request, refusal, modern: modern)
         }
-        // A call aimed at another Mac's serve goes there once this Mac's policy allowed it.
+        // A call aimed at another Mac's serve goes there once this Mac's policy allowed it:
+        // the tool, and the apps, URLs and steps its arguments name.
         // That server reads its own screen for its own driving check.
         if let route = remoteRoute.withLock({ $0 }), let remote = route(toolName, arguments) {
+            if let denial = ForwardedCallCheck.denial(tool: toolName, arguments: arguments, policy: policy) {
+                DebugLog.log("permission", "\(toolName) not forwarded to \(remote.name): refused here")
+                return refusedCall(request, denial, modern: modern)
+            }
             DebugLog.log("remote", "\(toolName) -> \(remote.name) at \(remote.url.absoluteString)")
             let fields: [String: JSONValue]
             // A cancel from the client ends the forwarded request too.
@@ -450,13 +451,9 @@ final class MCPServer: Sendable {
             return JSONRPCResponse(id: request.id, result: completeResult(fields, modern: modern), error: nil)
         }
         let reader = screenReader.withLock { $0 }
-        if let refusal = DrivingGuard.refusal(tool: checkedTool, policy: policy, read: { reader?(arguments) }) {
+        if let refusal = DrivingGuard.refusal(tools: checkedTools, policy: policy, read: { reader?(arguments) }) {
             DebugLog.log("permission", "driving refused \(toolName)")
-            let result = completeResult([
-                "content": .array([MCPContent.text(refusal).toJSON()]),
-                "isError": .bool(true),
-            ], modern: modern)
-            return JSONRPCResponse(id: request.id, result: result, error: nil)
+            return refusedCall(request, refusal, modern: modern)
         }
         let context = MCPToolCallContext(
             inputResponses: Self.inputResponses(in: request),
@@ -474,7 +471,7 @@ final class MCPServer: Sendable {
 
         var replyContent = toolResult.content
         let advice = sequenceAdvisor.observe(
-            tool: toolName, arguments: arguments, failed: toolResult.isError)
+            tool: toolName, arguments: arguments, failed: toolResult.isError, caller: ToolCaller.of(call))
         if let advice, policy.isToolVisible("run_steps") {
             replyContent.append(.text(advice))
         }

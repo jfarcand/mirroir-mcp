@@ -41,6 +41,20 @@ enum IPhoneNotifications {
         return "- \(banner.app): \(heading)\(banner.body.isEmpty ? "" : " — \(banner.body)") [id: \(banner.id)]"
     }
 
+    /// Why `policy` refuses to open `banner`, or nil when it may be pressed.
+    /// Pressing a banner opens its app, so it passes the check `launch_app`
+    /// passes under the app's name; a banner that names no app cannot be
+    /// checked, and is refused while `blockedApps` or driving mode is set.
+    static func openRefusal(_ banner: NotificationBanner, policy: PermissionPolicy) -> String? {
+        guard !banner.app.isEmpty else {
+            guard policy.restrictsApps else { return nil }
+            return "The banner \(banner.id) names no app, so it cannot be checked against blockedApps or "
+                + "driving.allowedApps and was not pressed. " + AgentInstruction.userDecides
+        }
+        if case .denied(let reason) = policy.checkAppLaunch(banner.app) { return reason }
+        return nil
+    }
+
     static func storeFailure(_ error: Error) -> String {
         "Could not read the iPhone's notification store (\(error)), so no banner can be told apart from "
             + "the Mac's own notifications and none is shown. The store is in the user's Library "
@@ -52,6 +66,7 @@ extension MirroirMCP {
 
     static func registerNotificationTools(
         server: MCPServer,
+        policy: PermissionPolicy,
         source: any NotificationBannerSource = LiveNotificationBannerSource(
             bundleID: EnvConfig.notificationCenterBundleID),
         store: @escaping @Sendable () throws -> [StoredIPhoneNotification] = {
@@ -118,6 +133,9 @@ extension MirroirMCP {
                 do { stored = try store() } catch { return .error(IPhoneNotifications.storeFailure(error)) }
                 guard IPhoneNotifications.isIPhone(banner, stored: stored) else {
                     return .error("The banner \(id) is not one the iPhone delivered, so it was not pressed.")
+                }
+                if let refusal = IPhoneNotifications.openRefusal(banner, policy: policy) {
+                    return .error(refusal)
                 }
                 switch source.press(id: id) {
                 case .some(true):

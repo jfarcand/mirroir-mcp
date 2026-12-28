@@ -18,8 +18,10 @@
 
 import Foundation
 
-/// The passing `run_steps` calls of one session, grouped by their `task`
-/// label, so a task done over several calls comes back as one skill draft.
+/// The passing `run_steps` calls of one session, grouped by their caller and
+/// their `task` label, so a task done over several calls comes back as one
+/// skill draft, to the caller that ran it and no other: a label is a name,
+/// not a credential.
 final class TaskDraft: @unchecked Sendable {
 
     /// Tasks kept at once; the least recently used one is dropped past it.
@@ -42,10 +44,16 @@ final class TaskDraft: @unchecked Sendable {
         var runs: Int
     }
 
+    /// One caller's task: the same label from another caller is another task.
+    private struct Key: Hashable {
+        let caller: ToolCaller
+        let task: String
+    }
+
     private let lock = NSLock()
-    private var entries: [String: Entry] = [:]
-    /// Task labels, least recently used first.
-    private var order: [String] = []
+    private var entries: [Key: Entry] = [:]
+    /// Tasks, least recently used first.
+    private var order: [Key] = []
 
     /// Why `task` cannot label a run, or nil when it can.
     static func refusal(of task: String) -> String? {
@@ -57,40 +65,43 @@ final class TaskDraft: @unchecked Sendable {
         return nil
     }
 
-    /// Add the steps of a passing run to `task`.
-    func record(task: String, steps: [SkillStep]) -> Outcome {
+    /// Add the steps of a passing run to `caller`'s `task`.
+    func record(task: String, steps: [SkillStep], caller: ToolCaller = .owner) -> Outcome {
         lock.lock()
         defer { lock.unlock() }
-        var entry = entries[task] ?? Entry(steps: [], runs: 0)
-        order.removeAll { $0 == task }
-        order.append(task)
+        let key = Key(caller: caller, task: task)
+        var entry = entries[key] ?? Entry(steps: [], runs: 0)
+        order.removeAll { $0 == key }
+        order.append(key)
         guard entry.steps.count + steps.count <= Self.maxStepsPerTask else {
-            entries[task] = entry
+            entries[key] = entry
             return .full(steps: entry.steps, runs: entry.runs)
         }
         entry.steps += steps
         entry.runs += 1
-        entries[task] = entry
+        entries[key] = entry
         while order.count > Self.maxTasks {
             entries.removeValue(forKey: order.removeFirst())
         }
         return .added(steps: entry.steps, runs: entry.runs)
     }
 
-    /// The steps `task` holds, in run order; empty when it holds none.
-    func steps(of task: String) -> [SkillStep] {
+    /// The steps `caller`'s `task` holds, in run order; empty when it holds none.
+    func steps(of task: String, caller: ToolCaller = .owner) -> [SkillStep] {
         lock.lock()
         defer { lock.unlock() }
-        return entries[task]?.steps ?? []
+        return entries[Key(caller: caller, task: task)]?.steps ?? []
     }
 
-    /// What the reply of a run labelled `task` adds: the draft of every
-    /// passing run of the task so far, or why this run was not added.
-    func note(task: String, report: InlineStepRunner.Report, steps: [SkillStep]) -> String {
+    /// What the reply of `caller`'s run labelled `task` adds: the draft of
+    /// every passing run of that caller's task so far, or why this run was
+    /// not added.
+    func note(task: String, report: InlineStepRunner.Report, steps: [SkillStep],
+              caller: ToolCaller = .owner) -> String {
         guard report.results.allSatisfy({ $0.status == .passed }) else {
             return "This run was not added to the task \"\(task)\": only a run whose every step passed is."
         }
-        switch record(task: task, steps: steps) {
+        switch record(task: task, steps: steps, caller: caller) {
         case .added(let all, let runs):
             return "SKILL.md draft for the task \"\(task)\" (\(runs) run(s), \(all.count) step(s)). "
                 + "Save it under ~/.mirroir-mcp/skills/ to keep it:\n\n" + Self.markdown(task: task, steps: all)

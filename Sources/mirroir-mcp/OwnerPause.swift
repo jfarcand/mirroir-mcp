@@ -86,6 +86,12 @@ enum OwnerPause {
             + AgentInstruction.ownerResumes
     }
 
+    /// Why a call checked as each of `tools` is refused while `state` is in
+    /// force, or nil when none of them is stopped.
+    static func refusal(tools: [String], arguments: [String: JSONValue] = [:], state: State?) -> String? {
+        tools.lazy.compactMap { refusal(tool: $0, arguments: arguments, state: state) }.first
+    }
+
     /// The line `status` adds while a pause is in force.
     static func statusLine(_ state: State) -> String {
         "Paused by the owner since \(state.since)" + (state.reason.map { " (\"\($0)\")" } ?? "")

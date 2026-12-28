@@ -86,6 +86,24 @@ enum DrivingGuard {
         return nil
     }
 
+    /// Why a call checked as each of `tools` is refused while driving, or nil
+    /// when all of them may run. The screen is read at most once.
+    static func refusal(
+        tools: [String], policy: PermissionPolicy, read: () -> ScreenDescriber.DescribeResult?
+    ) -> String? {
+        var reads: [ScreenDescriber.DescribeResult?] = []
+        func readOnce() -> ScreenDescriber.DescribeResult? {
+            if let earlier = reads.first { return earlier }
+            let screen = read()
+            reads = [screen]
+            return screen
+        }
+        for tool in tools {
+            if let refusal = refusal(tool: tool, policy: policy, read: readOnce) { return refusal }
+        }
+        return nil
+    }
+
     /// What every refusal ends with.
     private static let stop = "No input was sent. Driving mode is switched off in \(PermissionPolicy.configPath). "
         + AgentInstruction.userDecides

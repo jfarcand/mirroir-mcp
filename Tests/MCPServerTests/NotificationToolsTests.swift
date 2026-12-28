@@ -45,9 +45,10 @@ final class NotificationToolsTests: XCTestCase {
     private let stored = [StoredIPhoneNotification(title: "", sender: "alex.photo", message: "liked your reel")]
 
     private func call(_ name: String, _ args: [String: JSONValue] = [:], banners: StubBanners,
+                      policy: PermissionPolicy = PermissionPolicy(skipPermissions: true, config: nil),
                       store: @escaping @Sendable () throws -> [StoredIPhoneNotification]) -> (text: String, isError: Bool) {
-        let server = MCPServer(policy: PermissionPolicy(skipPermissions: true, config: nil), transport: .stdio)
-        MirroirMCP.registerNotificationTools(server: server, source: banners, store: store)
+        let server = MCPServer(policy: policy, transport: .stdio)
+        MirroirMCP.registerNotificationTools(server: server, policy: policy, source: banners, store: store)
         let response = server.handleRequest(JSONRPCRequest(
             jsonrpc: "2.0", id: .number(1), method: "tools/call",
             params: .object(["name": .string(name), "arguments": .object(args)])))
@@ -94,6 +95,53 @@ final class NotificationToolsTests: XCTestCase {
         let reply = call("open_notification", ["id": .string("IG-1")], banners: banners, store: { stored })
         XCTAssertFalse(reply.isError, reply.text)
         XCTAssertEqual(banners.pressed, ["IG-1"])
+    }
+
+    func testABannerOfABlockedAppIsNotPressed() {
+        let stored = self.stored
+        let blocked = PermissionPolicy(skipPermissions: false, config: PermissionConfig(
+            allow: ["open_notification"], blockedApps: ["instagram"]))
+        let banners = StubBanners([instagram])
+        let reply = call("open_notification", ["id": .string("IG-1")], banners: banners, policy: blocked,
+                         store: { stored })
+        XCTAssertTrue(reply.isError)
+        XCTAssertTrue(reply.text.contains("blocked by permissions config"), reply.text)
+        XCTAssertTrue(banners.pressed.isEmpty)
+
+        let otherApp = PermissionPolicy(skipPermissions: false, config: PermissionConfig(
+            allow: ["open_notification"], blockedApps: ["Wallet"]))
+        let open = StubBanners([instagram])
+        XCTAssertFalse(call("open_notification", ["id": .string("IG-1")], banners: open, policy: otherApp,
+                            store: { stored }).isError, "an app that is not listed still opens")
+        XCTAssertEqual(open.pressed, ["IG-1"])
+    }
+
+    func testWhileDrivingOnlyABannerOfAnAllowedAppMayOpen() {
+        func driving(_ apps: [String]) -> PermissionPolicy {
+            PermissionPolicy(skipPermissions: true, config: nil,
+                             drivingSource: { DrivingRules(on: true, allowedApps: apps) })
+        }
+        let refusal = IPhoneNotifications.openRefusal(instagram, policy: driving(["Spotify"]))
+        XCTAssertTrue(refusal?.contains("while driving") ?? false, refusal ?? "not refused")
+        XCTAssertNil(IPhoneNotifications.openRefusal(instagram, policy: driving(["Instagram"])))
+    }
+
+    func testABannerThatNamesNoAppIsNotPressedWhileAppsAreRestricted() {
+        let nameless = NotificationBanner(id: "IG-1", app: "", title: "alex.photo", subtitle: "",
+                                          body: "liked your reel")
+        let stored = self.stored
+        let blocked = PermissionPolicy(skipPermissions: false, config: PermissionConfig(
+            allow: ["open_notification"], blockedApps: ["Wallet"]))
+        let banners = StubBanners([nameless])
+        let reply = call("open_notification", ["id": .string("IG-1")], banners: banners, policy: blocked,
+                         store: { stored })
+        XCTAssertTrue(reply.isError)
+        XCTAssertTrue(reply.text.contains("names no app"), reply.text)
+        XCTAssertTrue(banners.pressed.isEmpty)
+
+        let unrestricted = StubBanners([nameless])
+        XCTAssertFalse(call("open_notification", ["id": .string("IG-1")], banners: unrestricted,
+                            store: { stored }).isError, "with no app list there is nothing to check")
     }
 
     func testAMacBannerIsNeverPressed() {

@@ -205,13 +205,26 @@ final class FullPageReadTests: XCTestCase {
         XCTAssertFalse(describeScreen(["omit_screenshot": .bool(true)]).isError, "a plain read still works")
     }
 
-    func testOnlyAScrollingReadIsCheckedAsASwipe() {
-        XCTAssertEqual(ScrollingRead.checkedTool("describe_screen", arguments: ["scroll": .bool(true)]), "swipe")
-        XCTAssertEqual(ScrollingRead.checkedTool("calibrate_component", arguments: ["scroll": .bool(true)]), "swipe")
-        XCTAssertEqual(ScrollingRead.checkedTool("describe_screen", arguments: ["scroll": .bool(false)]),
-                       "describe_screen")
-        XCTAssertEqual(ScrollingRead.checkedTool("describe_screen", arguments: [:]), "describe_screen")
-        XCTAssertEqual(ScrollingRead.checkedTool("tap", arguments: ["scroll": .bool(true)]), "tap")
+    func testAScrollingReadIsCheckedAsItselfAndAsASwipe() {
+        XCTAssertEqual(ScrollingRead.checkedTools("describe_screen", arguments: ["scroll": .bool(true)]),
+                       ["describe_screen", "swipe"])
+        XCTAssertEqual(ScrollingRead.checkedTools("calibrate_component", arguments: ["scroll": .bool(true)]),
+                       ["calibrate_component", "swipe"])
+        XCTAssertEqual(ScrollingRead.checkedTools("describe_screen", arguments: ["scroll": .bool(false)]),
+                       ["describe_screen"])
+        XCTAssertEqual(ScrollingRead.checkedTools("describe_screen", arguments: [:]), ["describe_screen"])
+        XCTAssertEqual(ScrollingRead.checkedTools("tap", arguments: ["scroll": .bool(true)]), ["tap"])
+    }
+
+    func testAReadTheOwnerDeniedStaysDeniedWhenItScrolls() {
+        describer.describeResult = screen("Row 1")
+        let denied = PermissionPolicy(
+            skipPermissions: false, config: PermissionConfig(allow: ["swipe"], deny: ["describe_screen"]))
+        let refused = describeScreen(["scroll": .bool(true), "omit_screenshot": .bool(true)], policy: denied)
+        XCTAssertTrue(refused.isError)
+        XCTAssertTrue(refused.text.contains("'describe_screen'"), refused.text)
+        XCTAssertTrue(input.swipeCalls.isEmpty)
+        XCTAssertEqual(describer.describeCallCount, 0, "the screen was not read")
     }
 
     func testScrollArgumentsWithoutScrollAreRefusedNotDropped() {

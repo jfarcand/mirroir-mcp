@@ -38,11 +38,12 @@ enum ScrollingRead {
     /// The most swipes one scrolling call may send.
     static let maxScrolls = 50
 
-    /// The tool a call to `tool` with `arguments` is checked as: `swipe` for a
-    /// scrolling read, `tool` itself otherwise.
-    static func checkedTool(_ tool: String, arguments: [String: JSONValue]) -> String {
-        guard tools.contains(tool), arguments[scrollArgument]?.asBool() == true else { return tool }
-        return inputTool
+    /// The tools a call to `tool` with `arguments` is checked as: a scrolling
+    /// read is the read it is and the `swipe` it sends, so a read the owner
+    /// denied stays denied; any other call is `tool` alone.
+    static func checkedTools(_ tool: String, arguments: [String: JSONValue]) -> [String] {
+        guard tools.contains(tool), arguments[scrollArgument]?.asBool() == true else { return [tool] }
+        return [tool, inputTool]
     }
 
     /// The swipes a call may send given its `max_scrolls` (the default when

@@ -182,7 +182,7 @@ final class StepExecutor {
 
         // Read before every step, so a pause the owner sets during a run, a
         // test, a compile or a recording stops it at the next step.
-        if let refusal = OwnerPause.refusal(tool: InlineStepRunner.toolName(of: step),
+        if let refusal = OwnerPause.refusal(tools: InlineStepRunner.checkedTools(of: step),
                                             state: OwnerPause.current()) {
             return StepResult(step: step, status: .failed, message: refusal,
                               durationSeconds: elapsed(startTime))

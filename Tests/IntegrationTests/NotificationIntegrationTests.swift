@@ -100,8 +100,9 @@ final class NotificationIntegrationTests: XCTestCase {
         XCTAssertTrue(waitFor(macID, in: source, present: true), "the second banner never showed")
 
         let root = store!
-        let server = MCPServer(policy: PermissionPolicy(skipPermissions: true, config: nil), transport: .stdio)
-        MirroirMCP.registerNotificationTools(server: server, source: source, store: {
+        let policy = PermissionPolicy(skipPermissions: true, config: nil)
+        let server = MCPServer(policy: policy, transport: .stdio)
+        MirroirMCP.registerNotificationTools(server: server, policy: policy, source: source, store: {
             try IPhoneNotificationStore.delivered(under: root)
         })
 

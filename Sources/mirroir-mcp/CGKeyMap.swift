@@ -17,6 +17,7 @@
 // ABOUTME: Reference: Carbon Events.h virtual key codes (same codes used by CGEvent).
 
 import CoreGraphics
+import HelperLib
 
 /// A single character-to-virtual-keycode mapping with required CGEvent modifier flags.
 struct CGKeyMapping: Sendable, Equatable {
@@ -45,6 +46,15 @@ enum CGKeyMap {
     /// Returns nil for characters that have no direct mapping.
     static func lookup(_ char: Character) -> CGKeyMapping? {
         characterMap[char]
+    }
+
+    /// The keycode `press_key` posts for `keyName`: a special key by its
+    /// name, else the key a single character sits on, whatever modifier
+    /// types it ("!" is the key of "1"). Nil for a name that is neither.
+    static func keycode(named keyName: String) -> UInt16? {
+        if let special = AppleScriptKeyMap.keyCode(for: keyName) { return special }
+        guard keyName.count == 1, let char = keyName.first else { return nil }
+        return lookup(Character(String(char).lowercased()))?.keycode
     }
 
     /// Look up the full key sequence needed to type a character.

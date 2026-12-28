@@ -30,8 +30,55 @@ final class MirroringShortcutKeysTests: XCTestCase {
         XCTAssertEqual(MirroringShortcutKeys.checkedTools("press_key", arguments: pressKey("1", ["command"])), ["press_home"])
         XCTAssertEqual(MirroringShortcutKeys.checkedTools("press_key", arguments: pressKey("2", ["Command"])),
                        ["press_app_switcher"])
+    }
+
+    func testAShortcutSentWithMoreIsAlsoCheckedAsTheToolCalled() {
         XCTAssertEqual(MirroringShortcutKeys.checkedTools("press_key", arguments: pressKey("3", ["shift", "command"])),
+                       ["press_key", "spotlight"])
+        let withAnotherKey: [String: JSONValue] = ["keys": .array([.string("command"), .string("1"), .string("w")])]
+        XCTAssertEqual(MirroringShortcutKeys.checkedTools("hold_keys", arguments: withAnotherKey),
+                       ["hold_keys", "press_home"])
+        let withADrag: [String: JSONValue] = [
+            "keys": .array([.string("command"), .string("1")]),
+            "drag": .object(["from_x": .number(10), "from_y": .number(10), "to_x": .number(90), "to_y": .number(90)]),
+        ]
+        XCTAssertEqual(MirroringShortcutKeys.checkedTools("hold_keys", arguments: withADrag),
+                       ["hold_keys", "press_home"])
+    }
+
+    func testACallerAllowedOnlyPressHomeHoldsNoOtherKeyWithIt() {
+        let input = StubInput()
+        let policy = PermissionPolicy(skipPermissions: false, config: PermissionConfig(allow: ["press_home"]))
+        let server = MCPServer(policy: policy, transport: .stdio)
+        MirroirMCP.registerHoldKeysTools(server: server, registry: makeTestRegistry(bridge: StubBridge(), input: input),
+                                         policy: policy)
+        func hold(_ keys: [String]) -> (text: String, isError: Bool) {
+            let request = JSONRPCRequest(
+                jsonrpc: "2.0", id: .number(1), method: "tools/call",
+                params: .object(["name": .string("hold_keys"),
+                                 "arguments": .object(["keys": .array(keys.map { .string($0) })])]))
+            guard let response = server.handleRequest(request), case .object(let result) = response.result,
+                  case .array(let content) = result["content"], case .object(let first) = content.first,
+                  case .string(let text) = first["text"] else { return ("", false) }
+            if case .bool(let isError) = result["isError"] { return (text, isError) }
+            return (text, false)
+        }
+        let refused = hold(["command", "1", "w"])
+        XCTAssertTrue(refused.isError)
+        XCTAssertTrue(refused.text.contains("'hold_keys'"), refused.text)
+        XCTAssertTrue(input.holdKeysCalls.isEmpty, "no key was held")
+        XCTAssertFalse(hold(["command", "1"]).isError, "the shortcut alone is press_home's work")
+        XCTAssertEqual(input.holdKeysCalls.count, 1)
+    }
+
+    func testACharacterOnAShortcutKeyIsTheSameShortcut() {
+        // "!" sits on the key of "1": press_key posts that key with Command, which is Home.
+        XCTAssertEqual(MirroringShortcutKeys.checkedTools("press_key", arguments: pressKey("!", ["command"])),
+                       ["press_home"])
+        XCTAssertEqual(MirroringShortcutKeys.checkedTools("press_key", arguments: pressKey("#", ["command"])),
                        ["spotlight"])
+        XCTAssertEqual(InlineStepRunner.checkedTools(of: .pressKey(keyName: "@", modifiers: ["command"])),
+                       ["press_app_switcher"])
     }
 
     func testOtherKeysStayPressKey() {
@@ -55,6 +102,21 @@ final class MirroringShortcutKeysTests: XCTestCase {
     func testARunStepsPressKeyStepIsCheckedAsTheShortcut() {
         XCTAssertEqual(InlineStepRunner.toolName(of: .pressKey(keyName: "3", modifiers: ["command"])), "spotlight")
         XCTAssertEqual(InlineStepRunner.toolName(of: .pressKey(keyName: "return", modifiers: [])), "press_key")
+        XCTAssertEqual(InlineStepRunner.checkedTools(of: .pressKey(keyName: "3", modifiers: ["command"])), ["spotlight"])
+        XCTAssertEqual(InlineStepRunner.checkedTools(of: .pressKey(keyName: "3", modifiers: ["command", "shift"])),
+                       ["press_key", "spotlight"])
+        XCTAssertEqual(InlineStepRunner.checkedTools(
+            of: .expectChange(action: .pressKey(keyName: "1", modifiers: ["option", "command"]))),
+                       ["press_key", "press_home"])
+        XCTAssertEqual(InlineStepRunner.checkedTools(of: .tap(label: "Next")), ["tap"])
+    }
+
+    func testARunStepsShortcutWithAnotherModifierNeedsPressKeyToo() {
+        let onlyHome = PermissionPolicy(skipPermissions: false, config: PermissionConfig(allow: ["press_home"]))
+        XCTAssertNil(InlineStepRunner.denial(for: .pressKey(keyName: "1", modifiers: ["command"]), policy: onlyHome))
+        let denial = InlineStepRunner.denial(for: .pressKey(keyName: "1", modifiers: ["command", "shift"]),
+                                             policy: onlyHome)
+        XCTAssertTrue(denial?.contains("'press_key'") ?? false, denial ?? "not refused")
     }
 
     func testACallerAllowedOnlyPressKeyCannotOpenSpotlightByKey() {
