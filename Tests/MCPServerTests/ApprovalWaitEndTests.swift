@@ -73,6 +73,9 @@ final class ApprovalWaitEndTests: XCTestCase {
         try start()
         for round in 1...50 {
             let channel = try waitingChannel()
+            // The server sends .waiting before it lists existing requests. Its timer
+            // is armed after that list, so this request can only arrive as a push.
+            XCTAssertTrue(waitUntil { self.timer.scheduled == 1 }, "round \(round): wait timer was not armed")
             let handle = try harness.open()
             XCTAssertEqual(try channel.receive(), .pending(desk.owner.pending()))
             XCTAssertEqual(desk.browser.submit(handle: handle, typed: try harness.code(of: handle)), .answered)
