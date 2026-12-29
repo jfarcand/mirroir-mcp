@@ -358,6 +358,15 @@ final class NavigationToolHandlerTests: XCTestCase {
         XCTAssertTrue(text?.contains("Spotlight") ?? false)
     }
 
+    /// Over an app that ignores the command, the unchanged screen is reported.
+    func testSpotlightThatDoesNotOpenIsAnError() {
+        bridge.menuActionResult = true
+        describer.describeResult = describeResult(with: [TapPoint(text: "Conditions", tapX: 70, tapY: 300, confidence: 0.9)])
+        let response = callTool("spotlight")
+        XCTAssertTrue(isError(response))
+        XCTAssertTrue(extractText(response)?.contains("press_home") ?? false)
+    }
+
     func testSpotlightFailure() {
         bridge.menuActionResult = false
         let response = callTool("spotlight")

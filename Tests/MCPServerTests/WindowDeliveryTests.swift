@@ -56,6 +56,32 @@ final class WindowDeliveryTests: XCTestCase {
         XCTAssertEqual(poster.pauses, [CGEventInput.clickHoldUs])
     }
 
+    /// A held touch gives the front back to the user's app, and the mirror then
+    /// drops clicks until it is told it is active: each gesture says so first.
+    func testEveryWindowClickFollowsAFocusRecord() {
+        let gestures: [(String, (InputSimulation) -> String?)] = [
+            ("tap", { $0.tap(x: 10, y: 20, cursorMode: nil) }),
+            ("doubleTap", { $0.doubleTap(x: 10, y: 20, cursorMode: nil) }),
+            ("longPress", { $0.longPress(x: 10, y: 20, durationMs: 800, cursorMode: nil) }),
+            ("escapeClick", { $0.escapeClick()(CGPoint(x: 110, y: 70)); return nil }),
+        ]
+        for (name, gesture) in gestures {
+            let poster = RecordingWindowPoster()
+            XCTAssertNil(gesture(makeInput(poster: poster)), name)
+            XCTAssertEqual(poster.keyFocusWindows, [windowID], name)
+            XCTAssertEqual(poster.buttonsBeforeFocus, [0], "\(name): before the click")
+            XCTAssertFalse(poster.buttons.isEmpty, name)
+        }
+    }
+
+    func testATapWithoutItsFocusRecordIsNotPosted() {
+        let poster = RecordingWindowPoster()
+        poster.focusSucceeds = false
+        XCTAssertEqual(makeInput(poster: poster).tap(x: 10, y: 20, cursorMode: nil),
+                       "Could not give 'iphone' input focus. No input was sent.")
+        XCTAssertTrue(poster.buttons.isEmpty)
+    }
+
     /// The hold is the `clickHoldUs` setting, whose default is the 50 ms taps are measured with.
     func testATapHoldsForTheClickHoldSetting() {
         XCTAssertEqual(CGEventInput.clickHoldUs, EnvConfig.clickHoldUs)

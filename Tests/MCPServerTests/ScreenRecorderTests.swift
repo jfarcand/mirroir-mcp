@@ -46,13 +46,13 @@ final class ScreenRecorderTests: XCTestCase {
     }
 
     /// A stand-in for screencapture: writes the file, then runs `script`.
-    private func recorder(_ script: String) -> ScreenRecorder {
+    private func recorder(_ script: String, stopGrace: ScreenRecorder.StopGrace = .standard) -> ScreenRecorder {
         ScreenRecorder(
             bridge: StubBridge(), displayAwake: DisplayAwake(asserter: asserter, enabled: { true }),
             command: { _, path in
                 (URL(fileURLWithPath: "/bin/sh"), ["-c", "echo frames > \"$0\"; " + script, path])
             },
-            folder: directory)
+            folder: directory, stopGrace: stopGrace)
     }
 
     private func waitUntil(_ condition: () -> Bool) {
@@ -136,6 +136,35 @@ final class ScreenRecorderTests: XCTestCase {
         XCTAssertEqual(stop.filePath, video)
         XCTAssertNil(stop.error)
         XCTAssertEqual(stop.endedEarly, "the recording reached its 1-second limit")
+    }
+
+    /// screencapture can ignore SIGINT; the stop then ends it instead of waiting forever.
+    func testAStopEndsAProcessThatIgnoresTheInterrupt() {
+        let grace = ScreenRecorder.StopGrace(interrupt: 0.5, terminate: 0.5)
+        for signals in ["INT", "INT TERM"] {
+            let recorder = recorder("trap '' \(signals); while :; do sleep 0.1; done", stopGrace: grace)
+            XCTAssertNil(recorder.startRecording(fileName: signals.replacingOccurrences(of: " ", with: "-") + ".mov"))
+            let asked = Date()
+            let stop = recorder.stopRecording()
+            XCTAssertLessThan(Date().timeIntervalSince(asked), 5, signals)
+            XCTAssertNil(stop.filePath, signals)
+            XCTAssertTrue(stop.error?.contains("did not stop when asked") ?? false, stop.error ?? "no error")
+            XCTAssertFalse(recorder.isRecording, signals)
+        }
+        waitUntil { asserter.released.withLock { $0 } == 2 }
+        XCTAssertEqual(asserter.released.withLock { $0 }, 2, "the display is let sleep")
+    }
+
+    /// The limit ends such a process too, and the stop that follows says so.
+    func testTheLimitEndsAProcessThatIgnoresTheInterrupt() {
+        let recorder = recorder("trap '' INT; while :; do sleep 0.1; done",
+                                stopGrace: ScreenRecorder.StopGrace(interrupt: 0.5, terminate: 0.5))
+        XCTAssertNil(recorder.startRecording(fileName: videoName, maxSeconds: 1))
+        waitUntil { !recorder.isRecording }
+        XCTAssertFalse(recorder.isRecording)
+        XCTAssertTrue(recorder.stopRecording().error?.contains("did not stop when asked") ?? false)
+        XCTAssertNil(recorder.startRecording(fileName: "again.mov"), "a new one can start")
+        _ = recorder.stopRecording()
     }
 
     func testANameThatIsAPathIsRefusedBeforeRecording() {

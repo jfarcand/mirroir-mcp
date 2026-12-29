@@ -60,6 +60,7 @@ extension InputSimulation {
         return { [self] point in
             if let info = bridge.getWindowInfo(), let poster = windowDelivery(for: info) {
                 let local = CGPoint(x: point.x - info.position.x, y: point.y - info.position.y)
+                _ = poster.focusKeys(in: info)
                 _ = poster.click(at: local, holdUs: CGEventInput.clickHoldUs, in: info)
             } else {
                 _ = CGEventInput.click(at: point)

@@ -282,6 +282,30 @@ final class SpotlightLaunchTests: XCTestCase {
         XCTAssertEqual(run.bridge.menuActionCalls.map(\.item), ["Spotlight"])
     }
 
+    /// Over Weather the menu item answers and Spotlight never opens; from the
+    /// Home Screen it does (2026-12-29).
+    func testAnAppThatKeepsSpotlightClosedIsLeftForTheHomeScreen() {
+        let bridge = StubBridge()
+        bridge.frontmost = false
+        bridge.windowInfo = WindowInfo(windowID: 4242, position: CGPoint(x: 100, y: 50),
+                                       size: CGSize(width: 410, height: 898), pid: 777)
+        let poster = RecordingWindowPoster()
+        let weather = screen([el("Conditions", 70, 300), el("Maintenant", 70, 340), el("Mer.", 50, 500)])
+        let home = screen([el("Météo", 54, 158), el("Horloge", 124, 159), el("Q Rechercher", 205, 735)])
+        let (held, opened) = (heldSpotlight, clock)
+        let reader = ClosureDescriber {
+            if !poster.buttons.isEmpty { return opened }
+            let presses = bridge.menuActionCalls.map(\.item)
+            guard let left = presses.firstIndex(of: "Home Screen") else { return weather }
+            return presses[left...].contains("Spotlight") ? held : home
+        }
+        let input = InputSimulation(bridge: bridge, keyboardLayouts: .usQWERTY, pasteVerifier: reader,
+                                    keyPoster: RecordingKeyPoster(), pasteboard: RecordingPasteboard(contents: nil),
+                                    windowPoster: poster)
+        XCTAssertNil(input.launchApp(name: "Horloge"))
+        XCTAssertEqual(bridge.menuActionCalls.map(\.item), ["Spotlight", "Home Screen", "Spotlight"])
+    }
+
     /// carnet#70, 16:47:01 on an XR: right after press_home, the screen read
     /// before opening Spotlight decided it was already open. That read waits for
     /// a settled frame; the polls after it do not.

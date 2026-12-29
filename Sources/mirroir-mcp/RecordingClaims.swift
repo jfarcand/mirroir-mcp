@@ -76,7 +76,7 @@ final class RecordingClaims: @unchecked Sendable {
                 let elsewhere = Set(holders.keys).union(finished.keys.map(\.target)).sorted()
                 if !elsewhere.isEmpty {
                     return RecordingStop(filePath: nil, error: "No recording in progress on '\(target)'. "
-                        + "There is one on: \(elsewhere.joined(separator: ", ")). Pass it as target.")
+                        + "There is one on: \(elsewhere.joined(separator: ", ")). Make it active with switch_target, then stop_recording.")
                 }
             }
             holders[target] = nil

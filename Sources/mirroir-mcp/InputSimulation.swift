@@ -356,7 +356,10 @@ final class InputSimulation: Sendable {
     /// One pointing gesture at window point (`x`, `y`): posted to the window
     /// by `window` when the target takes window-addressed events, otherwise
     /// sent by `event` at the screen point with the cursor kept per
-    /// `cursorMode`; then the target's liveness is checked. `failure` names
+    /// `cursorMode`; then the target's liveness is checked. A window click
+    /// follows a focus record: an app that lost the front (after a touch, a
+    /// drag or the user's own click elsewhere) takes a click only to become
+    /// active, and it never reaches the iPhone. `failure` names
     /// the gesture in a failure ("Window click failed"), `action` in the
     /// liveness check, `detail` is appended to the log lines.
     private func pointingGesture(
@@ -368,6 +371,10 @@ final class InputSimulation: Sendable {
         let prep = preparePointingInput(tag: tag, x: x, y: y, byWindow: true)
         guard let info = prep.info else { return prep.error ?? "Unknown error" }
         if let poster = prep.windowPoster {
+            guard poster.focusKeys(in: info) else {
+                DebugLog.log(tag, "REJECTED: focus record not posted")
+                return "Could not give '\(bridge.targetName)' input focus. No input was sent."
+            }
             let posted = window(poster, CGPoint(x: x, y: y), info)
             DebugLog.log(tag, "relative=(\(x),\(y))\(detail) window record=\(posted ? "OK" : "FAILED")")
             guard posted else { return "Window \(failure) failed" }

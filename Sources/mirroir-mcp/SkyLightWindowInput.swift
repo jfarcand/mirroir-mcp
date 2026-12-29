@@ -151,7 +151,9 @@ final class SkyLightWindowPoster: WindowEventPosting, @unchecked Sendable {
         }
     }
 
-    /// Makes the app AppKit-active, then its window key.
+    /// Makes the app AppKit-active, then its window key. Clicks need it as
+    /// much as keys do: an app that lost the front drops the clicks posted to
+    /// it until it is active again (macOS 27.2.1, after a held touch).
     func focusKeys(in window: WindowInfo) -> Bool {
         Self.focusKeyFills.allSatisfy { post(to: window, fill: $0) }
     }

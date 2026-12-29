@@ -217,7 +217,8 @@ extension MirroirMCP {
                 case .resolved(let resolved): ctx = resolved
                 case .refused(let refusal): return refusal
                 }
-                if let error = MirroringMenuCommand.spotlight.press(bridge: ctx.bridge, input: ctx.input) {
+                if let error = MirroringMenuCommand.openSpotlight(
+                    bridge: ctx.bridge, input: ctx.input, describer: ctx.describer) {
                     return .error(error)
                 }
                 return .text("Opened Spotlight search")

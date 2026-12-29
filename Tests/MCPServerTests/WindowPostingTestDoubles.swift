@@ -33,6 +33,8 @@ final class RecordingWindowPoster: WindowEventPosting, @unchecked Sendable {
     private(set) var buttons: [Button] = []
     private(set) var pauses: [UInt32] = []
     private(set) var keyFocusWindows: [CGWindowID] = []
+    /// How many buttons had been posted when each focus record was.
+    private(set) var buttonsBeforeFocus: [Int] = []
     private(set) var stampedPoints: [CGPoint] = []
     var canStampEvents = true
     var focusSucceeds = true
@@ -44,6 +46,7 @@ final class RecordingWindowPoster: WindowEventPosting, @unchecked Sendable {
 
     func focusKeys(in window: WindowInfo) -> Bool {
         keyFocusWindows.append(window.windowID)
+        buttonsBeforeFocus.append(buttons.count)
         return focusSucceeds
     }
 

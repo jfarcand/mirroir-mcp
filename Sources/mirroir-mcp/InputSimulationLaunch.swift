@@ -101,11 +101,7 @@ extension InputSimulation {
         // Step 2: Type the app name, and confirm Spotlight shows it before Return.
         // Spotlight can reopen holding the previous query in a state that swallows
         // keystrokes; Return would then launch the previous result.
-        // Spotlight opened while a Home transition finishes is closed again by it,
-        // so a Spotlight that never shows is opened once more before giving up.
-        guard let opened = spotlightScreen(replacing: beforeOpen)
-                ?? (menuBridge.triggerMenuAction(menu: "View", item: "Spotlight")
-                    ? spotlightScreen(replacing: beforeOpen) : nil) else {
+        guard let opened = spotlightScreen(replacing: beforeOpen) ?? spotlightFromHome(menuBridge) else {
             return "Spotlight did not open (or the screen could not be read), so " +
                 "'\(name)' was not searched for; Return was not pressed."
         }
@@ -229,6 +225,24 @@ extension InputSimulation {
             SpotlightDetector.isSpotlightVisible(elements: screen.elements)
                 || !StructuralFingerprint.areEquivalent(previous, screen.elements)
         }
+    }
+
+    /// Spotlight opened from the Home Screen, for when it did not open where the
+    /// iPhone was; nil when it does not show there either. The menu item does
+    /// nothing over some apps (Weather, every try on 2026-12-28 and 29), and Spotlight
+    /// opened while a Home transition finishes is closed again by it.
+    private func spotlightFromHome(_ menuBridge: any MenuActionCapable) -> ScreenDescriber.DescribeResult? {
+        DebugLog.log("launchApp", "Spotlight did not open; opening it from the Home Screen")
+        guard let pasteVerifier else { return nil }
+        if case .failed(let reason) = MirroringMenuCommand.pressHome(
+            bridge: bridge, input: self, describer: pasteVerifier) {
+            DebugLog.log("launchApp", "Home not reached: \(reason)")
+            return nil
+        }
+        guard let home = pasteVerifier.describe(settleTimeoutUs: EnvConfig.frameSettleTimeoutUs),
+              home.ocrFailure == nil,
+              menuBridge.triggerMenuAction(menu: "View", item: "Spotlight") else { return nil }
+        return spotlightScreen(replacing: home.elements)
     }
 
     /// The first read of the screen `isDone` accepts, polling every

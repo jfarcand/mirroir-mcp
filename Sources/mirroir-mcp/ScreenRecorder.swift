@@ -31,11 +31,16 @@ import os
 /// the partial video and says the recording ended early, and a new
 /// `startRecording` refuses until that video was collected.
 ///
+/// It can also ignore SIGINT (measured on macOS 27.2.1, intermittently, on a
+/// window that had given it no frame yet). A stop therefore waits a bounded time
+/// and then ends the process, so a recording never holds up the server.
+///
 /// Requires Screen Recording permission in System Preferences > Privacy & Security.
 final class ScreenRecorder: Sendable {
     private let bridge: any WindowBridging
     private let displayAwake: DisplayAwake
     private let command: @Sendable (_ window: WindowInfo, _ path: String) -> (URL, [String])
+    private let stopGrace: StopGrace
     /// The folder every recording is written to.
     let folder: String
 
@@ -63,6 +68,17 @@ final class ScreenRecorder: Sendable {
     /// screencapture's exit status when SIGINT stops it, as `stopRecording` does.
     static let interruptedStatus: Int32 = 2
 
+    /// How long a stop waits for screencapture before each harder signal.
+    struct StopGrace: Sendable {
+        /// Seconds SIGINT gets, which include writing the end of the video
+        /// (about a second for a 10-minute one).
+        let interrupt: TimeInterval
+        /// Seconds SIGTERM gets before SIGKILL.
+        let terminate: TimeInterval
+
+        static let standard = StopGrace(interrupt: 10, terminate: 2)
+    }
+
     /// Mutable recording state protected by an unfair lock.
     /// Uses @unchecked Sendable because Process is not Sendable but access
     /// is serialized through OSAllocatedUnfairLock.
@@ -80,6 +96,8 @@ final class ScreenRecorder: Sendable {
         var limitSeconds = 0
         /// Set when the recorder stopped the recording at its limit.
         var limitReached = false
+        /// Set when the process ignored SIGINT and had to be ended.
+        var forced = false
     }
     private let state = OSAllocatedUnfairLock(initialState: RecordingState())
 
@@ -87,15 +105,18 @@ final class ScreenRecorder: Sendable {
     ///   - displayAwake: kept entered while a recording runs.
     ///   - command: the program and arguments that record a window into a file.
     ///   - folder: where recordings are written; callers name only the file.
+    ///   - stopGrace: how long a stop waits before each harder signal.
     init(bridge: any WindowBridging, displayAwake: DisplayAwake = .shared,
          command: @escaping @Sendable (WindowInfo, String) -> (URL, [String]) = {
              ScreenRecorder.screencapture(window: $0, path: $1)
          },
-         folder: String = RecordingFile.defaultFolder) {
+         folder: String = RecordingFile.defaultFolder,
+         stopGrace: StopGrace = .standard) {
         self.bridge = bridge
         self.displayAwake = displayAwake
         self.command = command
         self.folder = folder
+        self.stopGrace = stopGrace
     }
 
     /// Whether a recording is currently in progress.
@@ -180,14 +201,38 @@ final class ScreenRecorder: Sendable {
     /// Interrupts `process` once it has recorded for `seconds`, unless it was
     /// stopped or replaced before then.
     private func stopAtLimit(_ process: Process, after seconds: Int) {
-        DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(seconds)) { [state] in
+        DispatchQueue.global().asyncAfter(deadline: .now() + .seconds(seconds)) { [self] in
             let reached = state.withLock { current -> Bool in
                 guard current.process === process, process.isRunning, !current.stopping else { return false }
                 current.limitReached = true
                 return true
             }
-            if reached { process.interrupt() }
+            if reached { end(process) }
         }
+    }
+
+    /// Ends `process`: SIGINT, the way screencapture is asked to finish its
+    /// file (same as Ctrl+C), then SIGTERM and SIGKILL when it is still running
+    /// after `stopGrace`. Returns once it has exited.
+    private func end(_ process: Process) {
+        process.interrupt()
+        if Self.exits(process, within: stopGrace.interrupt) { return }
+        state.withLock { if $0.process === process { $0.forced = true } }
+        DebugLog.persist("recording", "screencapture ignored SIGINT for \(Int(stopGrace.interrupt))s; ending it")
+        process.terminate()
+        if Self.exits(process, within: stopGrace.terminate) { return }
+        kill(process.processIdentifier, SIGKILL)
+        process.waitUntilExit()
+    }
+
+    /// Whether `process` exits within `seconds`.
+    private static func exits(_ process: Process, within seconds: TimeInterval) -> Bool {
+        let deadline = Date().addingTimeInterval(seconds)
+        while process.isRunning {
+            guard Date() < deadline else { return false }
+            usleep(EnvConfig.processPollUs)
+        }
+        return true
     }
 
     /// Stop the current recording and return the recorded file. A recording
@@ -205,9 +250,7 @@ final class ScreenRecorder: Sendable {
 
         var endedEarly: String?
         if process.isRunning {
-            // Send SIGINT to gracefully stop screencapture (same as Ctrl+C)
-            process.interrupt()
-            process.waitUntilExit()
+            end(process)
         } else if let limit = state.withLock({ $0.limitReached ? $0.limitSeconds : nil }) {
             process.waitUntilExit()
             endedEarly = "the recording reached its \(limit)-second limit"
@@ -220,7 +263,15 @@ final class ScreenRecorder: Sendable {
                 + "display sleep or a locked Mac can end it"
         }
 
-        state.withLock { $0 = RecordingState() }
+        let forced = state.withLock { current in
+            defer { current = RecordingState() }
+            return current.forced
+        }
+        if forced {
+            return RecordingStop(filePath: nil, error: "The recording did not stop when asked and was ended, so its "
+                + "video was not finished: \(path) is missing or cannot be played. This happens when the screen "
+                + "gave the recorder no picture, for example while iPhone Mirroring is paused.")
+        }
 
         let status = process.terminationStatus
         let exists = FileManager.default.fileExists(atPath: path)

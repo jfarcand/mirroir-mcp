@@ -64,6 +64,21 @@ enum MirroringMenuCommand: String, CaseIterable {
         return nil
     }
 
+    /// Open Spotlight and confirm the screen changed: over some apps (Weather)
+    /// the menu item answers and nothing opens. A screen that cannot be
+    /// read is taken as opened. Nil on success, else what to do.
+    static func openSpotlight(bridge: any WindowBridging, input: any InputProviding,
+                              describer: any ScreenDescribing) -> String? {
+        let before = describer.describe(settleTimeoutUs: EnvConfig.frameSettleTimeoutUs)?.elements
+        if let error = spotlight.press(bridge: bridge, input: input) { return error }
+        guard let before,
+              let after = describer.describe(settleTimeoutUs: EnvConfig.frameSettleTimeoutUs)?.elements,
+              !SpotlightDetector.isSpotlightVisible(elements: after),
+              StructuralFingerprint.areEquivalent(before, after) else { return nil }
+        return "Spotlight did not open: the screen did not change. Some apps ignore the command; "
+            + "use press_home, then open Spotlight from the Home Screen."
+    }
+
     /// What pressing Home did.
     enum HomePress: Equatable {
         /// Home took effect: the Home Screen shows, the screen changed away
