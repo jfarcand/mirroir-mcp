@@ -15,6 +15,7 @@
   },
   "overrides": {
     "esbuild": "^0.28.1",
+    "css-select": "^7.0.0",
     "css-what": "^8.1.0"
   }
 }
