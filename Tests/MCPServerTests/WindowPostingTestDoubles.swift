@@ -36,8 +36,10 @@ final class RecordingWindowPoster: WindowEventPosting, @unchecked Sendable {
     /// How many buttons had been posted when each focus record was.
     private(set) var buttonsBeforeFocus: [Int] = []
     private(set) var stampedPoints: [CGPoint] = []
+    private(set) var positionedPoints: [CGPoint] = []
     var canStampEvents = true
     var focusSucceeds = true
+    var positionSucceeds = true
 
     func postButton(down: Bool, at point: CGPoint, clickCount: Int, in window: WindowInfo) -> Bool {
         buttons.append(Button(down: down, point: point, clickCount: clickCount, windowID: window.windowID))
@@ -52,6 +54,11 @@ final class RecordingWindowPoster: WindowEventPosting, @unchecked Sendable {
 
     func stamp(_ event: CGEvent, at point: CGPoint, in window: WindowInfo) {
         stampedPoints.append(point)
+    }
+
+    func positionPointer(at point: CGPoint, in window: WindowInfo) -> Bool {
+        positionedPoints.append(point)
+        return positionSucceeds
     }
 
     func pause(microseconds: UInt32) {

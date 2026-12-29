@@ -89,6 +89,10 @@ final class SkyLightWindowPoster: WindowEventPosting, @unchecked Sendable {
         static let pressureOffset = 0x90
         static let mouseDown: UInt8 = 1
         static let mouseUp: UInt8 = 2
+        static let otherMouseDown: UInt8 = 25
+        static let otherMouseUp: UInt8 = 26
+        /// Hold interval between middle-button down and up when parking the virtual pointer.
+        static let pointerParkHoldUs: UInt32 = 15_000
         /// An AppKit-defined event; with `applicationActivated` in the
         /// event-number field it is the window server's "application
         /// activated" record.
@@ -132,10 +136,17 @@ final class SkyLightWindowPoster: WindowEventPosting, @unchecked Sendable {
     }
 
     func postButton(down: Bool, at point: CGPoint, clickCount: Int, in window: WindowInfo) -> Bool {
+        postButtonRecord(type: down ? Record.mouseDown : Record.mouseUp, down: down,
+                         at: point, clickCount: clickCount, in: window)
+    }
+
+    /// Post one button record of `type` at `point`. A press takes the next
+    /// event number and its release shares it.
+    private func postButtonRecord(type: UInt8, down: Bool, at point: CGPoint,
+                                  clickCount: Int, in window: WindowInfo) -> Bool {
         let number = down ? nextEventNumber() : currentEventNumber()
         return post(to: window) { record in
-            record.storeBytes(of: down ? Record.mouseDown : Record.mouseUp,
-                              toByteOffset: Record.typeOffset, as: UInt8.self)
+            record.storeBytes(of: type, toByteOffset: Record.typeOffset, as: UInt8.self)
             record.storeBytes(of: Double(window.position.x + point.x),
                               toByteOffset: Record.globalLocationOffset, as: Double.self)
             record.storeBytes(of: Double(window.position.y + point.y),
@@ -156,6 +167,19 @@ final class SkyLightWindowPoster: WindowEventPosting, @unchecked Sendable {
     /// it until it is active again (macOS 27.2.1, after a held touch).
     func focusKeys(in window: WindowInfo) -> Bool {
         Self.focusKeyFills.allSatisfy { post(to: window, fill: $0) }
+    }
+
+    /// Position iPhone Mirroring's virtual pointer at `point` using a middle-button
+    /// SkyLight record pair (types 25/26). Unlike right-click, middle-click does not
+    /// open iOS context menus, while iPhone Mirroring still forwards the pointer
+    /// coordinates so subsequent background scroll events land inside the scrollable
+    /// region even on a cold session or right after tapping a fixed navigation/tab bar.
+    func positionPointer(at point: CGPoint, in window: WindowInfo) -> Bool {
+        guard postButtonRecord(type: Record.otherMouseDown, down: true,
+                               at: point, clickCount: 1, in: window) else { return false }
+        pause(microseconds: Record.pointerParkHoldUs)
+        return postButtonRecord(type: Record.otherMouseUp, down: false,
+                                at: point, clickCount: 1, in: window)
     }
 
     /// Fills one event record's fields.
@@ -211,6 +235,7 @@ final class SkyLightWindowPoster: WindowEventPosting, @unchecked Sendable {
     /// Setting an event's location clears its window location, so that comes last.
     func stamp(_ event: CGEvent, at point: CGPoint, in window: WindowInfo) {
         event.location = CGPoint(x: window.position.x + point.x, y: window.position.y + point.y)
+        event.setIntegerValueField(.eventTargetUnixProcessID, value: Int64(window.pid))
         for field in Self.windowNumberFields {
             event.setIntegerValueField(field, value: Int64(window.windowID))
         }

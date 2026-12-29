@@ -28,6 +28,7 @@ private struct SilentWindowPoster: WindowEventPosting {
     func pause(microseconds: UInt32) {}
     var canStampEvents: Bool { true }
     func stamp(_ event: CGEvent, at point: CGPoint, in window: WindowInfo) {}
+    func positionPointer(at point: CGPoint, in window: WindowInfo) -> Bool { true }
 }
 
 final class LaunchOnInputTests: XCTestCase {

@@ -61,9 +61,11 @@ enum TrackpadScrollFields {
     private static let lineDeltaAxis1 = CGEventField(rawValue: 11)!
     private static let lineDeltaAxis2 = CGEventField(rawValue: 12)!
     private static let continuousGesture = CGEventField(rawValue: 45)!
+    private static let gestureTimestamp = CGEventField(rawValue: 58)!
     private static let senderRegistryID = CGEventField(rawValue: 87)!
     private static let fixedDeltaAxis1 = CGEventField(rawValue: 93)!
     private static let fixedDeltaAxis2 = CGEventField(rawValue: 94)!
+    private static let scrollCount = CGEventField(rawValue: 101)!
     private static let trackpadOrigin = CGEventField(rawValue: 137)!
     private static let deviceTimestamp = CGEventField(rawValue: 169)!
     private static let momentumStage = CGEventField(rawValue: 173)!
@@ -71,6 +73,8 @@ enum TrackpadScrollFields {
     private static let lineVelocityAxis1 = CGEventField(rawValue: 176)!
     private static let pointVelocityAxis2 = CGEventField(rawValue: 177)!
     private static let pointVelocityAxis1 = CGEventField(rawValue: 178)!
+    /// Scroll-count / option flag present on real macOS trackpad scroll frames.
+    private static let trackpadScrollCountValue: Int64 = 4
 
     /// The whole-line delta a real trackpad reports for a frame of `points`.
     static func lineDelta(points: Int32) -> Int64 {
@@ -88,13 +92,16 @@ enum TrackpadScrollFields {
     /// opposite to the deltas, as they do in a real trace.
     static func apply(to event: CGEvent, step: SwipeWheelStep, velocity: TrackpadVelocity,
                       momentumPhase: Int64, senderID: UInt64?) {
+        let now = Int64(mach_absolute_time())
         event.flags = []
         event.setIntegerValueField(continuousGesture, value: 1)
+        event.setIntegerValueField(gestureTimestamp, value: now)
+        event.setIntegerValueField(scrollCount, value: trackpadScrollCountValue)
         event.setIntegerValueField(trackpadOrigin, value: 1)
         if let senderID {
             event.setIntegerValueField(senderRegistryID, value: Int64(bitPattern: senderID))
         }
-        event.setIntegerValueField(deviceTimestamp, value: Int64(mach_absolute_time()))
+        event.setIntegerValueField(deviceTimestamp, value: now)
         event.setIntegerValueField(momentumStage, value: momentumPhase)
         event.setIntegerValueField(lineDeltaAxis1, value: lineDelta(points: step.wheel1))
         event.setIntegerValueField(lineDeltaAxis2, value: lineDelta(points: step.wheel2))
