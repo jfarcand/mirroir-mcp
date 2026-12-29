@@ -90,7 +90,7 @@ MCP client ──TLS──▶ relay.mirroir.dev ══ outbound tunnel ══▶
 
 What you can do with it:
 
-- **Drive the iPhone from claude.ai or any MCP client:** add `https://<assigned hostname>/mcp` as a remote MCP server (Streamable HTTP, OAuth 2.1; a custom connector in claude.ai), then type the code `mirroir-mcp relay` or `mirroir-mcp auth approve` shows on the Mac.
+- **Drive the iPhone from any MCP client:** add `https://<assigned hostname>/mcp` as a remote MCP server (Streamable HTTP, OAuth 2.1; a custom connector in claude.ai), then type the code `mirroir-mcp relay` or `mirroir-mcp auth approve` shows on the Mac.
 - **Call the phone from a CI job:** `mirroir-mcp auth client add ci` prints a `client_id` and `client_secret`; the job gets a one-hour token from `/oauth/token` with `grant_type=client_credentials` and calls tools such as `run_steps` on `/mcp`.
 - **Use it from another Mac's mirroir-mcp:** a `mirroir-remote` target with `client_id_env` and `client_secret_env` in `targets.json`, then `switch_target`. `mirroir test` and compiled replay still run on the Mac that holds the phone.
 - **Share it with a teammate or another machine:** approve its client with `mirroir-mcp auth approve`; list with `auth list`, withdraw with `auth revoke <grant-id>` or `auth client remove <id>` (effective within a second). `permissions.json` applies to every client.
@@ -105,7 +105,7 @@ What you can do with it:
 - **[Compiled replay](docs/compiled-skills.md).** `mirroir test` replays a skill with no AI in the loop.
 - **[mirroir-run](docs/mirroir-run.md).** One scenario across iPhone, browser and HTTP, with a `DRIFT` verdict.
 - **Notes and sharing.** `save_note` keeps one lesson per app for the next session; [`mirroir-mcp serve`](docs/cli.md#serve) shares the phone with agents on other computers over MCP Streamable HTTP, through SSH or, in [public mode](docs/public-mode.md), over HTTPS with each sign-in approved on the Mac.
-- **[Live viewer](docs/cli.md#live-viewer).** The phone for clients that can't connect over MCP, from another computer. mirroir speaks the standard VNC protocol (RFB 3.3 to 3.8), so a VNC client, such as a GitHub Actions job through a tunnel, can see and drive the phone (tested with macOS Screen Sharing). A browser page streams it too, so a browser agent such as Claude in Chrome can work from the picture. Input from either becomes the same tool calls as an agent's, under the same permissions, and you can watch any run live.
+- **[Live viewer](docs/cli.md#live-viewer).** The phone for clients that can't connect over MCP, from another computer. mirroir speaks the standard VNC protocol (RFB 3.3 to 3.8), so a VNC client, such as a GitHub Actions job through a tunnel, can see and drive the phone (tested with macOS Screen Sharing). A browser page streams it too, so a browser agent can work from the picture. Input from either becomes the same tool calls as an agent's, under the same permissions, and you can watch any run live.
 
 <p align="center">
   <img src="website/public/viewer-clients.png" alt="The same iPhone screen, Clock's stopwatch, open at once in macOS Screen Sharing over VNC (left) and in the mirroir viewer page in Chrome (right)" width="320" />
