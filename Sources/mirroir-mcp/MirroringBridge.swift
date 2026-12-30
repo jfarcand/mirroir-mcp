@@ -113,7 +113,7 @@ final class MirroringBridge: Sendable {
     /// restarts ScreenContinuity under a new PID, and the long-lived server must
     /// follow it rather than keep querying AX against the process that died.
     func findProcess() -> NSRunningApplication? {
-        processID.flatMap { NSRunningApplication(processIdentifier: $0) }
+        processID.flatMap { RunningAppLocator.byPID($0) }
     }
 
     /// Get the window info including CGWindowID for screenshots.
