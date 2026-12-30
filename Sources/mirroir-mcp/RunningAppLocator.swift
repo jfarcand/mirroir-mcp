@@ -35,10 +35,38 @@ import AppKit
 /// target restarts without any run loop trip.
 enum RunningAppLocator {
 
+    /// Lookups made before an application counts as not running, and the wait between two.
+    ///
+    /// While another GUI app launches or exits, Launch Services can miss a running
+    /// app, by bundle ID and by PID alike (issue #135). In 266 misses measured on
+    /// macOS 27.2.1, the app was found again within 13 ms.
+    static let lookupAttempts = 11
+    static let lookupRetrySeconds = 0.005
+
+    /// The first answer `lookup` gives, asked again while it gives none, for at most
+    /// `lookupAttempts` lookups. An app that is found costs one lookup and no wait.
+    static func retryingMiss<T>(
+        sleep: (Double) -> Void = { Thread.sleep(forTimeInterval: $0) },
+        _ lookup: () -> T?
+    ) -> T? {
+        for attempt in 1...lookupAttempts {
+            if let found = lookup() { return found }
+            if attempt < lookupAttempts { sleep(lookupRetrySeconds) }
+        }
+        return nil
+    }
+
     /// The running application with `bundleID`, or nil when none is running.
     static func byBundleID(_ bundleID: String) -> NSRunningApplication? {
-        NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
-            .first { !$0.isTerminated }
+        retryingMiss {
+            NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+                .first { !$0.isTerminated }
+        }
+    }
+
+    /// The running application with `pid`, or nil when no application has it.
+    static func byPID(_ pid: pid_t) -> NSRunningApplication? {
+        retryingMiss { NSRunningApplication(processIdentifier: pid) }
     }
 
     /// The running application whose localized name is `name`, or nil.
@@ -56,7 +84,7 @@ enum RunningAppLocator {
         guard let candidate = NSWorkspace.shared.runningApplications.first(
             where: { $0.localizedName == name })
         else { return nil }
-        let live = NSRunningApplication(processIdentifier: candidate.processIdentifier)
+        let live = byPID(candidate.processIdentifier)
         return live?.localizedName == name ? live : nil
     }
 
