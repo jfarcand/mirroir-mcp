@@ -200,7 +200,7 @@ struct MacSpotlightLauncher: MacAppLaunching {
             guard let event = CGEvent(keyboardEventSource: source, virtualKey: hotkey.keyCode, keyDown: down)
             else { continue }
             event.flags = CGEventFlags(rawValue: hotkey.modifierFlags)
-            event.post(tap: .cghidEventTap)
+            HIDEventTap.post(event)
         }
     }
 
@@ -208,8 +208,10 @@ struct MacSpotlightLauncher: MacAppLaunching {
     private static func click(at point: CGPoint) {
         let before = CGEvent(source: nil)?.location
         for type in [CGEventType.leftMouseDown, .leftMouseUp] {
-            CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point,
-                    mouseButton: .left)?.post(tap: .cghidEventTap)
+            if let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point,
+                                   mouseButton: .left) {
+                HIDEventTap.post(event)
+            }
             usleep(EnvConfig.clickHoldUs)
         }
         if let before { CGWarpMouseCursorPosition(before) }

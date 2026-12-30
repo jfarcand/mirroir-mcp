@@ -106,8 +106,11 @@ public struct PermissionPolicy: Sendable {
     public let skipPermissions: Bool
     /// Optional config loaded from disk.
     public let config: PermissionConfig?
-    /// Reads the driving rules as they are now: by default from
-    /// `permissions.json` on every call, not from the `config` read at start.
+    /// Reads the rules that apply without a restart (`blockedApps`,
+    /// `skipElements`, `driving`) as they are now. The server gives it
+    /// `PermissionFile`; by default it answers with `config`.
+    public let fileSource: @Sendable () -> PermissionReading
+    /// Reads the driving rules as they are now: by default from `fileSource`.
     public let drivingSource: @Sendable () -> DrivingRules?
 
     /// Base directory name for config files (both global and project-local).
@@ -123,8 +126,8 @@ public struct PermissionPolicy: Sendable {
         FileManager.default.currentDirectoryPath + "/" + configDirName
     }
 
-    /// Display path for error messages (shows the global config path with tilde).
-    public static let configPath = "~/.mirroir-mcp/permissions.json"
+    /// Display path for error messages: the file whose rules apply, with tilde.
+    public static var configPath: String { PermissionFile.pathInForce() }
 
     /// Tools that are always visible and allowed (observation-only, no side effects).
     public static let readonlyTools: Set<String> = ToolTraits.tools { $0.readOnly }
@@ -173,11 +176,14 @@ public struct PermissionPolicy: Sendable {
 
     public init(
         skipPermissions: Bool, config: PermissionConfig?,
-        drivingSource: @escaping @Sendable () -> DrivingRules? = { PermissionPolicy.loadConfig()?.driving }
+        fileSource: (@Sendable () -> PermissionReading)? = nil,
+        drivingSource: (@Sendable () -> DrivingRules?)? = nil
     ) {
+        let read = fileSource ?? { PermissionReading(config: config) }
         self.skipPermissions = skipPermissions
         self.config = config
-        self.drivingSource = drivingSource
+        self.fileSource = read
+        self.drivingSource = drivingSource ?? { read().config?.driving }
     }
 
     /// The driving rules while driving mode is on, nil otherwise. Neither
@@ -190,7 +196,22 @@ public struct PermissionPolicy: Sendable {
     /// Whether `checkAppLaunch` can refuse any app right now, so a tap guard
     /// knows whether reading the screen for app icons is worth it.
     public var restrictsApps: Bool {
-        !(config?.blockedApps ?? []).isEmpty || driving != nil
+        let now = fileSource()
+        return now.rulesUnknown || !(now.config?.blockedApps ?? []).isEmpty || driving != nil
+    }
+
+    /// The element texts the owner keeps from being tapped, as listed now.
+    public var skipElements: [String] { fileSource().config?.skipElements ?? [] }
+
+    /// What the owner must know while `permissions.json` does not read: which rules apply. Nil when it reads.
+    public var fileWarning: String? {
+        let now = fileSource()
+        guard let problem = now.problem else { return nil }
+        return "Warning: \(problem). "
+            + (now.rulesUnknown
+                ? "No app is opened until it reads, and its skipElements are not applied. "
+                : "The rules it held before still apply; a later edit does not. ")
+            + AgentInstruction.waitForUser
     }
 
     /// Check whether a tool is allowed to execute.
@@ -283,9 +304,15 @@ public struct PermissionPolicy: Sendable {
 
     /// Check whether an app is allowed to be launched.
     public func checkAppLaunch(_ appName: String) -> PermissionDecision {
+        let now = fileSource()
+        if now.rulesUnknown, let problem = now.problem {
+            return .denied(reason:
+                "App '\(appName)' was not opened: \(problem). The apps it blocks are not known until it reads. "
+                + AgentInstruction.userDecides)
+        }
         // Compared as the launchers match names, so no spelling of a listed app
         // they would still open slips past the lists.
-        if let blockedApps = config?.blockedApps, AppNameKey.contains(blockedApps, appName) {
+        if let blockedApps = now.config?.blockedApps, AppNameKey.contains(blockedApps, appName) {
             return .denied(reason:
                 "App '\(appName)' is blocked by permissions config. " +
                 "Remove it from blockedApps in \(Self.configPath) to allow launching it. "
@@ -317,26 +344,11 @@ public struct PermissionPolicy: Sendable {
     /// Load permission config, checking project-local directory first then global.
     /// Returns nil if no file exists or is malformed (fail-closed defaults).
     public static func loadConfig() -> PermissionConfig? {
-        let localPath = localConfigDir + "/permissions.json"
-        let globalPath = globalConfigDir + "/permissions.json"
-
-        let path: String
-        if FileManager.default.fileExists(atPath: localPath) {
-            path = localPath
-        } else if FileManager.default.fileExists(atPath: globalPath) {
-            path = globalPath
-        } else {
-            return nil
+        let reading = PermissionFile().current()
+        if let problem = reading.problem {
+            fputs("Warning: \(problem)\n", stderr)
         }
-
-        do {
-            let data = try Data(contentsOf: URL(fileURLWithPath: path))
-            let decoder = JSONDecoder()
-            return try decoder.decode(PermissionConfig.self, from: data)
-        } catch {
-            fputs("Warning: Failed to parse permissions config at \(path): \(error.localizedDescription)\n", stderr)
-            return nil
-        }
+        return reading.config
     }
 
     /// Returns the skill directories in resolution order (project-local first, then global).

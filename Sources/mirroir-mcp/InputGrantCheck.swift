@@ -67,6 +67,13 @@ enum InputGrantCheck {
             + lines.joined(separator: " ") + " " + AgentInstruction.waitForUser
     }
 
+    /// The checks in `grants` that matter to a call: event posting only when it
+    /// posted to the HID event tap (`HIDEventTap`). An event sent to the
+    /// iPhone Mirroring window arrives without that grant.
+    static func needed(_ grants: [DoctorCheck], postedToHID: Bool) -> [DoctorCheck] {
+        postedToHID ? grants : grants.filter { $0.name != name }
+    }
+
     /// Only the grants input lacks, for the check that runs after every input
     /// tool. While both grants hold it costs two system calls: naming the app
     /// that holds them walks the process tree and reads its bundle, so that is

@@ -53,10 +53,8 @@ struct ExplorationBudget: Sendable {
     /// falls back to literal substring matching of the whole entry.
     let skipPatterns: [String]
 
-    /// Regex entries from `skipPatterns`, compiled once at init.
-    private let skipRegexes: [NSRegularExpression]
-    /// Substring entries from `skipPatterns`, lowercased once at init.
-    private let skipSubstrings: [String]
+    /// `skipPatterns`, compiled once at init.
+    private let skipMatcher: SkipPatternMatcher
 
     /// Memberwise init; `calibrationScrollLimit` defaults to 15.
     init(
@@ -75,21 +73,7 @@ struct ExplorationBudget: Sendable {
         self.scrollLimit = scrollLimit
         self.calibrationScrollLimit = calibrationScrollLimit
         self.skipPatterns = skipPatterns
-
-        var regexes: [NSRegularExpression] = []
-        var substrings: [String] = []
-        for pattern in skipPatterns {
-            if pattern.count > 2, pattern.hasPrefix("/"), pattern.hasSuffix("/"),
-               let regex = try? NSRegularExpression(
-                   pattern: String(pattern.dropFirst().dropLast()),
-                   options: [.caseInsensitive]) {
-                regexes.append(regex)
-            } else {
-                substrings.append(pattern.lowercased())
-            }
-        }
-        self.skipRegexes = regexes
-        self.skipSubstrings = substrings
+        self.skipMatcher = SkipPatternMatcher(skipPatterns)
     }
 
     /// Default budget suitable for most mobile app explorations.
@@ -148,11 +132,6 @@ struct ExplorationBudget: Sendable {
     /// Substring entries match by case-insensitive containment; `/.../` entries
     /// match as case-insensitive regular expressions (see `skipPatterns`).
     func shouldSkipElement(text: String) -> Bool {
-        let lowered = text.lowercased()
-        if skipSubstrings.contains(where: { lowered.contains($0) }) {
-            return true
-        }
-        let range = NSRange(text.startIndex..., in: text)
-        return skipRegexes.contains { $0.firstMatch(in: text, range: range) != nil }
+        skipMatcher.matches(text)
     }
 }

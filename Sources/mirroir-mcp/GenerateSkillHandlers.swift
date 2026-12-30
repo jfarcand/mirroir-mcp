@@ -369,7 +369,7 @@ extension MirroirMCP {
         let maxDepth = args["max_depth"]?.asInt() ?? ExplorationBudget.default.maxDepth
         let maxScreens = args["max_screens"]?.asInt() ?? ExplorationBudget.default.maxScreens
         let maxTime = args["max_time"]?.asInt() ?? ExplorationBudget.default.maxTimeSeconds
-        let extraPatterns = policy.config?.skipElements ?? []
+        let extraPatterns = policy.skipElements
         let appSkipPatterns = appDesc?.skipElements ?? []
         let mergedSkip = SkipPatterns.merge(
             builtIn: ExplorationBudget.builtInSkipPatterns,

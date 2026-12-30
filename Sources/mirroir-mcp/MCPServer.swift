@@ -25,15 +25,15 @@ import os
 final class MCPServer: Sendable {
     private let tools = OSAllocatedUnfairLock(initialState: [String: MCPToolDefinition]())
     private let sequenceAdvisor = RepeatedSequenceAdvisor()
-    private let policy: PermissionPolicy
+    let policy: PermissionPolicy
     /// Reads the screen of the target a tool call names, for the driving check
     /// (`DrivingGuard`) in front of every input. Nil until tools are registered.
     private let screenReader = OSAllocatedUnfairLock(
         initialState: (@Sendable ([String: JSONValue]) -> ScreenDescriber.DescribeResult?)?.none)
     /// The input grants as this Mac holds them, checked after each tool that
     /// sends input so a missing grant is named in its reply. Nil: not checked.
-    private let inputGrants = OSAllocatedUnfairLock(
-        initialState: (@Sendable () -> [DoctorCheck])?.none)
+    let inputGrants = OSAllocatedUnfairLock(
+        initialState: (grants: @Sendable () -> [DoctorCheck], hidPosts: @Sendable () -> Int)?.none)
     /// The remote target a tool call goes to, if any (carnet#102). Nil until tools are registered.
     private let remoteRoute = OSAllocatedUnfairLock(
         initialState: (@Sendable (String, [String: JSONValue]) -> RemoteTarget?)?.none)
@@ -80,9 +80,11 @@ final class MCPServer: Sendable {
         remoteRoute.withLock { $0 = route }
     }
 
-    /// Set how the input grants are read for the warning after each input tool.
-    func setInputGrants(_ grants: @escaping @Sendable () -> [DoctorCheck]) {
-        inputGrants.withLock { $0 = grants }
+    /// Set how the input grants are read for the warning after each input tool,
+    /// and how the events posted to the HID event tap are counted.
+    func setInputGrants(_ grants: @escaping @Sendable () -> [DoctorCheck],
+                        hidPosts: @escaping @Sendable () -> Int = { HIDEventTap.count }) {
+        inputGrants.withLock { $0 = (grants, hidPosts) }
     }
 
     /// Set how the driving check reads the screen of the target a call names.
@@ -461,6 +463,7 @@ final class MCPServer: Sendable {
             inputResponses: Self.inputResponses(in: request),
             requestState: Self.requestState(in: request),
             call: call)
+        let hidPostsBefore = hidPosts
         // Synthetic input does not reset the idle timer: keep the screen saver off the mirror.
         let toolResult = DisplayAwake.shared.during("mirroir-mcp \(toolName)") { tool.handler(arguments, context) }
 
@@ -477,11 +480,7 @@ final class MCPServer: Sendable {
         if let advice, policy.isToolVisible("run_steps") {
             replyContent.append(.text(advice))
         }
-        if DrivingGuard.sendsInput(toolName) || DrivingGuard.stepByStepTools.contains(toolName),
-           let grants = inputGrants.withLock({ $0 }),
-           let warning = InputGrantCheck.warning(grants()) {
-            replyContent.append(.text(warning))
-        }
+        replyContent += inputWarnings(tool: toolName, hidPostsBefore: hidPostsBefore)
         let content: JSONValue = .array(replyContent.map { $0.toJSON() })
         let result = completeResult([
             "content": content,

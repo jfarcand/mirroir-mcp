@@ -418,7 +418,7 @@ enum CGEventInput {
         if let pid = targetPID {
             event.postToPid(pid)
         } else {
-            event.post(tap: .cghidEventTap)
+            HIDEventTap.post(event)
         }
     }
 

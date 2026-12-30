@@ -52,7 +52,7 @@ struct CGEventHeldInputPoster: HeldInputPosting, CGEventPointerEngaging {
     func post(_ event: HeldInputEvent, targetPID: pid_t?) -> Bool {
         guard let cgEvent = Self.makeEvent(event) else { return false }
         if event.isKeyboard {
-            cgEvent.post(tap: .cghidEventTap)
+            HIDEventTap.post(cgEvent)
         } else {
             CGEventInput.post(cgEvent, targetPID: targetPID)
         }

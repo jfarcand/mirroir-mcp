@@ -82,15 +82,17 @@ enum BlockedAppTapGuard {
 
     /// The refusal for a tap at `target` on the screen `describer` reads now.
     /// A label is found the way a tap step finds it (`ElementMatcher`). Reads
-    /// the screen only when `policy` can refuse an app. A screen that cannot
-    /// be read is refused: the tap could open a blocked app, and a read that
+    /// the screen only when `policy` can refuse an app or an element, once for
+    /// both checks. A screen that cannot be read is refused: the tap could open
+    /// a blocked app or press a listed element, and a read that
     /// times out is no proof it would not. Nil when there is no window to
     /// tap, or a label is not on the screen.
     static func refusal(
         target: Target, bridge: any WindowBridging, describer: any ScreenDescribing,
         policy: PermissionPolicy
     ) -> String? {
-        guard policy.restrictsApps, let height = bridge.getWindowInfo()?.size.height else { return nil }
+        let skipped = SkippedElementGuard.patterns(policy)
+        guard policy.restrictsApps || !skipped.isEmpty, let window = bridge.getWindowInfo()?.size else { return nil }
         guard let screen = describer.describe() else { return unreadableRefusal(reason: "no frame was captured") }
         if let reason = screen.unfitForSafetyCheck { return unreadableRefusal(reason: reason) }
         let point: CGPoint
@@ -105,14 +107,15 @@ enum BlockedAppTapGuard {
                 return nil
             }
         }
-        return refusal(at: point, elements: screen.elements, windowHeight: Double(height), policy: policy)
+        return refusal(at: point, elements: screen.elements, windowHeight: Double(window.height), policy: policy)
+            ?? SkippedElementGuard.refusal(
+                at: point, elements: screen.elements, windowSize: window, patterns: skipped)
     }
 
     /// The refusal for a tap whose screen could not be read for `reason`.
     static func unreadableRefusal(reason: String) -> String {
-        "The screen could not be read (\(reason)), so the tap cannot be checked against blockedApps. "
-            + "No input was sent. Retry once the screen reads (describe_screen), or remove the app "
-            + "from blockedApps."
+        "The screen could not be read (\(reason)), so the tap cannot be checked against blockedApps "
+            + "and skipElements. No input was sent. Retry once the screen reads (describe_screen)."
     }
 
     /// The names of the app Return could open from the Spotlight `elements`

@@ -95,6 +95,7 @@ enum DoctorCommand {
         }
         checks.append(checkAccessibility(grantee: grantee))
         checks.append(InputGrantCheck.run(grantee: grantee))
+        checks.append(PermissionFileCheck.run())
         checks.append(UpdateCheck.doctorCheck())
         checks.append(EmbacleVersionCheck.run())
         checks.append(RelayTUICheck.run())

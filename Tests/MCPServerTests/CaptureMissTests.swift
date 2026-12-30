@@ -194,16 +194,54 @@ final class InputGrantWarningTests: XCTestCase {
 
     /// The server adds the warning to a tool that sends input, never to a read.
     func testTheServerWarnsAfterAnInputToolOnly() {
+        let posts = Counter()
         let server = MCPServer(policy: PermissionPolicy(skipPermissions: true, config: nil), transport: .stdio)
+        for name in ["tap", "screenshot"] {
+            server.registerTool(MCPToolDefinition(
+                name: name, description: name, inputSchema: [:],
+                handler: { _ in posts.add(); return .text("ok") }))
+        }
+        let failed = check(InputGrantCheck.name, .failed)
+        server.setInputGrants({ [failed] }, hidPosts: { posts.value })
+
+        XCTAssertEqual(texts(server, "tap"), ["ok", InputGrantCheck.warning([failed])!])
+        XCTAssertEqual(texts(server, "screenshot"), ["ok"])
+    }
+
+    /// GitHub #116: on macOS 27.3 keys sent to the window arrived, and the reply still said they may not have.
+    func testNoEventPostingWarningWhenTheCallPostedNothingToTheHIDTap() {
+        let server = MCPServer(policy: PermissionPolicy(skipPermissions: true, config: nil), transport: .stdio)
+        server.registerTool(MCPToolDefinition(
+            name: "press_key", description: "", inputSchema: [:], handler: { _ in .text("ok") }))
+        let posting = check(InputGrantCheck.name, .failed)
+        server.setInputGrants({ [posting] }, hidPosts: { 7 })
+        XCTAssertEqual(texts(server, "press_key"), ["ok"])
+
+        // Accessibility is needed on every path.
+        let accessibility = check("Accessibility", .failed)
+        server.setInputGrants({ [accessibility, posting] }, hidPosts: { 7 })
+        XCTAssertEqual(texts(server, "press_key"), ["ok", InputGrantCheck.warning([accessibility])!])
+    }
+
+    /// While permissions.json does not read, every input reply says which rules apply.
+    func testInputRepliesCarryTheUnreadablePermissionsFile() {
+        let policy = PermissionPolicy(
+            skipPermissions: true, config: nil,
+            fileSource: { PermissionReading(config: nil, problem: "p.json cannot be read: x") })
+        let server = MCPServer(policy: policy, transport: .stdio)
         for name in ["tap", "screenshot"] {
             server.registerTool(MCPToolDefinition(
                 name: name, description: name, inputSchema: [:], handler: { _ in .text("ok") }))
         }
-        let failed = check("Event posting", .failed)
-        server.setInputGrants { [failed] }
-
-        XCTAssertEqual(texts(server, "tap"), ["ok", InputGrantCheck.warning([failed])!])
+        XCTAssertEqual(texts(server, "tap"), ["ok", policy.fileWarning!])
         XCTAssertEqual(texts(server, "screenshot"), ["ok"])
+    }
+
+    private final class Counter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+        var value: Int { lock.withLock { count } }
+        func add() { lock.withLock { count += 1 } }
     }
 
     private func texts(_ server: MCPServer, _ tool: String) -> [String] {
