@@ -42,8 +42,13 @@ final class RelayConsoleTests: XCTestCase {
 
         XCTAssertEqual(run(harness, display), 0)
 
-        XCTAssertEqual(display.screens, [.checks, .pair, .confirm, .terms, .start, .connect, .panel])
-        let drawn = display.drawn
+        // Between the yes and the end of the enrolment the Pair screen shows again, naming who
+        // approved. A draw may or may not fall in that moment, so it is checked apart.
+        let isEnrolling: (RelayConsoleSnapshot) -> Bool = { $0.screen == .pair && $0.pair?.approvedBy != nil }
+        XCTAssertTrue(display.drawn.filter(isEnrolling).allSatisfy { $0.pair?.approvedBy == "ada@example.com" })
+        let drawn = display.drawn.filter { !isEnrolling($0) }
+        XCTAssertEqual(ScriptedConsoleDisplay.screens(of: drawn),
+                       [.checks, .pair, .confirm, .terms, .start, .connect, .panel])
         let checks = try XCTUnwrap(drawn.first { $0.screen == .checks })
         XCTAssertEqual(checks.rail.map(\.status), [.current, .todo, .todo, .todo, .todo])
         XCTAssertEqual(checks.checks.last?.detail, RelayConsoleText.relayNotPaired)

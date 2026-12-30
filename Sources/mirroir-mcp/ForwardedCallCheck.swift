@@ -36,7 +36,8 @@ enum ForwardedCallCheck {
         switch tool {
         case "launch_app":
             return arguments["name"]?.asString().flatMap {
-                InlineStepRunner.denial(for: .launch(appName: $0), policy: policy)
+                AskedLaunch.refusal(for: [.launch(appName: $0)], policy: policy)
+                    ?? InlineStepRunner.denial(for: .launch(appName: $0), policy: policy)
             }
         case "reset_app":
             return arguments["name"]?.asString().flatMap {
@@ -56,7 +57,9 @@ enum ForwardedCallCheck {
             return MirroirMCP.exploreDenial(appName: app, policy: policy)
         case "run_steps":
             guard case .array(let values) = arguments["steps"] else { return nil }
-            return InlineStepRunner.firstDenial(in: values.compactMap { $0.asString() }, policy: policy)?.message
+            let raw = values.compactMap { $0.asString() }
+            return AskedLaunch.refusal(for: raw.compactMap(SkillParser.parseStep), policy: policy)
+                ?? InlineStepRunner.firstDenial(in: raw, policy: policy)?.message
         default:
             return nil
         }

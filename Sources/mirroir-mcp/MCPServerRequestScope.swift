@@ -26,6 +26,8 @@ struct RequestScope: Sendable, Equatable {
     let modern: Bool
     /// The `ClientCapabilities` that apply to it, or nil when none were declared.
     let capabilities: JSONValue?
+    /// The `Implementation` the client says it is, or nil when it said nothing. Its own claim.
+    var client: JSONValue?
 
     /// Before any request has been served.
     static let none = RequestScope(modern: false, capabilities: nil)
@@ -40,19 +42,40 @@ extension MCPServer {
     func scope(for request: JSONRPCRequest, modern: Bool) -> RequestScope {
         guard !modern else {
             let declared = request.params?.member("_meta")?.member(MetaKey.clientCapabilities)
-            return RequestScope(modern: true, capabilities: declared)
+            return RequestScope(modern: true, capabilities: declared,
+                                client: request.params?.member("_meta")?.member(MetaKey.clientInfo))
         }
-        return RequestScope(modern: false, capabilities: handshakeCapabilities.withLock { $0 })
+        return RequestScope(modern: false, capabilities: handshakeCapabilities.withLock { $0 },
+                            client: handshakeClient.withLock { $0 })
     }
 
     /// Keep the capabilities an `initialize` handshake declared, for the legacy
     /// requests that follow it. Only on stdio, where one process serves one
     /// client: over HTTP every client shares the process, and a handshake from
     /// one must not speak for another.
-    func recordHandshake(_ capabilities: JSONValue?) {
+    func recordHandshake(_ capabilities: JSONValue?, clientInfo: JSONValue? = nil) {
         guard transport == .stdio else { return }
         handshakeCapabilities.withLock { $0 = capabilities }
-        currentScope.withLock { $0 = RequestScope(modern: false, capabilities: capabilities) }
+        handshakeClient.withLock { $0 = clientInfo }
+        currentScope.withLock { $0 = RequestScope(modern: false, capabilities: capabilities, client: clientInfo) }
+    }
+
+    /// The agent on this Mac `call` comes from, for whom the owner may be asked
+    /// about an app. Stdio alone: its client started this process. Over HTTP a
+    /// caller may be anywhere, and the live viewer is a person.
+    func localAsker(for call: MCPCallControl) -> LocalAsker? {
+        guard transport == .stdio, ToolCaller.of(call) == .owner else { return nil }
+        let client = currentScope.withLock { $0.client }
+        let name = client?.member("title")?.asString() ?? client?.member("name")?.asString()
+        return LocalAsker(client: LocalAsker.shownName(name), session: Self.stdioSessionName)
+    }
+
+    /// The one session a stdio process serves.
+    static let stdioSessionName = "stdio"
+
+    /// What the owner's answers for `call` are kept under, or nil when it may not cause a question.
+    func approvalScope(for call: MCPCallControl) -> AppApprovals.Scope? {
+        localAsker(for: call).map { AppApprovals.Scope(approvals: approvals, asker: $0, call: call) }
     }
 
     /// Whether the request being served carries the `2026-07-28` `_meta`.

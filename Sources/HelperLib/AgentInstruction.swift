@@ -28,6 +28,10 @@ public enum AgentInstruction {
         "Whether to allow it is the user's decision: ask them, and do not edit the permissions "
         + "file or retry until they have changed it."
 
+    /// Ends the refusal of an app the owner wants to be asked about: the question is the only way in.
+    public static let ownerIsAsked =
+        "Open it only when the user's request needs it, and do not edit the permissions file."
+
     /// Ends every refusal the owner's pause causes: lifting it is the owner's act alone.
     public static let ownerResumes =
         "Tell the user mirroir is paused and wait. Never run `mirroir-mcp resume` or remove the "

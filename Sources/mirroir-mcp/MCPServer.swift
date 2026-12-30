@@ -47,6 +47,8 @@ final class MCPServer: Sendable {
     /// Both transports serve one request at a time, so this describes the
     /// request a tool handler is running under, and no other.
     let currentScope = OSAllocatedUnfairLock(initialState: RequestScope.none)
+    /// What the stdio client called itself in that handshake.
+    let handshakeClient = OSAllocatedUnfairLock(initialState: JSONValue?.none)
     /// How requests reach this server, which decides whether it may send its own.
     let transport: MCPTransport
     /// The stdio connection while `run(input:output:)` serves it; nil over HTTP.
@@ -55,7 +57,11 @@ final class MCPServer: Sendable {
     /// `capabilities.extensions`. A serve that accepts OAuth machine clients
     /// names `OAuthMetadata.clientCredentialsExtension`; stdio names none.
     let extensions: [String]
-    init(policy: PermissionPolicy, transport: MCPTransport, extensions: [String] = []) {
+    /// The owner's answers about the apps of `askApps`, for this server's callers.
+    let approvals: AppApprovals
+    init(policy: PermissionPolicy, transport: MCPTransport, extensions: [String] = [],
+         approvals: AppApprovals = AppApprovals()) {
+        self.approvals = approvals
         self.policy = policy
         self.transport = transport
         self.extensions = extensions
@@ -152,7 +158,7 @@ final class MCPServer: Sendable {
     /// clipboard). Driving mode is not asked: it reads the phone's screen
     /// before input, and a pasteboard write sends the phone no input.
     func permits(_ tool: String) -> Bool {
-        policy.checkTool(tool) == .allowed && OwnerPause.refusal(tool: tool, state: OwnerPause.current()) == nil
+        policy.checkTool(tool) == .allowed && InputHold.refusal(tools: [tool]) == nil
     }
 
     func handleRequest(_ request: JSONRPCRequest, call: MCPCallControl = MCPCallControl()) -> JSONRPCResponse? {
@@ -205,7 +211,9 @@ final class MCPServer: Sendable {
         case "tools/call":
             let started = DispatchTime.now()
             let response = ToolCaller.$current.withValue(ToolCaller.of(call)) {
-                handleToolsCall(request, modern: isModern, call: call)
+                AppApprovals.$scope.withValue(approvalScope(for: call)) {
+                    handleToolsCall(request, modern: isModern, call: call)
+                }
             }
             if EnvConfig.activityLog, let tool = request.params?.getToolName() {
                 let elapsed = (DispatchTime.now().uptimeNanoseconds - started.uptimeNanoseconds) / 1_000_000
@@ -334,7 +342,7 @@ final class MCPServer: Sendable {
 
         // Remember what the client can do — sampling is a client capability,
         // and we may only ask for it if the client offered it.
-        recordHandshake(request.params?.member("capabilities"))
+        recordHandshake(request.params?.member("capabilities"), clientInfo: request.params?.member("clientInfo"))
 
         let result: JSONValue = .object([
             "protocolVersion": .string(negotiatedVersion),
@@ -428,10 +436,9 @@ final class MCPServer: Sendable {
             return refusedCall(request, reason, modern: modern)
         }
 
-        // The owner's pause covers every phone this server drives, a remote one included.
-        if let refusal = OwnerPause.refusal(
-            tools: checkedTools, arguments: arguments, state: OwnerPause.current()) {
-            DebugLog.log("permission", "owner pause refused \(toolName)")
+        // The owner's pause and an open question cover every phone this server drives, a remote one included.
+        if let refusal = InputHold.refusal(tools: checkedTools, arguments: arguments) {
+            DebugLog.log("permission", "input hold refused \(toolName)")
             return refusedCall(request, refusal, modern: modern)
         }
         // A call aimed at another Mac's serve goes there once this Mac's policy allowed it:

@@ -93,7 +93,8 @@ struct MirroirMCP {
         let atStart = permissions.current()
         let config = atStart.config
         let policy = PermissionPolicy(skipPermissions: skipPermissions, config: config,
-                                      fileSource: { permissions.current() })
+                                      fileSource: { permissions.current() },
+                                      ownerAllowed: { AppApprovals.allows($0) })
         if let problem = atStart.problem {
             DebugLog.persist("startup", "WARNING: \(problem)")
         }
@@ -106,6 +107,7 @@ struct MirroirMCP {
             DebugLog.persist("startup", "  allow: \(cfg.allow ?? [])")
             DebugLog.persist("startup", "  deny: \(cfg.deny ?? [])")
             DebugLog.persist("startup", "  blockedApps: \(cfg.blockedApps ?? [])")
+            DebugLog.persist("startup", "  askApps: \(cfg.askApps ?? [])")
         } else {
             DebugLog.persist("startup", "Permission mode: fail-closed (readonly tools only)")
         }

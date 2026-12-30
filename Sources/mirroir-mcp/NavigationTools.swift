@@ -67,7 +67,9 @@ extension MirroirMCP {
 
                 // The launch_app step's check, which a call forwarded to another
                 // Mac passes too (`ForwardedCallCheck`).
-                let denial = InlineStepRunner.denial(for: .launch(appName: appName), policy: policy)
+                let step = SkillStep.launch(appName: appName)
+                let denial = AskedLaunch.refusal(for: [step], policy: policy)
+                    ?? InlineStepRunner.denial(for: step, policy: policy)
                 DebugLog.log("permission", "launch_app(\(appName))=\(denial == nil ? "allowed" : "denied")")
                 if let denial {
                     return .error(denial)
@@ -90,7 +92,7 @@ extension MirroirMCP {
                 Open a URL in Safari on the mirrored iPhone. \
                 Launches Safari, selects the address bar, types the URL, \
                 and navigates to it. Works with any URL including http, https, \
-                and deep links; while blockedApps or driving mode is set, only http and https.
+                and deep links; while blockedApps, askApps or driving mode is set, only http and https.
                 """,
             inputSchema: [
                 "type": .string("object"),

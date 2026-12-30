@@ -105,6 +105,6 @@ enum DrivingGuard {
     }
 
     /// What every refusal ends with.
-    private static let stop = "No input was sent. Driving mode is switched off in \(PermissionPolicy.configPath). "
-        + AgentInstruction.userDecides
+    private static var stop: String { "No input was sent. Driving mode is switched off in \(PermissionPolicy.configPath). "
+        + AgentInstruction.userDecides }
 }

@@ -25,17 +25,22 @@ import Foundation
 final class PausableInput: InputProviding, @unchecked Sendable {
     private let wrapped: InputProviding
     private let state: @Sendable () -> OwnerPause.State?
+    private let asking: @Sendable () -> Bool
 
-    /// - Parameter state: the pause in force; the pause file outside tests.
+    /// - Parameters:
+    ///   - state: the pause in force; the pause file outside tests.
+    ///   - asking: whether a question to the owner is open; its lock file outside tests.
     init(wrapping input: InputProviding,
-         state: @escaping @Sendable () -> OwnerPause.State? = { OwnerPause.current() }) {
+         state: @escaping @Sendable () -> OwnerPause.State? = { OwnerPause.current() },
+         asking: @escaping @Sendable () -> Bool = { OpenQuestion.isOpen() }) {
         self.wrapped = input
         self.state = state
+        self.asking = asking
     }
 
-    /// The refusal for an action of `tool` while paused, or nil.
+    /// The refusal for an action of `tool` while input is held, or nil.
     private func refusal(_ tool: String) -> String? {
-        OwnerPause.refusal(tool: tool, state: state())
+        InputHold.refusal(tools: [tool], pause: state(), asking: asking())
     }
 
     func tap(x: Double, y: Double, cursorMode: CursorMode?) -> String? {

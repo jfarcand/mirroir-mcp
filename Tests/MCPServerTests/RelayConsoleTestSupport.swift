@@ -52,8 +52,11 @@ final class ScriptedConsoleDisplay: RelayConsoleDisplaying, @unchecked Sendable 
     var timedOut: Bool { lock.withLock { expired } }
     var restoreCount: Int { lock.withLock { restores } }
     /// The screens drawn, each once in the order they first appeared.
-    var screens: [RelayConsoleSnapshot.Screen] {
-        drawn.map(\.screen).reduce(into: []) { if $0.last != $1 { $0.append($1) } }
+    var screens: [RelayConsoleSnapshot.Screen] { Self.screens(of: drawn) }
+
+    /// The screens `snapshots` show, each once in the order they first appeared.
+    static func screens(of snapshots: [RelayConsoleSnapshot]) -> [RelayConsoleSnapshot.Screen] {
+        snapshots.map(\.screen).reduce(into: []) { if $0.last != $1 { $0.append($1) } }
     }
 
     func open() throws {
