@@ -138,13 +138,6 @@ final class ApprovalSocketServer: @unchecked Sendable {
         // The wait itself has no read timeout: its own time limit ends it.
         ApprovalSocket.setTimeout(SO_RCVTIMEO, on: connection.descriptor, seconds: 0)
         let seconds = TimingConstants.oauthApprovalWaitSeconds
-        connection.send(.waiting(seconds: seconds))
-        // Requests stored before the wait began are listed now. Read on the push
-        // queue, so a change pushed after this list is newer than it.
-        pushes.sync { [owner] in
-            let listed = owner.pending()
-            if !listed.isEmpty { connection.send(.pending(listed)) }
-        }
         after(TimeInterval(seconds)) { [owner, pushes] in
             // As for `no`: the list the time limit empties is not pushed, and
             // its answer goes through the push queue, behind an approval a
@@ -156,6 +149,15 @@ final class ApprovalSocketServer: @unchecked Sendable {
                 connection.send(.timeLimit)
                 connection.end()
             }
+        }
+        // Requests stored before the wait began are listed now. Read on the push
+        // queue, so a change pushed after this list is newer than it, and before
+        // the owner is told the wait began: a request made after that is told
+        // once, by its own push.
+        pushes.sync { [owner] in
+            let listed = owner.pending()
+            connection.send(.waiting(seconds: seconds))
+            if !listed.isEmpty { connection.send(.pending(listed)) }
         }
         // What may follow: any number of one-request refusals and choices, each answered by
         // the list `changed` pushes, then `no`. An approval comes from a
