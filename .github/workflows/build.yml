@@ -974,6 +974,39 @@ jobs:
         timeout-minutes: 3
         run: python3 scripts/ci/release-binary-check.py .build/release/mirroir-mcp
 
+      # upload-artifact drops the executable bit, tar keeps it.
+      - name: Pack the release binary
+        run: tar -czf mirroir-mcp-macos-26.tar.gz -C .build/release mirroir-mcp
+
+      - name: Keep the release binary for macOS 15
+        uses: actions/upload-artifact@v7
+        with:
+          name: mirroir-mcp-macos-26
+          path: mirroir-mcp-macos-26.tar.gz
+          retention-days: 1
+
+  # A release is built on macOS 26 and must run on the oldest macOS that has
+  # iPhone Mirroring: the Swift runtime there is another one.
+  release-binary-macos-15:
+    name: The macOS 26 release binary runs on macOS 15
+    needs: unit-tests-macos-26
+    runs-on: macos-15
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Fetch the release binary built on macOS 26
+        uses: actions/download-artifact@v8
+        with:
+          name: mirroir-mcp-macos-26
+
+      - name: It serves tool calls
+        run: |
+          tar -xzf mirroir-mcp-macos-26.tar.gz
+          python3 scripts/ci/release-binary-check.py ./mirroir-mcp
+
   # The install path most people take: a machine with no embacle-ffi. Every
   # other job installs it first, so without this one the source build is never
   # link-checked the way a new user experiences it — which is how issue #38

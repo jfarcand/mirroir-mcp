@@ -60,6 +60,12 @@ final class ServeAppBundleTests: XCTestCase {
                        ["mirroir serve.app", "mirroir-mcp"], "no staging folder is left behind")
     }
 
+    func testTheMenuBarAppNeedsTheFirstMacOSWithIPhoneMirroring() {
+        let app = ServeAppBundle.infoPlist(version: "1.2.3", spec: .menuBar)
+        XCTAssertEqual(app["LSMinimumSystemVersion"] as? String, "15.0")
+        XCTAssertNil(ServeAppBundle.infoPlist(version: "1.2.3")["LSMinimumSystemVersion"])
+    }
+
     /// One signature over the built bundle seals the Info.plist and the icon
     /// with the executable. The test signs ad hoc: the certificate install-agent
     /// uses lives in the login keychain, which a test must not touch.

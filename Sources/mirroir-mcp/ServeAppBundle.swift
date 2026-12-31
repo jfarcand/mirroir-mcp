@@ -36,6 +36,8 @@ enum ServeAppBundle {
         let identifier: String
         /// The executable's name inside `Contents/MacOS`.
         let executableName: String
+        /// The oldest macOS that opens it; nil leaves that to the executable.
+        var minimumSystem: String?
 
         /// The serve LaunchAgent's bundle. Its identifier is the launchd
         /// label. Login Items lists a LaunchAgent by its executable's name,
@@ -55,7 +57,9 @@ enum ServeAppBundle {
 
         /// The menu bar app people download. It asks for no macOS grant itself: the serve
         /// agent it installs captures and taps, under that agent's own identity.
-        static let menuBar = Spec(displayName: "mirroir", identifier: "dev.mirroir.app", executableName: "mirroir")
+        /// iPhone Mirroring ships with macOS 15, so an older macOS says it cannot open this app.
+        static let menuBar = Spec(displayName: "mirroir", identifier: "dev.mirroir.app", executableName: "mirroir",
+                                  minimumSystem: "15.0")
     }
 
     /// The serve agent's display name, which the privacy panes show.
@@ -81,7 +85,7 @@ enum ServeAppBundle {
     /// The bundle's Info.plist. `LSUIElement` keeps it out of the Dock and
     /// the app switcher: it is a background server, not an app to open.
     static func infoPlist(version: String, spec: Spec = .serve) -> [String: Any] {
-        [
+        var info: [String: Any] = [
             "CFBundleIdentifier": spec.identifier,
             "CFBundleName": spec.displayName,
             "CFBundleDisplayName": spec.displayName,
@@ -93,6 +97,8 @@ enum ServeAppBundle {
             "CFBundleInfoDictionaryVersion": "6.0",
             "LSUIElement": true,
         ]
+        info["LSMinimumSystemVersion"] = spec.minimumSystem
+        return info
     }
 
     /// Build the bundle at `bundlePath` around a copy of `executable`,
