@@ -290,7 +290,7 @@ APP.md and `permissions.json` are complementary. `permissions.json` governs what
    Precedence: per-app `deny` always wins, even over global `allow`. Per-app `allow` can open a tool that global rules would close.
 3. **Skip-list merge with dedup.** At explore start, `GenerateSkillHandlers.mergeSkipPatterns` flattens three layers into one `ExplorationBudget.skipPatterns`:
    - Per-app (APP.md `## Skip`) — prepended first, so its casing wins on duplicates.
-   - Global (`permissions.json.skipElements`).
+   - Global (`permissions.json.skipElements`), which also refuses live taps outside exploration; the other two layers do not.
    - Built-ins (`ExplorationBudget.builtInSkipPatterns`).
 
    Case-insensitive duplicates are collapsed; the first occurrence keeps its casing. Source counts are emitted to the debug log at session start.

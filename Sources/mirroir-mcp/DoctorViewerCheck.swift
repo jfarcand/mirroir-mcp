@@ -26,9 +26,14 @@ enum DoctorViewerCheck {
 
     /// Check the live settings, the installed agent and the password file.
     static func run() -> DoctorCheck {
-        verdict(enabled: EnvConfig.viewer || agentRunsViewer(plistPath: InstallAgentPaths.live.plist),
+        verdict(enabled: isOn(plistPath: InstallAgentPaths.live.plist),
                 passwordFile: ViewerPassword.defaultPath,
                 viewerPort: EnvConfig.viewerPort, vncPort: EnvConfig.vncPort, dragMode: EnvConfig.viewerDragMode)
+    }
+
+    /// Whether serve runs the viewer: settings.json turns it on, or the agent's own `--viewer`.
+    static func isOn(setting: Bool = EnvConfig.viewer, plistPath: String) -> Bool {
+        setting || agentRunsViewer(plistPath: plistPath)
     }
 
     /// Whether the installed LaunchAgent starts serve with `--viewer`.

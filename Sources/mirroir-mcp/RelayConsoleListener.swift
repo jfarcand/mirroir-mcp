@@ -17,6 +17,7 @@
 // ABOUTME: Holds the waiting requests serve sends, and refuses one by its code; it never approves anything.
 
 import Foundation
+import HelperLib
 
 /// The relay terminal app's end of the approval socket. One thread holds a connection that
 /// sent `.wait`; when serve ends it (time limit, an approval, a refusal of all), the thread
@@ -77,6 +78,12 @@ final class RelayConsoleListener: @unchecked Sendable {
         return (try? open.send(.refuse(code: code))) != nil
     }
 
+    /// Set what the app of the waiting request that shows `code` may do once approved. False as for `refuse`.
+    func choose(_ rules: CallerRules, code: String) -> Bool {
+        guard let open = lock.withLock({ channel }) else { return false }
+        return (try? open.send(.choose(code: code, rules: rules))) != nil
+    }
+
     private var isStopped: Bool { lock.withLock { stopped } }
 
     private func loop() {
@@ -131,7 +138,7 @@ final class RelayConsoleListener: @unchecked Sendable {
                 return .busy
             case .pending(let list):
                 update { $0.pending = list }
-            case .approved, .refused:
+            case .approved, .refused, .phone:
                 break
             case .timeLimit:
                 return .ended

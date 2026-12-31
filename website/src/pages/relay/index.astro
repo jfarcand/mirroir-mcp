@@ -13,67 +13,56 @@ const version = serverJson.version;
 const base = import.meta.env.BASE_URL;
 const privacyPath = `${base}relay/privacy/`;
 const termsPath = `${base}relay/terms/`;
+const dmgUrl = "https://github.com/jfarcand/mirroir-mcp/releases/latest/download/mirroir.dmg";
 const relayGuide = "https://github.com/jfarcand/mirroir-mcp/blob/main/docs/relay.md";
 ---
 
 <Layout
-  title="mirroir relay: reach your iPhone from anywhere, without opening a port"
-  description="The mirroir relay lets your AI assistant or another computer reach the iPhone on your Mac. Your Mac dials out. End-to-end encrypted: no one in between, not even the relay, can read your traffic."
+  title="mirroir relay: let an AI assistant use your iPhone, from anywhere"
+  description="mirroir relay links your AI assistant to your iPhone, through your Mac. Your Mac gets its own address, you approve each assistant, and the relay cannot read the screen or the taps."
   softwareVersion={version}
 >
   <header class="page-header">
     <h1>mirroir relay</h1>
-    <p class="tagline">Reach your iPhone from your AI assistant or another computer.</p>
-    <p class="subtitle">Your Mac dials out to the relay, so there is no port to open on your router.</p>
-    <p class="subtitle">Free beta, opening in January 2027 to people on the waitlist.</p>
+    <p class="tagline">Let an AI assistant use your iPhone, from anywhere.</p>
+    <p class="subtitle">mirroir relay is a service we run. It links your AI assistant to your iPhone, through your Mac.</p>
+    <p class="subtitle">By invitation, free to start. Opens in January 2027.</p>
     <div class="hero-cta">
       <a class="btn-primary" href="https://relay.mirroir.dev/" rel="noopener noreferrer">Join the waitlist</a>
     </div>
   </header>
 
   <main id="main" class="relay">
-    <section class="relay-trust" id="trust" aria-labelledby="trust-title">
-      <h2 id="trust-title">End-to-end encrypted. Not even the relay can read your traffic.</h2>
-      <p class="relay-trust-lead">
-        Only your Mac and the clients you approve can read what passes between them. TLS ends on
-        your Mac, with a key the relay does not have; the relay forwards encrypted bytes. It never sees your iPhone's screen, your taps, what you type, or your
-        agent's MCP calls.
-      </p>
-      <h3>What it does see</h3>
-      <ul class="relay-sees">
-        <li>Your Mac's hostname, a random label, and the name your Mac gives when you pair it.</li>
-        <li>The IP address of your Mac and of each client that connects.</li>
-        <li>Which connections to your Mac signed in.</li>
-        <li>When each connection happens, how long it lasts, and how many bytes it carries.</li>
-        <li>Your account: how you sign in (GitHub, Google or your e-mail address), your verified e-mail, your Macs, and when each one is connected.</li>
-        <li>When you ask for access, sign up or pair your first Mac, the operator gets a Slack message with your login and email.</li>
-      </ul>
+    <section id="address" aria-labelledby="address-title">
+      <h2 id="address-title">Your Mac gets its own address. You decide who uses it.</h2>
       <p>
-        One limit: the relay routes your Mac's hostname, so its operator, or anyone who steals your
-        Mac's relay key, could get a certificate for it and intercept. That would show in public
-        Certificate Transparency logs: your Mac watches them, and stops serving through the relay
-        if a certificate it did not order appears.
+        The address looks like <code>https://k7m2qhxw4tbn6rdf.relay.mirroir.dev/mcp</code>, with a random label. Give it to
+        Claude, ChatGPT or any assistant that speaks MCP, the standard they use to work with tools.
+        Your Mac connects out to the relay, so there is nothing to set up on your router.
       </p>
-      <p><a href={privacyPath}>Everything the relay keeps, and for how long</a></p>
+      <p>
+        No assistant gets in until you approve it. Your Mac shows a code, and you type it on the page
+        the assistant opens. Never give that code to anyone.
+      </p>
     </section>
 
     <figure class="relay-diagram">
       <svg class="relay-diagram-wide" viewBox="0 0 880 228" role="img" aria-labelledby="relay-diagram-title-wide">
-        <title id="relay-diagram-title-wide">Your agent connects through the relay to your Mac, which drives your iPhone. TLS runs from your agent to your Mac; the relay in between forwards encrypted bytes. Your Mac dials out to the relay.</title>
+        <title id="relay-diagram-title-wide">Your assistant connects through the relay to your Mac, which drives your iPhone. The connection is encrypted from your assistant to your Mac; the relay in between forwards encrypted bytes. Your Mac connects out to the relay.</title>
         <path class="d-tls" d="M268 40 V28 H852 V40" />
-        <text class="d-tls-label" x="560" y="18" text-anchor="middle">TLS, from your agent to your Mac</text>
+        <text class="d-tls-label" x="560" y="18" text-anchor="middle">encrypted, from your assistant to your Mac</text>
         <rect class="d-node" x="28" y="64" width="160" height="96" rx="10" />
         <text class="d-name" x="108" y="106" text-anchor="middle">iPhone</text>
         <text class="d-note" x="108" y="130" text-anchor="middle">nothing installed</text>
         <rect class="d-node d-home" x="268" y="64" width="160" height="96" rx="10" />
         <text class="d-name" x="348" y="106" text-anchor="middle">Your Mac</text>
-        <text class="d-note" x="348" y="130" text-anchor="middle">TLS ends here</text>
+        <text class="d-note" x="348" y="130" text-anchor="middle">holds the key</text>
         <rect class="d-node d-relay" x="480" y="64" width="160" height="96" rx="10" />
         <text class="d-name" x="560" y="106" text-anchor="middle">Relay</text>
         <text class="d-note" x="560" y="130" text-anchor="middle">can't read it</text>
         <rect class="d-node" x="692" y="64" width="160" height="96" rx="10" />
-        <text class="d-name" x="772" y="106" text-anchor="middle">Your agent</text>
-        <text class="d-note" x="772" y="130" text-anchor="middle">any MCP client</text>
+        <text class="d-name" x="772" y="106" text-anchor="middle">Your assistant</text>
+        <text class="d-note" x="772" y="130" text-anchor="middle">Claude, ChatGPT…</text>
         <path class="d-link" d="M188 112 H268" />
         <text class="d-note" x="228" y="138" text-anchor="middle">iPhone</text>
         <text class="d-note" x="228" y="154" text-anchor="middle">Mirroring</text>
@@ -81,63 +70,111 @@ const relayGuide = "https://github.com/jfarcand/mirroir-mcp/blob/main/docs/relay
         <path class="d-link" d="M640 112 H692" />
         <path class="d-dial" d="M348 160 V192 H560 V168" />
         <path class="d-dial-head" d="M553 172 L560 162 L567 172" />
-        <text class="d-note" x="454" y="214" text-anchor="middle">your Mac dials out</text>
+        <text class="d-note" x="454" y="214" text-anchor="middle">your Mac connects out</text>
       </svg>
       <svg class="relay-diagram-tall" viewBox="0 0 320 504" role="img" aria-labelledby="relay-diagram-title-tall">
-        <title id="relay-diagram-title-tall">Your agent connects through the relay to your Mac, which drives your iPhone. TLS runs from your agent to your Mac; the relay in between forwards encrypted bytes. Your Mac dials out to the relay.</title>
+        <title id="relay-diagram-title-tall">Your assistant connects through the relay to your Mac, which drives your iPhone. The connection is encrypted from your assistant to your Mac; the relay in between forwards encrypted bytes. Your Mac connects out to the relay.</title>
         <rect class="d-node" x="12" y="12" width="200" height="72" rx="10" />
-        <text class="d-name" x="112" y="44" text-anchor="middle">Your agent</text>
-        <text class="d-note" x="112" y="66" text-anchor="middle">any MCP client</text>
+        <text class="d-name" x="112" y="44" text-anchor="middle">Your assistant</text>
+        <text class="d-note" x="112" y="66" text-anchor="middle">Claude, ChatGPT…</text>
         <path class="d-link" d="M112 84 V148" />
         <rect class="d-node d-relay" x="12" y="148" width="200" height="72" rx="10" />
         <text class="d-name" x="112" y="180" text-anchor="middle">Relay</text>
         <text class="d-note" x="112" y="202" text-anchor="middle">can't read it</text>
         <path class="d-link" d="M112 220 V284" />
-        <text class="d-note" x="124" y="258">your Mac dials out</text>
+        <text class="d-note" x="124" y="258">your Mac connects out</text>
         <rect class="d-node d-home" x="12" y="284" width="200" height="72" rx="10" />
         <text class="d-name" x="112" y="316" text-anchor="middle">Your Mac</text>
-        <text class="d-note" x="112" y="338" text-anchor="middle">TLS ends here</text>
+        <text class="d-note" x="112" y="338" text-anchor="middle">holds the key</text>
         <path class="d-link" d="M112 356 V420" />
         <text class="d-note" x="124" y="394">iPhone Mirroring</text>
         <rect class="d-node" x="12" y="420" width="200" height="72" rx="10" />
         <text class="d-name" x="112" y="452" text-anchor="middle">iPhone</text>
         <text class="d-note" x="112" y="474" text-anchor="middle">nothing installed</text>
         <path class="d-tls" d="M222 24 H240 V344 H222" />
-        <text class="d-tls-label" x="250" y="170">TLS,</text>
-        <text class="d-tls-label" x="250" y="188">agent</text>
+        <text class="d-tls-label" x="250" y="170">encrypted,</text>
+        <text class="d-tls-label" x="250" y="188">assistant</text>
         <text class="d-tls-label" x="250" y="206">to Mac</text>
       </svg>
     </figure>
 
+    <section class="relay-trust" id="trust" aria-labelledby="trust-title">
+      <h2 id="trust-title">What the relay cannot read, and what it sees</h2>
+      <p class="relay-trust-lead">
+        The relay cannot read your iPhone's screen, your taps, what you type, or what your assistant
+        asks your iPhone to do. The encryption is TLS, the kind behind the padlock in your browser. It
+        ends on your Mac, with a key the relay does not have.
+      </p>
+      <h3>The relay does see</h3>
+      <ul class="relay-sees">
+        <li>Your Mac's address, a random label, and the name your Mac gives when you link it to your account.</li>
+        <li>The IP address of your Mac and of each assistant that connects.</li>
+        <li>Each connection: when, how long, how much data, and whether it signed in.</li>
+        <li>Your account: how you sign in (GitHub, Google or e-mail) and your username there, your verified e-mail address, your Macs, and when each one is connected.</li>
+        <li>Your browser when you sign in: its IP address and name.</li>
+      </ul>
+      <p>
+        When you ask for access or create your account, we get a Slack message with your username and
+        e-mail. When you link your first Mac, we get one with its address.
+      </p>
+      <h3>One limit</h3>
+      <p>
+        The relay decides where connections to your Mac's address go. So we, or anyone who gets hold of
+        the key that identifies your Mac, could get a certificate for that address, pose as your Mac and
+        read what passes. That certificate would show in public Certificate Transparency logs. Your Mac
+        checks them about once an hour, and stops using the relay if it finds one it did not ask for.
+        This catches an interception; it does not prevent one, and it can take up to about a day.
+      </p>
+      <p><a href={privacyPath}>Everything the relay keeps, and for how long</a></p>
+    </section>
+
     <section id="setup" aria-labelledby="setup-title">
-      <h2 id="setup-title">Set it up</h2>
+      <h2 id="setup-title">Set up with one Mac app</h2>
+      <p>
+        Once your access is approved, <a href={dmgUrl} download>download mirroir for Mac</a> (Apple
+        silicon), open it and turn the relay on. You do this once.
+      </p>
       <ol class="relay-steps">
-        <li>
-          <strong>Pair your Mac.</strong> Once your access is approved, run
-          <code>mirroir-mcp relay</code> in a terminal (version 0.57.0 or later). If you installed with
-          npx, type <code>npx -y mirroir-mcp relay</code>. Open the address it
-          shows, sign in, type its code and check that the fingerprint matches. Then confirm the
-          account on the Mac.
-        </li>
-        <li>
-          <strong>Accept the certificate terms.</strong> Your Mac gets its own certificate from Let's
-          Encrypt and renews it, and the relay starts in the background. The key never leaves the Mac.
-        </li>
-        <li>
-          <strong>Add the connector.</strong> Give your agent the address the Mac shows. When your
-          agent opens a page asking for a code, type the one on the Mac.
-        </li>
+        <li><strong>Pair.</strong> Your Mac shows a code and a fingerprint. Sign in on relay.mirroir.dev, type the code, and check that the page shows the same fingerprint.</li>
+        <li><strong>Account.</strong> Confirm that the account shown is yours.</li>
+        <li><strong>Certificate.</strong> Agree to the terms of Let's Encrypt, the non-profit that issues your Mac's certificate.</li>
+        <li><strong>Permissions.</strong> Turn on two macOS permissions for "mirroir serve": one to read the iPhone's screen, one to tap and type.</li>
+        <li><strong>Connect.</strong> Copy your Mac's address into Claude or ChatGPT.</li>
       </ol>
-      <p><a href={relayGuide} rel="noopener noreferrer">The full setup guide</a></p>
+      <p>
+        Prefer the command line, or have an Intel Mac with a T2 chip? Run <code>mirroir-mcp relay</code>
+        (<code>npx -y mirroir-mcp relay</code> if you installed with npx). An Intel Mac needs the
+        Homebrew install.{" "}
+        <a href={`${base}docs/#relay`}>Relay documentation</a>
+      </p>
+    </section>
+
+    <section id="terms" aria-labelledby="terms-title">
+      <h2 id="terms-title">Share your iPhone, on your terms</h2>
+      <p>
+        A new assistant may only look at first. In the <a href={`${base}#app`}>mirroir app</a>, you choose
+        what each one may do and which iPhone apps it may open, and you can remove it at any time. A
+        settings file on your Mac, <code>permissions.json</code>, sets the most any of them can do.
+      </p>
+    </section>
+
+    <section id="developers" aria-labelledby="developers-title">
+      <h2 id="developers-title">For developers</h2>
+      <ul class="short-list">
+        <li><strong>Call it from CI.</strong> <code>mirroir-mcp auth client add ci</code> gives the job a client ID and secret; it gets a token and calls tools such as <code>run_steps</code>.</li>
+        <li><strong>Use it from another Mac.</strong> Add it as a <code>mirroir-remote</code> target, then <code>switch_target</code>.</li>
+        <li><strong>Watch it live.</strong> Open <code>https://&lt;your Mac&gt;/viewer/</code> in any browser and sign in.</li>
+      </ul>
+      <p><a href={relayGuide} rel="noopener noreferrer">The full technical guide</a></p>
     </section>
 
     <section id="beta" aria-labelledby="beta-title">
-      <h2 id="beta-title">Free beta</h2>
+      <h2 id="beta-title">Your iPhone, from anywhere</h2>
       <p>
-        The hosted relay is free while it is in beta. It may change or stop. To join the waitlist, sign in at
+        The relay is by invitation, and in beta: it may change or stop. To join the waitlist, sign in at{" "}
         <a href="https://relay.mirroir.dev/" rel="noopener noreferrer">relay.mirroir.dev</a> with GitHub, Google or a code sent to your e-mail.
-        We let people in from January 2027 and e-mail you when you're in: then sign in again
-        within 30 days to make your account.
+        We let people in from January 2027 and send you one e-mail when you are in. Sign in again within
+        30 days.
       </p>
       <p><a href={privacyPath}>Privacy policy</a> &middot; <a href={termsPath}>Terms</a></p>
     </section>

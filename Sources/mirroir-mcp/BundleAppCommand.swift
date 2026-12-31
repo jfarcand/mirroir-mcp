@@ -24,6 +24,8 @@ struct BundleAppConfig: Equatable {
     let appPath: String
     /// Where the PNG icon goes, when one is asked for.
     let iconPath: String?
+    /// The names the bundle carries: the extension's server, or the menu bar app.
+    var spec = ServeAppBundle.Spec.extensionServer
 }
 
 /// Builds the app bundle the Claude extension (.mcpb) ships the server in.
@@ -34,7 +36,9 @@ struct BundleAppConfig: Equatable {
 /// "exec". The bundle is built by the binary it wraps, from the same
 /// `ServeAppBundle` and `ServeAppIcon` the serve agent uses.
 ///
-/// Usage: `mirroir-mcp bundle-app --app <path.app> [--icon <path.png>]`
+/// With `--menu-bar` it builds mirroir.app instead, the menu bar app people download.
+///
+/// Usage: `mirroir-mcp bundle-app --app <path.app> [--menu-bar] [--icon <path.png>]`
 enum BundleAppCommand {
 
     /// The word after `mirroir-mcp`.
@@ -49,7 +53,7 @@ enum BundleAppCommand {
 
     static var usage: String {
         """
-        Usage: mirroir-mcp \(commandName) --app <path.app> [--icon <path.png>]
+        Usage: mirroir-mcp \(commandName) --app <path.app> [--menu-bar] [--icon <path.png>]
 
         Copies this binary into an app bundle named "\(ServeAppBundle.Spec.extensionServer.displayName)"
         (identifier \(ServeAppBundle.Spec.extensionServer.identifier)), with the robot icon, and signs
@@ -59,6 +63,8 @@ enum BundleAppCommand {
 
         Options:
           --app <path>   Where to write the .app (replaced when present)
+          --menu-bar     Build the menu bar app instead, named "\(ServeAppBundle.Spec.menuBar.displayName)"
+                         (identifier \(ServeAppBundle.Spec.menuBar.identifier))
           --icon <path>  Also write the icon as a \(iconPixels)x\(iconPixels) PNG
           --help, -h     Show this help
         """
@@ -71,6 +77,7 @@ enum BundleAppCommand {
     static func parseArguments(_ args: [String]) throws -> BundleAppConfig {
         var appPath: String?
         var iconPath: String?
+        var spec = ServeAppBundle.Spec.extensionServer
         var i = 0
         while i < args.count {
             let arg = args[i]
@@ -78,6 +85,8 @@ enum BundleAppCommand {
             case "--app", "--icon":
                 let value = try CLIArguments.value(after: arg, in: args, at: &i)
                 if arg == "--app" { appPath = value } else { iconPath = value }
+            case "--menu-bar":
+                spec = .menuBar
             default:
                 throw CLIArguments.unrecognized(arg, command: commandName)
             }
@@ -89,7 +98,7 @@ enum BundleAppCommand {
         guard appPath.hasSuffix(".app") else {
             throw CLIArgumentError.invalidValue(flag: "--app", value: appPath, expected: "a path ending in .app")
         }
-        return BundleAppConfig(appPath: appPath, iconPath: iconPath)
+        return BundleAppConfig(appPath: appPath, iconPath: iconPath, spec: spec)
     }
 
     static func run(arguments: [String]) -> Int32 {
@@ -121,7 +130,7 @@ enum BundleAppCommand {
                       sign: (String) -> String?) throws {
         let resolved = (executable as NSString).resolvingSymlinksInPath
         try ServeAppBundle.build(at: config.appPath, executable: resolved, version: version,
-                                 spec: .extensionServer, sign: sign)
+                                 spec: config.spec, sign: sign)
         if let iconPath = config.iconPath {
             try ServeAppIcon.writePNG(to: iconPath, pixels: iconPixels)
         }

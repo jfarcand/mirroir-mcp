@@ -205,7 +205,7 @@ struct URLSessionRemoteTransport: RemoteTransport {
 }
 
 /// Answers every redirect of the task it is set on with "do not follow".
-private final class RedirectRefusal: NSObject, URLSessionTaskDelegate, Sendable {
+final class RedirectRefusal: NSObject, URLSessionTaskDelegate, Sendable {
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         completionHandler(nil)

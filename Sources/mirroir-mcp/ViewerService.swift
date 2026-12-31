@@ -105,10 +105,11 @@ final class ViewerService: @unchecked Sendable {
     ///   - onFailure: Called when a listener that had started stops serving.
     /// - Throws: `HTTPServerError` when a port cannot be bound.
     static func start(options: ViewerOptions, gate: AccessGate, password: String, allowedOrigins: Set<String>,
-                      caller: any ViewerToolCalling, bridge: any WindowBridging, dragMode: ViewerDragMode,
+                      caller: any ViewerToolCalling, bridge: ActiveTargetWindowBridge, dragMode: ViewerDragMode,
                       onFailure: @escaping @Sendable (String) -> Void) throws -> ViewerService {
         let stream = WindowFrameStream(bridge: bridge)
-        let hub = ViewerHub(stream: stream, bridge: bridge, caller: caller, dragMode: dragMode)
+        let hub = ViewerHub(stream: stream, bridge: bridge, caller: caller, dragMode: dragMode,
+                            maySeeWindow: { bridge.registry.refusal(ofUsing: bridge.registry.shownTarget) == nil })
         let http = try startHTTP(port: options.viewerPort, gate: gate, allowedOrigins: allowedOrigins, hub: hub,
                                  assets: ViewerAssets.files, onFailure: onFailure)
         let vnc = RFBTCPListener(port: options.vncPort, password: password, hub: hub, onFailure: onFailure)

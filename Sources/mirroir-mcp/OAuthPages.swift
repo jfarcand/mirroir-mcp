@@ -91,8 +91,8 @@ enum OAuthPages {
         let lifetime = ApprovalPrompt.minutes(TimingConstants.oauthApprovalLifetimeSeconds)
         let body = """
             <h1>Allow access to this Mac's iPhone?</h1>\(rows(page))\(warning)\(wrong)\
-            <p>On your Mac, run <code>\(escape(approveCommand))</code>: it lists this request with a code. \
-            Type that code here to allow it.</p>\
+            <p>On your Mac, open the mirroir menu or run <code>\(escape(approveCommand))</code>: it shows this request \
+            with a code. Type that code here to allow it.</p>\
             <form method="post"><label for="\(codeField)">Code</label> \
             <input id="\(codeField)" name="\(codeField)" required maxlength="\(codeFieldMaxLength)" \
             autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false">\

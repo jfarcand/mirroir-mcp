@@ -156,6 +156,9 @@ final class RecordingToolCaller: ViewerToolCalling, @unchecked Sendable {
 
     private let lock = NSLock()
     private var log: [Call] = []
+    private var bound: [CallerRules?] = []
+    /// The rules in force at each call.
+    var rules: [CallerRules?] { lock.withLock { bound } }
     /// The answer for a tool, by name; success otherwise.
     var refusals: [String: String] = [:]
     /// Tools the policy refuses for input that runs no tool call.
@@ -170,6 +173,7 @@ final class RecordingToolCaller: ViewerToolCalling, @unchecked Sendable {
         guard admit() else { return .overtakenByAgent }
         return lock.withLock {
             log.append(Call(tool: tool, arguments: arguments, frameWindowSize: frameWindowSize))
+            bound.append(CallerScope.rules?())
             if let refusal = refusals[tool] { return ViewerToolResult(text: refusal, isError: true) }
             return ViewerToolResult(text: "ok", isError: false)
         }

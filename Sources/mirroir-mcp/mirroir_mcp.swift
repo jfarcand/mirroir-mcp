@@ -27,6 +27,22 @@ struct MirroirMCP {
         // disconnects or its stdio pipe closes unexpectedly.
         signal(SIGPIPE, SIG_IGN)
 
+        // Opened from mirroir.app, the binary is the menu bar app. It captures nothing, so it
+        // needs none of the isolation below, which would move it out of its bundle.
+        if MenuBarApp.isAppLaunch(bundleIdentifier: Bundle.main.bundleIdentifier,
+                                  arguments: Array(CommandLine.arguments.dropFirst())) {
+            MainActor.assumeIsolated { MenuBarApp.run() }
+            Darwin.exit(0)
+        }
+
+        // `connect` only passes messages on. It reads no screen, so it skips the isolation too, and a
+        // client that starts it waits for nothing.
+        let arguments = Array(CommandLine.arguments.dropFirst())
+        if case .subcommand(let command, let options) = CLIDispatch.route(arguments),
+           command.name == ConnectCommand.commandName {
+            Darwin.exit(CLIDispatch.execute(command, options))
+        }
+
         // A second process of this binary runs from its own link, so the
         // two do not take screen capture from each other (carnet#58).
         ExecutablePathIsolation.isolateIfShared()
@@ -94,7 +110,8 @@ struct MirroirMCP {
         let config = atStart.config
         let policy = PermissionPolicy(skipPermissions: skipPermissions, config: config,
                                       fileSource: { permissions.current() },
-                                      ownerAllowed: { AppApprovals.allows($0) })
+                                      ownerAllowed: { AppApprovals.allows($0) },
+                                      settingsNames: SystemPhrases.live.settingsNames)
         if let problem = atStart.problem {
             DebugLog.persist("startup", "WARNING: \(problem)")
         }
@@ -150,7 +167,8 @@ struct MirroirMCP {
         }
 
         let registry = TargetAssembly.registry(launchPolicy: policy)
-        let server = MCPServer(policy: policy, transport: transport, extensions: extensions)
+        let server = MCPServer(policy: policy, transport: transport, extensions: extensions,
+                               approvals: AppApprovals(asking: AppAskClient()))
 
         // Log active targets
         let targetNames = registry.allTargetNames

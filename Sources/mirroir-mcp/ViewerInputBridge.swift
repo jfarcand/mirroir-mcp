@@ -50,6 +50,8 @@ final class ViewerInputBridge: @unchecked Sendable {
     private var agentCalls = 0
     // Confined to `worker`.
     private var touchHeld = false
+    // Confined to `worker`: who began the held touch, nil for the owner's own viewer.
+    private var touchHolder: ViewerSessionAuthority?
     // Confined to `worker`: the agent epoch the running item was taken at,
     // nil for input that always runs.
     private var currentEpoch: UInt64?
@@ -75,12 +77,13 @@ final class ViewerInputBridge: @unchecked Sendable {
         }
     }
 
-    /// Queue `actions`, computed on a frame of `frameWindowSize` points.
-    func enqueue(_ actions: [ViewerInputAction], frameWindowSize: CGSize?) {
+    /// Queue `actions`, computed on a frame of `frameWindowSize` points, for the client connected
+    /// under `authority`: each runs under what the owner lets that client do. Nil is the owner.
+    func enqueue(_ actions: [ViewerInputAction], frameWindowSize: CGSize?, authority: ViewerSessionAuthority? = nil) {
         guard !actions.isEmpty else { return }
         let (start, dropped): (Bool, Bool) = lock.withLock {
             let admitted = agentCalls > 0 ? actions.filter(Self.alwaysRuns) : actions
-            for action in admitted { queue.append(action, frameWindowSize: frameWindowSize) }
+            for action in admitted { queue.append(action, frameWindowSize: frameWindowSize, authority: authority) }
             let dropped = admitted.count < actions.count
             guard !admitted.isEmpty, !draining else { return (false, dropped) }
             draining = true
@@ -109,6 +112,9 @@ final class ViewerInputBridge: @unchecked Sendable {
     /// Universal Clipboard it reaches the phone as typed text would.
     static let pasteTool = "type_text"
 
+    /// The tool whose permission pressing Resume needs: it presses a button for the client.
+    static let resumeTool = "tap"
+
     /// Input that runs even behind an agent: it lifts a held touch or only
     /// touches the Mac's pasteboard.
     private static func alwaysRuns(_ action: ViewerInputAction) -> Bool {
@@ -132,7 +138,7 @@ final class ViewerInputBridge: @unchecked Sendable {
             }
             return (next, agentEpoch)
         }) {
-            run(item, epoch: epoch)
+            CallerScope.$rules.withValue(item.authority?.rules) { run(item, epoch: epoch) }
         }
     }
 
@@ -147,21 +153,25 @@ final class ViewerInputBridge: @unchecked Sendable {
             report(call("long_press", ["x": number(point.x), "y": number(point.y),
                                        "duration_ms": .number(Double(durationMs))], size))
         case .touchBegin(let point):
+            guard !touchHeld || touchHolder == item.authority else {
+                return report(ViewerToolResult(text: "Another viewer is holding a touch.", isError: true))
+            }
             let result = call("touch", ["action": .string("begin"), "x": number(point.x), "y": number(point.y)], size)
+            touchHolder = item.authority
             setTouchHeld(!result.isError)
             report(result)
         case .touchMove(let point, let durationMs):
-            guard touchHeld else { return }
+            guard touchHeld, touchHolder == item.authority else { return }
             let result = call("touch", ["action": .string("move"), "x": number(point.x), "y": number(point.y),
                                         "duration_ms": .number(Double(durationMs))], size)
             // A move refused because the window changed size released the touch.
             if result.isError { release(action: "cancel") }
             report(result)
         case .touchEnd:
-            guard touchHeld else { return }
+            guard touchHeld, touchHolder == item.authority else { return }
             release(action: "end")
         case .touchCancel:
-            guard touchHeld else { return }
+            guard touchHeld, touchHolder == item.authority else { return }
             release(action: "cancel")
         case .swipe(let from, let to, let durationMs):
             report(swipe(from: from, to: to, durationMs: durationMs, size: size))
@@ -182,6 +192,9 @@ final class ViewerInputBridge: @unchecked Sendable {
         case .spotlight:
             report(pressShortcut(MirroringShortcutKeys.spotlight))
         case .resume:
+            guard caller.permits(Self.resumeTool) else {
+                return report(ViewerToolResult(text: "Resume was not pressed: this viewer may only watch.", isError: true))
+            }
             report(caller.resume(admit: admission()))
         case .pasteboard(let text):
             guard caller.permits(Self.pasteTool) else {
@@ -202,7 +215,8 @@ final class ViewerInputBridge: @unchecked Sendable {
     }
 
     private func release(action: String) {
-        let result = call("touch", ["action": .string(action)], nil)
+        // A held touch is lifted whatever the client may do by now: refused, it would stay down.
+        let result = CallerScope.$rules.withValue(nil) { call("touch", ["action": .string(action)], nil) }
         setTouchHeld(false)
         report(result)
     }
@@ -288,6 +302,8 @@ final class ViewerLoopToolCaller: ViewerToolCalling, @unchecked Sendable {
             id: .string("viewer-\(id)"), method: "tools/call",
             params: .object(["name": .string(tool), "arguments": .object(named)]))
         let scope = ViewerCallScope.Call(frameWindowSize: frameWindowSize)
+        // The loop's thread does not inherit what is bound on this one.
+        let rules = CallerScope.rules
         let server = self.server
         let bridge = self.bridge
         // Judged on the loop's thread, just before the call: nothing else runs in between.
@@ -295,9 +311,12 @@ final class ViewerLoopToolCaller: ViewerToolCalling, @unchecked Sendable {
             guard admit() else { return .overtaken }
             guard bridge.getState() != .paused else {
                 // A tap on the paused overlay means Resume; any other input waits for it.
-                return tool == "tap" ? .resumed(Self.resume(bridge)) : .paused
+                return tool == ViewerInputBridge.resumeTool && server.permits(tool, rules: rules)
+                    ? .resumed(Self.resume(bridge)) : .paused
             }
-            return .answered(ViewerCallScope.$current.withValue(scope) { server.handleRequest(request) })
+            return .answered(ViewerCallScope.$current.withValue(scope) { 
+                server.handleRequest(request, call: MCPCallControl(callerRules: rules))
+            })
         }
         switch outcome {
         case .overtaken?: return .overtakenByAgent

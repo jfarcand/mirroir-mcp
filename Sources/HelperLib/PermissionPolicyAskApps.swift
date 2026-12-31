@@ -41,7 +41,8 @@ extension PermissionPolicy {
     /// This policy as it would be with every app of `askApps` allowed.
     public func assumingOwnerAllows() -> PermissionPolicy {
         PermissionPolicy(skipPermissions: skipPermissions, config: config, fileSource: fileSource,
-                         drivingSource: drivingSource, ownerAllowed: { _ in true })
+                         drivingSource: drivingSource, ownerAllowed: { _ in true }, callerSource: callerSource,
+                         settingsNames: settingsNames)
     }
 
     private static func askedName(of appName: String, in config: PermissionConfig?) -> String? {

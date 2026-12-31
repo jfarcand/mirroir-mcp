@@ -32,6 +32,11 @@ public enum AgentInstruction {
     public static let ownerIsAsked =
         "Open it only when the user's request needs it, and do not edit the permissions file."
 
+    /// Ends every refusal an app's own rules cause: the owner sets them in mirroir's menu.
+    public static let ownerChangesAccess =
+        "Only the owner can change that, in mirroir's menu under Permissions or with `mirroir-mcp auth access`. "
+        + "Tell the user; never change it yourself, try another way or retry until they say it is changed."
+
     /// Ends every refusal the owner's pause causes: lifting it is the owner's act alone.
     public static let ownerResumes =
         "Tell the user mirroir is paused and wait. Never run `mirroir-mcp resume` or remove the "

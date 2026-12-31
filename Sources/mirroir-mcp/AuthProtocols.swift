@@ -17,6 +17,7 @@
 // ABOUTME: Each seam is a protocol, so an external authorization server can stand in for the local one.
 
 import Foundation
+import HelperLib
 
 /// The authorization server a protected listener names in its metadata.
 /// The local server answers its own endpoints; an external provider answers
@@ -38,6 +39,8 @@ protocol AuthorizationServing: Sendable {
 protocol AccessTokenVerifying: Sendable {
     /// Whether `bearer` is a live access token issued for `resource`.
     func verify(bearer: String, for resource: ResourceIdentifier) -> TokenVerdict
+    /// What the owner lets the app of `grantID` do now.
+    func rules(for grantID: String) -> CallerRules
     /// Run `hook` with the grant id whenever a grant is revoked, so live
     /// sessions opened under it can be closed.
     func onRevoke(_ hook: @escaping @Sendable (String) -> Void)

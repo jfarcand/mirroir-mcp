@@ -68,7 +68,7 @@ enum UpdateCheck {
     static func notice(current: String, latest: String?) -> String? {
         guard let latest, isNewer(latest, than: current) else { return nil }
         return "mirroir-mcp \(latest) is available (this is \(current)). Run `mirroir-mcp update` "
-            + "to see how to upgrade this install."
+            + "to see how to upgrade this install; the mirroir app updates from its own menu."
     }
 
     /// The newest version, from `cache` when the policy allows it and it is

@@ -65,6 +65,8 @@ enum ExplorationLoopRunner {
             // A cancel pauses the run between steps, which keeps the graph so far.
             if call.isCancelled {
                 result = .paused(reason: StepExecutor.cancelledMessage)
+            } else if let refusal = CallerScope.rules?().refusal(tool: "generate_skill") {
+                result = .paused(reason: refusal)
             } else {
                 result = step(explorer, strategyChoice: strategyChoice, ctx: ctx)
             }

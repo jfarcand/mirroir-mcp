@@ -144,7 +144,8 @@ final class RelayConsoleTests: XCTestCase {
         harness.set {
             $0.agentInstalled = false
             $0.health = RelayAgentHealth.report(text: "Issues detected\n\n[ok] Accessibility: allowed\n"
-                + "[FAIL] Screen capture returned no image: Screen Recording is not granted")
+                + CaptureHealthLine.line(captureMs: 0, captured: false, miss: nil, screenRecordingGranted: false,
+                                         grantee: nil))
         }
         let display = ScriptedConsoleDisplay([
             .when({ $0.screen == .terms && $0.terms != nil }, .acceptTerms),

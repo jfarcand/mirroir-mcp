@@ -69,6 +69,8 @@ final class MirroringBridge: Sendable {
     let targetName: String
     let bundleIdentifier: String
     let probe: any MirroringSystemProbing
+    /// Told of each menu item that leaves the app in front.
+    let front = FrontApp()
     /// Whether the app has been seen running since this server started. Once
     /// it has, its absence means someone quit it, and a quit is honoured.
     private let hasBeenRunning = OSAllocatedUnfairLock(initialState: false)
@@ -244,6 +246,7 @@ final class MirroringBridge: Sendable {
     /// Cmd+digit keyboard shortcuts are locale-invariant, so the bridge
     /// falls back to CGEvent in that case (issue #23).
     func triggerMenuAction(menu menuName: String, item itemName: String) -> Bool {
+        if MenuShortcuts.viewNavShortcut(for: itemName) != nil { front.leave() }
         if axTriggerMenuAction(menu: menuName, item: itemName) {
             return true
         }

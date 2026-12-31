@@ -77,6 +77,8 @@ echo "--- Serve agent ---"
 
 SERVE_LABEL="dev.mirroir.serve"
 SERVE_PLIST="$HOME/Library/LaunchAgents/$SERVE_LABEL.plist"
+# The menu bar app's "Open at login".
+rm -f "$HOME/Library/LaunchAgents/dev.mirroir.app.login.plist"
 
 # Stop it first: a running agent keeps the port open and restarts at login.
 launchctl bootout "gui/$(id -u)/$SERVE_LABEL" 2>/dev/null || true

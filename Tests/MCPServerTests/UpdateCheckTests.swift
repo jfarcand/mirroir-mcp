@@ -37,7 +37,7 @@ final class UpdateCheckTests: XCTestCase {
         XCTAssertNil(UpdateCheck.notice(current: "0.43.0", latest: nil))
         XCTAssertEqual(UpdateCheck.notice(current: "0.43.0", latest: "0.44.0"),
                        "mirroir-mcp 0.44.0 is available (this is 0.43.0). Run `mirroir-mcp update` "
-                       + "to see how to upgrade this install.")
+                       + "to see how to upgrade this install; the mirroir app updates from its own menu.")
     }
 
     // MARK: - Cache
@@ -90,6 +90,12 @@ final class UpdateCheckTests: XCTestCase {
         XCTAssertEqual(InstallChannel.homebrew.command, "brew upgrade mirroir-mcp")
         XCTAssertEqual(InstallChannel.source(root: "/r").command, "git -C '/r' pull --ff-only && cd '/r' && ./mirroir.sh")
         XCTAssertNil(InstallChannel.npx.command)
+        XCTAssertEqual(channel("/Applications/mirroir.app/Contents/MacOS/mirroir"), .app)
+        XCTAssertNil(InstallChannel.app.command)
+        let key = ExecutablePathIsolation.isolatedEnvironmentKey
+        XCTAssertEqual(ExecutablePathIsolation.startedFrom(environment: [key: "/a/mirroir"]), "/a/mirroir")
+        XCTAssertNil(ExecutablePathIsolation.startedFrom(environment: [key: "1"]))
+        XCTAssertNil(ExecutablePathIsolation.startedFrom(environment: [:]))
         XCTAssertTrue(InstallChannel.npx.advice.contains("mirroir-mcp@latest"))
     }
 

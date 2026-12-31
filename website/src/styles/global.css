@@ -1257,6 +1257,35 @@ footer p {
   }
 }
 
+/* The Mac app: its window needs more room than the viewer's phone to be read. */
+.app-block {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+}
+
+.app-block .hero-cta {
+  justify-content: flex-start;
+  margin-bottom: 1rem;
+}
+
+.app-block .alt-install + .alt-install {
+  margin-top: 0.75rem;
+}
+
+.app-block .viewer-shot img {
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+@media (max-width: 720px) {
+  .app-block {
+    grid-template-columns: 1fr;
+  }
+
+  .app-block .viewer-shot {
+    max-width: none;
+  }
+}
+
 /* Legal pages (relay privacy policy and terms): one reading column, tighter sections. */
 .legal {
   max-width: var(--measure);
@@ -1421,6 +1450,11 @@ footer p {
   margin-bottom: 0.35rem;
 }
 
+/* A Mac's address is one long word: it wraps on a phone. */
+.relay p code {
+  overflow-wrap: anywhere;
+}
+
 .relay-steps {
   margin: 1rem 0 1rem 1.5rem;
 }
@@ -1506,12 +1540,6 @@ footer p {
 #relay > .hero-cta {
   justify-content: center;
   margin-bottom: 1.5rem;
-}
-
-.relay-lede {
-  font-size: 1.15rem;
-  color: var(--color-text);
-  margin-bottom: 0.5rem;
 }
 
 .relay-path .relay-path-narrow {

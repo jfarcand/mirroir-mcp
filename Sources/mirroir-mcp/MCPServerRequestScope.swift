@@ -60,13 +60,25 @@ extension MCPServer {
         currentScope.withLock { $0 = RequestScope(modern: false, capabilities: capabilities, client: clientInfo) }
     }
 
+    /// Whether a call to `tool` would pass the policy and the owner's pause,
+    /// for text that reaches the phone without a tool call (the viewer's
+    /// clipboard). Driving mode is not asked: it reads the phone's screen
+    /// before input, and a pasteboard write sends the phone no input.
+    func permits(_ tool: String, rules: (@Sendable () -> CallerRules)? = CallerScope.rules) -> Bool {
+        CallerScope.$rules.withValue(rules) { policy.checkTool(tool) } == .allowed
+            && InputHold.refusal(tools: [tool]) == nil
+    }
+
     /// The agent on this Mac `call` comes from, for whom the owner may be asked
-    /// about an app. Stdio alone: its client started this process. Over HTTP a
-    /// caller may be anywhere, and the live viewer is a person.
+    /// about an app. A stdio client started this process. Over HTTP only
+    /// `mirroir connect` says it is one: another caller may be anywhere, and
+    /// the live viewer is a person.
     func localAsker(for call: MCPCallControl) -> LocalAsker? {
-        guard transport == .stdio, ToolCaller.of(call) == .owner else { return nil }
-        let client = currentScope.withLock { $0.client }
-        let name = client?.member("title")?.asString() ?? client?.member("name")?.asString()
+        guard ToolCaller.of(call) == .owner else { return nil }
+        guard transport == .stdio else {
+            return call.localClient.map { LocalAsker(client: LocalAsker.shownName($0.name), session: $0.session) }
+        }
+        let name = LocalClientHeaders.name(in: currentScope.withLock { $0.client })
         return LocalAsker(client: LocalAsker.shownName(name), session: Self.stdioSessionName)
     }
 

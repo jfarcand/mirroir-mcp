@@ -22,7 +22,7 @@ mirroir-mcp relay    # installed with npx: npx -y mirroir-mcp relay
 
 In a terminal, also over ssh, this opens the setup screens: it checks this Mac, pairs it with your account at relay.mirroir.dev, asks you to accept the certificate authority's terms, installs and starts the launchd agent, and shows the address to add to your agent. A step that is already done is skipped.
 
-Once the Mac is set up, the same command opens the live panel: the iPhone, the relay and the certificate, the clients asking for access with the code each one's page wants, and the clients that have access. Enter shows a client's details, and only there does `d` remove its access. Closing the panel stops nothing; while it is open it does what `auth approve` does.
+Once the Mac is set up, the same command opens the live panel: the iPhone, the relay and the certificate, the clients asking for access with the code each one's page wants, and the clients that have access. A client may only look at the screen until you allow it more ([how](permissions.md#what-each-connected-app-may-do)). Enter shows a client's details, and only there does `d` remove its access. Closing the panel stops nothing; while it is open it does what `auth approve` does.
 
 The screens need a build that has them: the released binaries and Homebrew do, and a build from source does when `cargo` is installed. Without them, or with no terminal, the command prints the steps, which the rest of this page describes one by one.
 

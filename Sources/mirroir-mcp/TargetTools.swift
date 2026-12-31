@@ -41,7 +41,7 @@ extension MirroirMCP {
                 let active = registry.activeRemoteName ?? registry.activeTargetName
                 var lines: [String] = []
 
-                for ctx in registry.allTargets {
+                for ctx in registry.allTargets where registry.refusal(ofUsing: ctx) == nil {
                     let isActive = ctx.name == active ? " (active)" : ""
                     let state = ctx.bridge.getState()
                     let sizeDesc: String
@@ -58,7 +58,8 @@ extension MirroirMCP {
                         + "[\(ctx.profile.displayName); \(tools)]")
                 }
 
-                for remote in registry.remotes.values.sorted(by: { $0.name < $1.name }) {
+                for remote in registry.remotes.values.sorted(by: { $0.name < $1.name })
+                where TargetRegistry.otherTargetRefusal(remote.name) == nil {
                     let isActive = remote.name == active ? " (active)" : ""
                     lines.append("- \(remote.name)\(isActive): remote at \(remote.url.absoluteString) "
                         + "[another Mac's mirroir-mcp serve; its own tools and state]")

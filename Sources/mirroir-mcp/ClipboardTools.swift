@@ -74,9 +74,11 @@ extension MirroirMCP {
                     }
                     timeout = seconds
                 }
-                let result = ClipboardReader.read(
-                    selectAll: selectAll, timeoutSeconds: timeout, input: ctx.input,
-                    pasteboard: pasteboard, isCancelled: { context.call.isCancelled })
+                let result = CallerInput.$ownProcedure.withValue(.readCopiedText) {
+                    ClipboardReader.read(
+                        selectAll: selectAll, timeoutSeconds: timeout, input: ctx.input,
+                        pasteboard: pasteboard, isCancelled: { context.call.isCancelled })
+                }
                 switch result {
                 case .success(let text):
                     return .text("The phone's clipboard (\(text.count) characters):\n\(text)")

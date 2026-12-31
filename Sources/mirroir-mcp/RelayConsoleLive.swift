@@ -66,10 +66,7 @@ extension RelayConsole.Dependencies {
         let relayDirectory = RelayEnrolmentStore.defaultDirectory
         let oauthDirectory = OAuthStateFile.defaultDirectory
         let paths = InstallAgentPaths.live
-        let acme = ACMECertificateManager.Options(
-            directoryURL: EnvConfig.acmeDirectoryURL,
-            contact: EnvConfig.acmeContactEmail.isEmpty ? nil : EnvConfig.acmeContactEmail,
-            caFile: EnvConfig.acmeCAFile.isEmpty ? nil : EnvConfig.acmeCAFile)
+        let acme = ACMECertificateManager.Options.fromSettings
         let enrolment: @Sendable () -> RelayEnrolment? = { try? RelayEnrolmentStore.load(from: relayDirectory) }
         return RelayConsole.Dependencies(
             macFacts: {
@@ -80,16 +77,20 @@ extension RelayConsole.Dependencies {
             },
             enrolment: enrolment,
             agentInstalled: {
-                DoctorViewerCheck.agentArguments(plistPath: paths.plist)?.contains(InstallAgentCommand.relayFlag) == true
+                RelaySwitch.isOn(arguments: DoctorViewerCheck.agentArguments(plistPath: paths.plist),
+                                 hostname: enrolment()?.deviceHostname)
             },
-            pair: { progress, confirm in
+            pair: { newKey, progress, confirm in
                 var environment = RelayCommand.Environment()
                 environment.progress = progress
                 environment.confirm = confirm
                 // The terminal app is the terminal: the question is asked on its Confirm screen.
                 environment.isTerminal = { true }
-                let request = RelayCommand.Enrol(endpoint: try RelayEndpoint(RelayConsoleText.defaultRelayURL),
-                                                 token: .pairing, caFile: nil, newKey: false)
+                // Pairing again stays with the relay this Mac chose, and with the CA it trusts.
+                let current = enrolment()
+                let request = RelayCommand.Enrol(
+                    endpoint: try RelayEndpoint(current?.relayURL ?? RelayConsoleText.defaultRelayURL),
+                    token: .pairing, caFile: current?.trustedCAFile, newKey: newKey)
                 _ = try RelayCommand.perform(.enrol(request), environment: environment)
             },
             fetchTerms: {
@@ -101,7 +102,8 @@ extension RelayConsole.Dependencies {
             },
             installAgent: { hostname in
                 do {
-                    let config = try InstallAgentCommand.relayConfig(hostname: hostname, caFile: nil, acme: acme)
+                    let installed = DoctorViewerCheck.agentArguments(plistPath: paths.plist)
+                    let config = try RelaySwitch.config(on: true, arguments: installed, hostname: hostname, acme: acme)
                     return InstallAgentCommand.installAndStart(
                         config: config, paths: paths, sign: ServeSigningIdentity.signWithLocalIdentity,
                         publicSetting: nil, relaySetting: false, launchctl: ProcessLaunchctl())

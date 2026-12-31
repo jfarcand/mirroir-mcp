@@ -96,6 +96,34 @@ final class ViewerSessionAuthorityTests: XCTestCase {
         XCTAssertTrue(waitUntil { transport.isClosed }, "a revoked client-credentials token ends its session")
     }
 
+    /// Another target of this Mac than its iPhone is for an app that may do everything.
+    func testALimitedViewerGetsNoFrameOfAWindowThatIsNotThePhones() throws {
+        let stream = FedFrameStream()
+        hub = ViewerHub(stream: stream, bridge: LockedWindowBridge(), caller: RecordingToolCaller(), dragMode: .handback,
+                        pasteboard: MemoryPasteboard(), maySeeWindow: { TargetRegistry.otherTargetRefusal("mac") == nil },
+                        pollInterval: .milliseconds(50), makeEncoder: { _ in IdleVideoEncoder() })
+        func asks(_ rules: CallerRules) throws -> InMemoryTransport {
+            let transport = InMemoryTransport()
+            let session = try RFBClientSession(
+                hub: hub, transport: transport, auth: .preAuthenticatedToken, kind: "web", throttle: nil,
+                authority: ViewerSessionAuthority(grantID: "g", bearer: "t", rules: { rules }))
+            session.start()
+            XCTAssertTrue(transport.waitStarted())
+            stream.publish(try ViewerFixtures.frame(sequence: 1))
+            _ = try RFBTranscript(transport: transport).handshakeToken()
+            transport.deliver(RFBClientMessage.setEncodings([RFBEncoding.raw]).serialized()
+                              + RFBClientMessage.framebufferUpdateRequest(
+                                incremental: false, rect: RFBRect(x: 0, y: 0, width: 64, height: 128)).serialized())
+            stream.publish(try ViewerFixtures.frame(sequence: 2, shade: 0x90))
+            return transport
+        }
+        let everything = try asks(.everything)
+        XCTAssertTrue(waitUntil { !everything.unread.isEmpty })
+        let limited = try asks(.chosen)
+        XCTAssertFalse(waitUntil(timeout: 0.3) { !limited.unread.isEmpty }, "no pixel of that window")
+        XCTAssertTrue(hub.shows(to: nil), "the owner's own viewer")
+    }
+
     func testOnlyTheSessionsTheGateRefusesAreClosed() throws {
         let gate = try gate(fixture.rfb)
         let kept = try open(try socketToken(), gate: gate)

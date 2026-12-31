@@ -89,6 +89,21 @@ final class BlockedAppTapGuardTests: XCTestCase {
         XCTAssertTrue(refusal?.contains("lands in the Dock") == true, refusal ?? "nil")
     }
 
+    /// The same page in iPhone Mirroring's small window, 212 points wide.
+    func testInASmallWindowTheReachOfAnIconAndTheDockShrink() {
+        let scale = BlockedAppTapGuard.iconScale(windowWidth: 212)
+        let small = home.map { el($0.text, $0.tapX * scale, $0.tapY * scale) }
+        func refusal(_ x: Double, _ y: Double, _ policy: PermissionPolicy) -> String? {
+            BlockedAppTapGuard.refusal(at: CGPoint(x: x * scale, y: y * scale), elements: small,
+                                       windowHeight: height * scale, iconScale: scale, policy: policy)
+        }
+        XCTAssertNotNil(refusal(263, 345, blocking(["Réglages"])))
+        XCTAssertNil(refusal(166, 345, blocking(["Réglages"])), "beside it")
+        XCTAssertNil(refusal(263, 240, blocking(["Réglages"])), "above it")
+        XCTAssertNotNil(refusal(341, 806, driving(["Spotify"])), "the top of the Dock")
+        XCTAssertNil(refusal(72, 350, driving(["Plans"])))
+    }
+
     func testAListedAppsIconAboveTheDockStillOpensWhileDriving() {
         XCTAssertNil(BlockedAppTapGuard.refusal(
             at: CGPoint(x: 72, y: 350), elements: home, windowHeight: height, policy: driving(["Plans"])))

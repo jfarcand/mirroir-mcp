@@ -50,6 +50,17 @@ final class ReleaseWorkflowOrderTests: XCTestCase {
                        "main must not get the npx pin before npm serves the version")
     }
 
+    /// The app installs only a signed image, and looks for one as soon as npm serves the version.
+    func testTheDiskImageIsSignedAndPublishedWithItsSignatureBeforeNpm() throws {
+        let jobs = try Self.jobs()
+        let release = try XCTUnwrap(jobs["release"])
+        let sign = try XCTUnwrap(release.range(of: "swift scripts/update-key.swift sign mirroir.dmg"))
+        let publish = try XCTUnwrap(release.range(of: "gh release create"))
+        XCTAssertLessThan(sign.lowerBound, publish.lowerBound)
+        XCTAssertTrue(release[publish.lowerBound...].contains("mirroir.dmg.sig"))
+        XCTAssertTrue(try XCTUnwrap(jobs["publish-npm"]).contains("needs: release"))
+    }
+
     func testMainGetsTheBumpAfterNpmServesTheVersion() throws {
         let jobs = try Self.jobs()
         let push = try XCTUnwrap(jobs["push-version-to-main"])

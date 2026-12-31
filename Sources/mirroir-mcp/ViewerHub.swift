@@ -45,6 +45,12 @@ struct ViewerFrameGeometry: Sendable {
 /// or the tool loop.
 final class ViewerHub: @unchecked Sendable {
 
+    /// Whether the client connected under `authority` may see the window that shows now: another
+    /// target of this Mac than its iPhone takes everything.
+    func shows(to authority: ViewerSessionAuthority?) -> Bool {
+        CallerScope.$rules.withValue(authority?.rules) { maySeeWindow() }
+    }
+
     /// The name every client's title bar starts with.
     static let baseName = "iPhone"
 
@@ -60,6 +66,8 @@ final class ViewerHub: @unchecked Sendable {
     private let caller: any ViewerToolCalling
     /// The tool whose permission text the phone copied needs before it goes to the viewers.
     static let copyTool = "read_clipboard"
+    /// Asked whether the running client may see the window that shows now.
+    private let maySeeWindow: @Sendable () -> Bool
     private let maxClients: Int
     private let pollInterval: DispatchTimeInterval
     private let makeEncoder: (@escaping @Sendable (Result<EncodedVideoFrame, VideoEncodingError>) -> Void)
@@ -84,6 +92,7 @@ final class ViewerHub: @unchecked Sendable {
 
     init(stream: any WindowFrameStreaming, bridge: any WindowBridging, caller: any ViewerToolCalling,
          dragMode: ViewerDragMode, pasteboard: any PasteboardAccessing = GeneralPasteboard(),
+         maySeeWindow: @escaping @Sendable () -> Bool = { true },
          maxClients: Int = TimingConstants.viewerMaxClients,
          pollInterval: DispatchTimeInterval = .milliseconds(TimingConstants.viewerStatusPollMs),
          makeEncoder: @escaping (@escaping @Sendable (Result<EncodedVideoFrame, VideoEncodingError>) -> Void)
@@ -93,6 +102,7 @@ final class ViewerHub: @unchecked Sendable {
         self.pasteboard = pasteboard
         self.caller = caller
         self.dragMode = dragMode
+        self.maySeeWindow = maySeeWindow
         self.maxClients = maxClients
         self.pollInterval = pollInterval
         self.makeEncoder = makeEncoder
@@ -370,8 +380,12 @@ final class ViewerHub: @unchecked Sendable {
             return true
         }
         // Sent to the viewers only as read_clipboard would read it.
-        guard changed, caller.permits(Self.copyTool), case .remoteText(let text) = pasteboard.arrival() else { return }
-        let targets: [any ViewerHubClient] = lock.withLock { Array(clients.values) }
+        guard changed else { return }
+        let connected: [any ViewerHubClient] = lock.withLock { Array(clients.values) }
+        let targets = connected.filter { client in
+            CallerScope.$rules.withValue(client.authority?.rules) { caller.permits(Self.copyTool) }
+        }
+        guard !targets.isEmpty, case .remoteText(let text) = pasteboard.arrival() else { return }
         targets.forEach { $0.cutText(text) }
     }
 }

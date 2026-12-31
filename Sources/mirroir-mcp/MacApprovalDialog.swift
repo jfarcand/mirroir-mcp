@@ -65,7 +65,7 @@ struct MacApprovalDialog: AppApprovalAsking {
             nil, timeout, CFOptionFlags(kCFUserNotificationPlainAlertLevel), &error, fields as CFDictionary)
         else { return .notShown("macOS refused the dialog, error \(error)") }
         // The dialog takes no focus and makes no sound of its own, so it is easily missed.
-        NSSound.beep()
+        ApprovalSound.play()
         let shown = Shown(dialog: dialog)
         call.onCancel { CFUserNotificationCancel(shown.dialog) }
         var response: CFOptionFlags = 0

@@ -69,6 +69,34 @@ The package is [plugins/hermes](../plugins/hermes/README.md). It is checked in C
 
 or as an MCP Bundle for Claude Desktop and other MCPB hosts: download `mirroir-mcp.mcpb` from the [latest release](https://github.com/jfarcand/mirroir-mcp/releases/latest) (v0.43.0 and later) and double-click it. The bundle carries the native Apple Silicon binary inside a small app, `mirroir-mcp.app`, so it needs no Node.js. Claude starts the server as its own process, not as part of Claude, so macOS asks for the permissions for **mirroir-mcp** (the robot icon), not for Claude: turn on "mirroir-mcp" in both panes, then quit and reopen Claude. The bundle is signed ad hoc, so macOS may ask again after the extension updates. To build one from a release build: `mcpb/build-mcpb.sh .build/release/mirroir-mcp mirroir-mcp.mcpb` (the binary packages itself with `mirroir-mcp bundle-app`).
 
+### Download the app
+
+mirroir is also a menu bar app, for Apple silicon Macs. It connects Claude Code, Claude and Codex on your Mac to the iPhone, with no account. To use the iPhone from anywhere, turn the relay on in its menu; that needs an invitation.
+
+1. Download [mirroir.dmg](https://github.com/jfarcand/mirroir-mcp/releases/latest/download/mirroir.dmg) and open it.
+2. Drag mirroir to Applications.
+3. Open mirroir from Applications. macOS says it could not verify the app, because we have no Apple Developer account. Click **Done**, not Move to Trash: that window has no way to open it.
+4. Open System Settings > Privacy & Security, scroll down to Security and click **Open Anyway**. The button stays for about an hour after you try to open the app. Enter your Mac password. You do this once ([Apple's guide](https://support.apple.com/guide/mac-help/mh40616/mac)).
+5. The "Set up mirroir" window opens. Turn on the two macOS permissions it names, choose what the apps on your Mac may do, then click **Connect** beside each app that may use the iPhone. For another app, **Copy** gives the settings it takes.
+
+**Connect** adds one entry, named `mirroir`, to that app's own settings; for Claude Desktop, the settings file as it was is kept beside it as `claude_desktop_config.json.before-mirroir`. An app that already has mirroir settings is left alone. To connect one later, choose **Connect an app on this Mac…** in the menu.
+
+The choice is **Look at the screen only** or **Look, tap and type**; **Later** keeps them to looking. It writes [`permissions.json`](permissions.md), which is also the most any app that connects through the relay can do. If you already have rules of your own in that file, mirroir does not ask and changes nothing there. An app that was open when you changed it sees the new tools once you restart it.
+
+To be asked before an iPhone app opens, or to keep it closed, add it under **Permissions…** > **iPhone apps** in the menu ([more](permissions.md#ask-me-first)).
+
+With the relay on, an app you allow may only look at the iPhone at first. Choose what it may do when it asks, or later under **Permissions…** in the menu ([more](permissions.md#what-each-connected-app-may-do)).
+
+Then mirroir stays in the menu bar. When the bar is full, macOS hides its icon behind **»**: click that, or open mirroir again to show its menu.
+
+When a newer release is out, the menu shows **Update to** and its version. One click downloads it, checks that we signed it, replaces the app and its background agent, and opens mirroir again. If any check fails, mirroir stays as it is and says why. To stop looking for releases, set [`updateCheck`](configuration.md) to `false`.
+
+To remove it, turn off **Open at login** in the mirroir menu, choose **Quit mirroir**, and delete the app from Applications. The background agent it installed is separate and keeps running. Stop it with `launchctl bootout gui/$(id -u)/dev.mirroir.serve` and delete `~/Library/LaunchAgents/dev.mirroir.serve.plist` (all its files are under [Uninstall](#uninstall)).
+
+To build the image from a release build: `bash scripts/build-dmg.sh .build/release/mirroir-mcp mirroir.dmg` (the binary packages itself with `mirroir-mcp bundle-app --menu-bar`).
+
+### Permissions
+
 The first time you take a screenshot, macOS will prompt for **Screen Recording** and **Accessibility** permissions. Grant both. `mirroir doctor` names the app that needs each grant (the process macOS holds responsible for the server: your terminal or editor, or mirroir-mcp itself when Claude starts it) and links the System Settings pane to open. Apple renamed the Accessibility pane: it is "Device Control and Data Access" on macOS 27.0 to 27.2, and "System & App Protection Override" from 27.3, where you add the app with the + button ([Apple's guide](https://support.apple.com/en-us/149699)).
 
 Every MCP client receives a short operating manual in the server instructions. For the full version as a skill (Claude Code, Codex and OpenClaw), run `npx -y mirroir-mcp skill --install`; `npx -y mirroir-mcp install` does it when it configures either client.
@@ -201,10 +229,11 @@ brew uninstall mirroir-mcp
 ./uninstall-mirroir.sh
 ```
 
-If you installed the [`serve` agent](cli.md#serve), stop and remove it as well; `uninstall-mirroir.sh` does this for you, `brew uninstall` does not:
+If you installed the [`serve` agent](cli.md#serve), or the menu bar app did, stop and remove it as well; `uninstall-mirroir.sh` does this for you, `brew uninstall` and deleting the app do not:
 
 ```bash
 launchctl bootout gui/$(id -u)/dev.mirroir.serve
 rm ~/Library/LaunchAgents/dev.mirroir.serve.plist ~/.mirroir-mcp/serve-token
+rm -f ~/Library/LaunchAgents/dev.mirroir.app.login.plist   # the menu bar app's Open at login
 rm -r ~/.mirroir-mcp/oauth    # only after public mode
 ```

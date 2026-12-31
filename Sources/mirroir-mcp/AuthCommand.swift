@@ -18,8 +18,9 @@
 
 import Darwin
 import Foundation
+import HelperLib
 
-/// `mirroir-mcp auth approve`, `auth list`, `auth revoke <grant-id>|--all`
+/// `mirroir-mcp auth approve`, `auth list`, `auth access`, `auth revoke <grant-id>|--all`
 /// and `mirroir-mcp auth client add|list|remove`.
 enum AuthCommand {
 
@@ -48,7 +49,12 @@ enum AuthCommand {
         case listGrants
         /// Revoke one grant, or every grant when `grantID` is nil.
         case revoke(grantID: String?)
+        /// Let one grant's app do everything, or look only.
+        case setAccess(grantID: String, level: CallerRules.Level)
     }
+
+    /// The words after a grant id in `auth access`. Choosing action by action is the menu bar app's.
+    static let accessLevels: [(word: String, level: CallerRules.Level)] = [("everything", .everything), ("look-only", .lookOnly)]
 
     /// Why an accepted command line could not be carried out.
     enum Failure: LocalizedError, Equatable {
@@ -76,7 +82,12 @@ enum AuthCommand {
                                 to approve it. Needs a running serve in public mode on
                                 this Mac.
           list                  List the grants: which application may use the phone, for
-                                what, since when, last used, and until when at most.
+                                what, since when, last used, until when at most, and
+                                what it may do.
+          access <grant-id> \(accessLevels.map(\.word).joined(separator: "|"))
+                                Say what one application may do. One you just approved
+                                may only look at the screen. The mirroir menu bar app
+                                chooses action by action.
           revoke <grant-id>     Withdraw one grant: its tokens stop working and its open
                                 viewer sessions close. The application must ask again.
           revoke \(allOption)          Withdraw every grant. Machine clients keep working until
@@ -118,6 +129,16 @@ enum AuthCommand {
             if target == allOption { return .revoke(grantID: nil) }
             if target.hasPrefix("-") { throw CLIArguments.unrecognized(target, command: commandName) }
             return .revoke(grantID: target)
+        case "access":
+            let rest = Array(args.dropFirst())
+            guard rest.count > 1 else {
+                throw CLIArgumentError.missingArgument("a grant id, then " + levelWords, command: commandName)
+            }
+            guard rest.count == 2 else { throw CLIArguments.unrecognized(rest[2], command: commandName) }
+            guard let level = accessLevels.first(where: { $0.word == rest[1] })?.level else {
+                throw CLIArgumentError.invalidValue(flag: "access", value: rest[1], expected: levelWords)
+            }
+            return .setAccess(grantID: rest[0], level: level)
         case allOption:
             throw missingCommand
         default:
@@ -178,9 +199,24 @@ enum AuthCommand {
             }.joined(separator: "\n")
         case .removeClient(let id):
             guard try OAuthClientStore(directory: directory).remove(id: id) else { throw Failure.noSuchClient(id) }
+            let grants = try OAuthGrantStore(directory: directory)
+            for grant in grants.all() where grant.clientID == id { try grants.revoke(grantID: grant.grantID) }
             return "Removed client \(id). Its access tokens stop working."
         case .listGrants:
-            return listing(try OAuthGrantStore(directory: directory).all())
+            let access = try AppAccessStore(directory: directory)
+            let list = listing(try OAuthGrantStore(directory: directory).all(), rules: access.rules(for:))
+            return access.isStarted ? list : list + "\n" + rulesNotApplied
+        case .setAccess(let grantID, let level):
+            guard try OAuthGrantStore(directory: directory).all().contains(where: { $0.grantID == grantID }) else {
+                throw Failure.noSuchGrant(grantID)
+            }
+            let store = try AppAccessStore(directory: directory)
+            var access = store.access(of: grantID) ?? AppAccess(rules: .lookOnly)
+            access.rules.level = level
+            try store.set(access, for: grantID)
+            return "Grant \(grantID): \(MenuBarText.level(level)). " + (store.isStarted
+                ? "It applies to the application's next action."
+                : rulesNotApplied)
         case .revoke(let grantID):
             let revoked = try OAuthGrantStore(directory: directory).revoke(grantID: grantID)
             if let grantID, revoked.isEmpty { throw Failure.noSuchGrant(grantID) }
@@ -190,20 +226,25 @@ enum AuthCommand {
         }
     }
 
-    /// The grants as one line each: id, client, resource, created, last used, ends.
-    static func listing(_ grants: [OAuthGrant]) -> String {
+    static let rulesNotApplied = "No serve that knows these rules has run yet: until one does, every application may do everything."
+
+    /// The grants as one line each: id, client, resource, created, last used, ends, what it may do.
+    static func listing(_ grants: [OAuthGrant], rules: (String) -> CallerRules) -> String {
         guard !grants.isEmpty else { return "No grants." }
         let formatter = ISO8601DateFormatter()
         return grants.map { grant in
             [grant.grantID, grant.clientID, grant.resource, "created " + formatter.string(from: grant.createdAt),
              "used " + formatter.string(from: grant.lastUsedAt),
-             "ends " + formatter.string(from: grant.endsAt)]
+             "ends " + formatter.string(from: grant.endsAt),
+             "may do: " + MenuBarText.level(rules(grant.grantID).level).lowercased()]
                 .joined(separator: "  ")
         }.joined(separator: "\n")
     }
 
+    private static var levelWords: String { accessLevels.map(\.word).joined(separator: " or ") }
+
     private static var missingCommand: CLIArgumentError {
-        .missingArgument("a command: \(approveVerb), list, revoke or client", command: commandName)
+        .missingArgument("a command: \(approveVerb), list, access, revoke or client", command: commandName)
     }
 
     private static func parseClient(_ args: [String]) throws -> Action {

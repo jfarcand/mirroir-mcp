@@ -77,8 +77,14 @@ final class LocalAuthorizationServer: AuthorizationServing, AccessTokenVerifying
             issuer: canonical.canonical, resources: resources,
             clients: try OAuthClientStore(directory: directory, builtIn: builtInClients, now: now, uptime: uptime),
             grants: try OAuthGrantStore(directory: directory, now: now, uptime: uptime),
+            access: try AppAccessStore(directory: directory, starts: true, uptime: uptime),
             approvals: approvals, metadataFetcher: metadataFetcher)
         self.routes = Self.routes(for: resources)
+        context.grants.onRevoke { [access = context.access] grantID in
+            do { try access.remove([grantID]) } catch {
+                DebugLog.persist("oauth", "the rules of a revoked grant could not be removed: \(error)")
+            }
+        }
     }
 
     /// The gate a listener serving `resource` puts in front of it.
@@ -146,6 +152,14 @@ final class LocalAuthorizationServer: AuthorizationServing, AccessTokenVerifying
         guard case .valid(let grant) = context.grants.verify(bearer: bearer, for: resource),
               context.clients.client(id: grant.clientID) != nil else { return .invalid }
         return .valid(grant)
+    }
+
+    /// Asked at each action of a running call too, so a withdrawn grant or a removed client stops it.
+    func rules(for grantID: String) -> CallerRules {
+        let clientID = grantID.hasPrefix(OAuthGrantStore.clientGrantPrefix)
+            ? String(grantID.dropFirst(OAuthGrantStore.clientGrantPrefix.count)) : context.grants.clientID(ofGrant: grantID)
+        guard let clientID, context.clients.client(id: clientID) != nil else { return .removed }
+        return context.access.rules(for: grantID)
     }
 
     func onRevoke(_ hook: @escaping @Sendable (String) -> Void) {

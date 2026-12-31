@@ -960,6 +960,11 @@ jobs:
         timeout-minutes: 10
         run: scripts/unit-tests.sh swift-testing
 
+      # On the macOS release.yml builds it on, from the binary the tests built.
+      - name: The menu bar app's disk image builds and verifies
+        timeout-minutes: 5
+        run: bash scripts/build-dmg.sh .build/debug/mirroir-mcp "$RUNNER_TEMP/mirroir.dmg"
+
   # The install path most people take: a machine with no embacle-ffi. Every
   # other job installs it first, so without this one the source build is never
   # link-checked the way a new user experiences it — which is how issue #38

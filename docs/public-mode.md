@@ -34,7 +34,7 @@ claude.ai connects from Anthropic's cloud, not from your browser or phone, so th
 4. **Approval.** Nothing to set up. While `mirroir-mcp auth approve` waits on the Mac, it lists each application that asks, or asked in the last five minutes, with a code. You type that code on the application's page, in the browser that opened it. The page never shows a code.
 5. **The agent.** `mirroir-mcp install-agent --public-url https://phone.example.com` (add `--viewer` for the viewer), then the `launchctl bootstrap` command it prints. `install-agent` creates `~/.mirroir-mcp/tls/` with mode 0700 and prints these steps for your host. `serve` refuses to start with a certificate that does not load, has expired or does not cover the host.
 6. **Check.** `mirroir-mcp doctor` checks the URL, the approval socket, the certificate (covers the host, trusted, expiry), the DNS records, and a request to the public URL from the Mac. That last one cannot prove that Anthropic can reach you: many routers do not loop a request back to their own address.
-7. **claude.ai.** On the Mac, run `mirroir-mcp auth approve`. Then add a custom connector with the URL `https://phone.example.com/mcp`, path included. claude.ai opens a page that asks for a code: type the code the terminal shows beside that request. Away from the Mac you need a shell on it (SSH). This flow has been tested with unit tests only, not yet with claude.ai, a real browser or a phone.
+7. **claude.ai.** On the Mac, run `mirroir-mcp auth approve`. Then add a custom connector with the URL `https://phone.example.com/mcp`, path included. claude.ai opens a page that asks for a code: type the code the terminal shows beside that request. It may then only look at the screen: `mirroir-mcp auth list` shows its grant id, and `mirroir-mcp auth access <grant-id> everything` lets it tap. Away from the Mac you need a shell on it (SSH). This flow has been tested with unit tests only, not yet with claude.ai, a real browser or a phone.
 
 Public mode can also come from `settings.json` (`servePublicURL`, `servePublicPort`, `serveTLSCertificate`, `serveTLSKey`); a flag wins over its setting.
 
@@ -79,7 +79,8 @@ claude.ai and other MCP clients find the authorization server from the 401 `/mcp
 
 | Command | Effect |
 |---|---|
-| `mirroir-mcp auth list` | The grants: id, client, resource, created, last used, when it ends |
+| `mirroir-mcp auth list` | The grants: id, client, resource, created, last used, when it ends, what it may do |
+| `mirroir-mcp auth access <grant-id> everything` | Let one application do all this Mac allows; `look-only` takes it back. An application you just approved may only look ([what each may do](permissions.md#what-each-connected-app-may-do)). |
 | `mirroir-mcp auth revoke <grant-id>` | Withdraw one grant. Its tokens stop working and its viewer sessions close within a second. |
 | `mirroir-mcp auth revoke --all` | Withdraw every grant. Machine clients keep working until removed. |
 | `mirroir-mcp auth approve` | Wait for an application to ask and list it with a code; type that code on its page to approve it, or `no` here to refuse. |

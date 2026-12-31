@@ -65,5 +65,8 @@ final class DoctorViewerCheckTests: XCTestCase {
             .write(to: URL(fileURLWithPath: plist))
         XCTAssertTrue(DoctorViewerCheck.agentRunsViewer(plistPath: plist))
         XCTAssertFalse(DoctorViewerCheck.agentRunsViewer(plistPath: directory + "/none.plist"))
+        XCTAssertTrue(DoctorViewerCheck.isOn(setting: false, plistPath: plist))
+        XCTAssertTrue(DoctorViewerCheck.isOn(setting: true, plistPath: directory + "/none.plist"))
+        XCTAssertFalse(DoctorViewerCheck.isOn(setting: false, plistPath: directory + "/none.plist"))
     }
 }

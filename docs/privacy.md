@@ -31,7 +31,7 @@ mirroir does not sync or upload any of them. To remove them, delete the files an
 ## Your controls
 
 - Only read-only tools are available until you allow more in `permissions.json`. See [Permissions](permissions.md).
-- `blockedApps` stops `launch_app` from opening the apps you name.
+- `blockedApps` keeps the apps you name closed, and `askApps` asks you on the Mac before one opens.
 - `mirroir pause` stops all input while the session stays connected; `mirroir resume` lets it through again.
 - Quitting iPhone Mirroring, unlocking the iPhone, locking the Mac's screen, or quitting your MCP client stops all input and capture; an app you quit is never reopened for the agent.
 

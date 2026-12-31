@@ -71,6 +71,29 @@ final class ApprovalSocketTests: XCTestCase {
         return true
     }
 
+    // MARK: - The owner asks for the iPhone
+
+    func testTheOwnersConnectIsAnsweredWithWhetherThePhoneIsBackAndTakesNoWait() throws {
+        for connected in [true, false] {
+            let asked = expectation(description: "asked")
+            let started = ApprovalSocketServer(path: path, owner: harness.desk.owner)
+            try started.start(connectPhone: {
+                asked.fulfill()
+                return connected
+            })
+            server = started
+            XCTAssertEqual(try ApprovalSocketClient(path: path).connectPhone(), connected)
+            wait(for: [asked], timeout: 1)
+            XCTAssertTrue(nobodyWaits)
+            started.stop()
+        }
+    }
+
+    func testAServeThatCannotReachThePhoneSaysItIsNotConnected() throws {
+        try start()
+        XCTAssertFalse(try ApprovalSocketClient(path: path).connectPhone())
+    }
+
     // MARK: - Where the socket lives
 
     func testTheSocketFitsTheSystemsLimitInThisDirectory() {
@@ -284,6 +307,19 @@ final class ApprovalSocketTests: XCTestCase {
         try channel.send(.refuseAll)
         XCTAssertEqual(try channel.receive(), .refused(count: 1))
         XCTAssertNil(try channel.receive())
+    }
+
+    func testAChoiceCrossesTheSocketAndItsAnswerIsTheList() throws {
+        try start()
+        let channel = try waitingChannel()
+        let handle = try harness.open()
+        XCTAssertEqual(try channel.receive(), .pending(harness.desk.owner.pending()))
+        let rules = CallerRules(level: .chosen, otherApps: false, apps: [.init("Notes", opens: true)])
+        try channel.send(.choose(code: try harness.code(of: handle), rules: rules))
+        guard case .pending(let listed) = try channel.receive() else { return XCTFail("no list after the choice") }
+        XCTAssertEqual(listed.map(\.rules), [rules])
+        try channel.send(.refuseAll)
+        XCTAssertEqual(try channel.receive(), .refused(count: 1), "the connection still takes answers")
     }
 
     func testAnApprovalJustBeforeNoIsToldAndNoIsNotAnswered() throws {

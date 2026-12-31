@@ -193,9 +193,25 @@ final class TargetRegistry: @unchecked Sendable {
     /// the tool returns when there is none by that name.
     func resolveForTool(_ args: [String: JSONValue]) -> TargetResolution {
         if let ctx = resolve(args["target"]?.asString()) {
+            if let refusal = refusal(ofUsing: ctx) {
+                return .refused(.error(refusal))
+            }
             return .resolved(ctx)
         }
         return .refused(.error("Unknown target '\(args["target"]?.asString() ?? "")'"))
+    }
+
+    /// Why the running call may not act on `target` or see it, or nil.
+    func refusal(ofUsing target: TargetContext) -> String? {
+        target.profile.name == IPhoneMirroringTarget.configTypeName ? nil : Self.otherTargetRefusal(target.name)
+    }
+
+    /// Why the running call may not act on `name`, which is not this Mac's iPhone, or nil. The rules an
+    /// owner gives a connected app are about the iPhone; only one that may do everything goes further.
+    static func otherTargetRefusal(_ name: String) -> String? {
+        guard let rules = CallerScope.rules?(), rules.level != .everything else { return nil }
+        return "The target '\(name)' was refused: the iPhone's owner allowed this app on this Mac's iPhone only. "
+            + AgentInstruction.ownerChangesAccess
     }
 
     /// Resolve a target for a tool that exists only on some targets. A target

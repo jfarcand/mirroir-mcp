@@ -46,6 +46,25 @@ private final class PausingExplorer: Exploring, @unchecked Sendable {
     func generateReport() -> String { "report" }
 }
 
+/// An explorer that would go on for ever, counting its steps.
+private final class EndlessExplorer: Exploring, @unchecked Sendable {
+    let graph: any NavigationGraphing = NavigationGraph()
+    let completed = false
+    private(set) var steps = 0
+
+    func step<S: ExplorationStrategy>(
+        describer: ScreenDescribing, input: InputProviding, strategy: S.Type
+    ) -> ExploreStepResult {
+        steps += 1
+        return .continue(description: "step \(steps)")
+    }
+
+    func markStarted() {}
+    var stats: (nodeCount: Int, edgeCount: Int, actionCount: Int, elapsedSeconds: Int) { (0, 0, steps, 0) }
+    func generateBundle() -> SkillBundle { SkillBundle(appName: "Endless", skills: [], manifest: nil) }
+    func generateReport() -> String { "report" }
+}
+
 final class ExploreEmitResultTests: XCTestCase {
 
     private func resultText(_ result: MCPToolResult) -> String {
@@ -78,6 +97,19 @@ final class ExploreEmitResultTests: XCTestCase {
         let plain = try runPausing(emit: false)
         XCTAssertFalse(plain.isError, resultText(plain))
         XCTAssertFalse(resultText(plain).contains("emit failed"), resultText(plain))
+    }
+
+    func testAnExplorationStopsOnceItsAppIsWithdrawn() throws {
+        let explorer = EndlessExplorer()
+        let appName = "mirroir-withdrawn-\(UUID().uuidString)"
+        defer { GraphPersistence.delete(bundleID: appName) }
+        let ctx = try XCTUnwrap(makeTestRegistry(bridge: StubBridge(), input: StubInput()).resolve())
+        let result = CallerScope.$rules.withValue({ explorer.steps < 3 ? .everything : .removed }) {
+            ExplorationLoopRunner.run(explorer: explorer, strategyChoice: .mobile, ctx: ctx, appName: appName,
+                                      emit: false, outputDir: nil, initialLines: [])
+        }
+        XCTAssertEqual(explorer.steps, 3)
+        XCTAssertTrue(resultText(result).contains("withdrew this app's access"), resultText(result))
     }
 
     /// finish has already advanced the goal queue when its emit fails, so the

@@ -26,6 +26,8 @@ enum InstallChannel: Equatable {
     case source(root: String)
     case npx
     case mcpBundle
+    /// The menu bar app, which updates itself.
+    case app
     case unknown
 
     /// The channel of the binary at `executable` (symlinks already resolved).
@@ -34,6 +36,7 @@ enum InstallChannel: Equatable {
         if executable.contains("/Cellar/mirroir-mcp/") { return .homebrew }
         if executable.contains("/_npx/") || executable.contains("/node_modules/mirroir-mcp/") { return .npx }
         if executable.contains("/Claude Extensions/") { return .mcpBundle }
+        if executable.contains("/\(AppUpdate.appName)/Contents/MacOS/") { return .app }
         if let range = executable.range(of: "/.build/") {
             let root = String(executable[..<range.lowerBound])
             if isGitCheckout(root) { return .source(root: root) }
@@ -49,7 +52,7 @@ enum InstallChannel: Equatable {
         case .source(let root):
             let quoted = Self.shellQuoted(root)
             return "git -C \(quoted) pull --ff-only && cd \(quoted) && ./mirroir.sh"
-        case .npx, .mcpBundle, .unknown: return nil
+        case .npx, .mcpBundle, .app, .unknown: return nil
         }
     }
 
@@ -72,6 +75,8 @@ enum InstallChannel: Equatable {
         case .mcpBundle:
             return "Installed as an MCP bundle. Download the newest mirroir-mcp.mcpb from "
                 + "https://github.com/jfarcand/mirroir-mcp/releases/latest and open it."
+        case .app:
+            return "Installed as the mirroir app. Its menu offers the update when there is one."
         case .unknown:
             return "The install channel could not be told from this binary's path. Reinstall with "
                 + "the method you used first (see https://github.com/jfarcand/mirroir-mcp#install)."
@@ -103,7 +108,8 @@ enum UpdateCommand {
             fputs("Error: \(error.localizedDescription)\n", stderr)
             return CLIDispatch.usageExitCode
         }
-        let executable = URL(fileURLWithPath: Bundle.main.executablePath ?? CommandLine.arguments[0])
+        let path = ExecutablePathIsolation.startedFrom() ?? Bundle.main.executablePath ?? CommandLine.arguments[0]
+        let executable = URL(fileURLWithPath: path)
             .resolvingSymlinksInPath().path
         let channel = InstallChannel.of(executable: executable) { root in
             FileManager.default.fileExists(atPath: (root as NSString).appendingPathComponent(".git"))

@@ -87,6 +87,11 @@ final class ApprovalDesk: @unchecked Sendable {
         /// False when `waiter`'s wait is over or no waiting request shows that code.
         func refuse(code: String, as waiter: WaiterID) -> Bool { desk.refuse(code: code, as: waiter) }
 
+        /// Set what the app of the waiting request that shows `code` may do once approved. False as for `refuse`.
+        func choose(_ rules: CallerRules, code: String, as waiter: WaiterID) -> Bool {
+            desk.choose(rules, code: code, as: waiter)
+        }
+
         /// Run `hook` each time the waiting requests change, and when a page
         /// approves its request. One hook: a new one replaces the last.
         func onChange(_ hook: @escaping @Sendable (Change) -> Void) { desk.setHook(hook) }
@@ -106,7 +111,7 @@ final class ApprovalDesk: @unchecked Sendable {
     private struct Pending {
         let handle: String
         let code: String
-        let request: OAuthAuthorizeEndpoint.Approved
+        var request: OAuthAuthorizeEndpoint.Approved
         /// The SHA-256 of the cookie value of the browser that opened it.
         let browserHash: String
         let address: String
@@ -307,6 +312,17 @@ final class ApprovalDesk: @unchecked Sendable {
             record(pending.remove(at: index), approved: false, at: current)
             effects.changed = true
             effects.lines.append("approval: one waiting request refused")
+            return true
+        }
+    }
+
+    private func choose(_ rules: CallerRules, code: String, as id: WaiterID) -> Bool {
+        transact { _, effects in
+            guard waiter?.id == id,
+                  let shown = ApprovalCode.normalized(code, length: TimingConstants.oauthApprovalCodeLength),
+                  let index = pending.firstIndex(where: { Self.same($0.code, shown) }) else { return false }
+            pending[index].request.rules = rules
+            effects.changed = true
             return true
         }
     }

@@ -88,6 +88,22 @@ final class AskAppsTests: XCTestCase {
         call(server, "launch_app", ["name": .string(app)], control)
     }
 
+    /// Over HTTP only a call `mirroir connect` passed on may cause the question, and its yes is its session's alone.
+    func testAnAppConnectedOnThisMacIsAskedForAndAnotherSessionAsksAgain() {
+        let owner = ScriptedOwner([.session, .refused])
+        let server = server(owner, transport: .http)
+        func from(_ session: String) -> MCPCallControl { MCPCallControl(localClient: LocalClient(name: "Claude", session: session)) }
+        XCTAssertNotNil(launch(server, "Mail"))
+        XCTAssertNotNil(launch(server, "Mail", MCPCallControl(caller: "g1", callerRules: { .everything },
+                                                             localClient: LocalClient(name: "Claude", session: "a"))))
+        XCTAssertEqual(owner.asked.count, 0)
+        XCTAssertNil(launch(server, "Mail", from("a")))
+        XCTAssertNil(launch(server, "Mail", from("a")))
+        XCTAssertEqual(owner.asked.map(\.client), ["Claude"])
+        XCTAssertNotNil(launch(server, "Mail", from("b")))
+        XCTAssertEqual(owner.asked.count, 2)
+    }
+
     func testAllowOnceOpensForThatCallAlone() {
         let input = StubInput()
         let owner = ScriptedOwner([.once, .refused])

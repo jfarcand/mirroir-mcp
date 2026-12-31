@@ -68,6 +68,10 @@ extension InputSimulation {
         if let stateError = ensureConnected(tag: "launchApp") {
             return stateError
         }
+        // A name is typed whole, so a line break in it would press Return on whatever result shows by then.
+        guard !name.unicodeScalars.contains(where: CharacterSet.controlCharacters.union(.newlines).contains) else {
+            return "The app name holds a line break or a control character, so nothing was typed."
+        }
         DebugLog.log("launchApp", "launching '\(name)'")
         switch launchThroughMacSpotlight(name: name) {
         case .launched: return nil
@@ -121,6 +125,8 @@ extension InputSimulation {
         let typeResult = typeText(name)
         guard typeResult.success else {
             DebugLog.log("launchApp", "ERROR: failed to type app name")
+            // The menu item toggles it: left open, the next Return would open its result.
+            _ = menuBridge.triggerMenuAction(menu: "View", item: "Spotlight")
             return typeResult.error ?? "Failed to type app name"
         }
         usleep(EnvConfig.searchResultsPopulateUs)

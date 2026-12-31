@@ -15,6 +15,7 @@ const brewCmd = "brew tap jfarcand/tap && brew install mirroir-mcp";
 const npxCmd = "npx -y mirroir-mcp install";
 const curlCmd = '/bin/bash -c "$(curl -fsSL https://mirroir.dev/get-mirroir.sh)"';
 const pluginCmd = "claude plugin marketplace add jfarcand/mirroir-mcp && claude plugin install mirroir@mirroir";
+const dmgUrl = "https://github.com/jfarcand/mirroir-mcp/releases/latest/download/mirroir.dmg";
 const hermesCmd = "hermes plugins install jfarcand/mirroir-mcp/plugins/hermes --enable";
 const skillExpo = `---
 version: 1
@@ -129,6 +130,7 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
       <li><a href="#install">Install</a></li>
       <li><a href="#tools">Tools</a></li>
       <li><a href="#serve">Remote agents</a></li>
+      <li><a href="#relay">Relay</a></li>
       <li><a href="#viewer">Viewer</a></li>
       <li><a href="#skills">Skills</a></li>
       <li><a href="#testing">Testing</a></li>
@@ -183,6 +185,9 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
     </div>
     <p class="alt-install">
       or, for Claude Desktop, download <a href="https://github.com/jfarcand/mirroir-mcp/releases/latest/download/mirroir-mcp.mcpb" download><code>mirroir-mcp.mcpb</code></a> from the <a href="https://github.com/jfarcand/mirroir-mcp/releases/latest" rel="noopener noreferrer">latest release</a> (v0.43.0 and later) and double-click it.
+    </p>
+    <p class="alt-install">
+      To set mirroir up without the Terminal, use <a href={`${import.meta.env.BASE_URL}#app`}>the mirroir app for your Mac</a>.
     </p>
   </section>
 
@@ -279,9 +284,41 @@ const actionSnippet = `- uses: jfarcand/mirroir-mcp/actions/setup-mirroir-run@ma
     <pre class="snippet"><code>{installAgentSnippet}</code></pre>
     <p>From the other machine, forward the port and point the client at the forward:</p>
     <pre class="snippet"><code>{forwardSnippet}</code></pre>
-    <p>Or use the <a href={`${import.meta.env.BASE_URL}relay/`}>mirroir relay</a>: your Mac dials out, so there is no port to forward.</p>
+    <p>Or use the <a href="#relay">mirroir relay</a>: your Mac connects out, so there is no port to forward.</p>
     <p>
       Whoever holds the token controls the phone, within what <code>permissions.json</code> allows. Read <a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/security.md" rel="noopener noreferrer">Security</a> first; options, grants and removal are in <a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/cli.md#serve" rel="noopener noreferrer"><code>docs/cli.md</code></a>.
+    </p>
+  </section>
+
+  <!-- Relay: an assistant from anywhere -->
+  <section id="relay">
+    <h2>Let an AI assistant use your iPhone, from anywhere</h2>
+    <p>
+      <a href={`${import.meta.env.BASE_URL}relay/`}>mirroir relay</a> is a service we run. It links your AI assistant to your iPhone, through your Mac. Your Mac gets its own address, and no assistant gets in until you approve it. By invitation, free to start: sign in at <a href="https://relay.mirroir.dev/" rel="noopener noreferrer">relay.mirroir.dev</a> to join the waitlist. It opens in January 2027.
+    </p>
+
+    <h3 class="compare-title">Set up with the Mac app</h3>
+    <ol class="relay-steps">
+      <li><strong>Install.</strong> <a href={dmgUrl} download>Download mirroir</a> (Apple silicon, macOS 15 or later), drag it to Applications and open it. macOS blocks the first open: in System Settings, under Privacy &amp; Security, click Open Anyway.</li>
+      <li><strong>Pair.</strong> Turn the relay on. Your Mac shows a code and a fingerprint: sign in on relay.mirroir.dev, type the code, and check that the page shows the same fingerprint. Then confirm the account on your Mac.</li>
+      <li><strong>Finish.</strong> Agree to the terms of Let's Encrypt, which issues your Mac's certificate, and turn on the two macOS permissions for "mirroir serve".</li>
+      <li><strong>Connect.</strong> Copy your Mac's address into Claude, ChatGPT or any assistant that speaks MCP. In claude.ai, add it as a custom connector.</li>
+    </ol>
+
+    <h3 class="compare-title">Or from the Terminal</h3>
+    <p>This also works on Intel Macs with a T2 chip, installed with Homebrew. The first run walks you through the same steps; after that, the same command shows the iPhone, the relay, the certificate, and who asks for access or has it.</p>
+    <pre class="snippet"><code>mirroir-mcp relay          # installed with npx: npx -y mirroir-mcp relay
+mirroir-mcp relay status   # the address, the connection and the certificate
+mirroir-mcp doctor         # checks the setup and says what to fix</code></pre>
+
+    <h3 class="compare-title">Approve an assistant, or remove it</h3>
+    <p>
+      When an assistant asks for access, your Mac shows a code. Type it on the page the assistant opened, and never give it to anyone. A new assistant may only look at first: in the mirroir app, or with <a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/permissions.md#what-each-connected-app-may-do" rel="noopener noreferrer"><code>mirroir-mcp auth</code></a>, you choose what else it may do, and you can remove it at any time. <code>permissions.json</code> sets the most any of them can do.
+    </p>
+
+    <h3 class="compare-title">What the relay can see</h3>
+    <p>
+      It cannot read your iPhone's screen, your taps, what you type or what your assistant asks for: that stays encrypted until it reaches your Mac. It sees who connects, from where, when, and how much data passes. <a href={`${import.meta.env.BASE_URL}relay/#trust`}>The full list, and the one limit</a>. Every option, in detail: <a href="https://github.com/jfarcand/mirroir-mcp/blob/main/docs/relay.md" rel="noopener noreferrer"><code>docs/relay.md</code></a>.
     </p>
   </section>
 

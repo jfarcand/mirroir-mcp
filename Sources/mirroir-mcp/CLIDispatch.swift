@@ -91,6 +91,11 @@ enum CLIDispatch {
             validate: SkillCommand.validate,
             run: SkillCommand.run(arguments:)),
         CLISubcommand(
+            name: ConnectCommand.commandName, summary: "Serve an app on this Mac through mirroir's background agent",
+            usage: { ConnectCommand.usage },
+            validate: ConnectCommand.validate,
+            run: ConnectCommand.run(arguments:)),
+        CLISubcommand(
             name: PauseCommand.pauseName, summary: "Stop all input to the iPhone until resume",
             usage: { PauseCommand.pauseUsage },
             validate: { _ = try PauseCommand.parsePause($0) },

@@ -231,9 +231,18 @@ enum SpotlightDetector {
     static func homeSearchPill(in elements: [TapPoint], windowHeight: Double) -> TapPoint? {
         let band = windowHeight * homeSearchPillBandStart ... windowHeight * homeSearchPillBandEnd
         return elements.first { el in
-            guard band.contains(el.tapY), let field = searchFieldText(el.text) else { return false }
-            return homeSearchPillLabels.contains(SystemPhrases.fold(field))
+            band.contains(el.tapY) && beforeSearchLabel(el.text).map { !$0.isEmpty } == true
         }
+    }
+
+    /// What `text` holds before the search pill's label, or nil when it is not that label: nothing, or
+    /// the magnifier, which OCR reads as one letter with or without a mark or a space after it
+    /// ("Q Rechercher", and "Q, Rechercher" on an iPhone 16 with a video over its icons, 2026-12-29).
+    static func beforeSearchLabel(_ text: String) -> String? {
+        let folded = SystemPhrases.fold(text.trimmingCharacters(in: .whitespaces))
+        return homeSearchPillLabels.lazy.filter { folded.hasSuffix($0) }
+            .map { String(folded.dropLast($0.count)) }
+            .first { $0.filter { $0.isLetter || $0.isNumber }.count <= 1 }
     }
 
     /// Whether Spotlight is still showing after a launch attempt for `query`:

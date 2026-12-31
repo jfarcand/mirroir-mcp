@@ -26,7 +26,7 @@ extension RelayConsole {
     /// This Mac's checks otherwise. Called with `lock` held.
     func begin() {
         refreshEnrolment()
-        if hostname != nil, dependencies.agentInstalled() {
+        if hostname != nil, !pairsAgain, dependencies.agentInstalled() {
             enterPanel()
         } else {
             enterChecks()
@@ -42,7 +42,7 @@ extension RelayConsole {
             guard autoAdvance, !macChecks.contains(where: { $0.status == .fail }),
                   now - checksShownAt >= dependencies.stepDwell else { return }
             autoAdvance = false
-            if hostname == nil { startPairing() } else { startTerms() }
+            if hostname == nil || pairsAgain { startPairing() } else { startTerms() }
         case .start:
             // The agent's grants hold the step too: a missing one is fixed here, with o and r.
             let rows = statusRows()
@@ -131,12 +131,14 @@ extension RelayConsole {
         phase = .pairing
         pair = nil
         message = nil
+        let newKey = pairsAgain
         background("pairing") { [self] in
             do {
-                try dependencies.pair({ [self] event in lock.withLock { show(event) } },
+                try dependencies.pair(newKey, { [self] event in lock.withLock { show(event) } },
                                       { [self] question in confirm(question) })
                 lock.withLock {
                     guard !stopped else { return }
+                    pairsAgain = false
                     refreshEnrolment()
                     startTerms()
                 }

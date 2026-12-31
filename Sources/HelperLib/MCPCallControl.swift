@@ -18,6 +18,19 @@
 
 import Foundation
 
+/// The session of an app on this Mac whose calls came through `mirroir connect`.
+public struct LocalClient: Equatable, Sendable {
+    /// What the app calls itself, unchecked; nil when it gave no name.
+    public let name: String?
+    /// Made by the `connect` process, and gone with it.
+    public let session: String
+
+    public init(name: String?, session: String) {
+        self.name = name
+        self.session = session
+    }
+}
+
 /// The control a running tool call shares with the transport that received it.
 ///
 /// The transport cancels it (a `notifications/cancelled` on stdio, a closed
@@ -40,6 +53,15 @@ public final class MCPCallControl: @unchecked Sendable {
     /// caller is the one owner (stdio, the static serve token).
     public let caller: String?
 
+    /// Which app of this Mac the owner's call came from, when `mirroir connect` passed it on.
+    public let localClient: LocalClient?
+
+    /// What the caller may do now; nil for the one owner. A caller that came with no rules may
+    /// only look.
+    public let callerRules: (@Sendable () -> CallerRules)?
+
+    private static let lookOnly: @Sendable () -> CallerRules = { CallerRules.lookOnly }
+
     private let lock = NSLock()
     private let progressToken: JSONValue?
     private let emit: Emit?
@@ -54,8 +76,17 @@ public final class MCPCallControl: @unchecked Sendable {
     ///     this transport cannot carry one.
     ///   - caller: The verified credential that tells this caller from
     ///     others, or nil for the one owner.
-    public init(progressToken: JSONValue? = nil, emit: Emit? = nil, caller: String? = nil) {
+    ///   - callerRules: Reads what that caller may do.
+    ///   - localClient: The app of this Mac behind the owner's call, when known.
+    public init(progressToken: JSONValue? = nil, emit: Emit? = nil, caller: String? = nil,
+                callerRules: (@Sendable () -> CallerRules)? = nil, localClient: LocalClient? = nil) {
         self.caller = caller
+        self.localClient = localClient
+        if callerRules == nil, caller != nil {
+            self.callerRules = Self.lookOnly
+        } else {
+            self.callerRules = callerRules
+        }
         self.progressToken = progressToken
         self.emit = emit
     }

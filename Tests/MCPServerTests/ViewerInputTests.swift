@@ -117,6 +117,37 @@ final class ViewerInputTests: XCTestCase {
         XCTAssertEqual(held.values, [true, false])
     }
 
+    func testEachClientsInputRunsUnderItsOwnRulesAndNeverJoinsAnothers() {
+        let caller = RecordingToolCaller()
+        let bridge = ViewerInputBridge(caller: caller, pasteboard: MemoryPasteboard())
+        let limited = ViewerSessionAuthority(grantID: "g1", bearer: "t1", rules: { .chosen })
+        bridge.enqueue([.type("a")], frameWindowSize: nil, authority: limited)
+        bridge.enqueue([.type("b")], frameWindowSize: nil)
+        bridge.enqueue([.touchBegin(.zero), .touchEnd], frameWindowSize: nil, authority: limited)
+        bridge.waitUntilIdle()
+        XCTAssertEqual(caller.rules, [.chosen, nil, .chosen, nil], "lifting a finger is never refused")
+        var queue = ViewerInputQueue()
+        queue.append(.type("a"), frameWindowSize: nil, authority: limited)
+        queue.append(.type("b"), frameWindowSize: nil)
+        XCTAssertEqual(queue.items.count, 2)
+    }
+
+    func testOneViewerNeitherMovesNorEndsAnothersTouch() {
+        let caller = RecordingToolCaller()
+        let bridge = ViewerInputBridge(caller: caller, pasteboard: MemoryPasteboard())
+        let held = LockedFlags()
+        bridge.observe(touchHeld: { held.append($0) }, result: { _ in })
+        let other = ViewerSessionAuthority(grantID: "g1", bearer: "t1", rules: { .lookOnly })
+        let size = CGSize(width: 100, height: 100)
+        bridge.enqueue([.touchBegin(.zero)], frameWindowSize: size)
+        bridge.enqueue([.touchBegin(.zero), .touchMove(CGPoint(x: 0, y: 40), durationMs: 10), .touchEnd, .touchCancel],
+                       frameWindowSize: size, authority: other)
+        bridge.enqueue([.touchEnd], frameWindowSize: size)
+        bridge.waitUntilIdle()
+        XCTAssertEqual(caller.calls.map { $0.arguments["action"] }, [.string("begin"), .string("end")])
+        XCTAssertEqual(held.values, [true, false])
+    }
+
     func testMovesAfterARefusedBeginAreNotSent() {
         let caller = RecordingToolCaller()
         caller.refusals["touch"] = "touch is not allowed"

@@ -17,6 +17,7 @@
 // ABOUTME: The token rides in Sec-WebSocket-Protocol as mirroir.token.<token>, is judged by the gate, and is never echoed.
 
 import Foundation
+import HelperLib
 
 /// What the viewer's HTTP listener accepts, fixed when it starts.
 struct ViewerEndpointConfig: Sendable {
@@ -38,6 +39,13 @@ struct ViewerSessionAuthority: Equatable, Sendable, CustomStringConvertible {
     let grantID: String
     /// The access token as presented, asked of the gate again while the session lasts.
     let bearer: String
+
+    /// What the owner lets that grant's app do now.
+    var rules: @Sendable () -> CallerRules = { .lookOnly }
+
+    static func == (left: Self, right: Self) -> Bool {
+        left.grantID == right.grantID && left.bearer == right.bearer
+    }
 
     var description: String { "ViewerSessionAuthority(grantID: \(grantID))" }
 }
@@ -125,7 +133,10 @@ enum ViewerUpgradeCheck {
         case .admitted(let grant):
             if grant != nil { report.authenticated() }
             var authority: ViewerSessionAuthority?
-            if let grant, let token { authority = ViewerSessionAuthority(grantID: grant.grantID, bearer: token) }
+            if let grant, let token { 
+                authority = ViewerSessionAuthority(grantID: grant.grantID, bearer: token,
+                                                   rules: { gate.rules(for: grant.grantID) })
+            }
             return .upgrade(acceptKey: WebSocketFraming.acceptKey(for: key), authority: authority)
         }
     }

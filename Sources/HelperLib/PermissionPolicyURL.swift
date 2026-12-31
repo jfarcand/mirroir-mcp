@@ -44,9 +44,10 @@ extension PermissionPolicy {
     /// search.
     public func checkURLOpen(_ url: String) -> PermissionDecision {
         guard restrictsApps else { return .allowed }
+        if let refusal = callerDenial(url: url) { return refusal }
         guard let scheme = Self.scheme(of: url), !Self.webSchemes.contains(scheme) else { return .allowed }
         return .denied(reason:
-            "'\(url)' is a link that opens an app, not a web page. While blockedApps, askApps or driving mode is set, "
+            "'\(url)' is a link that opens an app, not a web page. While some apps are kept closed, "
             + "open_url opens only http and https URLs: the app a link opens cannot be checked against those "
             + "lists. Open the app with launch_app instead. " + AgentInstruction.userDecides)
     }

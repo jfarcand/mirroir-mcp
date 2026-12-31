@@ -186,6 +186,8 @@ struct ViewerInputQueue {
     struct Item: Equatable, Sendable {
         var action: ViewerInputAction
         var frameWindowSize: CGSize?
+        /// The access token of the client that sent it; nil for the owner's own viewer.
+        var authority: ViewerSessionAuthority?
     }
 
     /// Longest coalesced touch move, in milliseconds.
@@ -198,12 +200,15 @@ struct ViewerInputQueue {
 
     var isEmpty: Bool { items.isEmpty }
 
-    /// Queue `action`, merged into the last queued item when they coalesce.
-    mutating func append(_ action: ViewerInputAction, frameWindowSize: CGSize?) {
-        if let last = items.last, let merged = merge(last.action, action) {
-            items[items.count - 1] = Item(action: merged, frameWindowSize: frameWindowSize ?? last.frameWindowSize)
+    /// Queue `action`, merged into the last queued item when they coalesce and
+    /// come from the same client.
+    mutating func append(_ action: ViewerInputAction, frameWindowSize: CGSize?,
+                         authority: ViewerSessionAuthority? = nil) {
+        if let last = items.last, last.authority == authority, let merged = merge(last.action, action) {
+            items[items.count - 1] = Item(action: merged, frameWindowSize: frameWindowSize ?? last.frameWindowSize,
+                                          authority: authority)
         } else {
-            items.append(Item(action: action, frameWindowSize: frameWindowSize))
+            items.append(Item(action: action, frameWindowSize: frameWindowSize, authority: authority))
         }
     }
 

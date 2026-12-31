@@ -45,22 +45,44 @@ enum BlockedAppTapGuard {
     /// past the pill's own lower half (XR: pill at 784, Dock icons from 812).
     static let dockGapBelowPill = 20.0
 
+    /// The width of the window the distances of an icon are given for (an iPhone XR's, at full size).
+    static let measuredWidth = 430.0
+
+    /// The least distance between the names of two rows of icons, in points (105 on that window). A text
+    /// nearer to the name below it is drawn on that name's icon.
+    static let rowGap = 84.0
+
+    /// The size of the icons in a window `width` points wide, over the measured one: iPhone Mirroring's
+    /// window can be half the size, and its icons then sit closer than one icon's full-size reach.
+    static func iconScale(windowWidth width: Double) -> Double { width / measuredWidth }
+
+    /// The texts of `elements` that name an icon, without those drawn on one ("GARMIN" above "Connect").
+    static func iconNames(in elements: [TapPoint], scale: Double) -> [TapPoint] {
+        elements.sorted { $0.tapY > $1.tapY }.reduce(into: []) { names, text in
+            let isArtwork = names.contains {
+                abs($0.tapX - text.tapX) <= iconHalfWidth * scale && $0.tapY - text.tapY < rowGap * scale
+                    && $0.tapY > text.tapY
+            }
+            if !isArtwork { names.append(text) }
+        }
+    }
 
     /// The refusal for a tap at `point` on the screen `elements` show, or nil
     /// when it lands on no labelled icon of a blocked app. Only the Home
     /// Screen and Spotlight show app icons with their names.
     static func refusal(
-        at point: CGPoint, elements: [TapPoint], windowHeight: Double, policy: PermissionPolicy
+        at point: CGPoint, elements: [TapPoint], windowHeight: Double, iconScale: Double = 1,
+        policy: PermissionPolicy
     ) -> String? {
         let home = SpotlightDetector.isHomeScreenVisible(elements: elements, windowHeight: windowHeight)
         guard home || SpotlightDetector.isSpotlightVisible(elements: elements) else { return nil }
         if home, policy.driving != nil, let pill = SpotlightDetector.homeSearchPill(in: elements, windowHeight: windowHeight),
-           Double(point.y) > pill.tapY + dockGapBelowPill {
+           Double(point.y) > pill.tapY + dockGapBelowPill * iconScale {
             return "The tap at (\(Int(point.x)), \(Int(point.y))) lands in the Dock, whose icons carry no "
                 + "name, so the app it opens cannot be checked against driving mode's allowed apps. "
                 + "Open a listed app with launch_app. No input was sent."
         }
-        for label in elements where label.text != CoreMLElementDetector.iconLabel && isOnIcon(point, of: label) {
+        for label in elements where label.text != CoreMLElementDetector.iconLabel && isOnIcon(point, of: label, scale: iconScale) {
             if case .denied(let reason) = policy.checkAppLaunch(label.text.trimmingCharacters(in: .whitespaces)) {
                 return "The tap at (\(Int(point.x)), \(Int(point.y))) lands on the '\(label.text)' icon. \(reason)"
             }
@@ -92,7 +114,7 @@ enum BlockedAppTapGuard {
         policy: PermissionPolicy
     ) -> String? {
         let skipped = SkippedElementGuard.patterns(policy)
-        guard policy.restrictsApps || !skipped.isEmpty, let window = bridge.getWindowInfo()?.size else { return nil }
+        guard policy.ownerRestrictsApps || !skipped.isEmpty, let window = bridge.getWindowInfo()?.size else { return nil }
         guard let screen = describer.describe() else { return unreadableRefusal(reason: "no frame was captured") }
         if let reason = screen.unfitForSafetyCheck { return unreadableRefusal(reason: reason) }
         let point: CGPoint
@@ -107,7 +129,8 @@ enum BlockedAppTapGuard {
                 return nil
             }
         }
-        return refusal(at: point, elements: screen.elements, windowHeight: Double(window.height), policy: policy)
+        return refusal(at: point, elements: screen.elements, windowHeight: Double(window.height),
+                       iconScale: iconScale(windowWidth: Double(window.width)), policy: policy)
             ?? SkippedElementGuard.refusal(
                 at: point, elements: screen.elements, windowSize: window, patterns: skipped)
     }
@@ -144,8 +167,15 @@ enum BlockedAppTapGuard {
         in elements: [TapPoint], windowHeight: Double, policy: PermissionPolicy
     ) -> (app: String, reason: String)? {
         guard policy.restrictsApps else { return nil }
-        for name in returnCandidates(in: elements, windowHeight: windowHeight) {
+        let candidates = returnCandidates(in: elements, windowHeight: windowHeight)
+        for name in candidates {
             if case .denied(let reason) = policy.checkAppLaunch(name) { return (name, reason) }
+        }
+        // The field repeats what was typed ("App Stor — Open"): only the tile names the app that opens.
+        if policy.callerRules?.limitsApps == true,
+           SpotlightAppTile.topHit(in: elements) ?? SpotlightAppTile.firstTile(in: elements) == nil {
+            return (candidates.first ?? "an app", "Its name could not be read under its icon, and the iPhone's owner keeps "
+                + "some apps closed to this app. Use the name shown under the app's icon.")
         }
         return nil
     }
@@ -176,7 +206,7 @@ enum BlockedAppTapGuard {
         pressesReturn: Bool, bridge: any WindowBridging, describer: any ScreenDescribing,
         policy: PermissionPolicy
     ) -> String? {
-        guard pressesReturn, policy.restrictsApps,
+        guard pressesReturn, policy.ownerRestrictsApps,
               let height = bridge.getWindowInfo()?.size.height,
               let screen = describer.describe(), screen.ocrFailure == nil,
               let refused = refusedTopHit(in: screen.elements, windowHeight: Double(height), policy: policy)
@@ -184,9 +214,10 @@ enum BlockedAppTapGuard {
         return "Return would open Spotlight's top result, '\(refused.app)'. \(refused.reason) No input was sent."
     }
 
-    /// Whether `point` is inside the icon above `label`, or on the label.
-    static func isOnIcon(_ point: CGPoint, of label: TapPoint) -> Bool {
-        abs(Double(point.x) - label.tapX) <= iconHalfWidth
-            && (label.tapY - iconReach ... label.tapY + labelSlack).contains(Double(point.y))
+    /// Whether `point` is inside the icon above `label`, or on the label, with icons `scale` times their
+    /// measured size.
+    static func isOnIcon(_ point: CGPoint, of label: TapPoint, scale: Double) -> Bool {
+        abs(Double(point.x) - label.tapX) <= iconHalfWidth * scale
+            && (label.tapY - iconReach * scale ... label.tapY + labelSlack * scale).contains(Double(point.y))
     }
 }

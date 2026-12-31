@@ -153,14 +153,6 @@ final class MCPServer: Sendable {
 
     /// Serve one request. `call` carries a tool call's cancellation and
     /// progress from the transport that received it.
-    /// Whether a call to `tool` would pass the policy and the owner's pause,
-    /// for text that reaches the phone without a tool call (the viewer's
-    /// clipboard). Driving mode is not asked: it reads the phone's screen
-    /// before input, and a pasteboard write sends the phone no input.
-    func permits(_ tool: String) -> Bool {
-        policy.checkTool(tool) == .allowed && InputHold.refusal(tools: [tool]) == nil
-    }
-
     func handleRequest(_ request: JSONRPCRequest, call: MCPCallControl = MCPCallControl()) -> JSONRPCResponse? {
         // Notifications have no id — the spec says receivers MUST NOT respond
         if request.id == nil {
@@ -211,8 +203,10 @@ final class MCPServer: Sendable {
         case "tools/call":
             let started = DispatchTime.now()
             let response = ToolCaller.$current.withValue(ToolCaller.of(call)) {
-                AppApprovals.$scope.withValue(approvalScope(for: call)) {
-                    handleToolsCall(request, modern: isModern, call: call)
+                CallerScope.$rules.withValue(call.callerRules) {
+                    AppApprovals.$scope.withValue(approvalScope(for: call)) {
+                        handleToolsCall(request, modern: isModern, call: call)
+                    }
                 }
             }
             if EnvConfig.activityLog, let tool = request.params?.getToolName() {
@@ -445,7 +439,8 @@ final class MCPServer: Sendable {
         // the tool, and the apps, URLs and steps its arguments name.
         // That server reads its own screen for its own driving check.
         if let route = remoteRoute.withLock({ $0 }), let remote = route(toolName, arguments) {
-            if let denial = ForwardedCallCheck.denial(tool: toolName, arguments: arguments, policy: policy) {
+            if let denial = TargetRegistry.otherTargetRefusal(remote.name)
+                ?? ForwardedCallCheck.denial(tool: toolName, arguments: arguments, policy: policy) {
                 DebugLog.log("permission", "\(toolName) not forwarded to \(remote.name): refused here")
                 return refusedCall(request, denial, modern: modern)
             }

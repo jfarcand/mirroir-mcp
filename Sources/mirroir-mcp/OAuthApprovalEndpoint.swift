@@ -110,10 +110,15 @@ enum OAuthApprovalEndpoint {
         }
         if let page = MetadataDocumentClients.confirm(approved, context: context) { return page }
         if approved.client.isPending { recordApproval(of: approved.client, context: context) }
+        let grantID = OAuthGrantStore.newGrantID()
+        do { try context.access.set(AppAccess(rules: approved.rules), for: grantID) } catch {
+            // A grant with no entry may only look.
+            DebugLog.persist("oauth", "the owner's choice for \(approved.client.clientID) could not be saved: \(error)")
+        }
         let code = context.grants.issueCode(
             clientID: approved.client.clientID, redirectURI: approved.redirectURI,
             codeChallenge: approved.codeChallenge, scope: approved.scope,
-            resource: approved.resource.identifier)
+            resource: approved.resource.identifier, grantID: grantID)
         var parameters = [("code", code)]
         if let state = approved.state { parameters.append(("state", state)) }
         parameters.append(("iss", context.issuer))

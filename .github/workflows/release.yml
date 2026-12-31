@@ -146,6 +146,18 @@ jobs:
         timeout-minutes: 5
         run: scripts/unit-tests.sh swift-testing
 
+      # Before the tag is pushed: hdiutil can fail on a hosted runner, and a
+      # failure here leaves nothing behind.
+      - name: Build the menu bar app's disk image
+        run: bash scripts/build-dmg.sh .build/release/mirroir-mcp mirroir.dmg
+
+      # The app installs only an update signed by this key. The script refuses a
+      # key other than the one built into the app.
+      - name: Sign the disk image for the app's own update
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+        run: swift scripts/update-key.swift sign mirroir.dmg
+
       # The bump commit carries the plugin's npx pin (mirroir-mcp@<version>), and
       # a plugin installed from main resolves that pin on npm. So the commit is
       # pushed as the release tag only; push-version-to-main puts it on main once
@@ -180,7 +192,7 @@ jobs:
           tar czf "$GITHUB_WORKSPACE/mirroir-mcp-darwin-arm64.tar.gz" mirroir-mcp
           cd "$GITHUB_WORKSPACE"
           mcpb/build-mcpb.sh .build/release/mirroir-mcp mirroir-mcp.mcpb
-          shasum -a 256 mirroir-mcp-darwin-arm64.tar.gz mirroir-mcp.mcpb > SHA256SUMS
+          shasum -a 256 mirroir-mcp-darwin-arm64.tar.gz mirroir-mcp.mcpb mirroir.dmg > SHA256SUMS
 
       - name: Generate release notes
         env:
@@ -251,6 +263,8 @@ jobs:
           gh release create "v$VERSION" \
             mirroir-mcp-darwin-arm64.tar.gz \
             mirroir-mcp.mcpb \
+            mirroir.dmg \
+            mirroir.dmg.sig \
             SHA256SUMS \
             --title "v$VERSION" \
             --notes-file release-notes.md

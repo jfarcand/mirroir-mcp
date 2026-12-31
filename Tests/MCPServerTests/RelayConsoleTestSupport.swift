@@ -191,6 +191,8 @@ final class ConsoleHarness: @unchecked Sendable {
     var gatePairing = false
     let pairGate = DispatchSemaphore(value: 0)
     private(set) var answers: [Bool?] = []
+    /// Whether each pairing asked for a new device key.
+    private(set) var newKeys: [Bool] = []
     private(set) var installs: [String] = []
     private(set) var opened: [String] = []
     private(set) var copied: [String] = []
@@ -222,7 +224,8 @@ final class ConsoleHarness: @unchecked Sendable {
             },
             enrolment: { [self] in read(\.enrolment) },
             agentInstalled: { [self] in read(\.agentInstalled) },
-            pair: { [self] progress, confirm in
+            pair: { [self] newKey, progress, confirm in
+                lock.withLock { newKeys.append(newKey) }
                 progress(.codeShown(host: "relay.mirroir.dev", uri: Self.pairURI, code: Self.pairCode,
                                     lifetime: 600, fingerprint: Self.fingerprint))
                 progress(.pollUnreachable(wait: 20))

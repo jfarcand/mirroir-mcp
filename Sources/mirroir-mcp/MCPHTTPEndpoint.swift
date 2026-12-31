@@ -85,7 +85,7 @@ enum MCPHTTPEndpoint {
     /// token): one verdict of the gate gives both, so a call never runs as a
     /// caller other than the one just admitted.
     private static func admission(_ request: HTTPRequest, config: Config,
-                                  report: HTTPAuthenticationReport) -> Result<String?, Refusal> {
+                                  report: HTTPAuthenticationReport) -> Result<Caller?, Refusal> {
         guard request.path == path else {
             return .failure(Refusal(response: .text(404, "The MCP endpoint is \(path).")))
         }
@@ -99,14 +99,16 @@ enum MCPHTTPEndpoint {
         }
         let bearer = request.headers["authorization"]
             .flatMap { $0.hasPrefix(bearerPrefix) ? String($0.dropFirst(bearerPrefix.count)) : nil }
-        let caller: String?
+        let caller: Caller?
         switch config.gate.admit(bearer: bearer) {
         case .refused(let challenge):
             return .failure(Refusal(response: .text(
                 401, "Send the header Authorization: Bearer <token>.", headers: ["WWW-Authenticate": challenge])))
         case .admitted(let grant):
             if grant != nil { report.authenticated() }
-            caller = grant?.grantID
+            caller = grant.map { grant in
+                Caller(grantID: grant.grantID, rules: { [gate = config.gate] in gate.rules(for: grant.grantID) })
+            }
         }
         let contentType = request.headers["content-type"]?
             .split(separator: ";").first?.trimmingCharacters(in: .whitespaces).lowercased()
@@ -138,14 +140,20 @@ enum MCPHTTPEndpoint {
         }
     }
 
+    /// The connected app a request's access token belongs to, and what its owner lets it do.
+    struct Caller: Sendable {
+        let grantID: String
+        let rules: @Sendable () -> CallerRules
+    }
+
     /// A request that passed every check, and whether it speaks the stateless revision.
     struct CheckedRequest {
         let http: HTTPRequest
         let rpc: JSONRPCRequest
         let modern: Bool
-        /// The OAuth grant the request's access token belongs to; nil for the
+        /// The app the request's access token belongs to; nil for the
         /// static serve token, whose holders are one owner.
-        let caller: String?
+        let caller: Caller?
     }
 
     /// The HTTP answer that ends a request before it is dispatched.
@@ -167,7 +175,9 @@ enum MCPHTTPEndpoint {
                 streams.set()
                 channel.sendEvent(notification(method: ProgressNotification.method, params: params))
             },
-            caller: checked.caller)
+            caller: checked.caller?.grantID, callerRules: checked.caller?.rules,
+            // Only with the static serve token, which the loopback listener alone accepts.
+            localClient: checked.caller == nil ? LocalClientHeaders.client(in: checked.http.headers) : nil)
         channel.onAbandon { call.cancel(reason: "the client closed the connection") }
 
         let response = dispatch(rpc, call)
@@ -204,7 +214,7 @@ enum MCPHTTPEndpoint {
     /// Every check a request passes before it is dispatched, in order.
     static func check(_ request: HTTPRequest, config: Config) -> Result<CheckedRequest, Refusal> {
         // The listener's head check reported the token already.
-        let caller: String?
+        let caller: Caller?
         switch admission(request, config: config, report: .ignored) {
         case .failure(let refusal): return .failure(refusal)
         case .success(let admitted): caller = admitted

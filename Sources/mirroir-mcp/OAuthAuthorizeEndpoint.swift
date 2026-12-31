@@ -27,6 +27,8 @@ struct OAuthServerContext: Sendable {
     let resources: [ProtectedResource]
     let clients: OAuthClientStore
     let grants: OAuthGrantStore
+    /// What the owner lets each grant do.
+    let access: AppAccessStore
     /// Where a checked request waits for the owner. This side never reads a
     /// code: it approves a request only with the code its browser sends back.
     let approvals: ApprovalDesk.BrowserSide
@@ -69,6 +71,8 @@ enum OAuthAuthorizeEndpoint {
         let scope: Set<String>
         let resource: ProtectedResource
         let codeChallenge: String
+        /// What the owner will let the app do, chosen on the Mac while the request waits.
+        var rules = CallerRules.lookOnly
 
         /// The host the browser goes back to, which the owner must recognise.
         var redirectHost: String { RedirectURIRules.host(of: redirectURI) ?? redirectURI }

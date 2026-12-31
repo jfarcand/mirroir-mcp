@@ -275,4 +275,15 @@ final class SpotlightDetectorTests: XCTestCase {
         XCTAssertFalse(SpotlightDetector.holdsQuery(elements: screen))
         XCTAssertTrue(SpotlightDetector.isSpotlightVisible(elements: screen))
     }
+
+    func testTheSearchPillIsKnownHoweverItsMagnifierReads() {
+        for text in ["Q Rechercher", "Q, Rechercher", "Q. Search", "🔍 Search", "O Suchen", "QBuscar"] {
+            XCTAssertNotNil(SpotlightDetector.homeSearchPill(
+                in: [TapPoint(text: text, tapX: 106, tapY: 386, confidence: 0.9)], windowHeight: 471), text)
+        }
+        for text in ["Research", "Job Search", "Rechercher", "Q Notes"] {
+            XCTAssertNil(SpotlightDetector.homeSearchPill(
+                in: [TapPoint(text: text, tapX: 106, tapY: 386, confidence: 0.9)], windowHeight: 471), text)
+        }
+    }
 }

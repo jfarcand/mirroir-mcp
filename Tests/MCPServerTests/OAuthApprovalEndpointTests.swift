@@ -70,7 +70,7 @@ final class OAuthApprovalEndpointTests: XCTestCase {
         let response = authorize()
         let handle = try XCTUnwrap(OAuthTestServer.handle(in: response))
         let shown = pendingPage(handle)
-        XCTAssertTrue(html(shown).contains("run <code>mirroir-mcp auth approve</code>: it lists this request"))
+        XCTAssertTrue(html(shown).contains("run <code>mirroir-mcp auth approve</code>: it shows this request"))
         XCTAssertTrue(ApprovalPageText.asksForACode(html(shown)))
         _ = try fixture.approvals.enter()
         XCTAssertEqual(desk.owner.pending().count, 1, "the request asked with nobody waiting is listed")

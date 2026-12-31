@@ -61,13 +61,15 @@ extension MirroirMCP {
                 if let denial = InlineStepRunner.denial(for: .resetApp(appName: appName), policy: policy) {
                     return .error(denial)
                 }
-                if let error = AppSwitcherDismissal.forceQuit(
-                    appName: appName,
-                    input: ctx.input,
-                    bridge: ctx.bridge,
-                    menuBridge: menuBridge,
-                    describer: ctx.ocrDescriber
-                ) {
+                if let error = CallerInput.$ownProcedure.withValue(.tapAndType, operation: {
+                    AppSwitcherDismissal.forceQuit(
+                        appName: appName,
+                        input: ctx.input,
+                        bridge: ctx.bridge,
+                        menuBridge: menuBridge,
+                        describer: ctx.ocrDescriber
+                    )
+                }) {
                     return .error(error)
                 }
                 return .text("Force-quit '\(appName)'")

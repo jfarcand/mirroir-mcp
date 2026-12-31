@@ -191,7 +191,7 @@ final class RelaySetupFlowTests: XCTestCase {
         dependencies.now = { Date() }
         dependencies.enrolment = { try? RelayEnrolmentStore.load(from: directory) }
         dependencies.agentInstalled = { FileManager.default.fileExists(atPath: paths.plist) }
-        dependencies.pair = { progress, confirm in
+        dependencies.pair = { newKey, progress, confirm in
             var environment = RelayCommand.Environment()
             environment.directory = directory
             environment.keyStore = keyStore
@@ -204,7 +204,7 @@ final class RelaySetupFlowTests: XCTestCase {
             environment.log = { _, _ in }
             environment.computerName = { "studio" }
             _ = try RelayCommand.perform(
-                .enrol(.init(endpoint: try RelayEndpoint(relayURL), token: .pairing, caFile: relayCA, newKey: false)),
+                .enrol(.init(endpoint: try RelayEndpoint(relayURL), token: .pairing, caFile: relayCA, newKey: newKey)),
                 environment: environment)
         }
         dependencies.fetchTerms = {

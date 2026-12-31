@@ -277,12 +277,12 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
             serveFrame()
         case .keyEvent(let down, let keysym):
             if let action = keys.handle(keysym: keysym, down: down) {
-                hub.input.enqueue([Self.inputAction(for: action)], frameWindowSize: nil)
+                hub.input.enqueue([Self.inputAction(for: action)], frameWindowSize: nil, authority: authority)
             }
         case .pointerEvent(let mask, let x, let y):
             pointerEvent(mask: mask, x: x, y: y)
         case .clientCutText(let text):
-            hub.input.enqueue([.pasteboard(text)], frameWindowSize: nil)
+            hub.input.enqueue([.pasteboard(text)], frameWindowSize: nil, authority: authority)
         case .setDesktopSize:
             pendingPseudo.append(RFBPseudoRect.desktopSizeRefusal(width: framebufferWidth, height: framebufferHeight))
             sendPseudoNow()
@@ -293,12 +293,12 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
         guard let geometry = hub.currentGeometry,
               geometry.matches(width: framebufferWidth, height: framebufferHeight) else {
             // The client points at a frame of a size the window no longer has.
-            hub.input.enqueue(pointer.reset(), frameWindowSize: nil)
+            hub.input.enqueue(pointer.reset(), frameWindowSize: nil, authority: authority)
             return
         }
         let point = geometry.mapping.windowPoint(pixelX: Double(x), pixelY: Double(y))
         let actions = pointer.handle(mask: mask, point: point, time: ProcessInfo.processInfo.systemUptime)
-        hub.input.enqueue(actions, frameWindowSize: geometry.windowSize)
+        hub.input.enqueue(actions, frameWindowSize: geometry.windowSize, authority: authority)
     }
 
     /// The viewer action for a key action.
@@ -360,7 +360,7 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
             throttle?.end(.abandoned)
         }
         keys.reset()
-        hub.input.enqueue(pointer.reset(), frameWindowSize: nil)
+        hub.input.enqueue(pointer.reset(), frameWindowSize: nil, authority: authority)
         transport.close()
         if attached {
             attached = false

@@ -145,6 +145,16 @@ What to know before relying on it:
 - **`install-agent` works from any install, npx included**: the agent runs its own copy, so it does not need the npx cache afterwards. `install-agent --print` shows the plist without writing anything.
 - **To stop and remove it:** `launchctl bootout gui/$(id -u)/dev.mirroir.serve` (measured: the port closes at once), then delete `~/Library/LaunchAgents/dev.mirroir.serve.plist`, `~/.mirroir-mcp/mirroir serve.app`, `~/.mirroir-mcp/serve-token` and, after public mode, `~/.mirroir-mcp/oauth/`, remove "mirroir serve" from both privacy panes (`tccutil reset All dev.mirroir.serve`), and delete the certificate "mirroir serve local signing" from the login keychain. `uninstall-mirroir.sh` does all of it.
 
+#### Connect an app on this Mac
+
+`mirroir-mcp connect` serves MCP over stdio and passes each message to the background agent, so an app on the same Mac needs no macOS permission of its own and keeps no token in its settings. It also tells the agent the name the app gives itself, so an app of [`askApps`](permissions.md#ask-me-first) can be asked about:
+
+```bash
+claude mcp add --scope user mirroir -- mirroir-mcp connect
+```
+
+It reads the agent's port and token for each message, waits up to 20 seconds for an agent that is starting, and never sends a call twice once the agent may have read it. With no agent, each request gets an error that says to open the mirroir app. The app is the owner here: the `permissions.json` in your home applies, never a project's, because it is the agent that reads it.
+
 #### Public mode
 
 `serve --public-url https://phone.example.com` (or `install-agent --public-url …`) adds one HTTPS listener, port 443 of every interface, for clients that reach the Mac without SSH: claude.ai as a custom connector at `https://phone.example.com/mcp`, or a CI job. It takes OAuth access tokens only, never the serve token; mirroir is its own OAuth 2.1 server, and you approve each application on the Mac with `mirroir-mcp auth approve`. The loopback ports keep working as above. Setup (DNS, port forward, certificate, claude.ai) is in [Public mode](public-mode.md).
@@ -154,7 +164,8 @@ What to know before relying on it:
 | Command | Does |
 |---|---|
 | `auth approve` | Wait for an application to ask and list it with a code; type that code on its page, in the browser that opened it, to approve it, or `no` to refuse |
-| `auth list` | The grants applications hold |
+| `auth list` | The grants applications hold, and what each may do |
+| `auth access <grant-id> everything` / `look-only` | Say what one application may do; one just approved may only look ([more](permissions.md#what-each-connected-app-may-do)) |
 | `auth revoke <grant-id>` / `--all` | Withdraw one grant, or all; their tokens stop working and their viewer sessions close |
 | `auth client add <name>` | Make a machine client (client credentials) and print its `client_id` and `client_secret` once |
 | `auth client list` / `remove <id>` | List or remove clients |
@@ -181,7 +192,7 @@ The screen comes back the other way: H.264 in Safari and Chrome (WebCodecs), JPE
 
 **On the Mac:** open `http://127.0.0.1:8766/` and paste the token from `~/.mirroir-mcp/serve-token`. The page keeps it in that tab only, never in the URL. Or open `vnc://127.0.0.1:5901` in macOS Screen Sharing with the VNC password.
 
-**From another Mac:** both ports listen on loopback, so tunnel them over SSH, or, in [public mode](#public-mode), open `https://<host>/viewer/` and sign in; you approve it on the Mac (VNC still needs the tunnel). Over Tailscale, use the Mac's tailnet name as the SSH host:
+**From another Mac:** both ports listen on loopback, so tunnel them over SSH, or, in [public mode](#public-mode), open `https://<host>/viewer/` and sign in; you approve it on the Mac (VNC still needs the tunnel), and it only watches until you allow it more with `auth access`. Over Tailscale, use the Mac's tailnet name as the SSH host:
 
 ```bash
 ssh -N -L 8766:127.0.0.1:8766 -L 5901:127.0.0.1:5901 you@your-mac

@@ -83,7 +83,7 @@ final class MirroringShortcutKeysTests: XCTestCase {
 
     func testOtherKeysStayPressKey() {
         XCTAssertEqual(MirroringShortcutKeys.checkedTools("press_key", arguments: pressKey("3", [])), ["press_key"])
-        XCTAssertEqual(MirroringShortcutKeys.checkedTools("press_key", arguments: pressKey("4", ["command"])), ["press_key"])
+        XCTAssertEqual(MirroringShortcutKeys.checkedTools("press_key", arguments: pressKey("5", ["command"])), ["press_key"])
         XCTAssertEqual(MirroringShortcutKeys.checkedTools("press_key", arguments: pressKey("return", ["command"])),
                        ["press_key"])
         XCTAssertEqual(MirroringShortcutKeys.checkedTools("type_text", arguments: pressKey("3", ["command"])),

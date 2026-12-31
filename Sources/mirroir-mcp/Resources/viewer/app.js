@@ -110,7 +110,7 @@ async function signIn() {
 function showSignIn(message) {
   setState('idle', 'Not signed in');
   ui.signIn.hidden = false;
-  ui.signInMessage.textContent = message || 'Sign in to see the phone. You approve it on the Mac, with mirroir-mcp auth approve.';
+  ui.signInMessage.textContent = message || 'Sign in to see the phone. You approve it on the Mac, in the mirroir menu or with mirroir-mcp auth approve.';
 }
 
 /** Trade the stored refresh token for new tokens; false when there is none or it is refused. */

@@ -43,6 +43,29 @@ final class TargetRegistryTests: XCTestCase {
         return (registry, iphoneBridge, androidBridge)
     }
 
+    // MARK: - connecting the iPhone from the menu
+
+    func testConnectingFromTheMenuPressesThePhonesOwnButtonWhicheverTargetIsActive() {
+        let bridge = StubBridge()
+        bridge.state = .paused
+        bridge.connectOnResume = true
+        let phone = TargetContext(
+            name: "work phone", targetType: "iphone-mirroring", bundleID: nil,
+            bridge: bridge, input: InputSimulation(bridge: bridge, keyboardLayouts: .usQWERTY),
+            capture: StubCapture(), describer: StubDescriber(), recorder: StubRecorder())
+        let mac = TargetContext(
+            name: "android", targetType: "macos-app", bundleID: nil,
+            bridge: StubBridge(), input: StubInput(),
+            capture: StubCapture(), describer: StubDescriber(), recorder: StubRecorder())
+        let loop = SerialJobLoop()
+        Thread { loop.runUntilClosed() }.start()
+        defer { loop.close() }
+        let both = TargetRegistry(targets: ["work phone": phone, "android": mac], defaultName: "android")
+        XCTAssertTrue(ServeCommand.connectPhone(both, on: loop))
+        XCTAssertEqual(bridge.state, .connected)
+        XCTAssertFalse(ServeCommand.connectPhone(TargetRegistry(targets: ["android": mac], defaultName: "android"), on: loop))
+    }
+
     // MARK: - resolve
 
     func testResolveNilReturnsActiveTarget() {

@@ -136,6 +136,12 @@ enum ApprovalSocket {
         setsockopt(descriptor, SOL_SOCKET, SO_NOSIGPIPE, &on, socklen_t(MemoryLayout<Int32>.size))
     }
 
+    /// How long a read (`SO_RCVTIMEO`) or a write (`SO_SNDTIMEO`) may wait; 0 for no limit.
+    static func setTimeout(_ option: Int32, on descriptor: Int32, seconds: Int) {
+        var time = timeval(tv_sec: seconds, tv_usec: 0)
+        setsockopt(descriptor, SOL_SOCKET, option, &time, socklen_t(MemoryLayout<timeval>.size))
+    }
+
     /// Write `message` as one line.
     ///
     /// - Throws: `ApprovalSocketError.system` when the peer is gone or does not read.
@@ -198,46 +204,35 @@ enum ApprovalSocket {
 struct ApprovalSocketClient: ApprovalChannelOpening {
     let path: String
 
+    /// Ask serve to bring iPhone Mirroring back. Blocks until it answers: true when the iPhone is connected.
+    ///
+    /// - Throws: `ApprovalSocketError` when no serve answers.
+    func connectPhone() throws -> Bool {
+        let channel = try open()
+        defer { channel.close() }
+        try channel.send(.connectPhone)
+        return try channel.receive() == .phone(connected: true)
+    }
+
     func open() throws -> any ApprovalChannel {
         Channel(descriptor: try ApprovalSocket.connect(to: path))
     }
 
     /// One connection. `receive` is called from one thread; `send` and `close` from any.
-    private final class Channel: ApprovalChannel, @unchecked Sendable {
-        private let descriptor: Int32
-        private let lock = NSLock()
-        private var closed = false
+    private final class Channel: LocalSocketConnection, ApprovalChannel, @unchecked Sendable {
         private var reader: ApprovalSocket.LineReader
 
-        init(descriptor: Int32) {
-            self.descriptor = descriptor
+        override init(descriptor: Int32) {
             reader = ApprovalSocket.LineReader(descriptor: descriptor,
                                                maxLineBytes: TimingConstants.oauthApprovalMaxReplyBytes)
+            super.init(descriptor: descriptor)
         }
 
-        deinit {
-            Darwin.close(descriptor)
-        }
+        func send(_ request: ApprovalRequest) throws { try write(request) }
 
-        func send(_ request: ApprovalRequest) throws {
-            try lock.withLock {
-                guard !closed else { throw ApprovalSocketError.system(what: "write", code: EPIPE) }
-                try ApprovalSocket.write(request, to: descriptor)
-            }
-        }
+        func receive() throws -> ApprovalReply? { try reader.next(ApprovalReply.self) }
 
-        func receive() throws -> ApprovalReply? {
-            try reader.next(ApprovalReply.self)
-        }
-
-        /// End the connection: a `receive` in progress returns nil. The
-        /// descriptor itself is released with the channel.
-        func close() {
-            lock.withLock {
-                guard !closed else { return }
-                closed = true
-                shutdown(descriptor, SHUT_RDWR)
-            }
-        }
+        /// End the connection: a `receive` in progress returns nil.
+        func close() { end() }
     }
 }

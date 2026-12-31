@@ -111,9 +111,20 @@ final class OAuthGrantStore: @unchecked Sendable {
 
     // MARK: - Codes
 
-    /// Mint a code for an approved authorization request.
-    func issueCode(clientID: String, redirectURI: String, codeChallenge: String,
-                   scope: Set<String>, resource: ResourceIdentifier) -> String {
+    /// An id for the grant a code will make.
+    static func newGrantID() -> String { "grant-" + UUID().uuidString.lowercased() }
+
+    /// The ids of the grants stored in `directory`.
+    ///
+    /// - Throws: a state-file error.
+    static func storedGrantIDs(in directory: String) throws -> [String] {
+        try OAuthStateFile.read(GrantsFile.self, from: directory + "/" + OAuthStateFile.grantsFileName)
+            .map { Array(Set($0.grants.map(\.grantID))) } ?? []
+    }
+
+    /// Mint a code for an approved authorization request; its exchange makes the grant `grantID`.
+    func issueCode(clientID: String, redirectURI: String, codeChallenge: String, scope: Set<String>,
+                   resource: ResourceIdentifier, grantID: String = OAuthGrantStore.newGrantID()) -> String {
         let code = OAuthSecret.generate(.authorizationCode)
         lock.withLock {
             let current = now()
@@ -121,7 +132,7 @@ final class OAuthGrantStore: @unchecked Sendable {
             spentCodes = spentCodes.filter { $0.value.expiresAt > current }
             codes[OAuthSecret.hash(code)] = AuthorizationCodeRecord(
                 clientID: clientID, redirectURI: redirectURI, codeChallenge: codeChallenge, scope: scope,
-                resource: resource, grantID: "grant-" + UUID().uuidString.lowercased(),
+                resource: resource, grantID: grantID,
                 expiresAt: current + lifetimes.code)
         }
         return code
@@ -333,6 +344,15 @@ final class OAuthGrantStore: @unchecked Sendable {
     func noticeExternalChanges() {
         let revoked = lock.withLock { reloadIfChanged() }
         fire(revoked)
+    }
+
+    /// The client of the grant `grantID`, or nil once it is withdrawn, by this process or the other. The
+    /// hooks hear of the other's at the next request or timer, not from here: this is asked mid-call.
+    func clientID(ofGrant grantID: String) -> String? {
+        lock.withLock {
+            removedElsewhere += reloadIfChanged()
+            return grants[grantID]?.clientID
+        }
     }
 
     /// Run `hook` with the grant id of every grant withdrawn, by revocation,

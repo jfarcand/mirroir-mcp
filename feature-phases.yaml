@@ -8,7 +8,11 @@
 #     advance_when: the criterion that arms the next phase
 #     review_by: YYYY-MM-DD
 #
-# Nothing is dark-launched today — an empty list is valid, and this file exists
-# so the next disarmed feature has a home instead of a comment.
+# An empty list is valid.
 
-features: []
+features:
+  - name: relay-plans-in-the-app
+    surface: Sources/mirroir-mcp/RelayOffer.swift (the relay's plans.json lists a plan on sale)
+    current: the relay lists no plan, so turning the relay on shows the invitation, with no choice of a plan.
+    advance_when: the maintainer puts the relay's plans on sale; the app then shows them with no new release.
+    review_by: 2027-02-15

@@ -45,8 +45,8 @@ final class AuthCommandTests: XCTestCase {
 
     func testRefusals() {
         let refused: [([String], CLIArgumentError)] = [
-            ([], .missingArgument("a command: approve, list, revoke or client", command: "auth")),
-            (["--all"], .missingArgument("a command: approve, list, revoke or client", command: "auth")),
+            ([], .missingArgument("a command: approve, list, access, revoke or client", command: "auth")),
+            (["--all"], .missingArgument("a command: approve, list, access, revoke or client", command: "auth")),
             (["list", "x"], .unexpectedArgument("x", command: "auth")),
             (["revoke"], .missingArgument("a grant id, or --all", command: "auth")),
             (["revoke", "--everything"], .unknownOption("--everything", command: "auth")),
@@ -83,7 +83,7 @@ final class AuthCommandTests: XCTestCase {
         let refused: [([String], CLIArgumentError)] = [
             (["approve", "WDJ-BMJ"], .unexpectedArgument("WDJ-BMJ", command: "auth")),
             (["approve", "--all"], .unknownOption("--all", command: "auth")),
-            ([], .missingArgument("a command: approve, list, revoke or client", command: "auth")),
+            ([], .missingArgument("a command: approve, list, access, revoke or client", command: "auth")),
             (["confirm"], .unexpectedArgument("confirm", command: "auth")),
         ]
         for (arguments, error) in refused {

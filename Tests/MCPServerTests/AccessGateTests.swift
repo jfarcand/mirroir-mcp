@@ -16,6 +16,7 @@
 // ABOUTME: Tests for the access gate both protected routes share: the static serve token and OAuth access tokens,
 // ABOUTME: their 401 challenges, and how /mcp and the viewer's /rfb upgrade carry the credential to the gate.
 
+import HelperLib
 import XCTest
 @testable import mirroir_mcp
 
@@ -31,6 +32,8 @@ private final class FixedTokenVerifier: AccessTokenVerifying, @unchecked Sendabl
         guard let grant = grants[bearer], grant.resource == resource else { return .invalid }
         return .valid(grant)
     }
+
+    func rules(for grantID: String) -> CallerRules { .chosen }
 
     func onRevoke(_ hook: @escaping @Sendable (String) -> Void) {}
 }

@@ -64,15 +64,18 @@ extension MirroirMCP {
                 guard let mode = args["mode"]?.asString() else {
                     return .error("Missing required parameter: mode (string)")
                 }
-                switch NetworkToggle.toggle(
-                    mode: mode, input: ctx.input, describer: ctx.ocrDescriber,
-                    controlCenterDescriber: ctx.describer, menuBridge: menuBridge, settleUs: EnvConfig.stepSettlingDelayMs * 1000,
-                    settingsRefusal: {
-                        guard case .denied(let reason) = policy.checkAppLaunch(
-                            NetworkToggle.settingsAppName) else { return nil }
-                        return reason
-                    }
-                ) {
+                switch CallerInput.$ownProcedure.withValue(.changeSettings, operation: {
+                    NetworkToggle.toggle(
+                        mode: mode, input: ctx.input, describer: ctx.ocrDescriber,
+                        controlCenterDescriber: ctx.describer, menuBridge: menuBridge,
+                        settleUs: EnvConfig.stepSettlingDelayMs * 1000,
+                        settingsRefusal: {
+                            guard case .denied(let reason) = policy.checkOwnerRules(
+                                app: NetworkToggle.settingsAppName) else { return nil }
+                            return reason
+                        }
+                    )
+                }) {
                 case .success(let message): return .text(message)
                 case .failure(let error): return .error(error.message)
                 }

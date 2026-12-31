@@ -57,7 +57,7 @@ final class ApprovalPromptTests: XCTestCase {
 
     private let waiting = ApprovalPrompt.Event.reply(.waiting(seconds: 600))
     private let approvedLine = "Approved: the request returning to claude.ai, claims to be \"Claude\" (not verified), "
-        + "asked from 203.0.113.7. Its browser page goes on to the application."
+        + "asked from 203.0.113.7. Its browser page goes on to the application. \(ApprovalPrompt.newAccess)"
 
     func testTheListIsExactlyThis() throws {
         let script = Script([waiting, .reply(.pending([try summary()])),
@@ -79,9 +79,10 @@ final class ApprovalPromptTests: XCTestCase {
                 access to    https://phone.example.com/mcp (mcp)
                 asked from   203.0.113.7 (as reported, not verified)
                 asked        4 s ago
+                may do       look only
                 code         WDJB-MJKL
 
-            Approving gives that application this Mac's iPhone, within what permissions.json allows.
+            Approving lets that application do what "may do" says. `mirroir-mcp auth access` changes it later.
             To approve a request you started yourself, just now, type its code on its page in that browser.
             Never read a code out or type it on a page someone sent you: whoever types it gets the access.
             Type no here to refuse every request above.
@@ -97,8 +98,8 @@ final class ApprovalPromptTests: XCTestCase {
         let listing = try XCTUnwrap(script.shown.dropFirst().first)
         XCTAssertTrue(listing.contains("2 applications are waiting"))
         XCTAssertTrue(listing.contains("\n    name         claims to be \"Other\" (not verified)\n"), listing)
-        XCTAssertTrue(listing.contains("asked        61 s ago\n    code         XRTK-LMNP\n"), listing)
-        XCTAssertTrue(listing.contains("asked        4 s ago\n    code         WDJB-MJKL\n"), listing)
+        XCTAssertTrue(listing.contains("asked        61 s ago\n    may do       look only\n    code         XRTK-LMNP\n"), listing)
+        XCTAssertTrue(listing.contains("asked        4 s ago\n    may do       look only\n    code         WDJB-MJKL\n"), listing)
     }
 
     func testALoopbackClientIsNotCalledThisMac() throws {
@@ -171,7 +172,7 @@ final class ApprovalPromptTests: XCTestCase {
             ([waiting, listed, .reply(.refused(count: 1))], 0, "Refused 1 request."),
             ([waiting, .reply(.timeLimit)], 1,
              "No request was approved in 10 minutes. Run the command again when you are ready."),
-            ([.reply(.busy)], 1, "Another mirroir-mcp auth approve is already waiting on this Mac."),
+            ([.reply(.busy)], 1, "Another mirroir-mcp auth approve, or the mirroir menu bar app, is already waiting on this Mac."),
             ([waiting, .channelClosed], 1, "serve stopped answering. Nothing was approved."),
             ([waiting, .inputClosed], 1, "The terminal's input ended. Nothing was approved."),
         ]
@@ -246,6 +247,6 @@ final class ApprovalPromptTests: XCTestCase {
         XCTAssertTrue(shown.lines.joined().contains("    code         WDJB-MJKL\n"), "the terminal shows the code")
         XCTAssertEqual(shown.lines.last, "Approved: the request returning to app.example.com, claims to be "
             + "\"Example App\" (not verified), asked from \(ApprovalDeskHarness.peer.host). "
-            + "Its browser page goes on to the application.")
+            + "Its browser page goes on to the application. \(ApprovalPrompt.newAccess)")
     }
 }

@@ -14,13 +14,13 @@
  * the License.
  */
 // ABOUTME: iPhone Mirroring's Cmd+1/2/3 shortcuts, and the tool a press_key sending one is checked as.
-// ABOUTME: Home, App Switcher and Spotlight by key obey those tools' permissions, not press_key's.
+// ABOUTME: Home, App Switcher, Spotlight and Control Center by key obey those tools' permissions, not press_key's.
 
 import CoreGraphics
 import HelperLib
 
 /// iPhone Mirroring's View menu shortcuts. A `press_key` that sends one does
-/// what `press_home`, `press_app_switcher` or `spotlight` does, so it is
+/// what `press_home`, `press_app_switcher`, `spotlight` or `set_network` does, so it is
 /// checked as that tool: a caller denied Spotlight cannot reach it by key.
 enum MirroringShortcutKeys {
 
@@ -35,8 +35,18 @@ enum MirroringShortcutKeys {
     static let modifier = "command"
 
     /// The tool each shortcut key does the work of, by the keycode sent
-    /// (kVK_ANSI_1, 2, 3): what `hold_keys` holds and `press_key` posts.
-    static let toolsByKeycode: [UInt16: String] = [0x12: "press_home", 0x13: "press_app_switcher", 0x14: "spotlight"]
+    /// (kVK_ANSI_1 to 4): what `hold_keys` holds and `press_key` posts.
+    static let toolsByKeycode: [UInt16: String] = [
+        0x12: "press_home", 0x13: "press_app_switcher", 0x14: "spotlight", controlCenterKeycode: "set_network",
+    ]
+
+    /// Cmd+4, Control Center, whose switches `set_network` presses (kVK_ANSI_4).
+    static let controlCenterKeycode: UInt16 = 0x15
+
+    /// Whether `keycode` with Command leaves the app in front for a screen that opens every app.
+    static func leavesApp(_ keycode: UInt16?) -> Bool {
+        keycode.map { $0 != controlCenterKeycode && toolsByKeycode[$0] != nil } ?? false
+    }
 
     /// The tool a key press with `modifiers` does the work of, or nil when it
     /// is no shortcut.
@@ -47,8 +57,8 @@ enum MirroringShortcutKeys {
         return CGKeyMap.keycode(named: key).flatMap { toolsByKeycode[$0] }
     }
 
-    /// The tools a key press with `modifiers` is checked as. Command with 1, 2
-    /// or 3 and nothing else is the shortcut's tool alone; with another
+    /// The tools a key press with `modifiers` is checked as. Command with 1 to 4
+    /// and nothing else is the shortcut's tool alone; with another
     /// modifier it is also a `press_key`, which is what sends the rest.
     static func pressKeyTools(key: String, modifiers: [String]) -> [String] {
         guard let equivalent = equivalentTool(key: key, modifiers: modifiers) else { return [pressKeyTool] }

@@ -177,11 +177,13 @@ enum InlineStepRunner {
         _ step: SkillStep, index: Int, executor: StepExecutor, policy: PermissionPolicy
     ) -> StepResult {
         executor.actionGuard = { action in
-            executor.pauseStop(before: action)
+            accessStop(action, policy: policy)
+                ?? executor.pauseStop(before: action)
                 ?? drivingStop(action, executor: executor, policy: policy)
                 ?? blockedTap(action, executor: executor, policy: policy)
         }
-        return executor.pauseStop(before: step)
+        return accessStop(step, policy: policy)
+            ?? executor.pauseStop(before: step)
             ?? drivingStop(step, executor: executor, policy: policy)
             ?? blockedTap(step, executor: executor, policy: policy)
             ?? executor.execute(step: step, stepIndex: index, skillName: runName)
@@ -207,6 +209,13 @@ enum InlineStepRunner {
     static func readsTheSame(_ before: [TapPoint], _ after: [TapPoint]) -> Bool {
         let structural = StructuralFingerprint.extractStructural(from: before)
         return !structural.isEmpty && structural == StructuralFingerprint.extractStructural(from: after)
+    }
+
+    /// A failed result for a step the calling app may not do now. The run was checked whole before it
+    /// began; the owner may have changed the app's access since.
+    private static func accessStop(_ step: SkillStep, policy: PermissionPolicy) -> StepResult? {
+        guard policy.callerRules != nil, let refusal = denial(for: step, policy: policy) else { return nil }
+        return StepResult(step: step, status: .failed, message: refusal, durationSeconds: 0)
     }
 
     /// A failed result for a step driving mode refuses (`DrivingGuard`): the
@@ -291,7 +300,7 @@ enum InlineStepRunner {
             if case .denied(let reason) = policy.checkAppLaunch(InputSimulation.openURLAppName) { return reason }
             if case .denied(let reason) = policy.checkURLOpen(url) { return reason }
         case .setNetwork:
-            if case .denied(let reason) = policy.checkAppLaunch(NetworkToggle.settingsAppName) { return reason }
+            if case .denied(let reason) = policy.checkOwnerRules(app: NetworkToggle.settingsAppName) { return reason }
         case .measure(_, let action, _, _), .condition(_, let action), .repeatUntil(_, _, let action),
              .expectChange(let action):
             return denial(for: action, policy: policy)

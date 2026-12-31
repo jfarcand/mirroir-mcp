@@ -143,6 +143,41 @@ opens; the first that launches is used.
 - settings
 - réglages
 
+## Settings App Elsewhere
+
+The Settings app's name in the languages `set_network` was not tried in. It
+launches none of them; a connected app whose owner keeps Settings closed to it
+is refused these names and the ones above. They are Apple's names for the app,
+not yet read on a phone.
+
+- ajustes
+- configuración
+- einstellungen
+- impostazioni
+- definições
+- instellingen
+- inställningar
+- innstillinger
+- indstillinger
+- asetukset
+- ustawienia
+- nastavení
+- nastavenia
+- beállítások
+- configurări
+- ρυθμίσεις
+- настройки
+- налаштування
+- ayarlar
+- הגדרות
+- الإعدادات
+- 設定
+- 设置
+- 설정
+- การตั้งค่า
+- cài đặt
+- pengaturan
+
 ## Settings Airplane Row
 
 The label of the Settings row holding the Airplane Mode switch, which

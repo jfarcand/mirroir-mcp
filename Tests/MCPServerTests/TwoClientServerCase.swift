@@ -25,6 +25,13 @@ import XCTest
 /// apart without an authorization server.
 final class TwoGrantVerifier: AccessTokenVerifying, @unchecked Sendable {
     let grants: [String: AccessGrantSummary]
+    private let lock = NSLock()
+    private var given: [String: CallerRules] = [:]
+
+    /// Give the grant `id` other rules than everything.
+    func setRules(_ rules: CallerRules, for id: String) { lock.withLock { given[id] = rules } }
+    func rules(for grantID: String) -> CallerRules { lock.withLock { given[grantID] ?? .everything } }
+
     init(_ grants: [String: AccessGrantSummary]) { self.grants = grants }
 
     func verify(bearer: String, for resource: ResourceIdentifier) -> TokenVerdict {
@@ -44,12 +51,14 @@ class TwoClientServerCase: XCTestCase {
     private(set) var input: StubInput!
     private(set) var server: MCPServer!
     private(set) var registry: TargetRegistry!
+    private(set) var describer: StubDescriber!
+    private(set) var verifier: TwoGrantVerifier!
     var config: MCPHTTPEndpoint.Config!
 
     override func setUpWithError() throws {
         try super.setUpWithError()
         input = StubInput()
-        let describer = StubDescriber()
+        describer = StubDescriber()
         describer.describeResult = ScreenDescriber.DescribeResult(
             elements: [TapPoint(text: "Search", tapX: 200, tapY: 840, confidence: 0.99)],
             screenshotBase64: "")
@@ -63,9 +72,10 @@ class TwoClientServerCase: XCTestCase {
             AccessGrantSummary(grantID: id, clientID: "https://client.example/\(id)", scope: ["mcp"],
                                resource: resource, expiresAt: Date(timeIntervalSince1970: 2_000_000_000))
         }
+        verifier = TwoGrantVerifier([alice: grant("grant-alice"), bob: grant("grant-bob")])
         config = MCPHTTPEndpoint.Config(
             gate: AccessGate(credential: .oauth(
-                verifier: TwoGrantVerifier([alice: grant("grant-alice"), bob: grant("grant-bob")]),
+                verifier: verifier,
                 resource: resource,
                 metadataURL: try XCTUnwrap(URL(
                     string: "https://phone.example.com/.well-known/oauth-protected-resource/mcp")),

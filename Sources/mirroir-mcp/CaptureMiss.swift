@@ -54,6 +54,9 @@ enum CaptureMiss: Equatable, Sendable {
 /// check_health's screen-capture line.
 enum CaptureHealthLine {
 
+    /// How the line of a capture that failed with the grant in place starts, after its mark.
+    static let noImage = "Screen capture returned no image"
+
     /// The line for one capture attempt. A capture with no image blames the
     /// Screen Recording permission only when the permission is not known to
     /// be granted; with the grant in place it names what failed instead.
@@ -61,14 +64,14 @@ enum CaptureHealthLine {
                      screenRecordingGranted: Bool?, grantee: HostApp.Grantee?) -> String {
         if captured { return "[ok] Screen capture working (\(captureMs) ms)" }
         if let miss, case .displayAsleep = miss {
-            return "[FAIL] Screen capture returned no image: " + miss.explanation
+            return "[FAIL] \(noImage): " + miss.explanation
                 + ". " + wakeTheDisplay + ", then run check_health again."
         }
         guard screenRecordingGranted == true, let miss else {
             return "[FAIL] Screen capture failed — "
                 + PermissionGuidance.hint(.screenRecording, grantee: grantee)
         }
-        let base = "[FAIL] Screen capture returned no image although Screen Recording is granted: "
+        let base = "[FAIL] \(noImage) although Screen Recording is granted: "
             + miss.explanation + "."
         switch miss {
         case .noWindow:

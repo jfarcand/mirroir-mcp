@@ -17,6 +17,7 @@
 // ABOUTME: Each listener fixes the credential it accepts, the static serve token or an OAuth access token.
 
 import Foundation
+import HelperLib
 
 /// The credential policy of one listener, and its verdict on what a request
 /// presents. The MCP endpoint reads the credential from `Authorization:
@@ -37,6 +38,12 @@ struct AccessGate: Sendable {
     }
 
     let credential: Credential
+
+    /// What the app of `grantID`, admitted here, may do now.
+    func rules(for grantID: String) -> CallerRules {
+        guard case .oauth(let verifier, _, _, _) = credential else { return .lookOnly }
+        return verifier.rules(for: grantID)
+    }
 
     /// Judge `bearer`, the credential a request presented, or nil when it
     /// presented none.

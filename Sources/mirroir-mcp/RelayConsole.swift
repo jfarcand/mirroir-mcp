@@ -17,6 +17,7 @@
 // ABOUTME: One thread draws and reads keys; pairing, terms, install, health and approvals run beside it and only write state.
 
 import Foundation
+import HelperLib
 
 /// The flow of `mirroir-mcp relay`, against a `RelayConsoleDisplaying`. Every operation is
 /// Swift's: the display draws the snapshot it is given and says what a key meant.
@@ -37,8 +38,9 @@ final class RelayConsole: @unchecked Sendable {
         var enrolment: @Sendable () -> RelayEnrolment?
         /// Whether the agent is installed with the relay tunnel on.
         var agentInstalled: @Sendable () -> Bool
-        /// Pair and enrol with the relay, telling `progress` what to show and asking `confirm`.
-        var pair: @Sendable (_ progress: @escaping @Sendable (RelayPairingProgress) -> Void,
+        /// Pair and enrol with the relay, with a new device key when `newKey` is true, telling
+        /// `progress` what to show and asking `confirm`.
+        var pair: @Sendable (_ newKey: Bool, _ progress: @escaping @Sendable (RelayPairingProgress) -> Void,
                              _ confirm: @escaping @Sendable (RelayPairingConfirmation) -> Bool?) throws -> Void
         /// The ACME authority's terms URL; nil when it asks for no agreement.
         var fetchTerms: @Sendable () throws -> String?
@@ -129,9 +131,14 @@ final class RelayConsole: @unchecked Sendable {
     var healthStarted = false
     var frame = Frame()
     var stopped = false
+    /// Whether an enrolled Mac pairs again with a new key, until that pairing is done.
+    var pairsAgain: Bool
 
-    init(dependencies: Dependencies) {
+    /// - Parameter pairsAgain: pair an enrolled Mac again, for one the relay revoked or whose
+    ///   address somebody else may use.
+    init(dependencies: Dependencies, pairsAgain: Bool = false) {
         self.dependencies = dependencies
+        self.pairsAgain = pairsAgain
         listener = RelayConsoleListener(opener: dependencies.approvals, retryDelay: dependencies.approvalRetry)
     }
 
@@ -223,10 +230,23 @@ final class RelayConsole: @unchecked Sendable {
 
     private func refuse(row: Int) {
         guard let request = lock.withLock({ frame.pending[safe: row] }) else { return }
-        let sent = listener.refuse(code: request.code)
+        let sent = refuse(code: request.code)
         lock.withLock {
             say(sent ? .info : .error, sent ? RelayConsoleText.refused(request.client) : RelayConsoleText.refuseNotSent)
         }
+    }
+
+    /// Refuse the waiting request whose code is `code`.
+    ///
+    /// - Returns: false when serve could not be told.
+    func refuse(code: String) -> Bool { listener.refuse(code: code) }
+
+    /// Set what the app of the waiting request that shows `code` may do once approved.
+    func choose(_ rules: CallerRules, code: String) -> Bool { listener.choose(rules, code: code) }
+
+    /// What serve will let the app of the waiting request that shows `code` do; nil when none waits.
+    func rules(ofRequest code: String) -> CallerRules? {
+        listener.current.pending.first { $0.code == code }?.rules
     }
 
     private func remove(row: Int) {

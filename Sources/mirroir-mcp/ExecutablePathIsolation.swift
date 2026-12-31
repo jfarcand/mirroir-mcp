@@ -35,7 +35,8 @@ import HelperLib
 /// still find it.
 enum ExecutablePathIsolation {
 
-    /// Set on the re-executed process, so it never re-executes again.
+    /// Set on the re-executed process, so it never re-executes again. Its value is the path it was started from,
+    /// or any other text for a child that must stay where it is.
     static let isolatedEnvironmentKey = "MIRROIR_PATH_ISOLATED"
 
     /// Where the per-process copies live.
@@ -67,6 +68,11 @@ enum ExecutablePathIsolation {
         }
     }
 
+    /// Where a re-executed process was started from; nil for one that runs from its own place.
+    static func startedFrom(environment: [String: String] = ProcessInfo.processInfo.environment) -> String? {
+        environment[isolatedEnvironmentKey].flatMap { $0.hasPrefix("/") ? $0 : nil }
+    }
+
     /// Re-execute this process from its own copy when another live process
     /// runs the same executable. Returns only when it did not re-execute:
     /// alone, already isolated, or the copy could not be made (logged).
@@ -89,7 +95,7 @@ enum ExecutablePathIsolation {
             return
         }
         DebugLog.persist("startup", "another process runs \(ownPath); re-executing from \(target.path)")
-        setenv(isolatedEnvironmentKey, "1", 1)
+        setenv(isolatedEnvironmentKey, ownPath, 1)
         var argv: [UnsafeMutablePointer<CChar>?] = arguments.map { strdup($0) }
         argv[0] = strdup(target.path)
         argv.append(nil)

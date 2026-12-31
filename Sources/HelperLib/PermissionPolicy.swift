@@ -117,6 +117,10 @@ public struct PermissionPolicy: Sendable {
     public let drivingSource: @Sendable () -> DrivingRules?
     /// Whether the owner allowed an app of `askApps` for the call running now. By default none.
     public let ownerAllowed: @Sendable (String) -> Bool
+    /// Reads the rules of the app whose call runs now; nil for the owner.
+    public let callerSource: @Sendable () -> CallerRules?
+    /// The Settings app's name in each language known, which a connected app's rules close by a switch of its own.
+    public let settingsNames: [String]
 
     /// Base directory name for config files (both global and project-local).
     public static let configDirName = ".mirroir-mcp"
@@ -183,7 +187,9 @@ public struct PermissionPolicy: Sendable {
         skipPermissions: Bool, config: PermissionConfig?,
         fileSource: (@Sendable () -> PermissionReading)? = nil,
         drivingSource: (@Sendable () -> DrivingRules?)? = nil,
-        ownerAllowed: @escaping @Sendable (String) -> Bool = { _ in false }
+        ownerAllowed: @escaping @Sendable (String) -> Bool = { _ in false },
+        callerSource: @escaping @Sendable () -> CallerRules? = { CallerScope.rules?() },
+        settingsNames: [String] = ["Settings"]
     ) {
         let read = fileSource ?? { PermissionReading(config: config) }
         self.skipPermissions = skipPermissions
@@ -191,6 +197,8 @@ public struct PermissionPolicy: Sendable {
         self.fileSource = read
         self.drivingSource = drivingSource ?? { read().config?.driving }
         self.ownerAllowed = ownerAllowed
+        self.callerSource = callerSource
+        self.settingsNames = settingsNames
     }
 
     /// The driving rules while driving mode is on, nil otherwise. Neither
@@ -202,7 +210,10 @@ public struct PermissionPolicy: Sendable {
 
     /// Whether `checkAppLaunch` can refuse any app right now, so a tap guard
     /// knows whether reading the screen for app icons is worth it.
-    public var restrictsApps: Bool {
+    public var restrictsApps: Bool { ownerRestrictsApps || callerRules?.limitsApps == true }
+
+    /// `restrictsApps` without the calling app's own rules, which `CallerInput` checks on every input.
+    public var ownerRestrictsApps: Bool {
         let now = fileSource()
         return now.rulesUnknown || !(now.config?.blockedApps ?? []).isEmpty
             || !(now.config?.askApps ?? []).isEmpty || driving != nil
@@ -225,6 +236,7 @@ public struct PermissionPolicy: Sendable {
     /// Check whether a tool is allowed to execute.
     ///
     /// Logic:
+    /// 0. What the calling app's own rules refuse is refused, whatever follows.
     /// 1. If skipPermissions is true, all tools are allowed.
     /// 2. If the tool is in the deny list, it is denied (deny overrides allow),
     ///    read-only tools included: an owner can switch off a tool that only reads.
@@ -233,6 +245,12 @@ public struct PermissionPolicy: Sendable {
     /// 5. If an allow list exists but the tool is not in it, it is denied.
     /// 6. If no config or no allow list, mutating tools are denied (fail-closed).
     public func checkTool(_ toolName: String) -> PermissionDecision {
+        if let refusal = callerDenial(tool: toolName) { return refusal }
+        return checkOwnerRules(tool: toolName)
+    }
+
+    /// `checkTool` without the calling app's own rules: what this Mac allows at all.
+    private func checkOwnerRules(tool toolName: String) -> PermissionDecision {
         let name = toolName.lowercased()
 
         if skipPermissions {
@@ -277,7 +295,8 @@ public struct PermissionPolicy: Sendable {
     /// Readonly tools and `--dangerously-skip-permissions` behave exactly as in
     /// `checkTool` — per-app rules only affect mutating tools.
     public func checkTool(_ toolName: String, forApp appName: String) -> PermissionDecision {
-        let baseline = checkTool(toolName)
+        if let refusal = callerDenial(tool: toolName) { return refusal }
+        let baseline = checkOwnerRules(tool: toolName)
         guard let rules = config?.perApp?[caseInsensitive: appName] else { return baseline }
         let name = toolName.lowercased()
 
@@ -312,6 +331,12 @@ public struct PermissionPolicy: Sendable {
 
     /// Check whether an app is allowed to be launched.
     public func checkAppLaunch(_ appName: String) -> PermissionDecision {
+        callerDenial(app: appName) ?? checkOwnerRules(app: appName)
+    }
+
+    /// `checkAppLaunch` without the calling app's own rules. `set_network` asks this one of Settings:
+    /// its own switch decides for a caller, not the caller's list of apps.
+    public func checkOwnerRules(app appName: String) -> PermissionDecision {
         let now = fileSource()
         if now.rulesUnknown, let problem = now.problem {
             return .denied(reason:
@@ -341,9 +366,11 @@ public struct PermissionPolicy: Sendable {
 
     /// Whether a tool should appear in tools/list output.
     /// A tool is visible when it would be allowed: readonly tools unless the
-    /// deny list names them, mutating tools only when permitted.
+    /// deny list names them, mutating tools only when permitted. The calling
+    /// app's own rules hide nothing: a client keeps the list it read, so a tool
+    /// hidden today would still be missing once the owner allows it.
     public func isToolVisible(_ toolName: String) -> Bool {
-        if case .allowed = checkTool(toolName) {
+        if case .allowed = checkOwnerRules(tool: toolName) {
             return true
         }
         return false

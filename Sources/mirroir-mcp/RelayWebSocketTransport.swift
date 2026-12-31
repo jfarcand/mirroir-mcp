@@ -92,8 +92,9 @@ final class RelayWebSocketTransport: NSObject, RelayTransport, URLSessionWebSock
     /// The dial deadline passed: a connection that has not upgraded is dropped.
     private func giveUpDial() {
         guard let task = lock.withLock({ opened || ended ? nil : task }) else { return }
-        task.cancel()
+        // The end comes first: a cancelled task reports its own end, "cancelled", from another thread.
         finish(.connectFailed("no answer from the relay within \(Int(dialTimeout)) s"))
+        task.cancel()
     }
 
     func send(_ message: [UInt8], completion: @escaping @Sendable (Bool) -> Void) {

@@ -93,7 +93,7 @@ enum ApprovalPrompt {
             case .reply(.approved(let clientName, let nameIsVerified, let returnsTo, let address)):
                 terminal.show("Approved: the request returning to \(printable(returnsTo)), "
                     + "\(shownName(clientName, verified: nameIsVerified)), asked from \(printable(address)). "
-                    + "Its browser page goes on to the application.")
+                    + "Its browser page goes on to the application. \(Self.newAccess)")
                 return 0
             case .reply(.refused(let count)):
                 terminal.show("Refused \(self.count(count, "request", "requests")).")
@@ -103,8 +103,10 @@ enum ApprovalPrompt {
                     + "Run the command again when you are ready.")
                 return 1
             case .reply(.busy):
-                terminal.show("Another mirroir-mcp auth approve is already waiting on this Mac.")
+                terminal.show("Another mirroir-mcp auth approve, or the mirroir menu bar app, is already waiting on this Mac.")
                 return 1
+            // The answer to the menu's own connection, never sent to a wait.
+            case .reply(.phone): continue
             case .channelClosed:
                 terminal.show(stopped)
                 return 1
@@ -114,6 +116,9 @@ enum ApprovalPrompt {
             }
         }
     }
+
+    /// Where to see what an application approved here may do, and how to change it.
+    static let newAccess = "`mirroir-mcp auth list` shows what it may do; `mirroir-mcp auth access` changes it."
 
     static let stopped = "serve stopped answering. Nothing was approved."
 
@@ -146,12 +151,15 @@ enum ApprovalPrompt {
                 row("access to", "\(printable(request.resource)) (\(printable(request.scope)))"),
                 row("asked from", "\(printable(request.address)) (as reported, not verified)"),
                 row("asked", "\(request.ageSeconds) s ago"),
-                row("code", printable(request.code)),
             ]
+            if let rules = request.rules { lines.append(row("may do", MenuBarText.level(rules.level).lowercased())) }
+            lines.append(row("code", printable(request.code)))
         }
         lines += [
             "",
-            "Approving gives that application this Mac's iPhone, within what permissions.json allows.",
+            requests.contains { $0.rules == nil }
+                ? "Approving gives that application this Mac's iPhone, within what permissions.json allows."
+                : "Approving lets that application do what \"may do\" says. `mirroir-mcp auth access` changes it later.",
             "To approve a request you started yourself, just now, type its code on its page in that browser.",
             "Never read a code out or type it on a page someone sent you: whoever types it gets the access.",
             question,

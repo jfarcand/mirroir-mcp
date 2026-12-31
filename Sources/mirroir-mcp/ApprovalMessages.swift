@@ -34,6 +34,9 @@ struct ApprovalSummary: Codable, Equatable, Sendable {
     /// The address the request came from, as the listener saw it.
     let address: String
     let ageSeconds: Int
+    /// What the owner will let the app do once its code is typed. Nil from a serve older than these
+    /// rules, which cannot be told of a choice either.
+    let rules: CallerRules?
     /// The request's code, in groups: the owner types it on the request's page.
     let code: String
 
@@ -51,6 +54,7 @@ struct ApprovalSummary: Codable, Equatable, Sendable {
         loopbackOnly = request.loopbackOnly
         self.address = TerminalText.clean(address, max: limit)
         self.ageSeconds = ageSeconds
+        rules = request.rules
         self.code = ApprovalCode.display(code)
     }
 }
@@ -64,6 +68,11 @@ enum ApprovalRequest: Codable, Equatable, Sendable {
     /// Refuse the one waiting request that shows `code`; the wait goes on.
     /// The list pushed after it is the answer.
     case refuse(code: String)
+    /// Let the app of the waiting request that shows `code` do what `rules` say, once its page sends
+    /// the code. It approves nothing. The list pushed after it is the answer.
+    case choose(code: String, rules: CallerRules)
+    /// The first line of a connection of its own: the owner asks for the iPhone from the menu.
+    case connectPhone
 }
 
 /// What serve sends to `auth approve`.
@@ -80,4 +89,6 @@ enum ApprovalReply: Codable, Equatable, Sendable {
     case refused(count: Int)
     /// The wait ran its whole time.
     case timeLimit
+    /// The answer to `connectPhone`: whether iPhone Mirroring is connected now.
+    case phone(connected: Bool)
 }

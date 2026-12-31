@@ -52,6 +52,10 @@ enum ServeAppBundle {
         /// signatures never claim one TCC identity.
         static let extensionServer = Spec(displayName: "mirroir-mcp", identifier: "dev.mirroir.mcp",
                                           executableName: "mirroir-mcp")
+
+        /// The menu bar app people download. It asks for no macOS grant itself: the serve
+        /// agent it installs captures and taps, under that agent's own identity.
+        static let menuBar = Spec(displayName: "mirroir", identifier: "dev.mirroir.app", executableName: "mirroir")
     }
 
     /// The serve agent's display name, which the privacy panes show.

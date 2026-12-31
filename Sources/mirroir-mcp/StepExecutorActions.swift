@@ -125,13 +125,15 @@ extension StepExecutor {
                               message: "Target '\(bridge.targetName)' does not support reset_app",
                               durationSeconds: elapsed(startTime))
         }
-        if let error = AppSwitcherDismissal.forceQuit(
-            appName: appName,
-            input: input,
-            bridge: bridge,
-            menuBridge: menuBridge,
-            describer: describer
-        ) {
+        if let error = CallerInput.$ownProcedure.withValue(.tapAndType, operation: {
+            AppSwitcherDismissal.forceQuit(
+                appName: appName,
+                input: input,
+                bridge: bridge,
+                menuBridge: menuBridge,
+                describer: describer
+            )
+        }) {
             return StepResult(step: step, status: .failed, message: error,
                               durationSeconds: elapsed(startTime))
         }
@@ -150,10 +152,12 @@ extension StepExecutor {
                               durationSeconds: elapsed(startTime))
         }
 
-        switch NetworkToggle.toggle(
-            mode: mode, input: input, describer: ocrDescriber, controlCenterDescriber: describer,
-            menuBridge: menuBridge, settleUs: UInt32(config.settlingDelayMs * 1000)
-        ) {
+        switch CallerInput.$ownProcedure.withValue(.changeSettings, operation: {
+            NetworkToggle.toggle(
+                mode: mode, input: input, describer: ocrDescriber, controlCenterDescriber: describer,
+                menuBridge: menuBridge, settleUs: UInt32(config.settlingDelayMs * 1000)
+            )
+        }) {
         case .success(let message):
             return StepResult(step: step, status: .passed, message: message,
                               durationSeconds: elapsed(startTime))

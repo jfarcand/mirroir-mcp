@@ -54,6 +54,8 @@ struct SystemPhrases: Sendable, Equatable {
         case pastePermission = "Paste Permission"
         /// The Settings app's name, which set_network opens.
         case settingsApp = "Settings App"
+        /// The Settings app's name in other languages, refused where Settings is closed, never launched.
+        case settingsAppElsewhere = "Settings App Elsewhere"
         /// The Settings row holding the Airplane Mode switch.
         case settingsAirplaneRow = "Settings Airplane Row"
         /// The Settings row that opens the Wi-Fi page.
@@ -79,6 +81,9 @@ struct SystemPhrases: Sendable, Equatable {
 
     /// The phrases of `section`, none when the file lacks it.
     func phrases(_ section: Section) -> [String] { sections[section] ?? [] }
+
+    /// Every name known for the Settings app.
+    var settingsNames: [String] { phrases(.settingsApp) + phrases(.settingsAppElsewhere) }
 
     var lockScreen: [String] { phrases(.lockScreen) }
 

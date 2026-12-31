@@ -194,6 +194,35 @@ final class SpotlightLaunchTests: XCTestCase {
         XCTAssertEqual(run.keys.keycodes, [Self.returnKey])
     }
 
+    /// The rules of a connected app close apps as `blockedApps` does.
+    private func caller(_ rules: CallerRules) -> PermissionPolicy {
+        PermissionPolicy(skipPermissions: true, config: nil, drivingSource: { nil }, callerSource: { rules })
+    }
+
+    func testReturnDoesNotOpenAnAppClosedToTheCallerUnderAPartialName() {
+        let rules = CallerRules(level: .chosen, apps: [.init("Wallet", opens: false)])
+        let run = launch(name: "Wal", screens: [clock, idleSpotlight, partialNameTopHit, partialNameTopHit],
+                         launchPolicy: caller(rules))
+        XCTAssertTrue(run.error?.contains("is 'Wallet', so Return was not pressed") == true, run.error ?? "nil")
+        XCTAssertFalse(run.keys.keycodes.contains(Self.returnKey))
+    }
+
+    func testReturnIsNotPressedForACallerWhenNoTileNamesTheApp() {
+        let unnamed = screen([el("Meilleur résultat", 86, 107), el("Q App Stor - Ouvrir", 107, 872)])
+        let run = launch(name: "App Stor", screens: [clock, idleSpotlight, unnamed, unnamed], launchPolicy: caller(.chosen))
+        XCTAssertNotNil(run.error)
+        XCTAssertFalse(run.keys.keycodes.contains(Self.returnKey))
+    }
+
+    func testANameWithALineBreakIsNotTyped() {
+        for name in ["App Store\n", "App\rStore", "Notes\u{2028}", "\u{1B}Notes"] {
+            let run = launch(name: name, screens: [clock, idleSpotlight, typedInstalled])
+            XCTAssertNotNil(run.error)
+            XCTAssertTrue(run.keys.keycodes.isEmpty)
+            XCTAssertEqual(run.describer.describeCallCount, 0, "nothing was opened")
+        }
+    }
+
     func testAnIdleSuggestionTileIsTypedOverNotTapped() {
         let run = launch(name: "Notes", screens: [clock, idleSpotlight, typedInstalled], afterTap: clock)
         XCTAssertEqual(run.poster.buttons.first?.point.x, 79,

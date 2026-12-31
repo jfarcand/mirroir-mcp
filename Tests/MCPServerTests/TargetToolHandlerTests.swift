@@ -99,6 +99,18 @@ final class TargetToolHandlerTests: XCTestCase {
             + "read_clipboard, reset_app, set_network, shake, spotlight]"), android)
     }
 
+    func testALimitedAppIsListedThisMacsIPhoneAlone() throws {
+        let request = JSONRPCRequest(jsonrpc: "2.0", id: .number(1), method: "tools/call",
+                                     params: .object(["name": .string("list_targets"), "arguments": .object([:])]))
+        func listed(_ rules: CallerRules) throws -> String {
+            let call = MCPCallControl(caller: "g1", callerRules: { rules })
+            return try XCTUnwrap(extractText(try XCTUnwrap(server.handleRequest(request, call: call))))
+        }
+        XCTAssertFalse(try listed(.chosen).contains("android"))
+        XCTAssertTrue(try listed(.chosen).contains("- iphone"))
+        XCTAssertTrue(try listed(.everything).contains("- android"))
+    }
+
     func testListTargetsShowsActiveMarker() {
         let response = callTool("list_targets")
         let text = extractText(response)

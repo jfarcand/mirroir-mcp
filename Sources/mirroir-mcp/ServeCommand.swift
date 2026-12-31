@@ -342,7 +342,8 @@ enum ServeCommand {
             let started = try PublicServe.start(
                 prepared, allowedOrigins: config.allowedOrigins,
                 mcpReply: { mcpReply(for: server, endpoint: $0, on: mainThread, viewer: viewerHub) },
-                viewerHub: viewerHub, relayed: relayed, onFailure: exitOnFailure)
+                viewerHub: viewerHub, relayed: relayed,
+                connectPhone: { connectPhone(registry, on: mainThread) }, onFailure: exitOnFailure)
             let publicURL = prepared.options.publicURL
             DebugLog.persist("serve", "public: \(publicURL.origin)\(MCPHTTPEndpoint.path) on port "
                 + "\(started.boundPort ?? prepared.options.port), OAuth access tokens only"
@@ -381,6 +382,15 @@ enum ServeCommand {
                 certificatePath: config.publicMode?.certificatePath ?? EnvConfig.serveTLSCertificate)
         }
         mainThread.run()
+    }
+
+    /// Bring iPhone Mirroring back as an input tool does, in its turn on `loop`'s thread: opened when
+    /// it is not running, its Connect or Resume pressed. True when it is connected.
+    static func connectPhone(_ registry: TargetRegistry, on loop: SerialJobLoop) -> Bool {
+        loop.perform {
+            guard let phone = registry.allTargets.first(where: { $0.profile.name == IPhoneMirroringTarget.configTypeName }) else { return false }
+            return phone.input.ensureConnected(tag: "menu") == nil
+        } ?? false
     }
 
     /// How `serve` answers. Headers are judged on the network's threads before

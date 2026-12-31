@@ -30,51 +30,28 @@ final class ApprovalSocketServer: @unchecked Sendable {
     /// Runs a closure once, later. The real one is a dispatch timer; a test fires it by hand.
     typealias Timer = @Sendable (TimeInterval, @escaping @Sendable () -> Void) -> Void
 
-    /// One accepted connection. Only its reader thread closes the descriptor;
-    /// everyone else ends it with `shutdown`, under `lock`.
-    private final class Connection: @unchecked Sendable {
-        let descriptor: Int32
-        let lock = NSLock()
-        var ended = false
+    /// One accepted connection. Its own state is under `lock` too.
+    private final class Connection: LocalSocketConnection, @unchecked Sendable {
         /// The wait this connection holds, once it sent its first line.
         var waiter: ApprovalDesk.WaiterID?
         /// False once its owner typed `no`: the list it emptied is not pushed to it.
         var listing = true
 
-        init(descriptor: Int32) {
-            self.descriptor = descriptor
-        }
-
         /// Write `reply`; on failure end the connection, so its reader sees the end.
         func send(_ reply: ApprovalReply) {
-            lock.withLock {
-                guard !ended else { return }
-                do {
-                    try ApprovalSocket.write(reply, to: descriptor)
-                } catch {
-                    ended = true
-                    shutdown(descriptor, SHUT_RDWR)
-                }
-            }
-        }
-
-        func end() {
-            lock.withLock {
-                guard !ended else { return }
-                ended = true
-                shutdown(descriptor, SHUT_RDWR)
-            }
+            do { try write(reply) } catch { end() }
         }
     }
 
     let path: String
     private let owner: ApprovalDesk.OwnerSide
     private let after: Timer
+    /// Brings the iPhone back and says whether it is connected; nil until serve gives it.
+    private var connectPhone: (@Sendable () -> Bool)?
     private let pushes = DispatchQueue(label: "mirroir.serve.approval.pushes")
-    private let accepts = DispatchQueue(label: "mirroir.serve.approval.accepts")
 
     private let lock = NSLock()
-    private var source: DispatchSourceRead?
+    private var listener: LocalSocketListener?
     private var connections: [ObjectIdentifier: Connection] = [:]
 
     /// - Parameters:
@@ -92,109 +69,62 @@ final class ApprovalSocketServer: @unchecked Sendable {
     ///
     /// - Throws: `ApprovalSocketError`: a path past the limit, a directory
     ///   that is not private, or a socket a running serve already answers.
-    func start() throws {
-        var address = try ApprovalSocket.address(of: path)
-        try Self.requirePrivateDirectory((path as NSString).deletingLastPathComponent)
-        if FileManager.default.fileExists(atPath: path) {
-            guard !ApprovalSocket.answers(at: path) else { throw ApprovalSocketError.inUse(path) }
-            // Left by a serve that is gone.
-            unlink(path)
+    /// - Parameter connectPhone: Opens iPhone Mirroring, presses its Connect, and says whether it is connected.
+    func start(connectPhone: (@Sendable () -> Bool)? = nil) throws {
+        let listener = LocalSocketListener(path: path, label: "mirroir.serve.approval.accepts")
+        try listener.open()
+        lock.withLock {
+            self.listener = listener
+            self.connectPhone = connectPhone
         }
-        let descriptor = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard descriptor >= 0 else { throw ApprovalSocketError.system(what: "socket", code: errno) }
-        let bound = withUnsafePointer(to: &address) { pointer in
-            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                bind(descriptor, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
-            }
-        }
-        guard bound == 0, listen(descriptor, SOMAXCONN) == 0 else {
-            let code = errno
-            close(descriptor)
-            throw ApprovalSocketError.system(what: "bind", code: code)
-        }
-        // Not blocking, so one event takes every connection that waits.
-        _ = fcntl(descriptor, F_SETFL, fcntl(descriptor, F_GETFL) | O_NONBLOCK)
-        let source = DispatchSource.makeReadSource(fileDescriptor: descriptor, queue: accepts)
-        source.setEventHandler { [weak self] in
-            while self?.accept(from: descriptor) == true {}
-        }
-        source.setCancelHandler { close(descriptor) }
-        lock.withLock { self.source = source }
         owner.onChange { [weak self] in self?.changed($0) }
-        source.resume()
+        listener.accept { [weak self] in self?.accept(Connection(descriptor: $0)) }
     }
 
     /// Stop answering, end every connection and remove the socket.
     func stop() {
-        let (source, open) = lock.withLock { () -> (DispatchSourceRead?, [Connection]) in
-            defer { self.source = nil }
-            return (self.source, Array(connections.values))
+        let (listener, open) = lock.withLock { () -> (LocalSocketListener?, [Connection]) in
+            defer { self.listener = nil }
+            return (self.listener, Array(connections.values))
         }
-        guard let source else { return }
-        source.cancel()
+        guard let listener else { return }
+        listener.stop()
         open.forEach { $0.end() }
-        unlink(path)
-    }
-
-    /// The directory must be the user's alone, so no one else can reach the
-    /// socket; it is made that way when it does not exist.
-    private static func requirePrivateDirectory(_ directory: String) throws {
-        if !FileManager.default.fileExists(atPath: directory) {
-            do {
-                try FileManager.default.createDirectory(
-                    atPath: directory, withIntermediateDirectories: true,
-                    attributes: [.posixPermissions: Int(ApprovalSocket.privateDirectoryMode)])
-            } catch {
-                throw ApprovalSocketError.directoryNotPrivate(directory)
-            }
-        }
-        try ApprovalSocket.requirePrivate(directory)
     }
 
     // MARK: - Connections
 
-    /// Take one waiting connection. False when none waits.
-    private func accept(from listener: Int32) -> Bool {
-        let descriptor = Darwin.accept(listener, nil, nil)
-        guard descriptor >= 0 else { return errno == EINTR }
-        // An accepted socket starts as its listener is: this one's reads block.
-        _ = fcntl(descriptor, F_SETFL, fcntl(descriptor, F_GETFL) & ~O_NONBLOCK)
-        var user: uid_t = 0
-        var group: gid_t = 0
-        guard getpeereid(descriptor, &user, &group) == 0, user == getuid() else {
-            close(descriptor)
-            return true
-        }
-        let connection = Connection(descriptor: descriptor)
+    /// Serve `connection` on a thread of its own, unless too many are open.
+    private func accept(_ connection: Connection) {
         let admitted = lock.withLock { () -> Bool in
-            guard source != nil, connections.count < TimingConstants.oauthApprovalMaxConnections else { return false }
+            guard listener != nil, connections.count < TimingConstants.oauthApprovalMaxConnections else { return false }
             connections[ObjectIdentifier(connection)] = connection
             return true
         }
-        guard admitted else {
-            close(descriptor)
-            return true
+        guard admitted else { return }
+        for option in [SO_SNDTIMEO, SO_RCVTIMEO] {
+            ApprovalSocket.setTimeout(option, on: connection.descriptor,
+                                      seconds: TimingConstants.oauthApprovalSocketTimeoutSeconds)
         }
-        ApprovalSocket.ignoreBrokenPipe(descriptor)
-        Self.setTimeout(SO_SNDTIMEO, on: descriptor, seconds: TimingConstants.oauthApprovalSocketTimeoutSeconds)
-        Self.setTimeout(SO_RCVTIMEO, on: descriptor, seconds: TimingConstants.oauthApprovalSocketTimeoutSeconds)
         let thread = Thread { [weak self] in
             self?.serve(connection)
             _ = self?.lock.withLock { self?.connections.removeValue(forKey: ObjectIdentifier(connection)) }
             connection.end()
-            close(descriptor)
         }
         thread.name = "mirroir.serve.approval"
         thread.start()
-        return true
     }
 
-    /// Read `connection` to its end. Its first line must be `wait`; a
-    /// connection that sends anything else, or nothing, gets no answer.
+    /// Read `connection` to its end. Its first line must be `wait`, or
+    /// `connectPhone`, which gets one answer; a connection that sends anything else, or nothing, gets no answer.
     private func serve(_ connection: Connection) {
         var reader = ApprovalSocket.LineReader(descriptor: connection.descriptor,
                                                maxLineBytes: TimingConstants.oauthApprovalMaxLineBytes)
-        guard let first = try? reader.next(ApprovalRequest.self), first == .wait else { return }
+        guard let first = try? reader.next(ApprovalRequest.self) else { return }
+        if first == .connectPhone, let connectPhone = lock.withLock({ connectPhone }) {
+            connection.send(.phone(connected: connectPhone()))
+        }
+        guard first == .wait else { return }
         let waiter: ApprovalDesk.WaiterID
         switch owner.enter() {
         case .busy:
@@ -206,7 +136,7 @@ final class ApprovalSocketServer: @unchecked Sendable {
         defer { owner.leave(waiter) }
         connection.lock.withLock { connection.waiter = waiter }
         // The wait itself has no read timeout: its own time limit ends it.
-        Self.setTimeout(SO_RCVTIMEO, on: connection.descriptor, seconds: 0)
+        ApprovalSocket.setTimeout(SO_RCVTIMEO, on: connection.descriptor, seconds: 0)
         let seconds = TimingConstants.oauthApprovalWaitSeconds
         connection.send(.waiting(seconds: seconds))
         // Requests stored before the wait began are listed now. Read on the push
@@ -227,12 +157,16 @@ final class ApprovalSocketServer: @unchecked Sendable {
                 connection.end()
             }
         }
-        // What may follow: any number of one-request refusals, each answered by
+        // What may follow: any number of one-request refusals and choices, each answered by
         // the list `changed` pushes, then `no`. An approval comes from a
         // request's page, and `changed` tells this connection of it.
         var request = try? reader.next(ApprovalRequest.self)
-        while case .refuse(let code)? = request {
-            _ = owner.refuse(code: code, as: waiter)
+        reading: while let next = request {
+            switch next {
+            case .refuse(let code): _ = owner.refuse(code: code, as: waiter)
+            case .choose(let code, let rules): _ = owner.choose(rules, code: code, as: waiter)
+            case .wait, .refuseAll, .connectPhone: break reading
+            }
             request = try? reader.next(ApprovalRequest.self)
         }
         guard request == .refuseAll else { return }
@@ -273,10 +207,5 @@ final class ApprovalSocketServer: @unchecked Sendable {
                 }
             }
         }
-    }
-
-    private static func setTimeout(_ option: Int32, on descriptor: Int32, seconds: Int) {
-        var time = timeval(tv_sec: seconds, tv_usec: 0)
-        setsockopt(descriptor, SOL_SOCKET, option, &time, socklen_t(MemoryLayout<timeval>.size))
     }
 }

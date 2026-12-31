@@ -86,7 +86,7 @@ final class OAuthPagesAndLimitsTests: XCTestCase {
         XCTAssertTrue(page.contains("<form method=\"post\"><label for=\"code\">Code</label> <input id=\"code\" "
             + "name=\"code\" required maxlength=\"32\" autocomplete=\"off\" autocapitalize=\"characters\" "
             + "autocorrect=\"off\" spellcheck=\"false\"><button type=\"submit\">Allow</button></form>"), page)
-        XCTAssertTrue(page.contains("<p>On your Mac, run <code>mirroir-mcp auth approve</code>: it lists this request "
+        XCTAssertTrue(page.contains("<p>On your Mac, open the mirroir menu or run <code>mirroir-mcp auth approve</code>: it shows this request "
             + "with a code. Type that code here to allow it.</p>"))
         XCTAssertTrue(page.contains("<p class=\"hint\">This request expires in 5 minutes.</p>"), page)
         XCTAssertFalse(page.contains("action="), "the form posts to its own address and names no handle")

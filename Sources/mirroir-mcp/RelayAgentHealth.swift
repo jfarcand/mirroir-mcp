@@ -51,6 +51,8 @@ enum RelayAgentHealth {
     static let names: [(word: String, name: String)] = [
         ("Accessibility", "Accessibility"),
         ("Event posting", "Event posting"),
+        // The grant is there: a closed mirroring window or a sleeping display is not a pane to open.
+        (CaptureHealthLine.noImage, "Screen capture"),
         ("Screen capture", "Screen Recording"),
         ("Screen Recording", "Screen Recording"),
         ("Text recognition", "Text recognition"),

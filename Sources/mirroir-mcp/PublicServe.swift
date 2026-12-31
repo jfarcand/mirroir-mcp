@@ -156,12 +156,14 @@ final class PublicServe: @unchecked Sendable {
     ///   - viewerHub: The viewer's hub, when the viewer runs.
     ///   - relayed: Where a relay tunnel announces its loopback connections, when serve holds one:
     ///     the listener then reads the PROXY header of those, and names their client by it.
+    ///   - connectPhone: Brings iPhone Mirroring back when the owner asks from the menu.
     ///   - onFailure: Called when the listener stops serving or cannot be bound again after a renewal.
     /// - Throws: `HTTPServerError` when the port cannot be bound, `ApprovalSocketError`
     ///   when the approval socket cannot be.
     static func start(_ prepared: Prepared, allowedOrigins: Set<String>,
                       mcpReply: (MCPHTTPEndpoint.Config) -> @Sendable (HTTPRequest, any HTTPExchangeChannel) -> HTTPReply,
                       viewerHub: ViewerHub?, relayed: RelayedPeers? = nil,
+                      connectPhone: (@Sendable () -> Bool)? = nil,
                       onFailure: @escaping @Sendable (String) -> Void) throws -> PublicServe {
         let options = prepared.options
         let mcp = MCPHTTPEndpoint.Config(gate: prepared.mcpGate, allowedOrigins: allowedOrigins)
@@ -176,7 +178,7 @@ final class PublicServe: @unchecked Sendable {
             limits: connectionLimits, onFailure: onFailure)
         try listener.start(responder: PublicListenerRouter.responder(routes))
         do {
-            try prepared.approvalSocket.start()
+            try prepared.approvalSocket.start(connectPhone: connectPhone)
         } catch {
             listener.stop()
             throw error
@@ -191,27 +193,25 @@ final class PublicServe: @unchecked Sendable {
                 }
             })
         watcher.start(serving: prepared.identity)
-        var revocationWatch: DispatchSourceTimer?
-        if let viewer {
-            revocationWatch = watchSessions(prepared.authorization, gate: viewer.gate, closing: viewer.hub)
-        }
+        let revocationWatch = watchGrants(prepared.authorization, viewer: viewer)
         return PublicServe(authorization: prepared.authorization, listener: listener, watcher: watcher,
                            approvalSocket: prepared.approvalSocket, revocationWatch: revocationWatch)
     }
 
-    /// Close a viewer session once its access token stops admitting it: at
+    /// Notice what the `auth` command and the menu bar app withdraw even when no request comes in, which
+    /// forgets what that app may do, and close a viewer session once its access token stops admitting it: at
     /// once for a revocation this process makes, and within a reload
     /// interval for everything else (a revocation the `auth` command makes,
     /// the token's expiry, its client's removal), even when no request comes in.
-    private static func watchSessions(_ authorization: LocalAuthorizationServer, gate: AccessGate,
-                                      closing hub: ViewerHub) -> DispatchSourceTimer {
-        authorization.onRevoke { [weak hub] grantID in hub?.revoke(grantID: grantID) }
+    private static func watchGrants(_ authorization: LocalAuthorizationServer, viewer: PublicViewerRoutes?) -> DispatchSourceTimer {
+        let gate = viewer?.gate
+        authorization.onRevoke { [weak hub = viewer?.hub] grantID in hub?.revoke(grantID: grantID) }
         let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "mirroir.serve.revocations"))
         let interval = DispatchTimeInterval.seconds(TimingConstants.oauthStateReloadIntervalSeconds)
         timer.schedule(deadline: .now() + interval, repeating: interval)
-        timer.setEventHandler { [weak authorization, weak hub] in
+        timer.setEventHandler { [weak authorization, weak hub = viewer?.hub] in
             authorization?.noticeExternalRevocations()
-            hub?.closeSessions(failing: gate)
+            if let gate { hub?.closeSessions(failing: gate) }
         }
         timer.resume()
         return timer

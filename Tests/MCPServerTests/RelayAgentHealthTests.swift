@@ -101,6 +101,17 @@ final class RelayAgentHealthTests: XCTestCase {
         XCTAssertFalse(RelayAgentHealth.grantMissing(in: RelayAgentHealth.report(
             text: "[ok] Accessibility: allowed\n[FAIL] 'iPhone Mirroring' is not running: open it")))
         XCTAssertFalse(RelayAgentHealth.grantMissing(in: RelayAgentHealth.report(text: "[WARN] Screen Recording slow")))
+        func capture(granted: Bool, _ miss: CaptureMiss) -> RelayAgentHealth.Report {
+            RelayAgentHealth.report(text: CaptureHealthLine.line(
+                captureMs: 0, captured: false, miss: miss, screenRecordingGranted: granted, grantee: nil))
+        }
+        XCTAssertTrue(RelayAgentHealth.grantMissing(in: capture(granted: false, .noWindow)))
+        for miss in [CaptureMiss.noWindow, .displayAsleep(.captureError)] {
+            let report = capture(granted: true, miss)
+            XCTAssertFalse(RelayAgentHealth.grantMissing(in: report), "\(miss)")
+            XCTAssertNil(report.checks.first?.fixURL)
+            XCTAssertNil(MenuBarSystem.missingGrant(in: report))
+        }
     }
 
     func testTheProbeCallsCheckHealthOnLoopbackWithTheTokenAndACappedTimeout() throws {
