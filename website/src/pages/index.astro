@@ -1,5 +1,5 @@
 ---
-// ABOUTME: The mirroir.dev landing page: hero, demo videos, the three modes, skill search, the relay, the Mac app, viewer, safety, install.
+// ABOUTME: The mirroir.dev landing page: hero, demo videos, the three modes, skill search, the Mac app, viewer, safety, install, the relay.
 // ABOUTME: Reference material (install options, viewer, tools, skills, testing) lives on pages/docs.astro.
 import Layout from "../layouts/Layout.astro";
 import SkillBrowser from "../components/SkillBrowser.astro";
@@ -229,93 +229,26 @@ const dmgUrl = "https://github.com/jfarcand/mirroir-mcp/releases/latest/download
 
   <SkillBrowser />
 
-  <!-- Coming: the relay -->
-  <section id="relay">
-    <h2>Let an AI assistant use your iPhone, from anywhere</h2>
-    <p>mirroir relay is a service we run. It links your AI assistant to your iPhone, through your Mac.</p>
-    <figure class="relay-path">
-      <svg class="relay-path-wide" viewBox="0 0 720 150" role="img" aria-label="Your assistant connects to relay.mirroir.dev, which passes the still-encrypted connection to your Mac, which drives the iPhone. Encryption runs from the assistant to the Mac.">
-        <defs>
-          <marker id="relay-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
-          </marker>
-        </defs>
-        <g fill="none" stroke="currentColor" stroke-width="1.5">
-          <rect x="10" y="20" width="150" height="50" rx="8" />
-          <rect x="200" y="20" width="160" height="50" rx="8" stroke-dasharray="5 4" />
-          <rect x="400" y="20" width="150" height="50" rx="8" />
-          <rect x="590" y="20" width="120" height="50" rx="8" />
-          <line x1="160" y1="45" x2="198" y2="45" marker-end="url(#relay-arrow)" />
-          <line x1="360" y1="45" x2="398" y2="45" marker-end="url(#relay-arrow)" />
-          <line x1="550" y1="45" x2="588" y2="45" marker-end="url(#relay-arrow)" />
-        </g>
-        <g fill="currentColor" font-size="14" text-anchor="middle">
-          <text x="85" y="50">Your assistant</text>
-          <text x="280" y="50">relay.mirroir.dev</text>
-          <text x="475" y="50">Your Mac</text>
-          <text x="650" y="50">iPhone</text>
-        </g>
-        <line class="relay-sealed" x1="10" y1="100" x2="550" y2="100" stroke-width="4" stroke-linecap="round" />
-        <text class="relay-sealed-label" x="280" y="128" font-size="13" text-anchor="middle">Private from your assistant to your Mac.</text>
-      </svg>
-      <svg class="relay-path-narrow" viewBox="0 0 300 330" role="img" aria-label="Your assistant connects to relay.mirroir.dev, which passes the still-private connection to your Mac, which drives the iPhone. The connection stays private from the assistant to the Mac.">
-        <defs>
-          <marker id="relay-arrow-narrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
-          </marker>
-        </defs>
-        <g fill="none" stroke="currentColor" stroke-width="1.5">
-          <rect x="70" y="10" width="200" height="48" rx="8" />
-          <rect x="70" y="90" width="200" height="48" rx="8" stroke-dasharray="5 4" />
-          <rect x="70" y="170" width="200" height="48" rx="8" />
-          <rect x="70" y="250" width="200" height="48" rx="8" />
-          <line x1="170" y1="58" x2="170" y2="88" marker-end="url(#relay-arrow-narrow)" />
-          <line x1="170" y1="138" x2="170" y2="168" marker-end="url(#relay-arrow-narrow)" />
-          <line x1="170" y1="218" x2="170" y2="248" marker-end="url(#relay-arrow-narrow)" />
-        </g>
-        <g fill="currentColor" font-size="17" text-anchor="middle">
-          <text x="170" y="40">Your assistant</text>
-          <text x="170" y="120">relay.mirroir.dev</text>
-          <text x="170" y="200">Your Mac</text>
-          <text x="170" y="280">iPhone</text>
-        </g>
-        <line class="relay-sealed" x1="40" y1="10" x2="40" y2="218" stroke-width="4" stroke-linecap="round" />
-        <text class="relay-sealed-label" x="150" y="324" font-size="15" text-anchor="middle">Private from your assistant to your Mac.</text>
-      </svg>
-    </figure>
-    <ul class="short-list">
-      <li><strong>Your Mac gets its own address.</strong> Give it to Claude, ChatGPT or any assistant that speaks MCP. No router setup.</li>
-      <li><strong>You decide who uses it.</strong> Your Mac shows a code, and you type it on the page the assistant opens. A new assistant may only look at first; you choose what else it may do, and can remove it at any time.</li>
-      <li><strong>The relay can't read it.</strong> Your screen, taps and typing stay encrypted all the way to your Mac. <a href={`${import.meta.env.BASE_URL}relay/#trust`}>What the relay sees, and its one limit</a></li>
-    </ul>
-    <p>By invitation, free to start. Opens in January 2027.</p>
-    <div class="hero-cta">
-      <a class="btn-primary" href="https://relay.mirroir.dev/" rel="noopener noreferrer">Join the waitlist</a>
-    </div>
-    <p class="alt-install">Sign in with GitHub, Google or your e-mail to join. We'll e-mail you when you're in.</p>
-  </section>
-
   <!-- The Mac app -->
   <section id="app">
     <h2>The mirroir app for your Mac</h2>
     <div class="viewer-block app-block">
       <div class="viewer-copy">
-        <p>mirroir in the menu bar, without the Terminal. It connects Claude Code, Claude and Codex on your Mac, with no account. It can ask you before they open an iPhone app you choose.</p>
-        <p>Turn the relay on to use the iPhone from anywhere:</p>
+        <p>In your menu bar, without the Terminal. mirroir runs on your Mac. No account.</p>
         <ul class="short-list">
-          <li><strong>You approve each app.</strong> Claude, ChatGPT or a teammate's agent waits for your yes, and may only look at first.</li>
-          <li><strong>You choose what it may do.</strong> Tap and type, install apps, read notifications, change settings.</li>
-          <li><strong>You pick the iPhone apps it may open.</strong> Switch off your bank, or allow only Notes.</li>
+          <li><strong>Connect in one click.</strong> Claude Code, Claude and Codex, on the same Mac.</li>
+          <li><strong>You choose what they may do.</strong> Look at the screen only, or look, tap and type.</li>
+          <li><strong>You pick the iPhone apps they may open.</strong> Turn your bank off, or have your Mac ask you first.</li>
         </ul>
         <div class="hero-cta">
           <a class="btn-primary" href={dmgUrl} download>Download for Mac</a>
         </div>
-        <p class="alt-install">Apple silicon, macOS 15 or later. The relay is off until you turn it on, and is by invitation: <a href="https://relay.mirroir.dev/" rel="noopener noreferrer">join the waitlist</a>.</p>
+        <p class="alt-install">Apple silicon, macOS 15 or later.</p>
         <p class="alt-install">The first time, macOS says it could not verify the app. Click Done, then open System Settings &gt; Privacy &amp; Security and click Open Anyway. <a href={`${repoDocs}install.md#download-the-app`} rel="noopener noreferrer">Step by step</a></p>
       </div>
       <figure class="viewer-shot">
-        <img src={`${import.meta.env.BASE_URL}app-permissions.png`} alt="The mirroir app's Permissions window: Marie's Claude may tap and type, and may not install apps, read copied text or notifications, or change settings. Of the iPhone's apps, it may open Notes." width="1170" height="1080" loading="lazy" />
-        <figcaption>What one connected app may do.</figcaption>
+        <img src={`${import.meta.env.BASE_URL}app-iphone-apps.png`} alt="The mirroir app's list of iPhone apps: Bank and Wallet are off, Messages and Photos ask first, and all other apps are on." width="1146" height="1030" loading="lazy" />
+        <figcaption>What may open on your iPhone.</figcaption>
       </figure>
     </div>
   </section>
@@ -408,6 +341,12 @@ const dmgUrl = "https://github.com/jfarcand/mirroir-mcp/releases/latest/download
     <p class="alt-install">
       Claude Code plugin, Hermes Agent: <a href={`${docs}#install`}>every install option</a>.
     </p>
+  </section>
+
+  <!-- The relay, optional -->
+  <section id="relay">
+    <h2>Away from your Mac?</h2>
+    <p>mirroir needs no relay to work. If you want an assistant to reach your iPhone from anywhere, the relay is an optional service, by invitation, that opens in January 2027. <a href={`${import.meta.env.BASE_URL}relay/`}>About the relay</a></p>
   </section>
 
   <!-- Star banner -->

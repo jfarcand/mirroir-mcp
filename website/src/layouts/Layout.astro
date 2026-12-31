@@ -69,9 +69,9 @@ const softwareApplication = {
       <a class="site-nav-brand" href={base}>mirroir-mcp</a>
       <ul>
         <li><a href={`${base}#install`}>Install</a></li>
+        <li><a href={`${base}#app`}>App</a></li>
         <li><a href={`${base}#skills`}>Skills</a></li>
         <li><a href={docsPath} aria-current={onDocs ? "page" : undefined}>Docs</a></li>
-        <li><a href={relayPath} aria-current={relayCurrent}>Relay</a></li>
         <li><a href="https://github.com/jfarcand/mirroir-mcp" rel="noopener noreferrer">GitHub</a></li>
       </ul>
     </nav>
@@ -90,7 +90,7 @@ const softwareApplication = {
       </ul>
       <ul class="footer-links">
         <li>Copyright &copy; 2026 <a href="https://async-io.live">Async-IO</a></li>
-        <li><a href={relayPath}>Relay</a></li>
+        <li><a href={relayPath} aria-current={relayCurrent}>Relay</a></li>
         <li><a href={`${base}relay/privacy/`}>Relay privacy</a></li>
         <li><a href={`${base}relay/terms/`}>Relay terms</a></li>
       </ul>

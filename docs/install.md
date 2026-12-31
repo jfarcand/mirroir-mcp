@@ -71,7 +71,7 @@ or as an MCP Bundle for Claude Desktop and other MCPB hosts: download `mirroir-m
 
 ### Download the app
 
-mirroir is also a menu bar app, for Apple silicon Macs. It connects Claude Code, Claude and Codex on your Mac to the iPhone, with no account. To use the iPhone from anywhere, turn the relay on in its menu; that needs an invitation.
+mirroir is also a menu bar app, for Apple silicon Macs. It connects Claude Code, Claude and Codex on your Mac to the iPhone. mirroir runs on your Mac, with no account.
 
 1. Download [mirroir.dmg](https://github.com/jfarcand/mirroir-mcp/releases/latest/download/mirroir.dmg) and open it.
 2. Drag mirroir to Applications.
@@ -81,17 +81,17 @@ mirroir is also a menu bar app, for Apple silicon Macs. It connects Claude Code,
 
 **Connect** adds one entry, named `mirroir`, to that app's own settings; for Claude Desktop, the settings file as it was is kept beside it as `claude_desktop_config.json.before-mirroir`. An app that already has mirroir settings is left alone. To connect one later, choose **Connect an app on this Mac…** in the menu.
 
-The choice is **Look at the screen only** or **Look, tap and type**; **Later** keeps them to looking. It writes [`permissions.json`](permissions.md), which is also the most any app that connects through the relay can do. If you already have rules of your own in that file, mirroir does not ask and changes nothing there. An app that was open when you changed it sees the new tools once you restart it.
+The choice is **Look at the screen only** or **Look, tap and type**; **Later** keeps them to looking. It writes [`permissions.json`](permissions.md). If you already have rules of your own in that file, mirroir does not ask and changes nothing there. An app that was open when you changed it sees the new tools once you restart it.
 
 To be asked before an iPhone app opens, or to keep it closed, add it under **Permissions…** > **iPhone apps** in the menu ([more](permissions.md#ask-me-first)).
-
-With the relay on, an app you allow may only look at the iPhone at first. Choose what it may do when it asks, or later under **Permissions…** in the menu ([more](permissions.md#what-each-connected-app-may-do)).
 
 Then mirroir stays in the menu bar. When the bar is full, macOS hides its icon behind **»**: click that, or open mirroir again to show its menu.
 
 When a newer release is out, the menu shows **Update to** and its version. One click downloads it, checks that we signed it, replaces the app and its background agent, and opens mirroir again. If any check fails, mirroir stays as it is and says why. To stop looking for releases, set [`updateCheck`](configuration.md) to `false`.
 
 To remove it, turn off **Open at login** in the mirroir menu, choose **Quit mirroir**, and delete the app from Applications. The background agent it installed is separate and keeps running. Stop it with `launchctl bootout gui/$(id -u)/dev.mirroir.serve` and delete `~/Library/LaunchAgents/dev.mirroir.serve.plist` (all its files are under [Uninstall](#uninstall)).
+
+The app can also turn on the [relay](relay.md), an optional service for using the iPhone from anywhere. It is off until you turn it on, and needs an invitation. An app that connects that way may only look at the iPhone at first; choose what else it may do when it asks, or later under **Permissions…** ([more](permissions.md#what-each-connected-app-may-do)). `permissions.json` is the most it can do.
 
 To build the image from a release build: `bash scripts/build-dmg.sh .build/release/mirroir-mcp mirroir.dmg` (the binary packages itself with `mirroir-mcp bundle-app --menu-bar`).
 

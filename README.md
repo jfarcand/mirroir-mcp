@@ -62,6 +62,20 @@ npx -y mirroir-mcp doctor     # names anything left to fix
 
 Other clients (Claude Desktop, OpenClaw, Hermes Agent, VS Code): [Install](docs/install.md). To skip the Terminal, use [the Mac app](#the-mac-app).
 
+## The Mac app
+
+In your menu bar, without the Terminal. mirroir runs on your Mac, with no account:
+
+- **Connect in one click:** Claude Code, Claude and Codex, on the same Mac.
+- **Choose what they may do:** look at the screen only, or look, tap and type.
+- **Pick the iPhone apps they may open:** turn your bank off, or have your Mac [ask you first](docs/permissions.md#ask-me-first).
+
+<p align="center">
+  <img src="website/public/app-iphone-apps.png" alt="The mirroir app's list of iPhone apps: Bank and Wallet are off, Messages and Photos ask first, and all other apps are on" width="480" />
+</p>
+
+[Download mirroir.dmg](https://github.com/jfarcand/mirroir-mcp/releases/latest/download/mirroir.dmg) (Apple silicon, macOS 15 or later). The first time, macOS says it could not verify the app: click Done, then open System Settings > Privacy & Security and click **Open Anyway** ([step by step](docs/install.md#download-the-app)).
+
 ## How it works
 
 ```text
@@ -71,42 +85,6 @@ your agent ──MCP──▶ mirroir ──iPhone Mirroring──▶ your iPhon
 ```
 
 What your agent does once stays: an exploration becomes a skill, and a skill compiles to a replay that needs no model. The screen is read by local OCR by default, or by your agent's vision model ([how](docs/screen-intelligence.md)).
-
-## Relay
-
-Coming in January 2027 as a free beta at [relay.mirroir.dev](https://relay.mirroir.dev/), to people on the waitlist. `mirroir-mcp serve --relay` exposes your Mac's [public mode](docs/public-mode.md) through an outbound tunnel: no port forward, no public IPv4 address, no inbound firewall rule. The phone is your own iPhone on your own Mac, not a rented device.
-
-```text
-MCP client ──TLS──▶ relay.mirroir.dev ══ outbound tunnel ══▶ your Mac ──▶ iPhone
-     └──────────── TLS end to end: the relay forwards ciphertext ───┘
-```
-
-- **Set up from an app or one command.** [The Mac app](#the-mac-app), or `mirroir-mcp relay` (`npx -y mirroir-mcp relay` if you installed with npx) pairs the Mac, gets its certificate and starts the background agent, then shows who asks for access and who has it.
-- **Outbound tunnel.** One WebSocket over TLS 1.3 from the Mac to the relay, authenticated by a P-256 device key made in the Secure Enclave. It reconnects by itself.
-- **SNI routing, TLS passthrough.** The relay sends each client connection whose SNI is your assigned hostname down the tunnel as its own stream; TLS terminates on the Mac. The relay sees the hostname, client addresses, timing, volume and which connections signed in, not the content.
-- **Certificate on the Mac.** `--acme-agree-tos` obtains and renews a certificate for that hostname from Let's Encrypt (the default ACME directory) with the `tls-alpn-01` challenge, answered through the tunnel. Its key is generated on the Mac and never leaves it.
-- **OAuth 2.1 on the Mac.** mirroir is its own authorization server: PKCE (S256), dynamic client registration, client metadata documents, single-use refresh tokens, each token bound to one resource (`/mcp` or `/rfb`). A new client gets no token until you approve it on the Mac.
-- **One endpoint.** MCP Streamable HTTP at `/mcp` and, with `--viewer`, the live viewer at `/viewer/` (WebSocket `/rfb`), on the same port 443.
-
-What you can do with it:
-
-- **Drive the iPhone from any MCP client:** add `https://<assigned hostname>/mcp` as a remote MCP server (Streamable HTTP, OAuth 2.1; a custom connector in claude.ai), then type the code `mirroir-mcp relay` or `mirroir-mcp auth approve` shows on the Mac.
-- **Call the phone from a CI job:** `mirroir-mcp auth client add ci` prints a `client_id` and `client_secret`; the job gets a one-hour token from `/oauth/token` with `grant_type=client_credentials` and calls tools such as `run_steps` on `/mcp`.
-- **Use it from another Mac's mirroir-mcp:** a `mirroir-remote` target with `client_id_env` and `client_secret_env` in `targets.json`, then `switch_target`. `mirroir test` and compiled replay still run on the Mac that holds the phone.
-- **Share it with a teammate or another machine:** approve its client with `mirroir-mcp auth approve`; list with `auth list`, withdraw with `auth revoke <grant-id>` or `auth client remove <id>` (effective within a second), or do all of it in the Mac app. A new client may only look until you allow it more ([what each may do](docs/permissions.md#what-each-connected-app-may-do)); `permissions.json` applies to every client.
-- **Watch the phone from another network:** open `https://<assigned hostname>/viewer/` in a browser and sign in. It only watches until you allow it more; its input goes through the same `permissions.json`.
-
-### The Mac app
-
-mirroir in the menu bar, without the Terminal. It connects Claude Code, Claude and Codex on your Mac, with no account, and can ask you before they open an iPhone app you choose. The relay is off until you turn it on: then you approve each app that connects, and choose what it may do and which iPhone apps it may open.
-
-<p align="center">
-  <img src="website/public/app-permissions.png" alt="The mirroir app's Permissions window: Marie's Claude may tap and type, and may not install apps, read copied text or notifications, or change settings. Of the iPhone's apps, it may open Notes" width="480" />
-</p>
-
-[Download mirroir.dmg](https://github.com/jfarcand/mirroir-mcp/releases/latest/download/mirroir.dmg) (Apple silicon, macOS 15 or later). The first time, macOS says it could not verify the app: click Done, then open System Settings > Privacy & Security and click **Open Anyway** ([step by step](docs/install.md#download-the-app)).
-
-**[Join the waitlist](https://relay.mirroir.dev/)** (sign in with GitHub, Google or your e-mail; we'll e-mail you when you're in) · [The relay on mirroir.dev](https://mirroir.dev/relay/) · [Relay docs](docs/relay.md)
 
 ## The framework
 
@@ -155,6 +133,10 @@ mirroir in the menu bar, without the Terminal. It connects Claude Code, Claude a
 - **Kill switch.** Quit iPhone Mirroring, lock the Mac, or run `mirroir pause`: no further input reaches the phone.
 
 See [Security](docs/security.md) and [SECURITY.md](SECURITY.md).
+
+## Relay (optional)
+
+mirroir needs no relay. To reach your iPhone from anywhere without opening a port, there will be one: relay.mirroir.dev, a free beta by invitation, opening in January 2027. It passes on encrypted traffic it cannot read, and each app waits for your approval on the Mac. [How it works](docs/relay.md) · [About the relay](https://mirroir.dev/relay/)
 
 ## Documentation
 

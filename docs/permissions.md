@@ -55,6 +55,10 @@ This guards against an agent that opens an app without thinking of you, not agai
 
 `permissions.json` is for this Mac as a whole. An app you approve over [public mode](public-mode.md) or the [relay](relay.md) also has access of its own, which only narrows it, `--dangerously-skip-permissions` included. A new app may **look only**. Apps approved before mirroir had these rules keep everything.
 
+<p align="center">
+  <img src="../website/public/app-permissions.png" alt="The Permissions window: Marie's Claude, which signs in from claude.ai, may tap and type, and may open Notes only" width="480" />
+</p>
+
 - **Everything:** all that `permissions.json` allows, other targets of this Mac included.
 - **Look only:** it sees the screen and reads its text, and nothing more. For the live viewer: it watches.
 - **Choose**, in the menu bar app under **Permissions…**: tap and type, install apps, read copied text, read notifications, change settings (the Settings app and `set_network`), and the iPhone apps it may open: a switch for each app you list, and one for all others. Picked from the list of apps macOS knows on the iPhone, an app follows its switch under its name in every language; one macOS does not know follows it only under the name you type, so type it as the iPhone shows it.
