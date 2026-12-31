@@ -64,4 +64,24 @@ final class ChildProcessTests: XCTestCase {
         XCTAssertEqual(arguments, ["claude", "-p"])
         XCTAssertEqual(ChildProcess.invocation(of: "/bin/echo", arguments: ["x"]).1, ["x"])
     }
+
+    /// The files this process has open.
+    private var openFiles: Int {
+        get throws { try FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count }
+    }
+
+    func testRunsLeaveNoPipeOpenOnAThreadThatDrainsNoPool() throws {
+        let runs = 40
+        let before = try openFiles
+        let finished = expectation(description: "runs finished")
+        let thread = Thread {
+            for _ in 0..<runs { _ = self.shell("exit 0") }
+            // Counted by the test while this thread still holds whatever its runs autoreleased.
+            finished.fulfill()
+            Thread.sleep(forTimeInterval: 2)
+        }
+        thread.start()
+        wait(for: [finished], timeout: 30)
+        XCTAssertLessThan(try openFiles, before + runs, "each run closes its pipes when it returns")
+    }
 }

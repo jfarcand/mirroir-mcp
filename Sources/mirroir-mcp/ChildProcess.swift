@@ -45,9 +45,18 @@ enum ChildProcess {
 
     /// Run `executable` with `arguments`, write `input` to its stdin, and wait
     /// up to `timeoutSeconds` (at least one) for it to exit. `environment`
-    /// replaces the inherited one when given.
+    /// replaces the inherited one when given. The run's pipes are closed when it
+    /// returns, on any thread: they are autoreleased, and it drains its own pool.
     static func run(executable: URL, arguments: [String], input: Data = Data(),
                     environment: [String: String]? = nil, timeoutSeconds: Int) -> Outcome {
+        autoreleasepool {
+            runInPool(executable: executable, arguments: arguments, input: input,
+                      environment: environment, timeoutSeconds: timeoutSeconds)
+        }
+    }
+
+    private static func runInPool(executable: URL, arguments: [String], input: Data,
+                                  environment: [String: String]?, timeoutSeconds: Int) -> Outcome {
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments

@@ -21,6 +21,10 @@ import Foundation
 /// Runs jobs one at a time, in the order they were handed over, on the thread
 /// that runs the loop. Both transports run it on the main thread, so a tool
 /// handler runs there while requests arrive on other threads.
+///
+/// Each job has an autorelease pool of its own. The thread runs no run loop, so
+/// nothing else releases what a job's frameworks autorelease: a `Pipe` kept that
+/// way holds its file descriptors open until the process has none left.
 final class SerialJobLoop: @unchecked Sendable {
     private let condition = NSCondition()
     private var jobs: [@Sendable () -> Void] = []
@@ -57,12 +61,22 @@ final class SerialJobLoop: @unchecked Sendable {
 
     /// Run jobs on the calling thread until the process exits.
     func run() -> Never {
-        while true { next()?() }
+        while true { runNext() }
     }
 
     /// Run jobs on the calling thread until the loop is closed and empty.
     func runUntilClosed() {
-        while let job = next() { job() }
+        while runNext() {}
+    }
+
+    /// Wait for the oldest job and run it; false once the loop is closed and empty.
+    @discardableResult
+    private func runNext() -> Bool {
+        autoreleasepool {
+            guard let job = next() else { return false }
+            job()
+            return true
+        }
     }
 
     /// Wait for the oldest job; nil once the loop is closed and empty.
