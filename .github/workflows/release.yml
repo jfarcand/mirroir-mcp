@@ -135,6 +135,12 @@ jobs:
       - name: Build release
         run: swift build -c release
 
+      # The tests below run a debug build. A crash the optimizer brings shows in
+      # the published binary only, so that one serves real tool calls first.
+      - name: The release binary serves tool calls
+        timeout-minutes: 3
+        run: python3 scripts/ci/release-binary-check.py .build/release/mirroir-mcp
+
       - name: Install Pebble (pinned ACME test authority for the issuance test)
         run: scripts/ci/install-pebble.sh
 

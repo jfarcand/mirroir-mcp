@@ -203,7 +203,7 @@ final class MCPServer: Sendable {
         case "tools/call":
             let started = DispatchTime.now()
             let response = ToolCaller.$current.withValue(ToolCaller.of(call)) {
-                CallerScope.$rules.withValue(call.callerRules) {
+                CallerScope.withRules(call.callerRules) {
                     AppApprovals.$scope.withValue(approvalScope(for: call)) {
                         handleToolsCall(request, modern: isModern, call: call)
                     }

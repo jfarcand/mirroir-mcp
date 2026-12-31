@@ -169,5 +169,20 @@ public enum CallerNeed: Sendable, Equatable, CaseIterable {
 /// The rules of the caller whose tool call runs on this thread. Nil for the owner: stdio, the static
 /// serve token, a command on this Mac. Read at each check, so a change applies to the next action.
 public enum CallerScope {
-    @TaskLocal public static var rules: (@Sendable () -> CallerRules)?
+    /// The rules in a type of their own. A function type as the task-local value crashes every tool
+    /// call in a release build by the macOS 26 toolchain: it names the type in a form the Swift
+    /// runtime cannot read.
+    private struct Source: Sendable {
+        let read: @Sendable () -> CallerRules
+    }
+
+    @TaskLocal private static var source: Source?
+
+    public static var rules: (@Sendable () -> CallerRules)? { source?.read }
+
+    /// Run `operation` with `rules` as the caller's.
+    public static func withRules<Result>(_ rules: (@Sendable () -> CallerRules)?,
+                                         operation: () throws -> Result) rethrows -> Result {
+        try $source.withValue(rules.map { Source(read: $0) }, operation: operation)
+    }
 }

@@ -174,7 +174,7 @@ final class CallerRulesTests: XCTestCase {
     func testThePolicyReadsTheRulesOfTheRunningCallAtEachCheck() {
         let policy = PermissionPolicy(skipPermissions: true, config: nil, drivingSource: { nil })
         XCTAssertEqual(policy.checkTool("tap"), .allowed)
-        CallerScope.$rules.withValue({ .lookOnly }) { XCTAssertNotEqual(policy.checkTool("tap"), .allowed) }
+        CallerScope.withRules({ .lookOnly }) { XCTAssertNotEqual(policy.checkTool("tap"), .allowed) }
         XCTAssertEqual(policy.checkTool("tap"), .allowed)
     }
 

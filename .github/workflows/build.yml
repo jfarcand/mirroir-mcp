@@ -965,6 +965,15 @@ jobs:
         timeout-minutes: 5
         run: bash scripts/build-dmg.sh .build/debug/mirroir-mcp "$RUNNER_TEMP/mirroir.dmg"
 
+      # Users run what this toolchain optimizes; the macos-15 lanes build theirs with another.
+      - name: Build (release)
+        timeout-minutes: 20
+        run: swift build -c release
+
+      - name: The release binary serves tool calls
+        timeout-minutes: 3
+        run: python3 scripts/ci/release-binary-check.py .build/release/mirroir-mcp
+
   # The install path most people take: a machine with no embacle-ffi. Every
   # other job installs it first, so without this one the source build is never
   # link-checked the way a new user experiences it — which is how issue #38

@@ -104,7 +104,7 @@ final class ExploreEmitResultTests: XCTestCase {
         let appName = "mirroir-withdrawn-\(UUID().uuidString)"
         defer { GraphPersistence.delete(bundleID: appName) }
         let ctx = try XCTUnwrap(makeTestRegistry(bridge: StubBridge(), input: StubInput()).resolve())
-        let result = CallerScope.$rules.withValue({ explorer.steps < 3 ? .everything : .removed }) {
+        let result = CallerScope.withRules({ explorer.steps < 3 ? .everything : .removed }) {
             ExplorationLoopRunner.run(explorer: explorer, strategyChoice: .mobile, ctx: ctx, appName: appName,
                                       emit: false, outputDir: nil, initialLines: [])
         }

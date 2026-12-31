@@ -81,17 +81,17 @@ final class CallerAccessCallTests: TwoClientServerCase {
         func step() -> StepResult {
             InlineStepRunner.runStep(.pressKey(keyName: "a", modifiers: []), index: 0, executor: executor, policy: policy)
         }
-        XCTAssertEqual(CallerScope.$rules.withValue({ .chosen }, operation: step).status, .passed)
-        let stopped = CallerScope.$rules.withValue({ .lookOnly }, operation: step)
+        XCTAssertEqual(CallerScope.withRules({ .chosen }, operation: step).status, .passed)
+        let stopped = CallerScope.withRules({ .lookOnly }, operation: step)
         XCTAssertEqual(stopped.status, .failed)
         XCTAssertTrue(stopped.message?.contains("look at the screen only") == true)
     }
 
     func testOnlyAnAppWithEverythingReachesAnotherTarget() {
         XCTAssertNil(TargetRegistry.otherTargetRefusal("mac"), "the owner")
-        CallerScope.$rules.withValue({ .everything }) { XCTAssertNil(TargetRegistry.otherTargetRefusal("mac")) }
+        CallerScope.withRules({ .everything }) { XCTAssertNil(TargetRegistry.otherTargetRefusal("mac")) }
         for rules in [CallerRules.lookOnly, .chosen] {
-            CallerScope.$rules.withValue({ rules }) { XCTAssertNotNil(TargetRegistry.otherTargetRefusal("mac")) }
+            CallerScope.withRules({ rules }) { XCTAssertNotNil(TargetRegistry.otherTargetRefusal("mac")) }
         }
     }
 }

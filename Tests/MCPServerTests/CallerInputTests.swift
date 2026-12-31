@@ -59,7 +59,7 @@ final class CallerInputTests: XCTestCase {
     }
 
     private func limited<T>(_ rules: CallerRules = .chosen, _ body: () -> T) -> T {
-        CallerScope.$rules.withValue({ rules }, operation: body)
+        CallerScope.withRules({ rules }, operation: body)
     }
 
     private func tap(_ x: Double, _ y: Double, _ rules: CallerRules = .chosen) -> String? {

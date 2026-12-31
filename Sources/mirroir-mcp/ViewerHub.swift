@@ -48,7 +48,7 @@ final class ViewerHub: @unchecked Sendable {
     /// Whether the client connected under `authority` may see the window that shows now: another
     /// target of this Mac than its iPhone takes everything.
     func shows(to authority: ViewerSessionAuthority?) -> Bool {
-        CallerScope.$rules.withValue(authority?.rules) { maySeeWindow() }
+        CallerScope.withRules(authority?.rules) { maySeeWindow() }
     }
 
     /// The name every client's title bar starts with.
@@ -383,7 +383,7 @@ final class ViewerHub: @unchecked Sendable {
         guard changed else { return }
         let connected: [any ViewerHubClient] = lock.withLock { Array(clients.values) }
         let targets = connected.filter { client in
-            CallerScope.$rules.withValue(client.authority?.rules) { caller.permits(Self.copyTool) }
+            CallerScope.withRules(client.authority?.rules) { caller.permits(Self.copyTool) }
         }
         guard !targets.isEmpty, case .remoteText(let text) = pasteboard.arrival() else { return }
         targets.forEach { $0.cutText(text) }

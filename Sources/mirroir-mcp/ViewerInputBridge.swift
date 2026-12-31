@@ -138,7 +138,7 @@ final class ViewerInputBridge: @unchecked Sendable {
             }
             return (next, agentEpoch)
         }) {
-            CallerScope.$rules.withValue(item.authority?.rules) { run(item, epoch: epoch) }
+            CallerScope.withRules(item.authority?.rules) { run(item, epoch: epoch) }
         }
     }
 
@@ -216,7 +216,7 @@ final class ViewerInputBridge: @unchecked Sendable {
 
     private func release(action: String) {
         // A held touch is lifted whatever the client may do by now: refused, it would stay down.
-        let result = CallerScope.$rules.withValue(nil) { call("touch", ["action": .string(action)], nil) }
+        let result = CallerScope.withRules(nil) { call("touch", ["action": .string(action)], nil) }
         setTouchHeld(false)
         report(result)
     }

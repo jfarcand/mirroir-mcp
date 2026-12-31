@@ -65,7 +65,7 @@ extension MCPServer {
     /// clipboard). Driving mode is not asked: it reads the phone's screen
     /// before input, and a pasteboard write sends the phone no input.
     func permits(_ tool: String, rules: (@Sendable () -> CallerRules)? = CallerScope.rules) -> Bool {
-        CallerScope.$rules.withValue(rules) { policy.checkTool(tool) } == .allowed
+        CallerScope.withRules(rules) { policy.checkTool(tool) } == .allowed
             && InputHold.refusal(tools: [tool]) == nil
     }
 
