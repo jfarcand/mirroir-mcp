@@ -71,7 +71,7 @@ or as an MCP Bundle for Claude Desktop and other MCPB hosts: download `mirroir-m
 
 ### Download the app
 
-mirroir is also a menu bar app, for Apple silicon Macs. It connects Claude Code, Claude and Codex on your Mac to the iPhone. mirroir runs on your Mac, with no account.
+mirroir is also a menu bar app, for Apple silicon Macs. It connects Claude Code, Claude and Codex on your Mac to the iPhone. mirroir runs on your Mac.
 
 1. Download [mirroir.dmg](https://github.com/jfarcand/mirroir-mcp/releases/latest/download/mirroir.dmg) and open it.
 2. Drag mirroir to Applications.

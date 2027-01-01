@@ -64,7 +64,7 @@ Other clients (Claude Desktop, OpenClaw, Hermes Agent, VS Code): [Install](docs/
 
 ## The Mac app
 
-In your menu bar, without the Terminal. mirroir runs on your Mac, with no account:
+In your menu bar, without the Terminal. mirroir runs on your Mac:
 
 - **Connect in one click:** Claude Code, Claude and Codex, on the same Mac.
 - **Choose what they may do:** look at the screen only, or look, tap and type.

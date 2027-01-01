@@ -126,7 +126,7 @@ struct MenuBarLocalSetupView: View {
     @ViewBuilder
     private var apps: some View {
         MenuBarTitle("Connect the apps on this Mac")
-        Text("Pick who may use the iPhone. No account is needed.")
+        Text("Pick who may use the iPhone.")
         if setup.access != .custom {
             MenuBarSettingRow(name: "What they may do",
                               detail: setup.access == .everything ? "Look, tap and type" : "Look at the screen only") {
