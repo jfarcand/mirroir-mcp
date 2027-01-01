@@ -46,6 +46,49 @@ final class RunningAppLocatorTests: XCTestCase {
             "A localized name that is not running must not resolve to a process")
     }
 
+    // MARK: - Transient misses
+
+    /// Launch Services can miss a running app for a few milliseconds while another
+    /// app launches or exits (issue #135). One miss is not an answer.
+    func testAMissedLookupIsAskedAgain() {
+        var answers: [Int?] = [nil, nil, 42]
+        var waits: [Double] = []
+        let found = RunningAppLocator.retryingMiss(sleep: { waits.append($0) }) {
+            answers.removeFirst()
+        }
+        XCTAssertEqual(found, 42)
+        XCTAssertEqual(waits, Array(repeating: RunningAppLocator.lookupRetrySeconds, count: 2))
+    }
+
+    func testAFoundAppIsLookedUpOnceWithoutWaiting() {
+        var lookups = 0
+        let found = RunningAppLocator.retryingMiss(sleep: { _ in XCTFail("no wait is needed") }) {
+            lookups += 1
+            return lookups
+        }
+        XCTAssertEqual(found, 1)
+    }
+
+    func testAnAppThatIsNotRunningIsGivenUpOnAfterTheLastAttempt() {
+        var lookups = 0
+        var waits = 0
+        let found: Int? = RunningAppLocator.retryingMiss(sleep: { _ in waits += 1 }) {
+            lookups += 1
+            return nil
+        }
+        XCTAssertNil(found)
+        XCTAssertEqual(lookups, RunningAppLocator.lookupAttempts)
+        XCTAssertEqual(waits, RunningAppLocator.lookupAttempts - 1, "nothing waits after the last lookup")
+    }
+
+    func testPIDLookupReturnsTheProcessAskedFor() {
+        XCTAssertNil(RunningAppLocator.byPID(-1), "An invalid PID must not resolve to a process")
+        for app in NSWorkspace.shared.runningApplications.prefix(3) {
+            guard let found = RunningAppLocator.byPID(app.processIdentifier) else { continue }
+            XCTAssertEqual(found.processIdentifier, app.processIdentifier)
+        }
+    }
+
     // MARK: - Liveness
 
     /// Every instance the locator returns must be a live process. A terminated
