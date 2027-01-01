@@ -139,6 +139,13 @@ final class UpdateCheckTests: XCTestCase {
         XCTAssertFalse(call("status", notice: nil).contains("available"))
     }
 
+    func testAPersonWhoAsksIsToldWhatTheRegistrySays() {
+        XCTAssertEqual(UpdateCheck.answer(enabled: true, latest: "0.50.2", current: "0.50.1"), .newer("0.50.2"))
+        XCTAssertEqual(UpdateCheck.answer(enabled: true, latest: "0.50.1", current: "0.50.1"), .latest("0.50.1"))
+        XCTAssertEqual(UpdateCheck.answer(enabled: true, latest: nil, current: "0.50.1"), .unreachable)
+        XCTAssertEqual(UpdateCheck.answer(enabled: false, latest: nil, current: "0.50.1"), .off)
+    }
+
     func testDoctorWarnsButNeverFailsOnAnOldVersion() {
         let behind = UpdateCheck.doctorCheck(enabled: true, latest: "0.50.2", current: "0.50.1")
         XCTAssertEqual(behind.status, .warned)

@@ -87,7 +87,7 @@ To be asked before an iPhone app opens, or to keep it closed, add it under **Per
 
 Then mirroir stays in the menu bar. When the bar is full, macOS hides its icon behind **»**: click that, or open mirroir again to show its menu.
 
-When a newer release is out, the menu shows **Update to** and its version. One click downloads it, checks that we signed it, replaces the app and its background agent, and opens mirroir again. If any check fails, mirroir stays as it is and says why. To stop looking for releases, set [`updateCheck`](configuration.md) to `false`.
+When a newer release is out, the mirroir icon carries a small arrow, and **Update to** and its version are at the top of the menu. mirroir looks once a day; **Check for updates** looks now. One click downloads it, checks that we signed it, replaces the app and its background agent, and opens mirroir again. If any check fails, mirroir stays as it is and says why. To stop looking for releases, set [`updateCheck`](configuration.md) to `false`.
 
 To remove it, turn off **Open at login** in the mirroir menu, choose **Quit mirroir**, and delete the app from Applications. The background agent it installed is separate and keeps running. Stop it with `launchctl bootout gui/$(id -u)/dev.mirroir.serve` and delete `~/Library/LaunchAgents/dev.mirroir.serve.plist` (all its files are under [Uninstall](#uninstall)).
 

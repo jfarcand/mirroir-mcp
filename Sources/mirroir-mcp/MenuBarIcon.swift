@@ -26,16 +26,19 @@ enum MenuBarIcon {
     private static let offAlpha: CGFloat = 0.45
 
     /// The icon for `state`. `isDark` is the menu bar's, for the states whose badge has a colour:
-    /// macOS tints a template image itself, and would tint the badge with it.
-    static func image(_ state: MenuBarIconState, isDark: Bool) -> NSImage {
+    /// macOS tints a template image itself, and would tint the badge with it. The sign of a release
+    /// that is ready (`hasUpdate`) has no colour, and gives way to those badges.
+    static func image(_ state: MenuBarIconState, hasUpdate: Bool = false, isDark: Bool) -> NSImage {
         let hasBadge = state == .request || state == .problem
+        let hasSign = hasUpdate && !hasBadge
         let ink: NSColor = hasBadge && isDark ? .white : .black
         let image = NSImage(size: NSSize(width: side, height: side), flipped: true) { _ in
             draw(state, ink: ink.withAlphaComponent(state == .off ? offAlpha : 1))
+            if hasSign { drawUpdate() }
             return true
         }
         image.isTemplate = !hasBadge
-        image.accessibilityDescription = description(state)
+        image.accessibilityDescription = description(state) + (hasSign ? ", an update is ready" : "")
         return image
     }
 
@@ -77,6 +80,28 @@ enum MenuBarIcon {
             dot(16.2, 4.6, 3.4).fill()
         }
         if state == .problem { drawWarning() }
+    }
+
+    /// A disc with an arrow cut out of it, apart from the face by a clear ring.
+    private static func drawUpdate() {
+        guard let context = NSGraphicsContext.current else { return }
+        let (x, y): (CGFloat, CGFloat) = (16.2, 3.8)
+        context.compositingOperation = .clear
+        dot(x, y, 4.7).fill()
+        context.compositingOperation = .sourceOver
+        NSColor.black.set()
+        dot(x, y, 3.7).fill()
+        context.compositingOperation = .clear
+        let arrow = NSBezierPath()
+        arrow.lineWidth = 1.1
+        arrow.lineCapStyle = .round
+        arrow.lineJoinStyle = .round
+        line(arrow, x, y - 1.9, x, y + 1.8)
+        arrow.move(to: NSPoint(x: x - 1.6, y: y + 0.3))
+        arrow.line(to: NSPoint(x: x, y: y + 1.9))
+        arrow.line(to: NSPoint(x: x + 1.6, y: y + 0.3))
+        arrow.stroke()
+        context.compositingOperation = .sourceOver
     }
 
     private static func drawWarning() {

@@ -60,6 +60,8 @@ struct MenuBarSystem: Sendable {
     var localAppSettings: @Sendable () throws -> String
     /// The newest release, when it is newer than this app and the settings let mirroir ask. Slow.
     var newerVersion: @Sendable () -> String?
+    /// Ask for the newest release now, because the person wants to know. Slow.
+    var checkForUpdate: @Sendable () -> UpdateCheck.Answer
     /// Replace this app and its agent with that release. Slow. See `AppUpdate.install`.
     var installUpdate: @Sendable (_ version: String) throws -> String?
     /// The iPhone apps macOS knows. Slow: called off the main thread.
@@ -134,6 +136,7 @@ struct MenuBarSystem: Sendable {
                       UpdateCheck.isNewer(latest, than: MirroirVersion.current) else { return nil }
                 return latest
             },
+            checkForUpdate: { UpdateCheck.liveAnswer() },
             installUpdate: { version in
                 try AppUpdate(appPath: appPath) { AppUpdate.agentOptions(plist: paths.plist) }.install(version)
             },

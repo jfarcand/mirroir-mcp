@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Asks the npm registry for the newest mirroir-mcp and says when this binary is behind; status and check_health ask once a day.
-// ABOUTME: Cached in ~/.mirroir-mcp, two-second timeout, off with updateCheck=false; doctor always asks the registry itself.
+// ABOUTME: Cached in ~/.mirroir-mcp, two-second timeout, off with updateCheck=false; doctor and the menu's Check for updates always ask the registry.
 
 import Foundation
 import HelperLib
@@ -22,15 +22,16 @@ import HelperLib
 /// A check for a newer release. The answer is cached so that status and
 /// check_health never wait on the network more than once in 24 hours, and a
 /// failed lookup is cached too: an offline Mac is asked again the next day,
-/// not on every call. Doctor is run on purpose to diagnose an install, so it
-/// asks the registry every time rather than repeat a day-old answer.
+/// not on every call. Doctor is run on purpose to diagnose an install, and the
+/// menu's Check for updates is clicked on purpose, so both ask the registry every
+/// time rather than repeat a day-old answer.
 enum UpdateCheck {
 
     /// Whether a lookup may answer from a cache younger than `cacheLifetime`.
     enum CachePolicy {
         /// Reuse a cache younger than a day (status, check_health).
         case reuse
-        /// Ask the registry now and store its answer (doctor).
+        /// Ask the registry now and store its answer (doctor, the menu's Check for updates).
         case refresh
     }
 
@@ -95,6 +96,31 @@ enum UpdateCheck {
     /// be reached. Callers check `EnvConfig.updateCheck` first.
     static func liveLatest(policy: CachePolicy) -> String? {
         latest(now: Date(), policy: policy, cache: readCache(), fetch: fetchLatest, store: writeCache)
+    }
+
+    // MARK: - The menu bar app
+
+    /// What a person who asks for updates is told.
+    enum Answer: Equatable, Sendable {
+        case newer(String)
+        case latest(String)
+        /// The registry did not answer.
+        case unreachable
+        /// The settings keep mirroir from asking.
+        case off
+    }
+
+    /// The answer for this binary, from the registry asked just now.
+    static func liveAnswer() -> Answer {
+        let enabled = EnvConfig.updateCheck
+        return answer(enabled: enabled, latest: enabled ? liveLatest(policy: .refresh) : nil)
+    }
+
+    /// The answer when the registry says `latest`, nil when it could not be reached.
+    static func answer(enabled: Bool, latest: String?, current: String = MirroirVersion.current) -> Answer {
+        guard enabled else { return .off }
+        guard let latest else { return .unreachable }
+        return isNewer(latest, than: current) ? .newer(latest) : .latest(current)
     }
 
     // MARK: - Doctor

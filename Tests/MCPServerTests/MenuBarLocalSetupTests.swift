@@ -74,7 +74,7 @@ final class MenuBarLocalSetupTests: XCTestCase {
                     $0.apps[app] = .connected
                 }
             },
-            localAppSettings: { "" }, newerVersion: { nil }, installUpdate: { _ in nil }, phoneApps: { [] }, connectPhone: {}, relayOffer: { nil }, notify: { _, _ in })
+            localAppSettings: { "" }, newerVersion: { nil }, checkForUpdate: { .off }, installUpdate: { _ in nil }, phoneApps: { [] }, connectPhone: {}, relayOffer: { nil }, notify: { _, _ in })
     }
 
     private func report(screen: Bool) -> RelayAgentHealth.Report {

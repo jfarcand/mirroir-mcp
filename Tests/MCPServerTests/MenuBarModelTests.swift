@@ -163,6 +163,63 @@ final class MenuBarModelTests: XCTestCase {
             .fact(name: MenuBarText.updating("9.1.0"), value: MenuBarText.switching, tone: .plain)))
     }
 
+    func testAReadyReleaseIsSaidAtTheTopUnderWhatWaitsForThePerson() {
+        var facts = running()
+        facts.update = "9.1.0"
+        guard case .command(_, _, _, .installUpdate("9.1.0"))? = MenuBarModel.items(facts).first else {
+            return XCTFail("the release is not first")
+        }
+        facts.panel = panel(pending: [asking])
+        let items = MenuBarModel.items(facts)
+        guard case .notice? = items.first, case .command(_, _, _, .installUpdate)? = items.dropFirst().first else {
+            return XCTFail("a request comes first, then the release")
+        }
+    }
+
+    func testTheIconCarriesTheSignOfAReadyReleaseUntilItInstalls() {
+        var facts = running()
+        XCTAssertFalse(MenuBarModel.showsUpdate(facts))
+        facts.update = "9.1.0"
+        XCTAssertTrue(MenuBarModel.showsUpdate(facts))
+        XCTAssertEqual(MenuBarModel.icon(facts), .on, "a release is no problem")
+        facts.updating = true
+        XCTAssertFalse(MenuBarModel.showsUpdate(facts))
+    }
+
+    @MainActor
+    func testTheSignChangesTheIconAndGivesWayToARequestAndAProblem() {
+        for state in [MenuBarIconState.on, .off, .paused] {
+            let plain = MenuBarIcon.image(state, isDark: false)
+            let signed = MenuBarIcon.image(state, hasUpdate: true, isDark: false)
+            XCTAssertTrue(signed.isTemplate, "macOS tints it in a light and a dark menu bar")
+            XCTAssertNotEqual(plain.tiffRepresentation, signed.tiffRepresentation)
+            XCTAssertTrue(signed.accessibilityDescription?.hasSuffix("an update is ready") == true)
+        }
+        for state in [MenuBarIconState.request, .problem] {
+            let signed = MenuBarIcon.image(state, hasUpdate: true, isDark: false)
+            XCTAssertEqual(signed.tiffRepresentation, MenuBarIcon.image(state, isDark: false).tiffRepresentation)
+            XCTAssertEqual(signed.accessibilityDescription, MenuBarIcon.description(state))
+        }
+    }
+
+    func testCheckForUpdatesShowsItsAnswerAndGivesWayToTheRelease() {
+        var facts = running()
+        func item(_ subtitle: String?) -> MenuBarItem {
+            .command(title: MenuBarText.checkForUpdates, subtitle: subtitle, key: "", action: .checkForUpdates)
+        }
+        XCTAssertTrue(MenuBarModel.items(facts).contains(item(nil)))
+        facts.askedCheck = .asking
+        XCTAssertFalse(actions(facts).contains(.checkForUpdates), "one check at a time")
+        for answer in [UpdateCheck.Answer.latest("9.0.0"), .unreachable, .off] {
+            facts.askedCheck = .answered(answer)
+            XCTAssertTrue(MenuBarModel.items(facts).contains(item(MenuBarText.updateAnswer(answer))))
+        }
+        facts.askedCheck = .answered(.newer("9.1.0"))
+        facts.update = "9.1.0"
+        XCTAssertFalse(actions(facts).contains(.checkForUpdates))
+        XCTAssertTrue(actions(facts).contains(.installUpdate("9.1.0")))
+    }
+
     @MainActor
     func testTheDrawnRowsMoveWithTheNativeOnesWhenAnItemIsChecked() {
         func leading(checked: Bool) -> CGFloat {
@@ -188,7 +245,7 @@ final class MenuBarModelTests: XCTestCase {
     func testAMacWithNoAgentOffersOnlyItsSetup() {
         let facts = MenuBarFacts()
         XCTAssertEqual(MenuBarModel.icon(facts), .off)
-        XCTAssertEqual(actions(facts), [.connectLocalApp, .setOpensAtLogin(true), .quit])
+        XCTAssertEqual(actions(facts), [.connectLocalApp, .checkForUpdates, .setOpensAtLogin(true), .quit])
     }
 
     func testWithoutTheRelayTheMenuServesThisMacAndAsksNothing() {
@@ -199,7 +256,7 @@ final class MenuBarModelTests: XCTestCase {
         XCTAssertEqual(MenuBarModel.items(facts).first, .fact(name: "iPhone", value: "connected", tone: .good))
         XCTAssertTrue(MenuBarModel.items(facts).contains(.relay(detail: MenuBarText.offNotPaired, isOn: false)))
         XCTAssertEqual(actions(facts), [.watch, .pause, .connectLocalApp, .showPermissions(grantID: nil),
-                                        .setOpensAtLogin(true), .quit])
+                                        .checkForUpdates, .setOpensAtLogin(true), .quit])
         facts.paused = true
         XCTAssertEqual(MenuBarModel.icon(facts), .paused)
     }

@@ -12,7 +12,7 @@ When your AI client calls its tools, mirroir takes screenshots of the iPhone Mir
 
 - **To your AI client.** Screenshots and screen text go to the MCP client that called the tool. That client's own terms and privacy policy decide what happens next, including what it sends to its AI provider.
 - **To an AI provider you set up, only if you set one up.** Some features, such as playing a game from screenshots, can call a provider you configure, such as Anthropic or OpenAI, and send it screenshots and screen text. That provider's terms and privacy policy apply. These features stay off until you configure them.
-- **To the npm registry, without your screen data.** At most once a day, and each time you run `mirroir doctor`, mirroir asks `registry.npmjs.org` for its newest version. Like any web request, this reveals your IP address to npm. Turn it off with `updateCheck: false` in the settings.
+- **To the npm registry, without your screen data.** At most once a day, and each time you run `mirroir doctor` or choose **Check for updates** in the menu bar app, mirroir asks `registry.npmjs.org` for its newest version. Like any web request, this reveals your IP address to npm. Turn it off with `updateCheck: false` in the settings.
 - **To SSLMate, only with `serve --relay`.** About once an hour, `serve` asks SSLMate's Cert Spotter API which certificates were logged for this Mac's relay hostname, which sends that hostname and your IP address to SSLMate. See [Relay](relay.md#certificate-watch).
 - **To the addresses you choose.** If you set `yoloModelURL`, mirroir downloads a model from it. Installing through npm downloads the package from npm and the matching binary from this project's GitHub releases. Neither download sends your screen data.
 

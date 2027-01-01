@@ -37,6 +37,16 @@ enum MenuBarText {
     static func updateApp(_ version: String) -> String { "Update to \(version)" }
     static let updateAppNote = "mirroir restarts, and what an app is doing on the iPhone stops."
     static func updating(_ version: String) -> String { "Updating to \(version)" }
+    static let checkForUpdates = "Check for updates"
+    static let checkingForUpdates = "Checking for updates"
+    static func updateAnswer(_ answer: UpdateCheck.Answer) -> String {
+        switch answer {
+        case .newer(let version): return "\(version) is ready to install."
+        case .latest(let version): return "mirroir \(version) is the newest version."
+        case .unreachable: return "The check got no answer. Is this Mac online?"
+        case .off: return "Update checks are off in mirroir's settings (updateCheck)."
+        }
+    }
     static let openAtLogin = "Open at login"
     static let quit = "Quit mirroir"
     static let off = "Off. Apps keep their access for later."

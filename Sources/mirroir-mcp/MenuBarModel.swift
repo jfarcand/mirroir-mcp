@@ -68,6 +68,14 @@ struct MenuBarFacts: Equatable, Sendable {
     var update: String?
     /// Whether it is being installed now.
     var updating = false
+    /// A check for updates the person asked for.
+    enum AskedCheck: Equatable, Sendable {
+        case asking
+        case answered(UpdateCheck.Answer)
+    }
+
+    /// Set from the click until the menu that shows its answer closes.
+    var askedCheck: AskedCheck?
     /// Why the last action failed, until the next one.
     var failure: String?
 
@@ -102,6 +110,7 @@ enum MenuBarAction: Equatable, Sendable {
     case connectPhone
     case reviewCertificate
     case installUpdate(String)
+    case checkForUpdates
     case setOpensAtLogin(Bool)
     case quit
 }
@@ -149,9 +158,12 @@ enum MenuBarModel {
         return facts.paused ? .paused : .on
     }
 
+    /// Whether the icon carries the sign of a release that is ready to install.
+    static func showsUpdate(_ facts: MenuBarFacts) -> Bool { facts.update != nil && !facts.updating }
+
     /// The menu for `facts`, top to bottom.
     static func items(_ facts: MenuBarFacts) -> [MenuBarItem] {
-        var items = notices(facts).map(MenuBarItem.notice)
+        var items = notices(facts).map(MenuBarItem.notice) + update(facts)
         let relay = MenuBarItem.relay(detail: relayDetail(facts), isOn: relaySwitch(facts))
         guard facts.hasAgent || facts.hostname != nil else { return items + appItems(facts) }
         guard let hostname = facts.hostname, facts.pairingLoss == nil else {
@@ -313,18 +325,33 @@ enum MenuBarModel {
         return items
     }
 
+    /// The newer release, right under what waits for the person.
     private static func update(_ facts: MenuBarFacts) -> [MenuBarItem] {
         guard let version = facts.update else { return [] }
         if facts.updating {
-            return [.fact(name: MenuBarText.updating(version), value: MenuBarText.switching, tone: .plain)]
+            return [.fact(name: MenuBarText.updating(version), value: MenuBarText.switching, tone: .plain), .separator]
         }
         return [.command(title: MenuBarText.updateApp(version), subtitle: MenuBarText.updateAppNote, key: "",
-                         action: .installUpdate(version))]
+                         action: .installUpdate(version)), .separator]
+    }
+
+    /// Asking for updates, with the answer; nothing once one is known, which the top of the menu shows.
+    private static func updateCheck(_ facts: MenuBarFacts) -> [MenuBarItem] {
+        guard facts.update == nil else { return [] }
+        switch facts.askedCheck {
+        case .asking:
+            return [.fact(name: MenuBarText.checkingForUpdates, value: MenuBarText.switching, tone: .plain)]
+        case .answered(let answer):
+            return [.command(title: MenuBarText.checkForUpdates, subtitle: MenuBarText.updateAnswer(answer), key: "",
+                             action: .checkForUpdates)]
+        case nil:
+            return [.command(title: MenuBarText.checkForUpdates, subtitle: nil, key: "", action: .checkForUpdates)]
+        }
     }
 
     /// The items about mirroir itself.
     private static func appItems(_ facts: MenuBarFacts) -> [MenuBarItem] {
-        update(facts) +
+        updateCheck(facts) +
         [.toggle(title: MenuBarText.openAtLogin, isOn: facts.opensAtLogin, action: .setOpensAtLogin(!facts.opensAtLogin)),
          .command(title: MenuBarText.quit, subtitle: nil, key: "q", action: .quit)]
     }

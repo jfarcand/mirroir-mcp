@@ -39,6 +39,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindo
     private var permissionsWindow: NSWindow?
     /// Whether a notification is on its way. Requests that come meanwhile only show in the menu.
     private var notifying = false
+    private var menuIsOpen = false
 
     private init(system: MenuBarSystem) {
         session = MenuBarSession(system: system)
@@ -125,7 +126,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindo
     private func drawIcon(_ facts: MenuBarFacts) {
         guard let button = item.button else { return }
         let isDark = button.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        button.image = MenuBarIcon.image(MenuBarModel.icon(facts), isDark: isDark)
+        button.image = MenuBarIcon.image(MenuBarModel.icon(facts), hasUpdate: MenuBarModel.showsUpdate(facts), isDark: isDark)
     }
 
     // MARK: - The menu
@@ -138,6 +139,20 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindo
             // queue, which brings every new request, must go on meanwhile.
             RunLoop.main.perform(inModes: [.default]) { MainActor.assumeIsolated { self?.perform(action) } }
         }
+    }
+
+    func menuWillOpen(_ menu: NSMenu) { menuIsOpen = true }
+
+    func menuDidClose(_ menu: NSMenu) {
+        menuIsOpen = false
+        session.forgetUpdateAnswer()
+    }
+
+    /// Show the answer to Check for updates where it was asked: in the menu, opened again when it is closed.
+    private func showUpdateAnswer() {
+        if menuIsOpen { return menuNeedsUpdate(menu) }
+        // From the run loop: an open menu holds this call, and the main queue must go on meanwhile.
+        RunLoop.main.perform(inModes: [.default]) { MainActor.assumeIsolated { self.showMenu() } }
     }
 
     private func perform(_ action: MenuBarAction) {
@@ -166,6 +181,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindo
             session.installUpdate(version) {
                 AppUpdate.relaunch(appPath: Bundle.main.bundlePath) { NSApplication.shared.terminate(nil) }
             }
+        case .checkForUpdates: session.checkForUpdates { [weak self] in self?.showUpdateAnswer() }
         case .setOpensAtLogin(let on): session.change { try system.setOpensAtLogin(on) }
         case .quit: NSApplication.shared.terminate(nil)
         }

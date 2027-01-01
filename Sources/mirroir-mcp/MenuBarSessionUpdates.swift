@@ -31,10 +31,37 @@ extension MenuBarSession {
             while !Task.isCancelled {
                 let version = find()
                 guard !Task.isCancelled else { return }
-                await self?.set { if !$0.updating, $0.update != version { $0.update = version } }
+                if let version { await self?.found(version) }
                 try? await Task.sleep(nanoseconds: UInt64(Self.updateInterval * 1_000_000_000))
             }
         }
+    }
+
+    /// A newer release stays known until this app is replaced: a later look that fails does not hide it.
+    private func found(_ version: String) {
+        if !facts.updating, facts.update != version { set { $0.update = version } }
+    }
+
+    /// Look for a newer release because the person asked, then call `answered`, which shows the answer.
+    func checkForUpdates(answered: @escaping @MainActor () -> Void) {
+        guard facts.askedCheck != .asking, !facts.updating else { return }
+        set { $0.askedCheck = .asking }
+        let check = system.checkForUpdate
+        Task.detached { [weak self] in
+            let answer = check()
+            await self?.finishCheck(answer, answered: answered)
+        }
+    }
+
+    private func finishCheck(_ answer: UpdateCheck.Answer, answered: @MainActor () -> Void) {
+        if case .newer(let version) = answer { found(version) }
+        set { $0.askedCheck = .answered(answer) }
+        answered()
+    }
+
+    /// The menu closed: the answer it showed was read.
+    func forgetUpdateAnswer() {
+        if case .answered = facts.askedCheck { set { $0.askedCheck = nil } }
     }
 
     /// Install the newer release, then call `relaunch`. A failure is shown, and this app goes on.

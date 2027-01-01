@@ -47,7 +47,8 @@ final class MenuBarSessionTests: XCTestCase {
     }
 
     private func session(_ harness: ConsoleHarness, _ changes: Changes = Changes(), agentVersion: String? = nil,
-                         access: Access = Access(), newerVersion: String? = nil, relayOffer: @escaping @Sendable () -> RelayOffer? = { nil },
+                         access: Access = Access(), newerVersion: @escaping @Sendable () -> String? = { nil },
+                         checkForUpdate: @escaping @Sendable () -> UpdateCheck.Answer = { .off }, relayOffer: @escaping @Sendable () -> RelayOffer? = { nil },
                          installUpdate: @escaping @Sendable (String) throws -> String? = { _ in nil },
                          trust: @escaping @Sendable ([CertificateAlarm]) throws -> Void = { _ in },
                          startWait: TimeInterval = 20) -> MenuBarSession {
@@ -61,7 +62,7 @@ final class MenuBarSessionTests: XCTestCase {
             apps: { access.all }, setAccess: { access.set($0, $1) }, revokeEveryApp: {}, trust: trust, viewerOn: { false }, viewerLink: { "" }, opensAtLogin: { false }, setOpensAtLogin: { _ in },
             agentVersion: { agentVersion },
             hasAgent: { harness.read(\.agentInstalled) }, installAgent: { harness.set { $0.agentInstalled = true } },
-            localAccess: { .custom }, setLocalAccess: { _ in }, phoneAppRules: { PhoneAppRules() }, setPhoneAppRule: { _, _ in }, localApps: { [] }, connectLocalApp: { _ in }, localAppSettings: { "" }, newerVersion: { newerVersion }, installUpdate: installUpdate, phoneApps: { [] }, connectPhone: {}, relayOffer: relayOffer, notify: { _, _ in }), startWait: startWait)
+            localAccess: { .custom }, setLocalAccess: { _ in }, phoneAppRules: { PhoneAppRules() }, setPhoneAppRule: { _, _ in }, localApps: { [] }, connectLocalApp: { _ in }, localAppSettings: { "" }, newerVersion: newerVersion, checkForUpdate: checkForUpdate, installUpdate: installUpdate, phoneApps: { [] }, connectPhone: {}, relayOffer: relayOffer, notify: { _, _ in }), startWait: startWait)
     }
 
     private func enrolled(agent: Bool = true) -> ConsoleHarness {
@@ -254,7 +255,7 @@ final class MenuBarSessionTests: XCTestCase {
     func testAnUpdateReopensTheAppAndAFailedOneIsSaidAndCanBeTriedAgain() async {
         let failing = Changes()
         failing.add(true)
-        let session = session(enrolled(), newerVersion: "9.1.0", installUpdate: { version in
+        let session = session(enrolled(), newerVersion: { "9.1.0" }, installUpdate: { version in
             XCTAssertEqual(version, "9.1.0")
             if failing.all.count == 1 { throw AppUpdate.Failure.notOurs }
             return "the agent did not start"
@@ -273,6 +274,51 @@ final class MenuBarSessionTests: XCTestCase {
         session.installUpdate("9.1.0") { reopened += 1 }
         await wait(session, "the restart") { reopened == 1 }
         XCTAssertNil(session.facts.failure, "the updated app offers the agent again")
+    }
+
+    func testAskingForUpdatesAsksOnceAndKeepsTheAnswerUntilItWasRead() async {
+        let asked = Changes()
+        let gate = DispatchSemaphore(value: 0)
+        let session = session(enrolled(), checkForUpdate: {
+            asked.add(true)
+            gate.wait()
+            return asked.all.count == 1 ? .latest("9.0.0") : .newer("9.1.0")
+        })
+        defer { session.stop() }
+        var answered = 0
+        session.checkForUpdates { answered += 1 }
+        session.checkForUpdates { XCTFail("a second click started another check") }
+        session.forgetUpdateAnswer()
+        XCTAssertEqual(session.facts.askedCheck, .asking, "a menu that closes meanwhile loses nothing")
+        gate.signal()
+        await wait(session, "the answer") { answered == 1 }
+        XCTAssertEqual(session.facts.askedCheck, .answered(.latest("9.0.0")))
+        XCTAssertNil(session.facts.update)
+        session.forgetUpdateAnswer()
+        XCTAssertNil(session.facts.askedCheck)
+        gate.signal()
+        session.checkForUpdates { answered += 1 }
+        await wait(session, "the second answer") { answered == 2 }
+        XCTAssertEqual(session.facts.update, "9.1.0")
+    }
+
+    func testALookThatFailsDoesNotHideAKnownRelease() async {
+        let looks = Changes()
+        let session = session(enrolled(), newerVersion: {
+            looks.add(true)
+            return looks.all.count == 1 ? "9.1.0" : nil
+        })
+        defer { session.stop() }
+        session.readUpdates()
+        await wait(session, "the newer release") { session.facts.update == "9.1.0" }
+        session.updateReads?.cancel()
+        session.readUpdates()
+        await wait(session, "the failed look") { looks.all.count == 2 }
+        // What the look found reaches the facts a few turns later.
+        for _ in 0..<20 {
+            try? await Task.sleep(nanoseconds: 10_000_000)
+            XCTAssertEqual(session.facts.update, "9.1.0")
+        }
     }
 
     // MARK: - The plans
