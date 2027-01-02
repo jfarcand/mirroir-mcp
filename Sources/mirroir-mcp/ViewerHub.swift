@@ -43,7 +43,7 @@ struct ViewerFrameGeometry: Sendable {
 /// under `lock`; clients are always called outside it. Encoding, mapping and
 /// polling run on the hub's own queues, never on the stream's delivery queue
 /// or the tool loop.
-final class ViewerHub: @unchecked Sendable {
+final class ViewerHub: GuestConnections, @unchecked Sendable {
 
     /// Whether `principal` may see the window that shows now: another
     /// target of this Mac than its iPhone takes everything.
@@ -130,6 +130,7 @@ final class ViewerHub: @unchecked Sendable {
     func attach(_ client: any ViewerHubClient) -> Bool {
         guard case .added(let first, let replaced) = lock.withLock({ table.add(client) }) else { return false }
         if first { startWatching() }
+        client.principal.guest?.joined(client.clientID, replaced?.clientID)
         replaced?.replacedByAnother()
         return true
     }
@@ -140,20 +141,22 @@ final class ViewerHub: @unchecked Sendable {
         var stoppedEncoder: (any VideoFrameEncoding)?
         var stoppedSubscription: WindowFrameSubscription?
         var stoppedTimer: DispatchSourceTimer?
-        lock.withLock {
-            guard table.remove(client.clientID) else { return }
+        let wasAttached = lock.withLock { () -> Bool in
+            guard table.remove(client.clientID) else { return false }
             if table.videoClients.isEmpty {
                 stoppedEncoder = encoder
                 encoder = nil
                 pendingEncode = nil
             }
-            guard table.isEmpty else { return }
+            guard table.isEmpty else { return true }
             stoppedSubscription = subscription
             stoppedTimer = pollTimer
             subscription = nil
             pollTimer = nil
             geometry = nil
+            return true
         }
+        if wasAttached { client.principal.guest?.left(client.clientID) }
         stoppedEncoder?.invalidate()
         stoppedTimer?.cancel()
         if let stoppedSubscription { stream.unsubscribe(stoppedSubscription) }

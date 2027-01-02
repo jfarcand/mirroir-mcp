@@ -32,6 +32,9 @@ enum SharingStateFile {
     /// The live shares.
     static let sharesFileName = "shares.json"
 
+    /// The history of sharing (`ShareLog`).
+    static let logFileName = "share-log.json"
+
     /// The live shares at `path`; no share when there is no file.
     ///
     /// - Throws: `PrivateFile.LoadError` for a file anyone else could have

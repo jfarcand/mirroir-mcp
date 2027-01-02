@@ -29,6 +29,10 @@ struct GuestWatcher: Sendable {
     let mayWatch: @Sendable () -> Bool
     /// How often this share may still ask for costly work, whatever connection asks.
     let budget: GuestRequestBudget
+    /// Told outside every lock that the connection joined, and which one of the same share it replaced.
+    let joined: @Sendable (_ connection: UInt64, _ replaced: UInt64?) -> Void
+    /// Told that a connection that joined is gone.
+    let left: @Sendable (_ connection: UInt64) -> Void
 }
 
 /// Who a viewer session belongs to.

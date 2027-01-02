@@ -46,6 +46,15 @@ extension TimingConstants {
     /// Connections closer together than this are one visit.
     public static let sharingVisitGapSeconds: Int = 120
 
+    /// The most lines of activity kept for one share.
+    public static let sharingEventsPerShare: Int = 500
+
+    /// How often the time of an open visit is saved: what a crash can lose.
+    public static let sharingLogSaveSeconds: Int = 60
+
+    /// How long an End waits for the guest's connection to be gone before it says it still is closing.
+    public static let sharingCutWaitSeconds: Double = 1
+
     /// Viewer places no guest can take, so the owner can always look.
     public static let sharingPlacesKeptForOwner: Int = 1
 

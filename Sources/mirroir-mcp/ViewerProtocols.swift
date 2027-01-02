@@ -99,6 +99,12 @@ extension ViewerToolCalling {
     }
 }
 
+/// The open connections of guests, as the part of serve that ends shares needs them.
+protocol GuestConnections: AnyObject, Sendable {
+    /// Cut every connection of the share `share`, or of every share when it is nil.
+    func cutGuests(of share: ShareID?)
+}
+
 /// What one connected client is told by the hub, on any thread.
 protocol ViewerHubClient: AnyObject, Sendable {
     /// Identifies the client inside the hub.

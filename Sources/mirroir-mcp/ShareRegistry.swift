@@ -64,6 +64,7 @@ final class ShareRegistry: @unchecked Sendable {
     private var vanished: [Share] = []
     private var stamp: OAuthStateFile.Stamp?
     private var lastLook = -TimeInterval.infinity
+    private var unreadable = false
 
     /// Load the shares in `directory`.
     ///
@@ -121,6 +122,13 @@ final class ShareRegistry: @unchecked Sendable {
     func endsNotSaved() -> [ShareID: Date] {
         lock.withLock { ended.filter { unsaved.contains($0.key) } }
     }
+
+    /// Whether the file could not be read when it was last looked at. Nobody
+    /// may watch then, but the shares in it are not over.
+    var isUnreadable: Bool { lock.withLock { unreadable } }
+
+    /// Whether this process holds the share `id`, or ended it itself.
+    func isKnown(_ id: ShareID) -> Bool { lock.withLock { shares[id] != nil || ended[id] != nil } }
 
     // MARK: - The owner's changes
 
@@ -263,6 +271,7 @@ final class ShareRegistry: @unchecked Sendable {
         return lock.withLock {
             let others = Array(shares.keys).compactMap { end($0, at: current) }
             unsaved = []
+            unreadable = false
             stopsWritten = stopsAsked
             stamp = nil
             return .everyoneEnded(others.sorted { ($0.createdAt, $0.id.description) < ($1.createdAt, $1.id.description) })
@@ -291,11 +300,17 @@ final class ShareRegistry: @unchecked Sendable {
             guard found != known else { return missed }
             do {
                 let read = try SharingStateFile.readShares(from: path)
-                return missed + lock.withLock { replace(with: read.shares, stamp: found) }
+                return missed + lock.withLock {
+                    unreadable = false
+                    return replace(with: read.shares, stamp: found)
+                }
             } catch {
                 DebugLog.persist("sharing", "shares.json could not be re-read; every guest is refused: \(error)")
                 // No stamp, so the file is read again as soon as it can be.
-                return missed + lock.withLock { replace(with: [], stamp: nil) }
+                return missed + lock.withLock {
+                    unreadable = true
+                    return replace(with: [], stamp: nil)
+                }
             }
         }
     }
@@ -379,6 +394,7 @@ final class ShareRegistry: @unchecked Sendable {
                 // What ended while this was written is in the file, so it stays unsaved.
                 unsaved = unsaved.filter { next[$0] != nil || !gone.contains($0) }
                 stopsWritten = stops
+                unreadable = false
                 let missing = replace(with: ordered, stamp: found)
                 vanished += unseen + missing.filter { !onDisk.contains($0.id) && ended[$0.id] == nil }
             }
