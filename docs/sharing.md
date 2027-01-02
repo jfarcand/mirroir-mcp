@@ -45,7 +45,7 @@ Times are a number and `m`, `h` or `d`. Ending works also when `serve` is not ru
 
 ## What is kept
 
-In `~/.mirroir-mcp/sharing/`, readable by you only: the names, the times, each guest's browser and address, and what happened. Links, codes and cookies are not in it; what is needed to recognise one is a hash. Fourteen days after a share ends (`activityLogRetentionDays`), its name, address and hashes are deleted, or as soon as mirroir runs again after that. Guests are told that you see when they connect, for how long, their browser and their address.
+In `~/.mirroir-mcp/sharing/`, readable by you only: the names, the times, each guest's browser and address, and what happened. Links, codes and cookies are not in it; what is needed to recognise one is a hash. Fourteen days after a share ends (`activityLogRetentionDays`), its name, address and hashes are deleted within the hour, or as soon as mirroir runs again. Guests are told that you see when they connect, for how long, their browser and their address.
 
 ## What it does not protect against
 
@@ -55,4 +55,4 @@ In `~/.mirroir-mcp/sharing/`, readable by you only: the names, the times, each g
 - **Programs running as you on the Mac** can share, and read the codes.
 - **Going back to a mirroir that has no sharing ends nothing.** Live shares stay in the folder and work again after an update, until their time is over. Run `mirroir-mcp share stop` first.
 
-**Tested so far:** two browsers, Chrome and WebKit, watching a fed picture through the real HTTPS listener, with the code, the owner's page and one share ended while the other goes on. **Not yet tested:** a real iPhone, and guests through a relay on the internet.
+**Tested so far:** two browsers, Chrome and WebKit, watching a fed picture through the real HTTPS listener, with the code, the owner's page and one share ended while the other goes on. The same test runs on every change with a stand-in for the iPhone on the screen. **Not yet tested:** a real iPhone, and guests through a relay on the internet.

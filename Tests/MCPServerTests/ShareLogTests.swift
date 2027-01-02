@@ -260,4 +260,17 @@ final class ShareLogTests: XCTestCase {
         let mode = try FileManager.default.attributesOfItem(atPath: file)[.posixPermissions] as? NSNumber
         XCTAssertEqual(mode?.intValue, 0o600)
     }
+
+    func testAServeWithoutGuestsGoesOnForgetting() throws {
+        let timer = ShareLog.forgetOldRegularly(in: directory.path, every: 1)
+        defer { timer.cancel() }
+        // Written after the first time it looked, by a share that ended 15 days ago.
+        Thread.sleep(forTimeInterval: 0.3)
+        let old = Date(timeIntervalSinceNow: -15 * 86_400)
+        let log = ShareLog(directory: directory.path, isServe: false, retentionDays: 14, now: { old })
+        log.end(share("Robin"), ShareEnding(at: old, cause: .time))
+        log.save()
+        XCTAssertTrue(try String(contentsOfFile: file, encoding: .utf8).contains("Robin"))
+        XCTAssertTrue(waitUntil(timeout: 10) { (try? String(contentsOfFile: self.file, encoding: .utf8).contains("Robin")) == false })
+    }
 }

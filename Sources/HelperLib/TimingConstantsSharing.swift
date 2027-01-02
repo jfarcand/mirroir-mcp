@@ -52,6 +52,9 @@ extension TimingConstants {
     /// How often the time of an open visit is saved: what a crash can lose.
     public static let sharingLogSaveSeconds: Int = 60
 
+    /// How often a serve without guests forgets what is too old about past ones.
+    public static let sharingForgetSeconds: Int = 3_600
+
     /// How long an End waits for the guest's connection to be gone before it says it still is closing.
     public static let sharingCutWaitSeconds: Double = 1
 

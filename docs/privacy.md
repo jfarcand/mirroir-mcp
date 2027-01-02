@@ -23,7 +23,7 @@ These stay on your Mac until you delete them:
 
 - settings, permissions, the update-check result and any models, in `~/.mirroir-mcp`
 - an activity log, one file per day in `~/.mirroir-mcp/activity/`, kept 14 days: each tool call's time, tool, who called it (you, the live viewer, or an app by its id), argument names, outcome and duration. It never holds what was typed, a URL, a point or anything read off the screen. Turn it off with `"activityLog": false` in `settings.json`
-- who you share the iPhone with, in `~/.mirroir-mcp/sharing/`: the name you typed, the times, their browser and address as reported, and when they watched. The name and address are deleted 14 days after the share ends, or as soon as mirroir runs again after that
+- who you share the iPhone with, in `~/.mirroir-mcp/sharing/`: the name you typed, the times, their browser and address as reported, and when they watched. The name and address are deleted within the hour once 14 days have passed since the share ended, or as soon as mirroir runs again
 - a debug log, at `~/.mirroir-mcp/debug.log` (and the previous one at `~/.mirroir-mcp/debug.log.1` once it passed 10 MB)
 - skills you generate or save, which can contain text read from your screen
 - screen recordings you start, in the file the tool reports
