@@ -29,6 +29,7 @@ enum RelayConsoleGuestsScreen {
     static let defaultTime = "\(TimingConstants.sharingDefaultLifetimeSeconds / 3_600)h"
     private static let longestTime = SharingText.span(TimingConstants.sharingMaxLifetimeSeconds)
 
+    static let withoutServe = Line.notice(.fail, ShareOwnerService.needsServe)
     static let busy = "Too many windows and commands use sharing on this Mac. Close some, then try again."
     /// How many browsers asking to sign in are shown at once: what fits the smallest window.
     static let signInsShown = 2
@@ -105,7 +106,7 @@ enum RelayConsoleGuestsScreen {
         if !view.signIns.isEmpty {
             lines.append(.notice(.wait, "A browser asks to sign in as you. Press b to see its code."))
         }
-        if view.page == nil { lines.append(.notice(.fail, ShareOwnerService.needsServe)) }
+        if view.page == nil { lines.append(withoutServe) }
         if !list.shares.isEmpty { lines.append(.blank) }
         for share in list.shares { lines += rows(share, isSelected: share.id == selected, clock) }
         if list.shares.contains(where: \.isOver) {
@@ -188,7 +189,7 @@ enum RelayConsoleGuestsScreen {
             : "A new link disconnects the browser \(name) uses now, once it is used."
     }
 
-    private static func reported(_ address: String) -> String { printable(address) + ", as reported by the relay" }
+    private static func reported(_ address: String) -> String { printable(address) + ", as reported" }
 
     // MARK: - Letting somebody in
 
@@ -244,10 +245,12 @@ enum RelayConsoleGuestsScreen {
         lines += [.text("It will see who watches, and can end sharing. Only if that is you, just now. Another address, or not you? Press x."),
                   .text("Never give this code to anyone, a guest included.")]
         for one in shown {
-            lines += [.blank, .field("Browser", printable(one.waiting.browser) + ", as reported"),
-                      .field("Address", reported(one.waiting.address)), .step("Type this code on that page", one.code)]
+            lines += [.blank, .field("Browser", printable(one.waiting.browser)), .field("Address", printable(one.waiting.address)),
+                      .step("Type this code on that page", one.code)]
         }
-        if more > 0 { lines += [.blank, .muted("\(more) more \(more == 1 ? "asks" : "ask"). Refuse these to see \(more == 1 ? "it" : "them").")] }
+        // Said once, so that a long address leaves the codes in sight in the smallest window.
+        lines += [.blank, .muted("Browser and address as reported.")]
+        if more > 0 { lines.append(.muted("\(more) more \(more == 1 ? "asks" : "ask"). Refuse these to see \(more == 1 ? "it" : "them").")) }
         return Guests(lines: lines, keys: [Key("x", shown.count == 1 ? "refuse" : "refuse these", short: "refuse"), back])
     }
 

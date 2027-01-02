@@ -108,6 +108,8 @@ final class RelayConsoleGuests: @unchecked Sendable {
         var drawn = lines()
         // At the top, under the title, where a long list or a small window cannot push it out of sight.
         if let notice = state.notice {
+            // What just happened is said alone: two notices do not fit a small window.
+            drawn.lines.removeAll { $0 == Screen.withoutServe }
             drawn.lines.insert(contentsOf: [notice, .blank], at: drawn.lines.first?.kind == .heading ? 1 : 0)
         }
         return drawn

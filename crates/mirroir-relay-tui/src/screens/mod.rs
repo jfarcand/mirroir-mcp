@@ -187,7 +187,8 @@ fn render_body(frame: &mut Frame, view: &View, area: Rect, wide: bool) {
             .scroll((u16::try_from(scroll).unwrap_or(u16::MAX), 0))
             .wrap(Wrap { trim: false })
     } else {
-        lines.drain(fixed..fixed + scroll);
+        let end = (fixed + scroll).min(lines.len());
+        lines.drain(fixed.min(end)..end);
         Paragraph::new(lines)
     };
     frame.render_widget(paragraph, content);

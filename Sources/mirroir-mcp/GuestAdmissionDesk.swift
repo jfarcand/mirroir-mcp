@@ -54,7 +54,7 @@ final class GuestAdmissionDesk: @unchecked Sendable {
 
     /// Names one open "Let … in" window.
     struct WindowID: Hashable, Sendable {
-        fileprivate let value: UInt64
+        let value: UInt64
     }
 
     /// What the owner compares and reads out, for an open window only.

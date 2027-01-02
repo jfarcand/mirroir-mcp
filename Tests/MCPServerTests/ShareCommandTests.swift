@@ -159,6 +159,35 @@ final class ShareCommandTests: XCTestCase {
         XCTAssertEqual(try perform("list"), "The iPhone is shared with nobody.")
     }
 
+    func testWithoutServeAnEndThatCannotBeSavedSaysNothingHasEnded() throws {
+        _ = try add("Priya")
+        server.stop()
+        try directory.setWrites(of: "shares.json", possible: false)
+        try directory.setWritable(false)
+        defer {
+            try? directory.setWritable(true)
+            try? directory.setWrites(of: "shares.json", possible: true)
+        }
+        for command in [["end", "Priya"], ["stop"]] {
+            XCTAssertThrowsError(try ShareCommand.perform(try ShareCommand.parse(command), directory: directory.path)) {
+                XCTAssertEqual($0.localizedDescription, ShareOwnerControl.nothingEnded)
+            }
+        }
+        XCTAssertTrue(try perform("list").contains("Priya"))
+    }
+
+    func testStoppingManyConnectionsThatDoNotCloseAnswersInTime() throws {
+        for number in 1...TimingConstants.sharingMaxShares {
+            let (share, token) = try engine.share(with: "Guest \(number)", lasting: 3_600)
+            let admitted = try engine.admit(browserHash: "b\(number)", label: "", link: OAuthSecret.hash(token), to: share.id)
+            let guest = GuestIdentity(share: share.id, admission: try XCTUnwrap(admitted.admission).id)
+            XCTAssertTrue(connections.connect(engine.watcher(for: guest, from: nil, page: nil)))
+        }
+        connections.ignoresCuts = true
+        XCTAssertTrue(try perform("stop").contains("The connection is still closing."))
+        XCTAssertEqual(engine.list().shares, [])
+    }
+
     // MARK: - Letting someone in
 
     func testTheOwnerSeesTheMarkAndTheCodeUntilTheGuestIsIn() throws {

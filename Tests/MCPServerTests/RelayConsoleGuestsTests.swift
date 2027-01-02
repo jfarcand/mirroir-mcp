@@ -81,7 +81,7 @@ final class RelayConsoleGuestsTests: GuestScreensTestCase {
         try screen(with: "Priya is waiting: select them and press enter.", "> Priya waiting for you")
         XCTAssertFalse(text(guests.snapshot()).contains("482"), "no code on the list")
         press(.enter)
-        try screen(with: "1. Ask Priya which mark", "Firefox on Windows, as reported", "198.51.100.61, as reported by the relay")
+        try screen(with: "1. Ask Priya which mark", "Firefox on Windows, as reported", "198.51.100.61, as reported")
         let shown = steps()
         XCTAssertEqual(shown.count, 2)
         XCTAssertFalse(submit("1"))
@@ -105,8 +105,9 @@ final class RelayConsoleGuestsTests: GuestScreensTestCase {
         try screen(with: "2. Then read them this code")
         let code = steps()[1]
         press(.escape)
-        // Serve sees the closed connection on a thread of its own.
-        Thread.sleep(forTimeInterval: 0.5)
+        // The first window this serve opened; it sees the closed connection on a thread of its own.
+        let window = GuestAdmissionDesk.WindowID(value: 1)
+        XCTAssertTrue(eventually { self.engine.desk.shown(in: window) == nil })
         XCTAssertFalse(submit(code))
         XCTAssertNil(engine.list().shares.first?.admittedAt)
     }
@@ -229,7 +230,7 @@ final class RelayConsoleGuestsTests: GuestScreensTestCase {
         XCTAssertTrue(signIn.browser.ask(waiting: "cookie", label: "Chrome on Mac", address: "192.0.2.8"))
         try screen(with: "A browser asks to sign in as you. Press b to see its code.")
         press(.character("b"))
-        try screen(with: "Sign a browser in as you", "Chrome on Mac, as reported", "Never give this code to anyone, a guest included.")
+        try screen(with: "Sign a browser in as you", "Chrome on Mac", "Browser and address as reported.", "Never give this code to anyone, a guest included.")
         let code = try XCTUnwrap(steps().first)
         guard case .signedIn = signIn.browser.submit(waiting: "cookie", typed: code) else { return XCTFail("the code is right") }
         try screen(with: "Signed in as you: Chrome on Mac.", "Guests")
