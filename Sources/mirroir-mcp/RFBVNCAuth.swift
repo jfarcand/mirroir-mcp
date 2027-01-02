@@ -35,7 +35,7 @@ enum RFBVNCAuthError: Error, Equatable, Sendable {
 
 /// VNC Authentication. DES is weak and the password is at most 8 bytes, so
 /// this type only guards a loopback port reached through ssh or Tailscale;
-/// the browser path authenticates with the full serve token instead.
+/// the browser path authenticates with a full-length token instead.
 enum RFBVNCAuth {
     /// Bytes in a challenge and in a response.
     static let challengeLength = 16

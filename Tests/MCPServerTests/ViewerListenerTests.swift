@@ -17,6 +17,7 @@
 // ABOUTME: A raw socket client speaks RFB and HTTP byte for byte, the way Screen Sharing and a browser would.
 
 import Darwin
+import os
 import XCTest
 import HelperLib
 @testable import mirroir_mcp
@@ -75,6 +76,12 @@ final class SocketClient {
         return String(decoding: head, as: UTF8.self)
     }
 
+    /// Whether the peer said goodbye with a WebSocket close frame, then closed.
+    func isWebSocketEnded() -> Bool {
+        guard let first = try? read(2), first[0] == 0x88, (try? read(Int(first[1]))) != nil else { return false }
+        return isClosedByPeer()
+    }
+
     /// Whether the peer closed: a read returns end of file.
     func isClosedByPeer() -> Bool {
         var byte: UInt8 = 0
@@ -113,7 +120,7 @@ final class ViewerListenerTests: XCTestCase {
     private func startHTTP(assets: [String: ViewerAsset] = [:], allowedOrigins: Set<String> = [],
                            readTimeout: TimeInterval = NetworkHTTPServer.readTimeout) throws -> UInt16 {
         let server = try ViewerService.startHTTP(
-            port: 0, gate: AccessGate(credential: .serveToken(token)), allowedOrigins: allowedOrigins, hub: hub,
+            port: 0, access: ViewerFixtures.access(admitting: token), allowedOrigins: allowedOrigins, hub: hub,
             assets: assets, readTimeout: readTimeout) { _ in }
         http = server
         return try XCTUnwrap(server.boundPort)
@@ -217,6 +224,35 @@ final class ViewerListenerTests: XCTestCase {
         XCTAssertEqual(try client.read(12), Array("RFB 003.008\n".utf8))
     }
 
+    func testSignOutClosesEveryPageOfThatBrowserAndNoOther() throws {
+        let tokens = [token, String(repeating: "ab", count: 32)]
+        let given = OSAllocatedUnfairLock(initialState: tokens)
+        let access = ViewerAccess(serveToken: ViewerFixtures.serveToken, asking: SilentViewerAsker(),
+                                  lockPath: { NSTemporaryDirectory() + "viewer-\(UUID().uuidString).lock" },
+                                  makeToken: { given.withLock { $0.removeFirst() } })
+        for _ in tokens { _ = access.redeem(ViewerLink.code(serveToken: ViewerFixtures.serveToken)) }
+        let server = try ViewerService.startHTTP(port: 0, access: access, allowedOrigins: [], hub: hub,
+                                                 assets: [:]) { _ in }
+        http = server
+        let port = try XCTUnwrap(server.boundPort)
+        func open(_ token: String, timeoutSeconds: Int) throws -> SocketClient {
+            let page = try SocketClient(port: port, timeoutSeconds: timeoutSeconds)
+            page.send(upgradeRequest(port: port, token: token))
+            XCTAssertTrue(try page.responseHead().hasPrefix("HTTP/1.1 101 "))
+            _ = try page.read(14)
+            return page
+        }
+        let pages = [try open(tokens[0], timeoutSeconds: 5), try open(tokens[0], timeoutSeconds: 5)]
+        let otherBrowser = try open(tokens[1], timeoutSeconds: 1)
+
+        let signOut = try SocketClient(port: port)
+        signOut.send("DELETE /connect HTTP/1.1\r\nHost: 127.0.0.1:\(port)\r\n"
+            + "Authorization: Bearer \(tokens[0])\r\n\r\n")
+        XCTAssertTrue(try signOut.responseHead().hasPrefix("HTTP/1.1 200 "))
+        for page in pages { XCTAssertTrue(page.isWebSocketEnded(), "a page of that browser still watches") }
+        XCTAssertFalse(otherBrowser.isWebSocketEnded(), "another browser was not signed out")
+    }
+
     func testThePageIsServedAndOtherPathsAreNotFound() throws {
         let port = try startHTTP(assets: ["/": ViewerAsset(contentType: "text/html; charset=utf-8",
                                                           bytes: Array("<p>viewer</p>".utf8))])
@@ -240,7 +276,7 @@ final class ViewerListenerTests: XCTestCase {
         XCTAssertEqual(try client.read(2), [0x82, 12])
     }
 
-    /// A token that does not match the serve token is refused before any
+    /// A token that the owner never let in is refused before any
     /// session starts, and the refusal never echoes what the client sent.
     func testANonMatchingTokenIsRefusedAndNeverEchoed() throws {
         let port = try startHTTP()

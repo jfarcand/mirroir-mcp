@@ -159,6 +159,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindo
         case .pause: session.change { try system.setPaused(true) }
         case .resume: session.change { try system.setPaused(false) }
         case .openURL(let url): system.console.openURL(url)
+        case .watch: system.console.openURL(system.viewerLink())
         case .connectPhone: system.connectPhone()
         case .reviewCertificate: reviewCertificate()
         case .installUpdate(let version):

@@ -15,7 +15,7 @@
   the License.
 -->
 <!-- ABOUTME: The live viewer page served by `mirroir-mcp serve --viewer`: the phone's screen, its buttons and status. -->
-<!-- ABOUTME: Everything it loads comes from the same server; no token is ever passed in the URL. -->
+<!-- ABOUTME: Everything it loads comes from the same server; the URL holds at most a one-time code, removed once read. -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -36,18 +36,9 @@
     <p id="connection" class="connection" role="status" aria-live="polite">Not connected</p>
   </header>
 
-  <form id="token-form" class="panel" hidden autocomplete="off">
-    <label for="token">Serve token</label>
-    <p class="hint">Paste the contents of <code>~/.mirroir-mcp/serve-token</code> from the Mac. It stays in this tab only.</p>
-    <div class="row">
-      <input id="token" name="token" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" required>
-      <button type="submit">Connect</button>
-    </div>
-    <p id="token-error" class="error" role="alert"></p>
-  </form>
-
   <section id="sign-in" class="panel" hidden aria-labelledby="sign-in-message">
     <p id="sign-in-message" role="alert"></p>
+    <p id="ask-number" class="ask-number" hidden></p>
     <button id="sign-in-button" type="button">Sign in</button>
   </section>
 

@@ -35,7 +35,9 @@ struct MenuBarSystem: Sendable {
     var revokeEveryApp: @Sendable () throws -> Void
     /// Accept the alarms' certificates as this Mac's.
     var trust: @Sendable ([CertificateAlarm]) throws -> Void
-    var viewerURL: @Sendable () -> String?
+    var viewerOn: @Sendable () -> Bool
+    /// The viewer page's address, with a link that works once.
+    var viewerLink: @Sendable () -> String
     var opensAtLogin: @Sendable () -> Bool
     var setOpensAtLogin: @Sendable (Bool) throws -> Void
     /// The version of the background agent's bundle; nil when there is none.
@@ -102,10 +104,8 @@ struct MenuBarSystem: Sendable {
                     _ = try RelayTrustCertificate.trust(prefix: alarm.certSHA256, directory: relayDirectory, now: Date())
                 }
             },
-            viewerURL: {
-                guard DoctorViewerCheck.isOn(plistPath: paths.plist) else { return nil }
-                return "http://\(LoopbackListener.host):\(EnvConfig.viewerPort)/"
-            },
+            viewerOn: { DoctorViewerCheck.isOn(plistPath: paths.plist) },
+            viewerLink: { ViewerPage.installed(plistPath: paths.plist).linkOrAddress() },
             opensAtLogin: { MenuBarLoginItem.isOn(appPath: appPath) },
             setOpensAtLogin: { try MenuBarLoginItem.set($0, appPath: appPath) },
             agentVersion: {

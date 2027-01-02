@@ -105,4 +105,8 @@ protocol ViewerHubClient: AnyObject, Sendable {
     var authority: ViewerSessionAuthority? { get }
     /// That token no longer admits it (expired, revoked, its client removed): the client must close.
     func authorityEnded()
+    /// Whether the browser behind the client is still let in; nil for a client no browser token opened.
+    var isStillLetIn: (@Sendable () -> Bool)? { get }
+    /// It no longer is (signed out, or forgotten): the client must close.
+    func browserForgotten()
 }

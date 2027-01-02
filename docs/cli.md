@@ -183,14 +183,14 @@ It reads the agent's port and token for each message, waits up to 20 seconds for
 How it works:
 
 ```
-browser ── WebSocket, port 8766 (serve token) ─┐
-                                               ├─> serve ─> tap, swipe, type_text… ─> iPhone Mirroring ─> iPhone
-VNC client ── port 5901 (VNC password) ────────┘   (the same tool calls as an agent, under permissions.json)
+browser ── WebSocket, port 8766 (you allow it) ─┐
+                                                ├─> serve ─> tap, swipe, type_text… ─> iPhone Mirroring ─> iPhone
+VNC client ── port 5901 (VNC password) ─────────┘   (the same tool calls as an agent, under permissions.json)
 ```
 
 The screen comes back the other way: H.264 in Safari and Chrome (WebCodecs), JPEG in other browsers, changed areas to a VNC client.
 
-**On the Mac:** open `http://127.0.0.1:8766/` and paste the token from `~/.mirroir-mcp/serve-token`. The page keeps it in that tab only, never in the URL. Or open `vnc://127.0.0.1:5901` in macOS Screen Sharing with the VNC password.
+**On the Mac:** choose **Watch the iPhone** in the mirroir menu, or run `mirroir-mcp viewer`: the page opens already connected, with a link that works once, within a minute. Opened any other way, `http://127.0.0.1:8766/` has a **Connect** button: the Mac asks you, and you click Allow if its window shows the page's number. The browser stays allowed until `serve` restarts or you sign out. Or open `vnc://127.0.0.1:5901` in macOS Screen Sharing with the VNC password.
 
 **From another Mac:** both ports listen on loopback, so tunnel them over SSH, or, in [public mode](#public-mode), open `https://<host>/viewer/` and sign in; you approve it on the Mac (VNC still needs the tunnel), and it only watches until you allow it more with `auth access`. Over Tailscale, use the Mac's tailnet name as the SSH host:
 
@@ -198,7 +198,7 @@ The screen comes back the other way: H.264 in Safari and Chrome (WebCodecs), JPE
 ssh -N -L 8766:127.0.0.1:8766 -L 5901:127.0.0.1:5901 you@your-mac
 ```
 
-Then open `http://localhost:8766/` (paste the token) or `vnc://localhost:5901` on the other Mac. Keep the same port numbers on both ends: the page checks that the `Host` names its own port. To serve the page through `tailscale serve --bg 8766` instead, run `serve --viewer --allow-origin https://<mac>.<tailnet>.ts.net` by hand (`install-agent` does not pass `--allow-origin`) and open that URL; the VNC port still needs the tunnel.
+Then get a link from the host Mac, `ssh you@your-mac mirroir-mcp viewer --print --url http://localhost:8766/`, and open it on the other Mac within a minute, or open `vnc://localhost:5901`. Keep the same port numbers on both ends: the page checks that the `Host` names its own port. To serve the page through `tailscale serve --bg 8766` instead, run `serve --viewer --allow-origin https://<mac>.<tailnet>.ts.net` by hand (`install-agent` does not pass `--allow-origin`) and open the link `mirroir-mcp viewer --print --url https://<mac>.<tailnet>.ts.net/` prints: a page reached that way cannot make the Mac ask; the VNC port still needs the tunnel.
 
 | Input | Reaches the phone as |
 |---|---|
@@ -222,4 +222,4 @@ Text copied on the phone shows in the page. Shift+Escape moves the keyboard off 
 - **Keyboard layout:** keys typed into the iPhone Mirroring window itself, at the Mac or through a Screen Sharing session of the whole Mac, use the iPhone's own hardware-keyboard layout (on a French CSA phone a US `/` types `é`). The viewer instead sends characters, which `type_text` types for the layout in `keyboardLayout`; `press_key` chords use US key positions.
 - **First read after an upgrade:** on macOS 27 the first screen read of a new build compiles Vision's text model, from about 45 seconds to several minutes. The viewer keeps streaming meanwhile; an agent's call waits for it.
 
-Security in short: on loopback the page needs the serve token and the VNC port its own password; in public mode the page needs an OAuth sign-in approved on the Mac, and VNC stays on loopback; input is limited by `permissions.json`. Whoever holds the token controls the phone. Read [Security](security.md#network-exposure) before turning this on.
+Security in short: on loopback the page needs a one-time link or your Allow on the Mac, and the VNC port its own password; in public mode the page needs an OAuth sign-in approved on the Mac, and VNC stays on loopback; input is limited by `permissions.json`. Whoever you let in controls the phone. Read [Security](security.md#network-exposure) before turning this on.

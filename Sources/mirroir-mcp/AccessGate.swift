@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: The one check every protected serve route makes: is the presented bearer credential good here?
-// ABOUTME: Each listener fixes the credential it accepts, the static serve token or an OAuth access token.
+// ABOUTME: Each listener fixes the credential it accepts: the static serve token, a viewer token or an OAuth access token.
 
 import Foundation
 import HelperLib
@@ -25,11 +25,13 @@ import HelperLib
 /// entry; both ask the same gate.
 struct AccessGate: Sendable {
 
-    /// What a listener accepts. The two never mix: the static token is not
-    /// accepted where OAuth tokens are, and the reverse.
+    /// What a listener accepts. They never mix: a credential opens the
+    /// listeners of its own kind and no other.
     enum Credential: Sendable {
-        /// The static serve token, compared in constant time. Loopback listeners.
+        /// The static serve token, compared in constant time. The loopback MCP listener.
         case serveToken(String)
+        /// A token `ViewerAccess` gave a browser. The loopback viewer.
+        case viewer(ViewerAccess)
         /// An access token `verifier` issued for `resource`. A refusal points
         /// the client at `metadataURL`, the protected-resource metadata, and
         /// names `scope`.
@@ -54,6 +56,8 @@ struct AccessGate: Sendable {
                 return .refused(challenge: AuthChallenge.bare)
             }
             return .admitted(nil)
+        case .viewer(let access):
+            return access.admits(bearer) ? .admitted(nil) : .refused(challenge: AuthChallenge.bare)
         case .oauth(let verifier, let resource, let metadataURL, let scope):
             guard let bearer else {
                 return .refused(challenge: AuthChallenge.oauth(metadataURL: metadataURL, scope: scope,

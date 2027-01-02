@@ -155,12 +155,19 @@ final class AccessGateTests: XCTestCase {
         XCTAssertNil(ViewerUpgradeCheck.presentedToken(["mirroir.rfb"]))
     }
 
-    func testAServeTokenWithAnyTokenCharacterStillOpensTheViewer() {
-        let handwritten = String(repeating: "a.b~c+d", count: 5)
-        let config = ViewerEndpointConfig(port: 8766, gate: AccessGate(credential: .serveToken(handwritten)),
-                                          allowedOrigins: [])
-        let offered = "\(ViewerUpgradeCheck.protocolName), \(ViewerUpgradeCheck.tokenPrefix)\(handwritten)"
-        XCTAssertEqual(ViewerUpgradeCheck.judge(upgrade(protocols: offered), config: config),
-                       .upgrade(acceptKey: "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="))
+    func testTheViewerAndTheMCPEndpointTakeEachTheirOwnToken() throws {
+        let access = ViewerFixtures.access(admitting: "browser")
+        let config = ViewerEndpointConfig(port: 8766, gate: AccessGate(credential: .viewer(access)), allowedOrigins: [])
+        func judged(_ token: String) -> ViewerUpgradeCheck.Verdict {
+            ViewerUpgradeCheck.judge(upgrade(
+                protocols: "\(ViewerUpgradeCheck.protocolName), \(ViewerUpgradeCheck.tokenPrefix)\(token)"), config: config)
+        }
+        XCTAssertEqual(judged("browser"), .upgrade(acceptKey: "s3pPLMBiTxaQ9kYGzzhZRbK+xOo="))
+        guard case .refuse(let refused) = judged(ViewerFixtures.serveToken) else {
+            return XCTFail("the serve token opened the viewer")
+        }
+        XCTAssertEqual(refused.status, 401)
+        XCTAssertEqual(AccessGate(credential: .serveToken(ViewerFixtures.serveToken)).admit(bearer: "browser"),
+                       .refused(challenge: "Bearer"), "a browser let into the viewer cannot call the tools")
     }
 }

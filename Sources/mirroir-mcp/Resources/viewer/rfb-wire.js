@@ -30,7 +30,7 @@ export const Encoding = Object.freeze({
   mirroirStatus: 0x6d697273,
 });
 
-/** Security type of a WebSocket that already presented the serve token. */
+/** Security type of a WebSocket that already presented its token. */
 export const SECURITY_MIRROIR_TOKEN = 77;
 
 /** The protocol version this client speaks, with its newline. */

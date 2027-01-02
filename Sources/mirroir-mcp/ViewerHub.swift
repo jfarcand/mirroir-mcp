@@ -173,7 +173,7 @@ final class ViewerHub: @unchecked Sendable {
 
     /// Ask `gate` again about the token every OAuth client connected with,
     /// and close those it no longer admits. Clients without a token (the
-    /// static serve token, VNC) are left alone. The gate is asked outside the
+    /// loopback viewer, VNC) are left alone. The gate is asked outside the
     /// lock: verifying may fire revocation hooks that call `revoke`.
     func closeSessions(failing gate: AccessGate) {
         let held = lock.withLock { clients.values.filter { $0.authority != nil } }
@@ -182,6 +182,13 @@ final class ViewerHub: @unchecked Sendable {
                   case .refused = gate.admit(bearer: authority.bearer) else { continue }
             client.authorityEnded()
         }
+    }
+
+    /// Close the clients whose browser signed out or was forgotten: every page open in it holds the same
+    /// token. Asked outside the lock.
+    private func closeForgottenBrowsers() {
+        let browsers = lock.withLock { clients.values.filter { $0.isStillLetIn != nil } }
+        for client in browsers where client.isStillLetIn?() == false { client.browserForgotten() }
     }
 
     /// Start or stop H.264 for a client. Returns false when the encoder
@@ -364,9 +371,10 @@ final class ViewerHub: @unchecked Sendable {
 
     // MARK: - Polling
 
-    /// Runs on the poll queue: the mirror's paused state, which the frame
-    /// stream does not report, and text the phone copied.
+    /// Runs on the poll queue: browsers that signed out, the mirror's paused
+    /// state, which the frame stream does not report, and text the phone copied.
     private func poll() {
+        closeForgottenBrowsers()
         let paused = bridge.getState() == .paused
         update {
             // A refusal about the pause is stale once the phone is back.

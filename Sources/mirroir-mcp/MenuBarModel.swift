@@ -57,8 +57,8 @@ struct MenuBarFacts: Equatable, Sendable {
     var localAccess = LocalAccess.undecided
     /// The first of the agent's macOS grants that is off.
     var missingGrant: RelayConsoleSnapshot.Check?
-    /// The live viewer's page; nil when the agent does not serve it.
-    var viewerURL: String?
+    /// Whether the agent serves the live viewer.
+    var viewerOn = false
     var opensAtLogin = false
     /// Whether the relay is being turned on or off now.
     var switching = false
@@ -97,6 +97,8 @@ enum MenuBarAction: Equatable, Sendable {
     case pause
     case resume
     case openURL(String)
+    /// Open the live viewer, already connected.
+    case watch
     case connectPhone
     case reviewCertificate
     case installUpdate(String)
@@ -301,8 +303,8 @@ enum MenuBarModel {
     /// The items that need no relay: the viewer, the pause and the apps of this Mac.
     private static func ownItems(_ facts: MenuBarFacts) -> [MenuBarItem] {
         var items: [MenuBarItem] = []
-        if let viewer = facts.viewerURL {
-            items.append(.command(title: MenuBarText.watch, subtitle: nil, key: "", action: .openURL(viewer)))
+        if facts.viewerOn {
+            items.append(.command(title: MenuBarText.watch, subtitle: nil, key: "", action: .watch))
         }
         items.append(.command(title: facts.paused ? MenuBarText.resume : MenuBarText.pause, subtitle: nil, key: "p",
                               action: facts.paused ? .resume : .pause))

@@ -63,7 +63,7 @@ done
 
 status=0
 NODE_PATH="$MIRROIR_PLAYWRIGHT_HOME/node_modules" \
-    VIEWER_URL="http://127.0.0.1:$viewer_port/" MCP_URL="http://127.0.0.1:$mcp_port/mcp" \
+    VIEWER_PORT="$viewer_port" MIRROIR_BINARY="$binary" MCP_URL="http://127.0.0.1:$mcp_port/mcp" \
     TOKEN_FILE="$home/.mirroir-mcp/serve-token" \
     node scripts/viewer-e2e/viewer-e2e.js || status=$?
 if [ "$status" -ne 0 ]; then

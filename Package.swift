@@ -144,6 +144,7 @@ let packageTargets: [Target] = [
             .embedInCode("Resources/viewer/painter.js"),
             .embedInCode("Resources/viewer/input.js"),
             .embedInCode("Resources/viewer/oauth.js"),
+            .embedInCode("Resources/viewer/access.js"),
             .embedInCode("Resources/viewer/mirroir-logo.svg"),
         ],
         swiftSettings: serverSwiftSettings,

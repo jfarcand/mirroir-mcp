@@ -51,6 +51,7 @@ enum ViewerAssets {
         "/painter.js": ViewerAsset(contentType: javascript, bytes: PackageResources.painter_js),
         "/input.js": ViewerAsset(contentType: javascript, bytes: PackageResources.input_js),
         "/oauth.js": ViewerAsset(contentType: javascript, bytes: PackageResources.oauth_js),
+        "/access.js": ViewerAsset(contentType: javascript, bytes: PackageResources.access_js),
         "/mirroir-logo.svg": ViewerAsset(contentType: svg, bytes: PackageResources.mirroir_logo_svg),
     ]
 
@@ -100,17 +101,17 @@ final class ViewerService: @unchecked Sendable {
     /// authenticates; the stream stops when the last one leaves.
     ///
     /// - Parameters:
-    ///   - gate: Judges the token the WebSocket presents.
+    ///   - access: The browsers let in.
     ///   - password: The VNC password the native port requires.
     ///   - onFailure: Called when a listener that had started stops serving.
     /// - Throws: `HTTPServerError` when a port cannot be bound.
-    static func start(options: ViewerOptions, gate: AccessGate, password: String, allowedOrigins: Set<String>,
+    static func start(options: ViewerOptions, access: ViewerAccess, password: String, allowedOrigins: Set<String>,
                       caller: any ViewerToolCalling, bridge: ActiveTargetWindowBridge, dragMode: ViewerDragMode,
                       onFailure: @escaping @Sendable (String) -> Void) throws -> ViewerService {
         let stream = WindowFrameStream(bridge: bridge)
         let hub = ViewerHub(stream: stream, bridge: bridge, caller: caller, dragMode: dragMode,
                             maySeeWindow: { bridge.registry.refusal(ofUsing: bridge.registry.shownTarget) == nil })
-        let http = try startHTTP(port: options.viewerPort, gate: gate, allowedOrigins: allowedOrigins, hub: hub,
+        let http = try startHTTP(port: options.viewerPort, access: access, allowedOrigins: allowedOrigins, hub: hub,
                                  assets: ViewerAssets.files, onFailure: onFailure)
         let vnc = RFBTCPListener(port: options.vncPort, password: password, hub: hub, onFailure: onFailure)
         do {
@@ -127,12 +128,12 @@ final class ViewerService: @unchecked Sendable {
     /// - Parameters:
     ///   - port: Port 0 lets the system choose; the Host rule then names the
     ///     port actually bound.
-    ///   - gate: Judges the token the WebSocket presents.
+    ///   - access: The browsers let in, and the way for one to ask.
     ///   - allowedOrigins: Origins accepted besides the page's own.
     ///   - assets: The page's files by path; any other path is 404.
     ///   - readTimeout: How long a connection may take to send its request.
     /// - Throws: `HTTPServerError` when the port cannot be bound.
-    static func startHTTP(port requestedPort: UInt16, gate: AccessGate, allowedOrigins: Set<String>, hub: ViewerHub,
+    static func startHTTP(port requestedPort: UInt16, access: ViewerAccess, allowedOrigins: Set<String>, hub: ViewerHub,
                           assets: [String: ViewerAsset], readTimeout: TimeInterval = NetworkHTTPServer.readTimeout,
                           onFailure: @escaping @Sendable (String) -> Void) throws -> NetworkHTTPServer {
         // The responder runs on the server's own queue, where asking the
@@ -142,9 +143,10 @@ final class ViewerService: @unchecked Sendable {
                                        onFailure: onFailure)
         try server.start(responder: ViewerHTTPRoutes.loopbackResponder(
             endpoint: {
-                ViewerEndpointConfig(port: boundPort.withLock { $0 }, gate: gate, allowedOrigins: allowedOrigins)
+                ViewerEndpointConfig(port: boundPort.withLock { $0 }, gate: AccessGate(credential: .viewer(access)),
+                                     allowedOrigins: allowedOrigins)
             },
-            hub: hub, assets: assets))
+            access: access, hub: hub, assets: assets))
         boundPort.withLock { $0 = server.boundPort ?? requestedPort }
         return server
     }

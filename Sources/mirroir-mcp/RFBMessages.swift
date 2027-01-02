@@ -79,7 +79,7 @@ enum RFBSecurityType: UInt8, Sendable {
     /// 2: VNC Authentication (DES challenge-response), for native VNC clients.
     case vncAuthentication = 2
     /// mirroir's own type for the token-authenticated WebSocket path: the
-    /// client proved itself with the serve token in the HTTP upgrade, so the
+    /// client proved itself with its token in the HTTP upgrade, so the
     /// RFB layer sends SecurityResult OK straight away with no further data.
     ///
     /// RFB has no private-use range. 77 is unassigned in both lists that

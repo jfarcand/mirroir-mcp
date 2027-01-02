@@ -34,7 +34,7 @@ final class ApprovalNeverOverANetworkTests: XCTestCase {
     // MARK: - The paths tried, per listener
 
     private static let viewerFiles = ["/", "/viewer.css", "/app.js", "/rfb-wire.js", "/rfb-session.js", "/painter.js",
-                                      "/input.js", "/oauth.js", "/mirroir-logo.svg"]
+                                      "/input.js", "/oauth.js", "/access.js", "/mirroir-logo.svg"]
     static let publicPaths = [
         "/.well-known/oauth-authorization-server", "/.well-known/oauth-protected-resource",
         "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource/rfb",
@@ -42,7 +42,7 @@ final class ApprovalNeverOverANetworkTests: XCTestCase {
         "/mcp", "/viewer", "/rfb",
     ] + viewerFiles.map { "/viewer" + $0 }
     private static let loopbackMCPPaths = ["/mcp"]
-    private static let loopbackViewerPaths = ["/rfb"] + viewerFiles
+    private static let loopbackViewerPaths = ["/rfb", "/connect"] + viewerFiles
     /// Paths no listener has, named as an approval route might be.
     static let noSuchPaths = [
         "/approve", "/approval", "/oauth/approve", "/oauth/confirm", "/oauth/authorize/approve",
@@ -110,9 +110,10 @@ final class ApprovalNeverOverANetworkTests: XCTestCase {
     }
 
     private func loopbackViewer() -> HTTPResponder {
-        let config = ViewerEndpointConfig(port: Self.viewerPort, gate: AccessGate(credential: .serveToken(serveToken)),
+        let access = ViewerFixtures.access(admitting: serveToken)
+        let config = ViewerEndpointConfig(port: Self.viewerPort, gate: AccessGate(credential: .viewer(access)),
                                           allowedOrigins: [])
-        return ViewerHTTPRoutes.loopbackResponder(endpoint: { config }, hub: hub, assets: ViewerAssets.files)
+        return ViewerHTTPRoutes.loopbackResponder(endpoint: { config }, access: access, hub: hub, assets: ViewerAssets.files)
     }
 
     private func listeners() throws

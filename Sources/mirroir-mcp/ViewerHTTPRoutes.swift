@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: The viewer's HTTP routes on any NetworkHTTPServer: its page files, and the /rfb WebSocket handed to the hub.
-// ABOUTME: The loopback responder judges Host, Origin and the serve token through ViewerUpgradeCheck before anything is served.
+// ABOUTME: The loopback responder judges Host, Origin and the viewer token through ViewerUpgradeCheck before anything is served.
 
 import Foundation
 import Network
@@ -57,16 +57,19 @@ enum ViewerHTTPRoutes {
     /// Complete an accepted upgrade on `connection` and run an RFB session
     /// over it. `leftover` holds the bytes read past the upgrade request;
     /// `queue` is the one the connection was started on; `authority` is the
-    /// OAuth access token the session was opened with, if any.
+    /// OAuth access token the session was opened with, if any; `isStillLetIn`
+    /// tells whether the browser of a loopback session still is.
     static func openSession(on connection: NWConnection, acceptKey: String, leftover: [UInt8],
-                            queue: DispatchQueue, hub: ViewerHub, authority: ViewerSessionAuthority?) {
+                            queue: DispatchQueue, hub: ViewerHub, authority: ViewerSessionAuthority?,
+                            isStillLetIn: (@Sendable () -> Bool)?) {
         connection.send(content: Data(ViewerUpgradeCheck.switchingProtocols(acceptKey: acceptKey)),
                         completion: .contentProcessed { _ in })
         let transport = NetworkViewerTransport(connection: connection, framing: .webSocket, queue: queue,
                                                initialBytes: leftover)
         do {
             let session = try RFBClientSession(hub: hub, transport: transport, auth: .preAuthenticatedToken,
-                                               kind: "web", throttle: nil, authority: authority)
+                                               kind: "web", throttle: nil, authority: authority,
+                                               isStillLetIn: isStillLetIn)
             session.start()
         } catch {
             DebugLog.persist("viewer", "WebSocket session refused: \(error)")
@@ -79,7 +82,8 @@ enum ViewerHTTPRoutes {
     /// the hand-off of its connection to an RFB session on `hub`. A `.serve`
     /// verdict keeps the request in HTTP.
     static func handOff(_ verdict: ViewerUpgradeCheck.Verdict, hub: ViewerHub, logLabel: String,
-                        wrap: (HTTPResponse) -> HTTPResponse = { $0 }) -> HTTPUpgrade? {
+                        wrap: (HTTPResponse) -> HTTPResponse = { $0 },
+                        isStillLetIn: (@Sendable () -> Bool)? = nil) -> HTTPUpgrade? {
         switch verdict {
         case .refuse(let response):
             DebugLog.log("viewer", "\(logLabel) refused: \(response.status)")
@@ -89,42 +93,53 @@ enum ViewerHTTPRoutes {
         case .upgrade(let acceptKey, let authority):
             return .accepted { connection, leftover, queue in
                 openSession(on: connection, acceptKey: acceptKey, leftover: leftover, queue: queue, hub: hub,
-                            authority: authority)
+                            authority: authority, isStillLetIn: isStillLetIn)
             }
         }
     }
 
-    /// Every path the loopback viewer port answers with anything but 404: the page's files and its WebSocket.
+    /// Every path the loopback viewer port answers with anything but 404: the page's files and its WebSocket and `/connect`.
     static func loopbackPaths(assets: [String: ViewerAsset]) -> [String] {
-        ([ViewerUpgradeCheck.socketPath] + assets.keys).sorted()
+        ([ViewerUpgradeCheck.socketPath, ViewerConnectRoute.path] + assets.keys).sorted()
     }
 
     /// The responder of the loopback viewer port. `/rfb` is judged whole by
     /// `ViewerUpgradeCheck.judge` (method, Host, Origin, upgrade headers,
     /// token); any other path has its method and Host judged on the head,
-    /// then is a file of `assets` or 404.
+    /// then is `/connect`, where a browser is let in, a file of `assets` or 404.
     ///
     /// - Parameter endpoint: The port, gate and extra origins, read on every
     ///   request so the Host rule names the port actually bound.
-    static func loopbackResponder(endpoint: @escaping @Sendable () -> ViewerEndpointConfig,
+    static func loopbackResponder(endpoint: @escaping @Sendable () -> ViewerEndpointConfig, access: ViewerAccess,
                                   hub: ViewerHub, assets: [String: ViewerAsset]) -> HTTPResponder {
         HTTPResponder(
             refuse: { request, _ in
                 // `/rfb` never reaches here: `upgrade` runs first on every head
                 // and answers every `/rfb` request itself.
-                switch ViewerUpgradeCheck.judge(request, config: endpoint()) {
+                let config = endpoint()
+                switch ViewerUpgradeCheck.judge(request, config: config) {
                 case .refuse(let response):
                     DebugLog.log("viewer", "HTTP \(request.method) \(request.path) refused: \(response.status)")
                     return response
                 case .serve, .upgrade:
+                    if request.path == ViewerConnectRoute.path {
+                        return ViewerConnectRoute.refusal(of: request, config: config)
+                    }
                     return assets[request.path] == nil ? notFound : nil
                 }
             },
-            respond: { request, _ in .whole(assets[request.path].map(response(for:)) ?? notFound) },
+            respond: { request, _ in
+                if request.path == ViewerConnectRoute.path {
+                    return .whole(ViewerConnectRoute.respond(to: request, access: access))
+                }
+                return .whole(assets[request.path].map(response(for:)) ?? notFound)
+            },
             upgrade: { request, _ in
                 guard request.path == ViewerUpgradeCheck.socketPath else { return nil }
+                let token = ViewerUpgradeCheck.presentedToken(
+                    ViewerUpgradeCheck.headerTokens(request.headers["sec-websocket-protocol"], lowercased: false))
                 return handOff(ViewerUpgradeCheck.judge(request, config: endpoint()), hub: hub,
-                               logLabel: "loopback WebSocket")
+                               logLabel: "loopback WebSocket", isStillLetIn: { access.admits(token) })
             })
     }
 }

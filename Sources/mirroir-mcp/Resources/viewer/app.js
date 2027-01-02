@@ -13,8 +13,8 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: The viewer page's controller: sign-in (serve token on loopback, OAuth on the public listener), the connection,
-// ABOUTME: reconnects, banner and buttons. Tokens live in sessionStorage only, never in a URL or the console.
+// ABOUTME: The viewer page's controller: sign-in (the owner's yes on loopback, OAuth on the public listener), the connection,
+// ABOUTME: reconnects, banner and buttons. Tokens live in the browser's storage, never in a URL or the console.
 
 import { Painter, h264Supported } from './painter.js';
 import { RFBSession } from './rfb-session.js';
@@ -22,15 +22,22 @@ import { KEYSYM_RETURN, attachInput, keysymForCharacter } from './input.js';
 import {
   authorizeURL, challengeFor, exchangeCode, isPublicMode, randomValue, readCallback, refreshTokens,
 } from './oauth.js';
+import { ANSWER_POLL_MS, askOwner, forgetToken, linkCode, redeemLink, tokenState } from './access.js';
 
-/** sessionStorage key of the token the socket presents: the serve token, or an OAuth access token. */
+/** Storage key of the token the socket presents: a viewer token on this Mac, or an OAuth access token. */
 const TOKEN_KEY = 'mirroir.viewer.token';
 /** sessionStorage keys of the OAuth refresh token, the access token's expiry, and a sign-in in progress. */
 const REFRESH_KEY = 'mirroir.viewer.refresh';
 const EXPIRY_KEY = 'mirroir.viewer.expiry';
 const PENDING_KEY = 'mirroir.viewer.pending';
-/** On the public listener the page signs in with OAuth; on loopback it asks for the serve token. */
+/** On the public listener the page signs in with OAuth; on loopback the Mac's owner lets it in. */
 const PUBLIC = isPublicMode(location);
+/**
+ * A viewer token is kept for every tab, so the Mac asks once per browser: it
+ * lives in serve's memory and is worth nothing once serve restarts. OAuth
+ * tokens stay in their tab.
+ */
+const storage = () => (PUBLIC ? sessionStorage : localStorage);
 /** Reconnect delays after an established session drops, in seconds. */
 const RECONNECT_DELAYS = [1, 2, 4, 8, 15, 30];
 /**
@@ -46,11 +53,10 @@ const $ = (id) => document.getElementById(id);
 const ui = {
   canvas: $('screen'),
   resumeButton: $('button-resume'),
-  tokenForm: $('token-form'),
-  tokenInput: $('token'),
-  tokenError: $('token-error'),
   signIn: $('sign-in'),
   signInMessage: $('sign-in-message'),
+  signInButton: $('sign-in-button'),
+  askNumber: $('ask-number'),
   connection: $('connection'),
   banner: $('banner'),
   dragMode: $('drag-mode'),
@@ -68,7 +74,7 @@ let videoEnabled = null;
 
 function readStored(key) {
   try {
-    return sessionStorage.getItem(key);
+    return storage().getItem(key);
   } catch {
     return null;
   }
@@ -76,7 +82,7 @@ function readStored(key) {
 
 function store(key, value) {
   try {
-    if (value === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, value);
+    if (value === null) storage().removeItem(key); else storage().setItem(key, value);
   } catch {
     // Storage refused (a private window): the value lasts as long as this page.
   }
@@ -128,7 +134,6 @@ async function refreshAccess() {
 
 /** Public mode: finish a sign-in the server sent the browser back from, refresh, or sign in. */
 async function startPublic() {
-  ui.tokenForm.hidden = true;
   const pending = JSON.parse(readStored(PENDING_KEY) || 'null');
   const callback = readCallback(location.search, location.origin, pending && pending.state);
   if (callback.kind !== 'none') {
@@ -154,18 +159,92 @@ async function startPublic() {
   connect();
 }
 
+/** Offer to have the Mac ask; it never asks on its own, so a page someone else opened puts nothing on the Mac. */
+function showConnect(message) {
+  setState('idle', 'Not connected');
+  ui.askNumber.hidden = true;
+  ui.signInButton.hidden = false;
+  ui.signInButton.textContent = 'Connect';
+  ui.signInMessage.textContent = message || 'See and use the iPhone from this browser. The Mac asks you once.';
+  ui.signIn.hidden = false;
+}
+
+/** Keep a viewer token, or forget it. */
+function keepToken(token) {
+  currentToken = token;
+  storeToken(token);
+}
+
+/** This Mac: use the link the page was opened with, the token this browser has, or offer to ask. */
+async function startLocal() {
+  const code = linkCode(location.hash);
+  if (code) {
+    history.replaceState(null, '', location.pathname);
+    try {
+      const token = await redeemLink(fetch, code);
+      if (token) keepToken(token);
+      else if (!currentToken) {
+        showConnect('This link was already used, or is more than a minute old. Connect to ask the Mac instead.');
+        return;
+      }
+    } catch (error) {
+      showConnect(`mirroir did not answer (${error.message}).`);
+      return;
+    }
+  }
+  connect();
+}
+
+/** The token whose answer the page waits for; null when it waits for none. */
+let awaitedToken = null;
+
+/** Have the Mac ask its owner, and wait for the answer. */
+async function askMac() {
+  ui.signInButton.hidden = true;
+  let asked;
+  try {
+    asked = await askOwner(fetch);
+  } catch (error) {
+    showConnect(error.message);
+    return;
+  }
+  setState('connecting', 'Waiting for the Mac…');
+  ui.signInMessage.textContent = 'Click Allow on the Mac, if its window shows this number:';
+  ui.askNumber.textContent = asked.number;
+  ui.askNumber.hidden = false;
+  awaitedToken = asked.token;
+  for (;;) {
+    await new Promise((resolve) => { setTimeout(resolve, ANSWER_POLL_MS); });
+    let state;
+    try {
+      state = await tokenState(fetch, asked.token);
+    } catch {
+      state = 'unknown';
+    }
+    // Signed out meanwhile: the answer is for nobody.
+    if (awaitedToken !== asked.token) return;
+    if (state === 'waiting') continue;
+    awaitedToken = null;
+    if (state === 'allowed') {
+      keepToken(asked.token);
+      everEstablished = false;
+      connect();
+    } else {
+      showConnect({
+        refused: 'The Mac answered Don’t Allow.',
+        unanswered: 'Nobody answered on the Mac.',
+      }[state] || 'mirroir restarted before the answer. Try again.');
+    }
+    return;
+  }
+}
+
 function setState(state, text) {
   document.body.dataset.state = state;
   ui.connection.textContent = text;
   for (const button of document.querySelectorAll('[data-needs-connection]')) {
     button.disabled = state !== 'connected';
   }
-}
-
-function showTokenForm(message) {
-  ui.tokenForm.hidden = false;
-  ui.tokenError.textContent = message || '';
-  ui.tokenInput.focus();
 }
 
 const painter = new Painter(ui.canvas, () => {
@@ -179,6 +258,21 @@ function socketURL() {
   return `${scheme}//${location.host}/rfb`;
 }
 
+/** Whether this Mac's serve still knows the token. When it does not, the page offers to ask again. */
+async function stillAllowed() {
+  try {
+    if (await tokenState(fetch, currentToken) === 'allowed') return true;
+  } catch {
+    // serve does not answer: the socket fails too, and its retry comes back here.
+    return true;
+  }
+  // Another page of this browser may have been let in since: its token stays.
+  if (readStored(TOKEN_KEY) === currentToken) storeToken(null);
+  currentToken = null;
+  showConnect(everEstablished ? 'Signed out, or mirroir restarted. Connect to ask the Mac again.' : null);
+  return false;
+}
+
 async function connect() {
   clearTimeout(reconnectTimer);
   if (PUBLIC && currentToken && Number(readStored(EXPIRY_KEY)) <= Date.now()) await refreshAccess();
@@ -187,10 +281,10 @@ async function connect() {
       showSignIn('The session ended. Sign in again.');
       return;
     }
-    setState('idle', 'Not connected');
-    showTokenForm();
+    showConnect();
     return;
   }
+  if (!PUBLIC && !(await stillAllowed())) return;
   if (videoEnabled === null) videoEnabled = await h264Supported();
   setState('connecting', 'Connecting…');
   const video = { enabled: videoEnabled };
@@ -202,7 +296,6 @@ async function connect() {
         everEstablished = true;
         reconnectAttempt = 0;
         refreshTried = false;
-        ui.tokenForm.hidden = true;
         ui.signIn.hidden = true;
         document.title = `${name} · mirroir viewer`;
         ui.canvas.setAttribute('aria-label', `Live screen of ${name}, ${width} by ${height} pixels. Shift+Escape leaves it.`);
@@ -236,8 +329,7 @@ function closed(which, established, reason) {
     return;
   }
   if (!established && !everEstablished) {
-    setState('idle', 'Not connected');
-    showTokenForm(`The viewer did not connect (${reason}). Check the token, and that serve runs with --viewer.`);
+    showConnect(`The viewer did not connect (${reason}). Check that serve runs with --viewer.`);
     return;
   }
   const delay = RECONNECT_DELAYS[Math.min(reconnectAttempt, RECONNECT_DELAYS.length - 1)];
@@ -299,24 +391,12 @@ function typeText(text) {
   }
 }
 
-ui.tokenForm.addEventListener('submit', (event) => {
-  event.preventDefault();
-  const token = ui.tokenInput.value.trim();
-  // It travels as a WebSocket subprotocol name, so only HTTP token characters fit.
-  if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(token)) {
-    ui.tokenError.textContent = 'That is not a serve token: paste the contents of ~/.mirroir-mcp/serve-token on the Mac.';
-    return;
-  }
-  ui.tokenInput.value = '';
-  currentToken = token;
-  storeToken(token);
-  everEstablished = false;
-  connect();
-});
-
-$('sign-in-button').addEventListener('click', () => { signIn(); });
+ui.signInButton.addEventListener('click', () => { if (PUBLIC) signIn(); else askMac(); });
 
 $('forget-token').addEventListener('click', () => {
+  const known = currentToken || awaitedToken;
+  if (!PUBLIC && known) forgetToken(fetch, known).catch(() => {});
+  awaitedToken = null;
   currentToken = null;
   storeTokens(null);
   everEstablished = false;
@@ -329,8 +409,7 @@ $('forget-token').addEventListener('click', () => {
     showSignIn('Signed out of this tab.');
     return;
   }
-  setState('idle', 'Not connected');
-  showTokenForm();
+  showConnect('Signed out of this browser.');
 });
 
 for (const [id, digit] of Object.entries(PHONE_BUTTONS)) {
@@ -349,4 +428,7 @@ $('clipboard-copy').addEventListener('click', () => {
 });
 $('clipboard-close').addEventListener('click', () => { ui.clipboard.hidden = true; });
 
-if (PUBLIC) startPublic(); else connect();
+// A link opened in the tab that already shows the page changes only the fragment: load the page with it.
+if (!PUBLIC) addEventListener('hashchange', () => { if (linkCode(location.hash)) location.reload(); });
+
+if (PUBLIC) startPublic(); else startLocal();

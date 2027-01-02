@@ -275,6 +275,16 @@ final class ScriptedVideoEncoder: VideoFrameEncoding, @unchecked Sendable {
 /// Builders for viewer tests.
 enum ViewerFixtures {
     static let password = "s3cretpw"
+    static let serveToken = String(repeating: "5e", count: 32)
+
+    /// The loopback viewer's access, with `token` let in through a link; it asks nobody.
+    static func access(admitting token: String? = nil) -> ViewerAccess {
+        let access = ViewerAccess(serveToken: serveToken, asking: SilentViewerAsker(),
+                                  lockPath: { NSTemporaryDirectory() + "viewer-\(UUID().uuidString).lock" },
+                                  makeToken: { token ?? ServeToken.generate() })
+        if token != nil { _ = access.redeem(ViewerLink.code(serveToken: serveToken)) }
+        return access
+    }
 
     /// A frame of `width` x `height` pixels filled with one colour, over a window of half that size in points.
     static func frame(width: Int = 64, height: Int = 128, sequence: UInt64, shade: UInt8 = 0x40) throws -> WindowFrame {
@@ -401,4 +411,9 @@ struct RFBTranscript {
         }
         return rects
     }
+}
+
+/// Answers no question: a real dialog would wait for a click no test makes.
+struct SilentViewerAsker: ViewerApprovalAsking {
+    func ask(_ question: ViewerApprovalQuestion, call: MCPCallControl) -> ViewerApprovalAnswer { .unanswered }
 }

@@ -23,7 +23,7 @@ import Foundation
 enum RFBAuthMode: Sendable {
     /// Native VNC clients: VNC Authentication with this password.
     case vncPassword(String)
-    /// The browser client: the serve token was already checked during the
+    /// The browser client: its token was already checked during the
     /// WebSocket upgrade, so RFB offers only `RFBSecurityType.mirroirToken`.
     case preAuthenticatedToken
 

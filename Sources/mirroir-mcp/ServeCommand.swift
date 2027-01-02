@@ -94,7 +94,7 @@ enum ServeCommand {
           --allow-origin <origin> Accept requests whose Origin header is this value.
                                   Repeatable. By default every Origin is refused.
           --viewer                Also serve the live viewer: a page and WebSocket at
-                                  http://127.0.0.1:<viewer-port>/ (the token above) and
+                                  http://127.0.0.1:<viewer-port>/ (open it with `mirroir-mcp viewer`) and
                                   a VNC port for Screen Sharing or TigerVNC (the password
                                   in \(ViewerPassword.defaultPath)). Both on loopback only.
           --viewer-port <n>       Port of the viewer's page (default: \(TimingConstants.viewerPort))
@@ -299,7 +299,7 @@ enum ServeCommand {
             DebugLog.persist("serve", "a listener stopped serving (\(reason)); exiting")
             Darwin.exit(listenerFailureExitCode)
         }
-        // The static token admits loopback clients on both the MCP endpoint and the viewer;
+        // The static token admits loopback clients on the MCP endpoint and signs the viewer's one-time links;
         // the public listener has gates of its own and never takes it.
         let gate = AccessGate(credential: .serveToken(token))
         var viewer: ViewerService?
@@ -307,7 +307,7 @@ enum ServeCommand {
             let viewerBridge = ActiveTargetWindowBridge(registry: registry)
             do {
                 viewer = try ViewerService.start(
-                    options: options, gate: gate, password: password, allowedOrigins: config.allowedOrigins,
+                    options: options, access: ViewerAccess(serveToken: token), password: password, allowedOrigins: config.allowedOrigins,
                     caller: ViewerLoopToolCaller(server: server, loop: mainThread, bridge: viewerBridge),
                     bridge: viewerBridge,
                     dragMode: ViewerService.configuredDragMode, onFailure: exitOnFailure)

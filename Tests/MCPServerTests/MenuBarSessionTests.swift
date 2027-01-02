@@ -58,7 +58,7 @@ final class MenuBarSessionTests: XCTestCase {
                 changes.add(on)
                 harness.set { $0.agentInstalled = on }
             },
-            apps: { access.all }, setAccess: { access.set($0, $1) }, revokeEveryApp: {}, trust: trust, viewerURL: { nil }, opensAtLogin: { false }, setOpensAtLogin: { _ in },
+            apps: { access.all }, setAccess: { access.set($0, $1) }, revokeEveryApp: {}, trust: trust, viewerOn: { false }, viewerLink: { "" }, opensAtLogin: { false }, setOpensAtLogin: { _ in },
             agentVersion: { agentVersion },
             hasAgent: { harness.read(\.agentInstalled) }, installAgent: { harness.set { $0.agentInstalled = true } },
             localAccess: { .custom }, setLocalAccess: { _ in }, phoneAppRules: { PhoneAppRules() }, setPhoneAppRule: { _, _ in }, localApps: { [] }, connectLocalApp: { _ in }, localAppSettings: { "" }, newerVersion: { newerVersion }, installUpdate: installUpdate, phoneApps: { [] }, connectPhone: {}, relayOffer: relayOffer, notify: { _, _ in }), startWait: startWait)

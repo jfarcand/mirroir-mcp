@@ -140,7 +140,7 @@ final class MenuBarSession: ObservableObject {
         next.apps = (try? system.apps()) ?? []
         next.phoneAppRules = system.phoneAppRules()
         next.localAccess = system.localAccess()
-        next.viewerURL = system.viewerURL()
+        next.viewerOn = system.viewerOn()
         next.opensAtLogin = system.opensAtLogin()
         let live = next.hostname != nil && next.relayOn && !next.switching
         if !settingUp {

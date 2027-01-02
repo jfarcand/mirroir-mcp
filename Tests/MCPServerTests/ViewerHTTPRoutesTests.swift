@@ -32,9 +32,10 @@ final class ViewerHTTPRoutesTests: XCTestCase {
     }
 
     private func responder(allowedOrigins: Set<String> = []) -> HTTPResponder {
-        let config = ViewerEndpointConfig(port: port, gate: AccessGate(credential: .serveToken(token)),
+        let access = ViewerFixtures.access(admitting: token)
+        let config = ViewerEndpointConfig(port: port, gate: AccessGate(credential: .viewer(access)),
                                           allowedOrigins: allowedOrigins)
-        return ViewerHTTPRoutes.loopbackResponder(endpoint: { config }, hub: hub, assets: ["/": page])
+        return ViewerHTTPRoutes.loopbackResponder(endpoint: { config }, access: access, hub: hub, assets: ["/": page])
     }
 
     private func request(_ method: String, _ path: String, headers: [String: String] = [:]) -> HTTPRequest {
@@ -125,10 +126,11 @@ final class ViewerHTTPRoutesTests: XCTestCase {
 
     func testTheEndpointIsReadOnEveryRequest() {
         let current = ViewerEndpointPort(port)
-        let gate = AccessGate(credential: .serveToken(token))
+        let access = ViewerFixtures.access(admitting: token)
+        let gate = AccessGate(credential: .viewer(access))
         let responder = ViewerHTTPRoutes.loopbackResponder(
             endpoint: { ViewerEndpointConfig(port: current.value, gate: gate, allowedOrigins: []) },
-            hub: hub, assets: ["/": page])
+            access: access, hub: hub, assets: ["/": page])
         XCTAssertNil(responder.refuse(request("GET", "/"), .ignored))
         current.value = port + 1
         XCTAssertEqual(responder.refuse(request("GET", "/"), .ignored)?.status, 403)

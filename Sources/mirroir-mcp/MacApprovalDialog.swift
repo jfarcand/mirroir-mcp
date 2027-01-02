@@ -13,7 +13,7 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Asks the owner in a system dialog whether an agent may open an app, with Don't Allow as the default button.
+// ABOUTME: Asks the owner in a system dialog whether an agent may open an app or a browser watch. Only a press of an Allow button allows.
 // ABOUTME: CFUserNotification draws it from another process, so it needs no app, no window and no run loop here.
 
 import AppKit
@@ -24,7 +24,8 @@ import HelperLib
 /// The dialog mirroir shows by itself.
 struct MacApprovalDialog: AppApprovalAsking {
 
-    /// The buttons, by the response the system reports for each. Return presses the default one.
+    /// The buttons, by the response the system reports for each. Return presses the default one,
+    /// which macOS draws on the right.
     private static let refuse = "Don't Allow"
     private static let allowOnce = "Allow Once"
     private static let allowSession = "Allow for This Session"
@@ -41,14 +42,34 @@ struct MacApprovalDialog: AppApprovalAsking {
         let dialog: CFUserNotification
     }
 
+    /// How a dialog ended.
+    private enum Ended {
+        case pressed(CFOptionFlags)
+        case timedOut
+        case notShown(String)
+    }
+
     func ask(_ question: AppApprovalQuestion, call: MCPCallControl) -> AppApprovalAnswer {
+        switch Self.show(title: Self.title(question), message: Self.message(question),
+                         buttons: [kCFUserNotificationAlternateButtonTitleKey: Self.allowOnce,
+                                   kCFUserNotificationOtherButtonTitleKey: Self.allowSession],
+                         seconds: question.seconds, call: call) {
+        case .pressed(let response): return Self.answer(response)
+        case .timedOut: return .unanswered
+        case .notShown(let reason): return .notShown(reason)
+        }
+    }
+
+    /// Show a dialog with `defaultButton` and `buttons` beside it, and wait for its end.
+    private static func show(title: String, message: String, defaultButton: String = refuse,
+                             buttons: [CFString: String], seconds: Int,
+                             call: MCPCallControl) -> Ended {
         var fields: [CFString: Any] = [
-            kCFUserNotificationAlertHeaderKey: Self.title(question),
-            kCFUserNotificationAlertMessageKey: Self.message(question),
-            kCFUserNotificationDefaultButtonTitleKey: Self.refuse,
-            kCFUserNotificationAlternateButtonTitleKey: Self.allowOnce,
-            kCFUserNotificationOtherButtonTitleKey: Self.allowSession,
+            kCFUserNotificationAlertHeaderKey: title,
+            kCFUserNotificationAlertMessageKey: message,
+            kCFUserNotificationDefaultButtonTitleKey: defaultButton,
         ]
+        fields.merge(buttons) { given, _ in given }
         // The system draws the dialog from a file. Without one it asks the same question, with no icon.
         let icon = FileManager.default.temporaryDirectory
             .appendingPathComponent("mirroir-ask-\(UUID().uuidString).icns")
@@ -57,9 +78,9 @@ struct MacApprovalDialog: AppApprovalAsking {
             try ServeAppIcon.writeICNS(to: icon.path)
             fields[kCFUserNotificationIconURLKey] = icon as CFURL
         } catch {
-            DebugLog.log("askApps", "dialog shown without its icon: \(error.localizedDescription)")
+            DebugLog.log("ask", "dialog shown without its icon: \(error.localizedDescription)")
         }
-        let timeout = CFTimeInterval(question.seconds)
+        let timeout = CFTimeInterval(seconds)
         var error: Int32 = 0
         guard let dialog = CFUserNotificationCreate(
             nil, timeout, CFOptionFlags(kCFUserNotificationPlainAlertLevel), &error, fields as CFDictionary)
@@ -68,12 +89,13 @@ struct MacApprovalDialog: AppApprovalAsking {
         ApprovalSound.play()
         let shown = Shown(dialog: dialog)
         call.onCancel { CFUserNotificationCancel(shown.dialog) }
-        var response: CFOptionFlags = 0
-        guard CFUserNotificationReceiveResponse(dialog, timeout + Self.responseSlack, &response) == 0 else {
+        // The default button's response is 0: start from the one that stands for no button.
+        var response = CFOptionFlags(kCFUserNotificationCancelResponse)
+        guard CFUserNotificationReceiveResponse(dialog, timeout + responseSlack, &response) == 0 else {
             CFUserNotificationCancel(dialog)
-            return .unanswered
+            return .timedOut
         }
-        return Self.answer(response)
+        return .pressed(response)
     }
 
     /// The answer a response stands for. Only the two Allow buttons allow.
@@ -94,5 +116,37 @@ struct MacApprovalDialog: AppApprovalAsking {
     static func message(_ question: AppApprovalQuestion) -> String {
         "\(question.app) is in your list of apps to ask about. "
             + "With no answer in \(question.seconds) seconds, it is not opened."
+    }
+}
+
+extension MacApprovalDialog: ViewerApprovalAsking {
+
+    private static let allow = "Allow"
+
+    /// Allow is the default button: macOS draws that one on the right, where its own permission
+    /// dialogs have Allow. The dialog takes no focus when it appears, so a Return typed elsewhere misses it.
+    func ask(_ question: ViewerApprovalQuestion, call: MCPCallControl) -> ViewerApprovalAnswer {
+        switch Self.show(title: Self.viewerTitle, message: Self.message(question), defaultButton: Self.allow,
+                         buttons: [kCFUserNotificationAlternateButtonTitleKey: Self.refuse],
+                         seconds: question.seconds, call: call) {
+        case .pressed(let response): return Self.viewerAnswer(response)
+        case .timedOut: return .unanswered
+        case .notShown(let reason): return .notShown(reason)
+        }
+    }
+
+    /// The answer a response stands for. Only Allow allows.
+    static func viewerAnswer(_ response: CFOptionFlags) -> ViewerApprovalAnswer {
+        switch response & buttonMask {
+        case CFOptionFlags(kCFUserNotificationDefaultResponse): return .allowed
+        case CFOptionFlags(kCFUserNotificationAlternateResponse): return .refused
+        default: return .unanswered
+        }
+    }
+
+    static let viewerTitle = "Let a browser watch and control your iPhone?"
+
+    static func message(_ question: ViewerApprovalQuestion) -> String {
+        "Allow it only if your browser shows the number \(question.number)."
     }
 }

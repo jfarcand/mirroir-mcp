@@ -101,19 +101,20 @@ final class ServeOAuthEndToEndClientTests: ServeOAuthEndToEndCase {
                           "serve noticed the revocation and closed the socket, with no request in between")
     }
 
-    func testThePublicModeCloserNeverClosesAServeTokenOrVNCSession() async throws {
-        // A loopback /rfb session opened with the static serve token, with the authority the upgrade check gives it.
-        let loopbackGate = AccessGate(credential: .serveToken(serveToken))
+    func testThePublicModeCloserNeverClosesALoopbackViewerOrVNCSession() async throws {
+        // A loopback /rfb session opened with a viewer token, with the authority the upgrade check gives it.
+        let loopbackToken = "loopback-viewer-token"
+        let loopbackGate = AccessGate(credential: .viewer(ViewerFixtures.access(admitting: loopbackToken)))
         let upgrade = HTTPRequest(method: "GET", path: ViewerUpgradeCheck.socketPath, headers: [
             "host": "localhost:8766", "origin": "http://localhost:8766", "upgrade": "websocket",
             "connection": "Upgrade", "sec-websocket-version": "13", "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==",
-            "sec-websocket-protocol": "\(ViewerUpgradeCheck.protocolName), \(ViewerUpgradeCheck.tokenPrefix)\(serveToken)",
+            "sec-websocket-protocol": "\(ViewerUpgradeCheck.protocolName), \(ViewerUpgradeCheck.tokenPrefix)\(loopbackToken)",
         ], body: Data())
         let config = ViewerEndpointConfig(port: 8766, gate: loopbackGate, allowedOrigins: [])
         guard case .upgrade(_, let authority) = ViewerUpgradeCheck.judge(upgrade, config: config) else {
-            return XCTFail("the serve token does not open the loopback socket")
+            return XCTFail("the viewer token does not open the loopback socket")
         }
-        XCTAssertNil(authority, "a serve-token session has no OAuth authority")
+        XCTAssertNil(authority, "a loopback session has no OAuth authority")
         let loopbackPipe = InMemoryTransport()
         try RFBClientSession(hub: viewerHub, transport: loopbackPipe, auth: .preAuthenticatedToken, kind: "web",
                              throttle: nil, authority: authority).start()
@@ -153,7 +154,7 @@ final class ServeOAuthEndToEndClientTests: ServeOAuthEndToEndCase {
             loopbackPipe.isClosed || vncPipe.isClosed
         }, "the running closer passes over both sessions")
         for _ in 0..<3 { viewerHub.closeSessions(failing: gate) }
-        XCTAssertFalse(waitUntil(timeout: 0.5) { loopbackPipe.isClosed }, "a serve-token session is never closed")
+        XCTAssertFalse(waitUntil(timeout: 0.5) { loopbackPipe.isClosed }, "a loopback session is never closed")
         XCTAssertFalse(vncPipe.isClosed, "a VNC session is never closed")
     }
 }

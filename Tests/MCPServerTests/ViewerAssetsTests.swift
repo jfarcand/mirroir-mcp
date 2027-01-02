@@ -39,7 +39,7 @@ final class ViewerAssetsTests: XCTestCase {
     private func startHTTP() throws -> UInt16 {
         let hub = ViewerFixtures.hub(stream: FedFrameStream(), caller: RecordingToolCaller())
         let server = try ViewerService.startHTTP(
-            port: 0, gate: AccessGate(credential: .serveToken(String(repeating: "ab", count: 32))), allowedOrigins: [],
+            port: 0, access: ViewerFixtures.access(), allowedOrigins: [],
             hub: hub, assets: ViewerAssets.files) { _ in }
         http = server
         return try XCTUnwrap(server.boundPort)

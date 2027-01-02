@@ -47,7 +47,7 @@ final class MenuBarLocalSetupTests: XCTestCase {
         return MenuBarSystem(
             console: console, enrolment: { harness.read(\.enrolment) }, alarms: { _ in [] }, isPaused: { false },
             setPaused: { _ in }, setRelay: { _, _ in }, apps: { [] }, setAccess: { _, _ in }, revokeEveryApp: {},
-            trust: { _ in }, viewerURL: { nil }, opensAtLogin: { false }, setOpensAtLogin: { _ in }, agentVersion: { nil },
+            trust: { _ in }, viewerOn: { false }, viewerLink: { "" }, opensAtLogin: { false }, setOpensAtLogin: { _ in }, agentVersion: { nil },
             hasAgent: { mac.withLock { $0.agent } },
             installAgent: {
                 try mac.withLock {

@@ -13,17 +13,20 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: Drives the viewer page in a headless browser: token, a non-blank frame, then a click on FakeMirroring's "General".
+// ABOUTME: Drives the viewer page in a headless browser: one-time link, a non-blank frame, then a click on FakeMirroring's "General".
 // ABOUTME: The screen change is checked server-side, by describe_screen through the same serve's /mcp; run by viewer-e2e.sh.
 
 'use strict';
 
+const { execFileSync } = require('child_process');
 const fs = require('fs');
 const { chromium } = require('@playwright/test');
 
-const VIEWER_URL = process.env.VIEWER_URL;
+const VIEWER_PORT = process.env.VIEWER_PORT;
+const BINARY = process.env.MIRROIR_BINARY;
 const MCP_URL = process.env.MCP_URL;
-const TOKEN = fs.readFileSync(process.env.TOKEN_FILE, 'utf8').trim();
+const TOKEN_FILE = process.env.TOKEN_FILE;
+const TOKEN = fs.readFileSync(TOKEN_FILE, 'utf8').trim();
 // "chrome" uses the installed Google Chrome, whose WebCodecs decode H.264;
 // Playwright's own Chromium has no H.264 decoder, so the page takes JPEG.
 const CHANNEL = process.env.VIEWER_E2E_CHANNEL || undefined;
@@ -67,9 +70,15 @@ function elementPoint(text, label) {
 
 const fail = (message) => { throw new Error(message); };
 
+/** The page's address with a code that works once, from the command an owner runs. */
+const oneTimeLink = () => execFileSync(
+  BINARY, ['viewer', '--print', '--viewer-port', VIEWER_PORT, '--token-file', TOKEN_FILE], { encoding: 'utf8' },
+).trim();
+
 /** A connected viewer page with a frame on its canvas. */
 async function openViewer(browser, withoutWebCodecs) {
-  const page = await browser.newPage();
+  // A context of its own: Playwright opens a second page only in a context it was asked for.
+  const page = await (await browser.newContext()).newPage();
   page.on('console', (message) => console.log(`[page] ${message.text()}`));
   if (withoutWebCodecs) await page.addInitScript(() => { delete window.VideoDecoder; });
   // Record every PointerEvent (type 5) the page sends: mask, x, y.
@@ -83,11 +92,11 @@ async function openViewer(browser, withoutWebCodecs) {
       return send.call(this, data);
     };
   });
-  await page.goto(VIEWER_URL);
-  await page.fill('#token', TOKEN);
-  await page.click('#token-form button[type=submit]');
+  await page.goto(oneTimeLink());
   await page.waitForSelector('body[data-state="connected"]', { timeout: CONNECT_TIMEOUT_MS });
-  if (page.url().includes(TOKEN)) fail('the token reached the URL');
+  if (new URL(page.url()).hash !== '') fail('the one-time code stayed in the address');
+  const stored = await page.evaluate(() => JSON.stringify(localStorage));
+  if (stored.includes(TOKEN)) fail('the serve token reached the page');
   // A real frame has many colours; a blank or unpainted canvas has one or two.
   await page.waitForFunction(() => {
     const canvas = document.getElementById('screen');
@@ -143,6 +152,12 @@ async function main() {
       const banner = await page.locator('#banner').innerText();
       fail(`the click on General did not open it.\nBanner: ${banner}\nScreen:\n${after.text}`);
     }
+    // Sign out ends every page of this browser, not only the one it is clicked on.
+    const secondPage = await page.context().newPage();
+    await secondPage.goto(new URL('/', page.url()).href);
+    await secondPage.waitForSelector('body[data-state="connected"]', { timeout: CONNECT_TIMEOUT_MS });
+    await page.click('#forget-token');
+    await secondPage.waitForSelector('body[data-state="idle"]', { timeout: CONNECT_TIMEOUT_MS });
     console.log(`viewer e2e: passed; the click opened General (decoder: ${decoder})`);
   } finally {
     await browser.close();

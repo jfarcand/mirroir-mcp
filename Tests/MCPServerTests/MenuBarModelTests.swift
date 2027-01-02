@@ -193,12 +193,12 @@ final class MenuBarModelTests: XCTestCase {
 
     func testWithoutTheRelayTheMenuServesThisMacAndAsksNothing() {
         let phone = RelayConsoleSnapshot.Row(status: .ok, detail: "connected")
-        var facts = MenuBarFacts(hasAgent: true, phone: phone, viewerURL: "http://127.0.0.1:8766/")
+        var facts = MenuBarFacts(hasAgent: true, phone: phone, viewerOn: true)
         XCTAssertEqual(MenuBarModel.icon(facts), .on)
         XCTAssertEqual(MenuBarModel.notices(facts), [])
         XCTAssertEqual(MenuBarModel.items(facts).first, .fact(name: "iPhone", value: "connected", tone: .good))
         XCTAssertTrue(MenuBarModel.items(facts).contains(.relay(detail: MenuBarText.offNotPaired, isOn: false)))
-        XCTAssertEqual(actions(facts), [.openURL("http://127.0.0.1:8766/"), .pause, .connectLocalApp, .showPermissions(grantID: nil),
+        XCTAssertEqual(actions(facts), [.watch, .pause, .connectLocalApp, .showPermissions(grantID: nil),
                                         .setOpensAtLogin(true), .quit])
         facts.paused = true
         XCTAssertEqual(MenuBarModel.icon(facts), .paused)

@@ -26,7 +26,6 @@
   --accent-text: #ffffff;
   --warn-bg: #fff3cd;
   --warn-text: #5c4400;
-  --error: #b3261e;
   --screen-edge: #111111;
   color-scheme: light dark;
 }
@@ -42,7 +41,6 @@
     --accent-text: #0b0b0c;
     --warn-bg: #3a2f0b;
     --warn-text: #ffe08a;
-    --error: #ff8a80;
     --screen-edge: #000000;
   }
 }
@@ -95,9 +93,7 @@ body[data-state="connected"] .connection { color: var(--text); }
 form.panel.row { padding: 8px; }
 
 label { font-weight: 600; }
-.hint { margin: 4px 0 8px; color: var(--muted); }
-.error { margin: 8px 0 0; color: var(--error); min-height: 1em; }
-.error:empty { display: none; }
+.ask-number { margin: 8px 0 0; font-size: 2.5rem; font-weight: 600; letter-spacing: 0.15em; font-variant-numeric: tabular-nums; }
 
 input, textarea, button { font: inherit; color: inherit; }
 

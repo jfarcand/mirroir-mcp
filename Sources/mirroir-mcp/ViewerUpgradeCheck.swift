@@ -88,8 +88,9 @@ enum ViewerUpgradeCheck {
     }
 
     /// Judge a request head (its body is never read: no viewer route takes one).
+    /// `/connect` judges its own methods.
     static func judge(_ request: HTTPRequest, config: ViewerEndpointConfig) -> Verdict {
-        guard request.method == "GET" else {
+        guard request.method == "GET" || request.path == ViewerConnectRoute.path else {
             return .refuse(ViewerHTTPRoutes.getOnly)
         }
         guard let host = request.headers["host"], allowedHosts(config: config).contains(host) else {
@@ -143,7 +144,7 @@ enum ViewerUpgradeCheck {
 
     /// The token in the first `mirroir.token.` entry of the offered
     /// subprotocols, or nil when there is none. Any subprotocol-name
-    /// characters pass through to the gate: the hex serve token and the
+    /// characters pass through to the gate: the loopback viewer's tokens and the
     /// base64url OAuth access tokens alike.
     static func presentedToken(_ offered: [String]) -> String? {
         offered.first { $0.hasPrefix(tokenPrefix) }.map { String($0.dropFirst(tokenPrefix.count)) }

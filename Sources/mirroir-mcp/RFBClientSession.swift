@@ -39,6 +39,8 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
     let clientID: UInt64
     /// The OAuth access token the session was opened with; the session ends with it.
     let authority: ViewerSessionAuthority?
+    /// Whether the browser of a loopback session is still let in; the session ends once it is not.
+    let isStillLetIn: (@Sendable () -> Bool)?
     /// How the client is named in the log: "vnc" or "web".
     let kind: String
     let hub: ViewerHub
@@ -82,12 +84,14 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
 
     init(hub: ViewerHub, transport: any ViewerTransport, auth: RFBAuthMode, kind: String,
          throttle: AuthThrottle?, authority: ViewerSessionAuthority? = nil,
+         isStillLetIn: (@Sendable () -> Bool)? = nil,
          firstFrameTimeout: TimeInterval = TimeInterval(TimingConstants.viewerFirstFrameTimeoutSeconds),
          handshakeTimeout: TimeInterval = TimeInterval(TimingConstants.viewerHandshakeTimeoutSeconds),
          maxBacklogBytes: Int = TimingConstants.viewerMaxSendBacklogBytes,
          tileSize: Int = TimingConstants.viewerTileSize) throws {
         clientID = hub.makeClientID()
         self.authority = authority
+        self.isStillLetIn = isStillLetIn
         self.hub = hub
         self.transport = transport
         self.kind = kind
@@ -400,5 +404,9 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
 
     func authorityEnded() {
         queue.async { [self] in close(reason: "its access token expired or was revoked") }
+    }
+
+    func browserForgotten() {
+        queue.async { [self] in close(reason: "its browser signed out") }
     }
 }

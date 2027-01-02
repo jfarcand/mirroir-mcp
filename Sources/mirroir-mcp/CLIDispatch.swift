@@ -96,6 +96,11 @@ enum CLIDispatch {
             validate: ConnectCommand.validate,
             run: ConnectCommand.run(arguments:)),
         CLISubcommand(
+            name: ViewerCommand.commandName, summary: "Open the live viewer in the browser, already connected",
+            usage: { ViewerCommand.usage },
+            validate: { _ = try ViewerCommand.parseArguments($0) },
+            run: ViewerCommand.run(arguments:)),
+        CLISubcommand(
             name: PauseCommand.pauseName, summary: "Stop all input to the iPhone until resume",
             usage: { PauseCommand.pauseUsage },
             validate: { _ = try PauseCommand.parsePause($0) },

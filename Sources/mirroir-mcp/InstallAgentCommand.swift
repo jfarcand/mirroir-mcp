@@ -314,7 +314,7 @@ enum InstallAgentCommand {
             """
         if viewerOn {
             text += "\nThe viewer's VNC password is in \(paths.viewerPasswordFile). The page is "
-                + "http://\(LoopbackListener.host):\(TimingConstants.viewerPort)/ (it asks for the token) and "
+                + "http://\(LoopbackListener.host):\(TimingConstants.viewerPort)/ (open it with `mirroir-mcp viewer`) and "
                 + "VNC clients connect to vnc://\(LoopbackListener.host):\(TimingConstants.vncPort) through a tunnel."
         }
         if let publicMode {

@@ -35,7 +35,7 @@
     <text x="446" y="120" text-anchor="middle" font-size="11" fill-opacity="0.7">VNC password</text>
     <rect x="366" y="194" width="160" height="46" rx="6" fill="#3d2a16" stroke="#f5f0eb"/>
     <text x="446" y="213" text-anchor="middle" font-family="Menlo, 'SF Mono', monospace" font-size="12">127.0.0.1:8766</text>
-    <text x="446" y="230" text-anchor="middle" font-size="11" fill-opacity="0.7">page and /rfb, token</text>
+    <text x="446" y="230" text-anchor="middle" font-size="11" fill-opacity="0.7">page and /rfb, link</text>
     <rect x="366" y="304" width="160" height="46" rx="6" fill="#3d2a16" stroke="#f5f0eb"/>
     <text x="446" y="323" text-anchor="middle" font-family="Menlo, 'SF Mono', monospace" font-size="12">127.0.0.1:8765</text>
     <text x="446" y="340" text-anchor="middle" font-size="11" fill-opacity="0.7">/mcp, token</text>
