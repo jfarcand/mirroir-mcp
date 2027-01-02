@@ -25,15 +25,13 @@ struct SharedWith: Codable, Equatable, Sendable {
         case endNotSaved(at: Date)
         case watching(since: Date)
         case notWatching(lastSeen: Date?)
+    }
 
-        /// Lower comes first.
-        fileprivate var rank: Int {
-            switch self {
-            case .endNotSaved: return 0
-            case .watching: return 1
-            case .notWatching: return 2
-            }
-        }
+    /// Whether somebody can still join.
+    enum Link: Codable, Equatable, Sendable {
+        case usable(until: Date)
+        /// Used, cancelled, or too old.
+        case none
     }
 
     let id: ShareID
@@ -44,7 +42,27 @@ struct SharedWith: Codable, Equatable, Sendable {
     /// What the browser let in says it is.
     let browser: String?
     let admittedAt: Date?
+    let link: Link
+    /// A browser that waits to be let in.
+    let waiting: GuestWaiting?
+    /// Why the last link lets nobody in.
+    let trouble: GuestTrouble?
     let figures: ShareFigures
+
+    /// Nobody can watch or join until the owner makes a new link.
+    var needsNewLink: Bool {
+        if case .endNotSaved = state { return false }
+        return link == .none && admittedAt == nil
+    }
+
+    /// Lower comes first.
+    fileprivate var rank: Int {
+        switch state {
+        case .endNotSaved: return 0
+        case .watching: return 1
+        case .notWatching: return waiting == nil ? 3 : 2
+        }
+    }
 }
 
 /// The figures of a share, live or over.
@@ -89,7 +107,7 @@ struct EndedShare: Codable, Equatable, Sendable {
 /// Everything shown of sharing at one moment.
 struct SharingList: Codable, Equatable, Sendable {
     let at: Date
-    /// Ends not saved first, then who is watching, then who was seen last.
+    /// Ends not saved first, then who is watching, then who waits, then who was seen last.
     let shares: [SharedWith]
     /// The last ended first.
     let ended: [EndedShare]
@@ -104,7 +122,7 @@ struct SharingList: Codable, Equatable, Sendable {
     }
 
     private static func comesFirst(_ one: SharedWith, _ other: SharedWith) -> Bool {
-        guard one.state.rank == other.state.rank else { return one.state.rank < other.state.rank }
+        guard one.rank == other.rank else { return one.rank < other.rank }
         let (mine, its) = (lastSeen(one), lastSeen(other))
         guard mine == its else { return mine > its }
         return (one.createdAt, one.id.description) < (other.createdAt, other.id.description)

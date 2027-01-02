@@ -55,6 +55,18 @@ extension TimingConstants {
     /// How long an End waits for the guest's connection to be gone before it says it still is closing.
     public static let sharingCutWaitSeconds: Double = 1
 
+    /// How long a browser signed in as the owner stays so without being used.
+    public static let sharingSignInUnusedSeconds: Int = 30 * 24 * 3_600
+
+    /// How long a browser signed in as the owner stays so at most.
+    public static let sharingSignInMaxSeconds: Int = 180 * 24 * 3_600
+
+    /// How often the use of a signed-in browser is written down.
+    public static let sharingSignInUseSavedSeconds: Int = 3_600
+
+    /// The most browsers signed in as the owner; the one unused for longest makes room.
+    public static let sharingMaxSignedInBrowsers: Int = 20
+
     /// Viewer places no guest can take, so the owner can always look.
     public static let sharingPlacesKeptForOwner: Int = 1
 

@@ -35,12 +35,14 @@ final class SharingEngine: @unchecked Sendable {
 
     let registry: ShareRegistry
     let log: ShareLog
-    private let now: @Sendable () -> Date
+    let desk: GuestAdmissionDesk
+    let now: @Sendable () -> Date
     private let cutWait: TimeInterval
 
     private let lock = NSLock()
     private weak var connections: (any GuestConnections)?
     private var budgets: [ShareID: GuestRequestBudget] = [:]
+    private var hook: (@Sendable () -> Void)?
 
     /// - Parameter isServe: This process shows the iPhone. A command that runs
     ///   without serve has no connection, and leaves open visits alone.
@@ -50,10 +52,11 @@ final class SharingEngine: @unchecked Sendable {
                   log: ShareLog(directory: directory, isServe: isServe))
     }
 
-    init(registry: ShareRegistry, log: ShareLog, now: @escaping @Sendable () -> Date = { Date() },
-         cutWait: TimeInterval = TimingConstants.sharingCutWaitSeconds) {
+    init(registry: ShareRegistry, log: ShareLog, desk: GuestAdmissionDesk = GuestAdmissionDesk(),
+         now: @escaping @Sendable () -> Date = { Date() }, cutWait: TimeInterval = TimingConstants.sharingCutWaitSeconds) {
         self.registry = registry
         self.log = log
+        self.desk = desk
         self.now = now
         self.cutWait = cutWait
         // First those whose time came while nothing ran, so that they are not taken for missing ones.
@@ -65,6 +68,11 @@ final class SharingEngine: @unchecked Sendable {
     func watch(_ connections: any GuestConnections) {
         lock.withLock { self.connections = connections }
     }
+
+    /// Run `hook` after anything on the list may have changed. One hook: a new one replaces the last.
+    func onChange(_ hook: @escaping @Sendable () -> Void) { lock.withLock { self.hook = hook } }
+
+    func changed() { lock.withLock { hook }?() }
 
     // MARK: - Watching
 
@@ -97,13 +105,16 @@ final class SharingEngine: @unchecked Sendable {
         let made = try registry.add(name: name, lasting: seconds)
         _ = log.match(registry.all(), isKnown: registry.isKnown)
         log.save()
+        changed()
         return made
     }
 
     /// Make a new link; the ones before it stop working.
     func newLink(for id: ShareID) throws -> (share: Share, token: String) {
         let made = try registry.newLink(for: id)
+        desk.linksReplaced(of: id)
         log.add(.linkMade, to: made.share)
+        changed()
         return made
     }
 
@@ -111,6 +122,7 @@ final class SharingEngine: @unchecked Sendable {
     func extend(_ id: ShareID, lasting seconds: Int) throws -> Share {
         let share = try registry.extend(id, lasting: seconds)
         log.add(.moreTime(until: share.endsAt), to: share)
+        changed()
         return share
     }
 
@@ -119,6 +131,7 @@ final class SharingEngine: @unchecked Sendable {
     func admit(browserHash: String, label: String, link hash: String, to id: ShareID) throws -> Share {
         let share = try registry.admit(browserHash: browserHash, label: label, link: hash, to: id)
         cut([id])
+        desk.linksReplaced(of: id)
         log.add(.admitted(browser: share.admission?.label ?? ""), to: share)
         return share
     }
@@ -149,6 +162,7 @@ final class SharingEngine: @unchecked Sendable {
                         from place: Place) -> ShareEndResult {
         cut(ids)
         close(marked, cause: place.cause)
+        defer { changed() }
         switch registry.saveEnds(orRemoveFile: true) {
         case .saved: return result(.ended, ids, others: [], wereWatching: wereWatching)
         case .notSaved: return result(.notSaved, ids, others: [], wereWatching: wereWatching)
@@ -185,6 +199,7 @@ final class SharingEngine: @unchecked Sendable {
         for share in shares {
             log.end(share, ShareEnding(at: cause == .time ? share.endsAt : current, cause: cause))
         }
+        desk.ended(shares.map(\.id))
         lock.withLock { shares.forEach { budgets[$0.id] = nil } }
     }
 
@@ -202,6 +217,7 @@ final class SharingEngine: @unchecked Sendable {
         }
         matchLog()
         log.tick()
+        if desk.tick() || !gone.isEmpty { changed() }
     }
 
     private func expire() {
@@ -210,6 +226,7 @@ final class SharingEngine: @unchecked Sendable {
         cut(over.map(\.id))
         close(over, cause: .time)
         _ = registry.saveEnds(orRemoveFile: false)
+        changed()
     }
 
     /// A share the log knows to be over never comes back, as after an end that
@@ -222,34 +239,5 @@ final class SharingEngine: @unchecked Sendable {
         _ = registry.markEnded(back)
         cut(back)
         _ = registry.saveEnds(orRemoveFile: false)
-    }
-
-    // MARK: - The list
-
-    /// What the owner is shown, everywhere.
-    func list() -> SharingList {
-        let current = now()
-        let records = Dictionary(log.all().map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
-        let notSaved = registry.endsNotSaved()
-        let live = registry.all().map { share -> SharedWith in
-            let record = records[share.id] ?? ShareRecord(share)
-            let state: SharedWith.State = record.visits.connectedSince.map { .watching(since: $0) }
-                ?? .notWatching(lastSeen: record.visits.lastSeen)
-            return SharedWith(id: share.id, name: share.name, createdAt: share.createdAt, endsAt: share.endsAt,
-                              state: state, browser: share.admission?.label, admittedAt: share.admission?.admittedAt,
-                              figures: ShareFigures(record, at: current))
-        }
-        // One that reached its end time cannot come back, whatever the file holds.
-        let unsaved = notSaved.keys.compactMap { records[$0] }.compactMap { record -> SharedWith? in
-            guard let ending = record.ending, ending.cause != .time else { return nil }
-            return SharedWith(id: record.id, name: record.name, createdAt: record.createdAt, endsAt: record.endsAt,
-                              state: .endNotSaved(at: ending.at), browser: nil, admittedAt: nil,
-                              figures: ShareFigures(record, at: current))
-        }
-        let shown = Set(unsaved.map(\.id))
-        return SharingList(at: current, shares: live + unsaved,
-                           ended: records.values.filter { !shown.contains($0.id) }
-                               .compactMap { EndedShare($0, at: current) },
-                           isUnreadable: registry.isUnreadable)
     }
 }

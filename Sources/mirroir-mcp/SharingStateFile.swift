@@ -35,6 +35,9 @@ enum SharingStateFile {
     /// The history of sharing (`ShareLog`).
     static let logFileName = "share-log.json"
 
+    /// The browsers signed in as the owner (`OwnerBrowserStore`).
+    static let browsersFileName = "browsers.json"
+
     /// The live shares at `path`; no share when there is no file.
     ///
     /// - Throws: `PrivateFile.LoadError` for a file anyone else could have
