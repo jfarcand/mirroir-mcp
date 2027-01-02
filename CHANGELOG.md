@@ -2,6 +2,14 @@
 
 What changed for you in each release. Full notes, with every commit, are on [GitHub Releases](https://github.com/jfarcand/mirroir-mcp/releases).
 
+## Unreleased
+
+- **Share the iPhone with a person you name.** They watch in their browser, with nothing to install, until the time you choose. Send them a link, compare the mark on their page on a call, and read them a code. They can only watch. See who is there and end it in the mirroir menu, with `mirroir-mcp share`, or from a browser you signed in ([sharing](docs/sharing.md)).
+
+- **The live viewer is a few frames quicker, and never black on a still screen.** Chrome and Safari held back the last 5 or 6 frames of the H.264 stream, so the page lagged and a screen that stopped moving did not show its end.
+
+- **`auth revoke --all` also ends every share** and signs out the browsers signed in as you.
+
 ## 0.56.0 (2026-12-16)
 
 - **Approve a sign-in on the Mac; the owner key is gone.** For public mode and the viewer's sign-in, run `mirroir-mcp auth approve` on the Mac: it lists each application that asks, with a code, and you type that code on the application's page, in the browser that opened it. The page never shows a code. `mirroir-mcp auth owner-key` no longer exists. The sign-in pages carry the mirroir logo, a centred card and a footer. Approval with the code has run in unit tests only, not yet with claude.ai, in a real browser or on a phone ([public mode](docs/public-mode.md)).

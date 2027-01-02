@@ -117,6 +117,12 @@ if [ -d "$SERVE_OAUTH" ]; then
     rm -rf "$SERVE_OAUTH"
     echo "Removed $SERVE_OAUTH"
 fi
+# Who the iPhone was shared with, and the browsers signed in as the owner.
+SERVE_SHARING="$HOME/.mirroir-mcp/sharing"
+if [ -d "$SERVE_SHARING" ]; then
+    rm -rf "$SERVE_SHARING"
+    echo "Removed $SERVE_SHARING"
+fi
 # The certificate and key copies are the owner's own: named, not removed here.
 SERVE_TLS="$HOME/.mirroir-mcp/tls"
 if [ -d "$SERVE_TLS" ]; then

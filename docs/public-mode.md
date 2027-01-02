@@ -4,9 +4,10 @@
 
 - `/mcp`, the same MCP endpoint as on loopback;
 - `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource` and `/oauth/*`: mirroir is its own OAuth 2.1 authorization server;
+- `/share/`, `/watch` and `/owner/sharing`: the pages of people you [share the iPhone with](sharing.md), and yours to see and end it;
 - with `--viewer`, the live viewer's page at `https://phone.example.com/viewer/` and its WebSocket, `/rfb`.
 
-It takes OAuth access tokens only. The serve token is refused there, and access tokens are refused on the loopback ports. The loopback listeners (8765, 8766, 5901) keep running as before for SSH. Native VNC (5901) stays on loopback only ([#100](https://github.com/jfarcand/mirroir-mcp/issues/100)); to reach it from another machine, use an SSH tunnel.
+`/mcp` and the viewer take OAuth access tokens only. The serve token is refused there, and access tokens are refused on the loopback ports. The loopback listeners (8765, 8766, 5901) keep running as before for SSH. Native VNC (5901) stays on loopback only ([#100](https://github.com/jfarcand/mirroir-mcp/issues/100)); to reach it from another machine, use an SSH tunnel.
 
 **Tested so far:** unit tests, and an integration test that runs the whole OAuth exchange against a real HTTPS listener on loopback with a test certificate authority. **Tested on a real iPhone** (macOS 27.2.1, iPhone XR, 2026-12-03), before approval moved to the Mac (sign-ins then used an owner key, which no longer exists): claude.ai end to end (screen reads, an app launch and a tap), and the viewer's sign-in and live screen in a real browser. **Approval with the Mac's code typed on the page has not yet run with claude.ai, in a real browser or on a phone.** **Not yet tested:** the LaunchAgent binding port 443, and macOS 26.
 
@@ -82,8 +83,8 @@ claude.ai and other MCP clients find the authorization server from the 401 `/mcp
 | `mirroir-mcp auth list` | The grants: id, client, resource, created, last used, when it ends, what it may do |
 | `mirroir-mcp auth access <grant-id> everything` | Let one application do all this Mac allows; `look-only` takes it back. An application you just approved may only look ([what each may do](permissions.md#what-each-connected-app-may-do)). |
 | `mirroir-mcp auth revoke <grant-id>` | Withdraw one grant. Its tokens stop working and its viewer sessions close within a second. |
-| `mirroir-mcp auth revoke --all` | Withdraw every grant. Machine clients keep working until removed. |
+| `mirroir-mcp auth revoke --all` | Withdraw every grant, end every share and sign out every browser. Machine clients keep working until removed. |
 | `mirroir-mcp auth approve` | Wait for an application to ask and list it with a code; type that code on its page to approve it, or `no` here to refuse. |
 | `mirroir-mcp auth client list` / `remove <id>` | The registered clients; removing one stops its tokens, and closes their viewer sessions, within a second. |
 
-The state lives in `~/.mirroir-mcp/oauth/` (mode 0700, files 0600, hashes only). `uninstall-mirroir.sh` removes it and names `~/.mirroir-mcp/tls/` instead of deleting your certificate. See [Security](security.md#public-mode) for the threat model.
+The state lives in `~/.mirroir-mcp/oauth/` and, for sharing, `~/.mirroir-mcp/sharing/` (mode 0700, files 0600, no token, link or code). `uninstall-mirroir.sh` removes both and names `~/.mirroir-mcp/tls/` instead of deleting your certificate. See [Security](security.md#public-mode) for the threat model.

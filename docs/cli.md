@@ -163,16 +163,20 @@ It reads the agent's port and token for each message, waits up to 20 seconds for
 
 | Command | Does |
 |---|---|
-| `auth approve` | Wait for an application to ask and list it with a code; type that code on its page, in the browser that opened it, to approve it, or `no` to refuse |
-| `auth list` | The grants applications hold, and what each may do |
+| `auth approve` | Wait for an application to ask and list it with a code; type that code on its page, in the browser that opened it, to approve it, or `no` to refuse. Browsers that ask to sign in as you, to see and end [sharing](sharing.md), are listed too |
+| `auth list` | The grants applications hold, and what each may do; then the browsers signed in as you |
 | `auth access <grant-id> everything` / `look-only` | Say what one application may do; one just approved may only look ([more](permissions.md#what-each-connected-app-may-do)) |
-| `auth revoke <grant-id>` / `--all` | Withdraw one grant, or all; their tokens stop working and their viewer sessions close |
+| `auth revoke <id>` / `--all` | Withdraw one grant, or sign one browser out; `--all` withdraws every grant, ends every share and signs out every browser |
 | `auth client add <name>` | Make a machine client (client credentials) and print its `client_id` and `client_secret` once |
 | `auth client list` / `remove <id>` | List or remove clients |
 
 #### Relay
 
 `mirroir-mcp relay` sets this Mac up with a relay, screen by screen, then shows the live panel: the phone, the tunnel, who asks for access and who has it ([Set up](relay.md#set-up)). For scripts, `mirroir-mcp relay enroll --relay <url>` pairs this Mac with your account on a relay (or enrols it with `--token-stdin`), and `mirroir-mcp relay status` shows the hostname it was assigned; `serve --relay` then holds the tunnel. `serve --relay` also watches Certificate Transparency for that hostname and stops using the relay when a certificate it did not order appears; `mirroir-mcp relay trust-certificate <sha256-prefix>` accepts one you did order ([Certificate watch](relay.md#certificate-watch)). With `--acme-agree-tos`, `serve` obtains and renews the hostname's certificate itself. The relay forwards TLS as it is, so the certificate, OAuth and the phone stay on the Mac. A hosted relay, relay.mirroir.dev, opens as a free beta in January 2027 to people on its waitlist. See [Relay](relay.md).
+
+#### Share
+
+`mirroir-mcp share` lets a person you name watch the iPhone in their browser, through a relay or public mode: `share add <name>` prints their link, `share admit <name>` shows the code you read to them on a call, `share list` says who is watching, and `share end <name>` or `share stop` ends it. They can only watch. The menu bar app and `mirroir-mcp relay` do the same. See [Sharing the iPhone](sharing.md).
 
 #### Live viewer
 

@@ -94,6 +94,7 @@ What your agent does once stays: an exploration becomes a skill, and a skill com
 - **[mirroir-run](docs/mirroir-run.md).** One scenario across iPhone, browser and HTTP, with a `DRIFT` verdict.
 - **Notes and sharing.** `save_note` keeps one lesson per app for the next session; [`mirroir-mcp serve`](docs/cli.md#serve) shares the phone with agents on other computers over MCP Streamable HTTP, through SSH or, in [public mode](docs/public-mode.md), over HTTPS with each sign-in approved on the Mac.
 - **[Live viewer](docs/cli.md#live-viewer).** The phone for clients that can't connect over MCP, from another computer. mirroir speaks the standard VNC protocol (RFB 3.3 to 3.8), so a VNC client, such as a GitHub Actions job through a tunnel, can see and drive the phone (tested with macOS Screen Sharing). A browser page streams it too, so a browser agent can work from the picture. Input from either becomes the same tool calls as an agent's, under the same permissions, and you can watch any run live.
+- **[Sharing](docs/sharing.md).** Let a person you name watch the iPhone in their browser, until the time you choose. They can only watch, you see who is there, and you can end it from the Mac or from any browser you signed in.
 
 <p align="center">
   <img src="website/public/viewer-clients.png" alt="The same iPhone screen, Clock's stopwatch, open at once in macOS Screen Sharing over VNC (left) and in the mirroir viewer page in Chrome (right)" width="320" />

@@ -247,6 +247,7 @@ Kill switch: quitting iPhone Mirroring, unlocking the iPhone, locking the Mac's 
 
 - [Security model](docs/security.md)
 - [Public mode](docs/public-mode.md)
+- [Sharing](docs/sharing.md)
 - [Permissions reference](docs/permissions.md)
 
 ## Building from Source
@@ -359,6 +360,7 @@ Multi-target configuration via `targets.json` for controlling multiple windows s
 - [Tools Reference](docs/tools.md) — All 47 tools with parameters
 - [Security](docs/security.md) — Threat model, kill switch, recommendations
 - [Public mode](docs/public-mode.md) — serve over HTTPS with OAuth 2.1: DNS, certificate, approval on the Mac, claude.ai, CI clients
+- [Sharing](docs/sharing.md) — let a named person watch the iPhone in a browser (`mirroir-mcp share`): link, code, end, what is kept
 - [Permissions](docs/permissions.md) — Fail-closed permission model
 - [Component Detection](docs/components.md) — Component definitions, calibration, detection pipeline
 - [Compiled Skills](docs/compiled-skills.md) — Skill replay without AI

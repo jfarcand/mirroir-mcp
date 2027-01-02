@@ -80,6 +80,19 @@ What it does not protect against:
 - **Client metadata documents are fetched from a URL a client chose.** The fetch happens only after the owner approved; it must be https on the default port, every address the host resolves to must be public, redirects are refused, and it is cut at 5 seconds or 64 KiB. One gap remains: the system resolves the host again when it connects, so a DNS server that answers with a public address for the check and a private one for the connection (DNS rebinding) could aim the fetch at your network. Only the owner's approval can trigger it.
 - **A grant lives up to 180 days** if its client keeps refreshing. `auth list` shows them.
 
+## Sharing
+
+[Sharing](sharing.md) lets people you name watch through the public listener. They hold no token of any kind.
+
+- **Watching is all there is.** A guest's connection carries the picture out. What it sends is the start of the protocol, the picture formats it takes and requests for frames. Taps, keys and text are dropped, whatever `permissions.json` allows. Text copied on the phone, agents' calls and refusals are not sent to guests, nor is a window that is not the iPhone's.
+- **A link lets nobody in.** It works once, for one browser, until its time is over, and only with a six-digit code that exists while your Mac shows it. The browser shows a mark to compare, so a code read out cannot be used by another browser. Two browsers on one link, or five wrong codes, cancel the link.
+- **Each guest is apart.** The cookie of one share opens that share only, and neither `/mcp`, the viewer nor your own page. What one guest uses of the limits is not taken from another or from your applications, and one place is kept for you.
+- **An end holds.** It counts before it is saved, resets the connection so that nothing queued is delivered, and is checked again while a guest watches. If the list cannot be read, nobody watches.
+- **Your own page can only end.** It cannot share, give time or let anyone in. Its cookie is `HttpOnly`; each action needs that page's own token, and a page another site opened has no buttons.
+- **No script on the pages** but the one that shows the picture; each has a content security policy that names what it loads.
+
+What it does not protect against is in [Sharing](sharing.md#what-it-does-not-protect-against).
+
 ## Relay
 
 `serve --relay` reaches public mode through an outbound tunnel to a [relay](relay.md). A hosted relay, relay.mirroir.dev, opens as a free beta in January 2027 to people on its waitlist.
