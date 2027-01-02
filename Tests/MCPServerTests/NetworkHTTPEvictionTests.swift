@@ -51,6 +51,16 @@ final class NetworkHTTPEvictionTests: XCTestCase {
         XCTAssertNil(NetworkHTTPServer.ConnectionEviction.victim(for: "a", among: held))
     }
 
+    func testOnlyAConnectionThatHadItsTimeAndProvedNothingIsOverdue() {
+        typealias Opened = NetworkHTTPServer.ConnectionEviction.Opened
+        let opened = [Opened(at: 1, protected: true), Opened(at: 7, protected: false),
+                      Opened(at: 5, protected: false), Opened(at: 9, protected: false)]
+        let overdue = { NetworkHTTPServer.ConnectionEviction.overdue(among: opened, after: 3, now: $0) }
+        XCTAssertEqual(overdue(10), 2, "the one that waited longest of those that proved nothing")
+        XCTAssertEqual(overdue(8), 2, "exactly its time")
+        XCTAssertNil(overdue(7.9), "a protected one never is, however old")
+    }
+
     // MARK: - On the listener
 
     private var stub: HTTPSTestStub?
@@ -128,5 +138,33 @@ final class NetworkHTTPEvictionTests: XCTestCase {
         XCTAssertEqual(oldest.readUntilClosed(), "", "the longest-idle connection was closed for it, unanswered")
         XCTAssertTrue(served(owner, body: "hello"))
         XCTAssertEqual(others.count, 2)
+    }
+
+    /// Silent connections from as many addresses as there are places, one
+    /// each: no address is busier than the newcomer's, and none proves anything.
+    func testRelayedClientsThatSayNothingFromManyAddressesDoNotKeepAnyoneOut() throws {
+        let peers = RelayedPeers()
+        let listener = try HTTPSTestStub(
+            relayed: peers,
+            limits: .init(establish: nil, idle: nil, maxConnections: 3, maxPerAddress: 2, placeKept: 0.5),
+            respond: { _, peer in .text(200, "peer \(peer.host)") })
+        stub = listener
+        var splices: [PrefaceSplice] = []
+        defer { splices.forEach { $0.stop() } }
+        func relayed(from last: UInt8) throws -> TLSTestClient {
+            let header = ProxyProtocolV2.header(for: .init(
+                family: .ipv4, sourceAddress: [203, 0, 113, last], destinationAddress: [198, 51, 100, 10],
+                sourcePort: 51_234, destinationPort: 443, sni: "phone.example.com"))
+            let splice = try PrefaceSplice(upstream: listener.port, preface: header, announcingTo: peers)
+            splices.append(splice)
+            return try TLSTestClient(port: splice.port)
+        }
+        let silent = try (1...3).map { try relayed(from: $0) }
+        usleep(600_000)
+        let owner = try relayed(from: 9)
+        owner.send("GET / HTTP/1.1\r\nHost: x\r\n\r\n")
+        let answer = owner.readUntilClosed()
+        XCTAssertTrue(answer.contains("peer 203.0.113.9"), answer)
+        XCTAssertEqual(silent.count, 3)
     }
 }

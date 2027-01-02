@@ -116,6 +116,7 @@ final class PublicServe: @unchecked Sendable {
             maxConnections: EnvConfig.servePublicMaxConnections,
             maxPerAddress: EnvConfig.servePublicMaxConnectionsPerAddress)
         limits.head = TimeInterval(EnvConfig.servePublicHeadTimeoutSeconds)
+        limits.placeKept = TimeInterval(TimingConstants.servePublicPlaceKeptSeconds)
         limits.minimumBodyRate = EnvConfig.servePublicMinimumBodyBytesPerSecond
         return limits
     }

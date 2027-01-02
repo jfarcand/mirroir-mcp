@@ -93,6 +93,26 @@ final class NetworkHTTPAddressShareTests: XCTestCase {
         XCTAssertEqual(held.count, 2)
     }
 
+    func testAFullListenerGivesThePlaceOfAConnectionThatHadItsTimeToAnyNewcomer() throws {
+        let port = try start(.init(establish: nil, idle: nil, maxConnections: 2, maxPerAddress: nil, placeKept: 0.6))
+        let oldest = try SocketClient(port: port, timeoutSeconds: 2)
+        oldest.send(unfinished)
+        usleep(100_000)
+        let other = try SocketClient(port: port, timeoutSeconds: 2)
+        other.send(unfinished)
+        let early = try SocketClient(port: port, timeoutSeconds: 2)
+        early.send(request)
+        XCTAssertTrue(try early.responseHead().hasPrefix("HTTP/1.1 503 "), "both still have their time")
+
+        usleep(700_000)
+        let late = try SocketClient(port: port, timeoutSeconds: 2)
+        late.send(request)
+        XCTAssertTrue(try late.responseHead().hasPrefix("HTTP/1.1 200 "), "one that said nothing in its time makes room")
+        XCTAssertThrowsError(try oldest.responseHead(), "the one that waited longest was closed, unanswered")
+        other.send("Host: x\r\n\r\n")
+        XCTAssertTrue(try other.responseHead().hasPrefix("HTTP/1.1 200 "), "no more than one was closed")
+    }
+
     func testAListenerWithoutAShareServesOneAddressUpToItsTotal() throws {
         let port = try start(.none)
         var held: [SocketClient] = []

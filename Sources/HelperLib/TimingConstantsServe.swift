@@ -51,6 +51,11 @@ extension TimingConstants {
     /// arrive at, at the least (`servePublicMinimumBodyBytesPerSecond`).
     public static let servePublicMinimumBodyBytesPerSecond: Int = 4_096
 
+    /// Seconds a connection to the public listener keeps its place, when every
+    /// place is taken, without a whole request or an access token: more than a
+    /// handshake and a head take on a slow mobile link.
+    public static let servePublicPlaceKeptSeconds: Int = 3
+
     /// Seconds a request body is given beside its minimum rate: more than a
     /// lost packet's retransmission, so a small body is never cut short.
     public static let serveBodyGraceSeconds: Int = 5

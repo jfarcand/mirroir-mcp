@@ -43,6 +43,10 @@ extension NetworkHTTPServer {
         /// Seconds a usable connection has to send its whole head, counted
         /// once: bytes that trickle in do not extend it. Nil sets no limit.
         var head: TimeInterval?
+        /// Seconds a connection keeps its place on a full listener without a
+        /// whole request or an access token; then it gives it up to any
+        /// newcomer. Nil: only to a less busy address.
+        var placeKept: TimeInterval?
         /// Bytes per second a declared body must arrive at, at the least,
         /// once its head is in. Nil sets no limit.
         var minimumBodyRate: Int?

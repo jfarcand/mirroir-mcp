@@ -14,7 +14,7 @@
  * the License.
  */
 // ABOUTME: Which open connection gives its place up when the public listener is full: the fair share the approval desk uses.
-// ABOUTME: Only a connection of a busier address that proved no access token and has no whole request is ever closed.
+// ABOUTME: Only one that proved no access token and has no whole request is ever closed: a busier address's, or an overdue one.
 
 import Foundation
 
@@ -45,6 +45,23 @@ extension NetworkHTTPServer {
             guard let busiest = open.map({ counts[held[$0].address, default: 0] }).max() else { return nil }
             return open.filter { counts[held[$0].address, default: 0] == busiest }
                 .min { held[$0].idleSince < held[$1].idleSince }
+        }
+
+        /// What the choice of an overdue connection reads of one.
+        struct Opened: Equatable, Sendable {
+            /// When it was accepted, on the uptime clock.
+            let at: TimeInterval
+            /// As in `Held`.
+            let protected: Bool
+        }
+
+        /// The index of the connection that has waited longest of those not
+        /// protected, once it had `seconds` to send its request. Silent
+        /// connections from many addresses, one each, so never fill a listener
+        /// for long. Nil when none had its time.
+        static func overdue(among opened: [Opened], after seconds: TimeInterval, now: TimeInterval) -> Int? {
+            opened.indices.filter { !opened[$0].protected && now - opened[$0].at >= seconds }
+                .min { opened[$0].at < opened[$1].at }
         }
     }
 }

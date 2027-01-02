@@ -32,6 +32,8 @@ extension NetworkHTTPServer {
         var shareKey: String?
         /// The connection became usable: on a public listener, its TLS handshake finished.
         var established = false
+        /// When it was accepted, on the system's uptime clock.
+        let openedAt = ProcessInfo.processInfo.systemUptime
         /// Counts the times bytes arrived, so an idle check knows whether it is stale.
         var activity = 0
         /// When bytes last arrived, on the system's uptime clock.
@@ -43,6 +45,8 @@ extension NetworkHTTPServer {
         var head: HTTPRequestHead?
         /// The whole request is in and waits for, or has, its answer.
         var requestComplete = false
+        /// It is never closed to make room for another.
+        var keepsItsPlace: Bool { authenticated || requestComplete }
         /// Nothing more is read or answered: refused, timed out, or closed.
         var closed = false
         /// The event stream's head has been sent.

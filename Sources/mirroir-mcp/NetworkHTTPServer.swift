@@ -55,9 +55,9 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
     /// Most bytes taken from a connection in one read.
     private static let readChunkBytes = 64 * 1024
 
-    private let requestedMode: ListenerMode
-    private let readTimeout: TimeInterval
-    private let limits: ConnectionLimits
+    let requestedMode: ListenerMode
+    let readTimeout: TimeInterval
+    let limits: ConnectionLimits
     private let onFailure: @Sendable (String) -> Void
     /// Accepts connections and guards `listener`, `openConnections` and every `Exchange`.
     let queue = DispatchQueue(label: "mirroir.serve.network")
@@ -72,11 +72,11 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
     private var listener: NWListener?
     /// The responder the running listener answers with, kept for a certificate swap.
     private var responder: HTTPResponder?
-    private var openConnections = 0
+    var openConnections = 0
     /// The connections open now, so a full listener can choose one to close.
-    private var live: [ObjectIdentifier: Exchange] = [:]
+    var live: [ObjectIdentifier: Exchange] = [:]
     /// The places each client address holds among the open connections.
-    private var shares = AddressShares()
+    var shares = AddressShares()
 
     /// Why a running listener's certificate could not be replaced.
     enum IdentitySwapError: LocalizedError, Equatable {
@@ -161,7 +161,7 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
 
     /// The client of a connection: the address a relayed connection's PROXY
     /// header stated, otherwise the address it came from.
-    private func client(of connection: NWConnection) -> PeerAddress {
+    func client(of connection: NWConnection) -> PeerAddress {
         if case .publicTLS(_, _, let relayed?) = requestedMode,
            let source = RelayedPeers.Source(connection.endpoint),
            let client = relayed.client(behind: source) {
@@ -205,13 +205,10 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
         live[ObjectIdentifier(exchange)] = exchange
         connection.start(queue: queue)
         // The share is judged first: what one address sends past it is dropped, and takes no answer.
-        // A relayed connection's client is known only once it is ready, so it
-        // is held to the total alone; a direct one may take a busier address's place.
-        let relayed = mayBeRelayed(connection)
-        guard relayed || admit(exchange) else { return }
-        guard relayed ? openConnections <= limits.maxConnections : hasRoom(for: exchange) else {
-            return refuseFull(exchange)
-        }
+        // A relayed connection's client is known only once it is ready, so until
+        // then it takes no busier address's place, only an overdue one.
+        guard mayBeRelayed(connection) || admit(exchange) else { return }
+        guard hasRoom(for: exchange) else { return refuseFull(exchange) }
         // A connection that has not sent its request by the deadline is closed
         // without an answer: there is no request to answer. The deadline is
         // absolute, so bytes that trickle in do not extend it.
@@ -233,61 +230,6 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
             }
         }
         read(exchange, responder: responder)
-    }
-
-    /// Runs on `queue`. Whether the listener has room for `exchange`: under
-    /// its total, or once a connection of a busier address that has proved
-    /// no access token, and has no whole request, gives its place up.
-    private func hasRoom(for exchange: Exchange) -> Bool {
-        guard openConnections > limits.maxConnections else { return true }
-        guard limits.maxPerAddress != nil, let key = exchange.shareKey else { return false }
-        let held = live.values.filter { $0 !== exchange && !$0.closed && $0.shareKey != nil }
-        let candidates = held.map {
-            ConnectionEviction.Held(address: $0.shareKey ?? "", idleSince: $0.lastActivity,
-                                    protected: $0.authenticated || $0.requestComplete)
-        }
-        guard let index = ConnectionEviction.victim(for: key, among: candidates) else { return false }
-        held[index].closed = true
-        held[index].connection.cancel()
-        return true
-    }
-
-    /// Runs on `queue`. Answers 503 to a connection past the total.
-    private func refuseFull(_ exchange: Exchange) {
-        finish(exchange, with: .text(503, "Too many connections."))
-        // A connection that never finishes its handshake never takes the answer either,
-        // and must not keep the listener past its total: it is closed all the same.
-        queue.asyncAfter(deadline: .now() + (limits.establish ?? readTimeout)) { [weak exchange] in
-            exchange?.connection.cancel()
-        }
-    }
-
-    /// Whether the connection may be the relay tunnel's, whose client is
-    /// stated by a header that has not been read when it is accepted.
-    private func mayBeRelayed(_ connection: NWConnection) -> Bool {
-        guard case .publicTLS(_, _, _?) = requestedMode else { return false }
-        return RelayedPeers.Source(connection.endpoint) != nil
-    }
-
-    /// Runs on `queue`. Counts the connection under its client's address,
-    /// once. A connection of an address that already holds its share is
-    /// closed without an answer, and false is returned.
-    private func admit(_ exchange: Exchange) -> Bool {
-        guard let share = limits.maxPerAddress, exchange.shareKey == nil, !exchange.closed else { return true }
-        guard let key = shares.take(for: client(of: exchange.connection).host, limit: share) else {
-            exchange.closed = true
-            exchange.connection.cancel()
-            return false
-        }
-        exchange.shareKey = key
-        return true
-    }
-
-    /// Runs on `queue`. Gives back the place the connection held, once.
-    private func releaseShare(of exchange: Exchange) {
-        guard let key = exchange.shareKey else { return }
-        exchange.shareKey = nil
-        shares.give(key)
     }
 
     /// Runs on `queue`. Closes the connection when nothing arrives for the
@@ -472,7 +414,7 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
     }
 
     /// Runs on `queue`. Writes the response and closes the connection.
-    private func finish(_ exchange: Exchange, with response: HTTPResponse) {
+    func finish(_ exchange: Exchange, with response: HTTPResponse) {
         exchange.closed = true
         let connection = exchange.connection
         connection.send(content: response.serialized(), completion: .contentProcessed { _ in
