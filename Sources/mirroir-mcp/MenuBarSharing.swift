@@ -28,8 +28,8 @@ final class MenuBarSharing: ObservableObject {
     /// What the window that shares shows.
     enum Page: Equatable {
         case form
-        /// Nobody can reach this Mac: the names are those who could watch again once the relay is on.
-        case relayOff([String])
+        /// Nobody can reach this Mac.
+        case relayOff
         case notReady(String)
         /// A question first: a new link replaces the one before it.
         case newLink(SharedWith)
@@ -43,6 +43,8 @@ final class MenuBarSharing: ObservableObject {
         let name: String
         /// When the share had let a browser in as the window opened.
         let before: Date?
+        /// The request the owner checks: the first that came, or the one they asked to check since.
+        var request: UUID?
         var share: SharedWith?
         var state = Model.Admission.asking
     }
@@ -51,8 +53,10 @@ final class MenuBarSharing: ObservableObject {
     struct SignIn: Equatable {
         /// The browsers signed in when it opened.
         let known: Set<UUID>
-        /// The request on screen.
-        var chosen: UUID?
+        /// The requests on screen, each in its place.
+        var chosen: [UUID] = []
+        /// The requests there were when the places were filled.
+        var seen: Set<UUID> = []
         var state = Model.SignIn.asking
     }
 
@@ -71,12 +75,14 @@ final class MenuBarSharing: ObservableObject {
     @Published private(set) var isAsking = false
     @Published private(set) var letIn: LetIn?
     @Published private(set) var signIn: SignIn?
+    /// Why what the window with a code asked was not done.
+    @Published private(set) var codeFailure: String?
     @Published private(set) var activity: Activity?
 
     /// Called when `facts` changed.
     var onChange: ((MenuBarSharingFacts) -> Void)?
-    /// Called with the title of what started to wait for the owner.
-    var onNewRequest: ((String) -> Void)?
+    /// Called with what started to wait for the owner.
+    var onNewRequest: ((Model.Title) -> Void)?
     /// Called when the page on screen has done what it asked, and has nothing more to show.
     var onPageDone: (() -> Void)?
 
@@ -91,6 +97,9 @@ final class MenuBarSharing: ObservableObject {
     private var seen: Set<UUID> = []
     /// The share whose activity is on screen.
     private var followed: ShareID?
+    private var activityReads: Task<Void, Never>?
+    /// Seconds between two reads of it: a visit is written down some time after it ended, which changes no list.
+    private static let activityInterval: TimeInterval = 15
     /// Tells an answer to the page on screen from a late one to a page that was closed.
     private var pageNumber = 0
 
@@ -105,6 +114,7 @@ final class MenuBarSharing: ObservableObject {
     func stop() {
         client.watch.stop()
         closeCodes()
+        followActivity(of: nil)
     }
 
     func share(_ id: ShareID) -> SharedWith? { facts.shares.first { $0.id == id } }
@@ -133,14 +143,17 @@ final class MenuBarSharing: ObservableObject {
 
     private func tellOfNewRequests(in view: SharingView) {
         let guests = view.list.shares.compactMap { share in share.waiting.map { (id: $0.id, share: share) } }
-        let new = guests.filter { !seen.contains($0.id) && $0.share.id != letIn?.id }
+        let new = guests.filter { !seen.contains($0.id) && !showsRequest(of: $0.share.id) }
         let signIns = view.signIns.filter { !seen.contains($0.id) }
         let waiting = Set(guests.map(\.id)).union(view.signIns.map(\.id))
         // Without the agent nothing waits: what it told of before is not told again when it is back.
         seen = view.page == nil ? seen : waiting
-        for one in new { onNewRequest?(MenuBarSharingText.openedTitle(one.share.name)) }
-        if !signIns.isEmpty, signIn == nil { onNewRequest?(MenuBarSharingText.signInTitle(signIns.count)) }
+        for one in new { onNewRequest?(.guest(MenuBarSharingText.openedTitle(one.share.name))) }
+        if !signIns.isEmpty, signIn?.state.isFinal ?? true { onNewRequest?(.signIn(MenuBarSharingText.signInTitle(signIns.count))) }
     }
+
+    /// Whether the window on screen shows a request for the share `id` as it comes.
+    private func showsRequest(of id: ShareID) -> Bool { letIn.map { $0.id == id && !$0.state.isFinal } ?? false }
 
     /// Move the window that shows a code on to what happened.
     private func readCodes() {
@@ -148,21 +161,21 @@ final class MenuBarSharing: ObservableObject {
         let current: (reply: ShareReply?, isOver: Bool) = codes?.current ?? (nil, true)
         if var next = letIn, !next.state.isFinal {
             let share = share(next.id)
-            next.state = Model.admission(current, share: share, letInBefore: next.before)
+            if next.request == nil, case .admission(let code?) = current.reply { next.request = code.waiting.id }
+            next.state = Model.admission(current, share: share, checked: next.request, letInBefore: next.before)
             next.share = share ?? next.share
             if next != letIn { letIn = next }
             if next.state.isFinal { stopCodes() }
         }
         if var next = signIn, !next.state.isFinal {
-            if next.chosen == nil, case .signIns(let shown) = current.reply { next.chosen = newest(shown) }
+            if case .signIns(let shown) = current.reply {
+                if next.chosen.isEmpty { next.seen = Set(shown.map(\.waiting.id)) }
+                next.chosen = Model.filled(next.chosen, from: shown)
+            }
             next.state = Model.signIn(current, chosen: next.chosen, browsers: view.browsers, known: next.known)
             if next != signIn { signIn = next }
             if next.state.isFinal { stopCodes() }
         }
-    }
-
-    private func newest(_ shown: [ShownSignIn]) -> UUID? {
-        shown.max { $0.waiting.since < $1.waiting.since }?.waiting.id
     }
 
     // MARK: - The windows
@@ -176,32 +189,40 @@ final class MenuBarSharing: ObservableObject {
 
     /// Show the mark and the code of whoever waits for the share `id`. Whatever code was shown before stops working.
     func openLetIn(_ id: ShareID) {
-        guard let share = share(id) else { return }
         closeCodes()
+        guard let share = share(id) else { return }
         letIn = LetIn(id: id, name: share.name, before: share.admittedAt, share: share)
         showCodes(.admit(id))
         setLettingIn(true)
     }
 
-    /// Show the code of the browser that asked last to sign in as the owner.
+    /// Check the request that came in place of the first: its mark and its code show.
+    func checkAnother(_ request: UUID) {
+        letIn?.request = request
+        readCodes()
+    }
+
+    /// Show the codes of the browsers that asked last to sign in as the owner.
     func openSignIn() {
-        guard let view = facts.view else { return }
         closeCodes()
+        guard let view = facts.view else { return }
         signIn = SignIn(known: Set(view.browsers.map(\.id)))
         showCodes(.signIns)
     }
 
-    /// Show the next browser that asks, once the one on screen is over.
-    func showNextSignIn() {
-        guard case .over = signIn?.state, case .signIns(let shown) = codes?.current.reply else { return }
-        signIn?.chosen = newest(shown)
+    /// Show the browsers that ask and are not on screen, in the places of those that are over.
+    func showOtherSignIns() {
+        guard var next = signIn, case .signIns(let shown) = codes?.current.reply else { return }
+        next.chosen = Model.next(next.chosen, from: shown, seen: next.seen)
+        next.seen = Set(shown.map(\.waiting.id))
+        signIn = next
         readCodes()
     }
 
     /// The window was closed: its code stops working.
     func closeCodes() {
         stopCodes()
-        (letIn, signIn) = (nil, nil)
+        (letIn, signIn, codeFailure) = (nil, nil, nil)
         setLettingIn(false)
     }
 
@@ -226,7 +247,15 @@ final class MenuBarSharing: ObservableObject {
     func followActivity(of id: ShareID?) {
         if id != activity?.id { activity = nil }
         followed = id
-        if let id { readActivity(of: id) }
+        activityReads?.cancel()
+        activityReads = id.map { id in
+            Task { [weak self] in
+                while !Task.isCancelled {
+                    self?.readActivity(of: id)
+                    try? await Task.sleep(nanoseconds: UInt64(Self.activityInterval * 1_000_000_000))
+                }
+            }
+        }
     }
 
     private func readActivity(of id: ShareID) {
@@ -273,7 +302,8 @@ final class MenuBarSharing: ObservableObject {
 
     func makeNewLink(for share: SharedWith) {
         askForPage(.newLink(share.id)) { [weak self] reply in
-            self?.link(reply, replaces: share.admittedAt != nil) { $0.id == share.id }
+            // As it is now: the guest may have been let in since the page opened.
+            self?.link(reply, replaces: (self?.share(share.id) ?? share).admittedAt != nil) { $0.id == share.id }
         }
     }
 
@@ -322,9 +352,19 @@ final class MenuBarSharing: ObservableObject {
     }
 
     /// Refuse the guest's request `id`, which cancels the link.
-    func refuse(_ id: UUID) { change(.refuse(id)) }
-    func refuseSignIn(_ id: UUID) { change(.refuseSignIn(id)) }
+    func refuse(_ id: UUID) { askForCodes(.refuse(id)) }
+    func refuseSignIn(_ id: UUID) { askForCodes(.refuseSignIn(id)) }
     func signOut(_ id: UUID) { change(.signOut(id)) }
+
+    /// Do what the window with a code asks. Why it was not done shows there, and goes with it.
+    private func askForCodes(_ request: ShareRequest) {
+        codeFailure = nil
+        let mine = codes
+        Task {
+            guard case .not(let why) = await ask(request), mine === codes, mine != nil else { return }
+            codeFailure = why
+        }
+    }
 
     /// The notices of what was done, or not done, were read.
     func dismiss() {

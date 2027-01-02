@@ -30,7 +30,7 @@ final class MenuBarSharingTests: XCTestCase {
     private var signIn: OwnerSignIn!
     private var server: ShareSocketServer!
     private var sharing: MenuBarSharing!
-    private var told: [String] = []
+    private var told: [MenuBarSharingModel.Title] = []
 
     override func setUp() async throws {
         let engine = try SharingEngine(directory: directory.path, isServe: true)
@@ -150,6 +150,28 @@ final class MenuBarSharingTests: XCTestCase {
         XCTAssertEqual(sharing.letIn?.state, .refused)
     }
 
+    func testAShareThatIsGoneOpensNoOtherGuestsCode() async throws {
+        let (priya, robin) = (try await share("Priya"), try await share("Robin"))
+        await ask(priya)
+        _ = await code(of: priya.id)
+        _ = engine.end(robin.id, from: .page)
+        await wait("the end") { self.sharing.share(robin.id) == nil }
+        sharing.openLetIn(robin.id)
+        XCTAssertNil(sharing.letIn)
+    }
+
+    func testWhatWentWrongElsewhereIsNotShownBesideACode() async throws {
+        let (priya, robin) = (try await share("Priya"), try await share("Robin"))
+        await ask(priya)
+        _ = await code(of: priya.id)
+        // The request on screen ended just before the press.
+        sharing.refuse(UUID())
+        await wait("the failure") { self.sharing.codeFailure != nil }
+        XCTAssertNil(sharing.facts.failure, "the menu has nothing to do with it")
+        sharing.openLetIn(robin.id)
+        XCTAssertNil(sharing.codeFailure)
+    }
+
     func testAShareEndedElsewhereTakesItsCodeAway() async throws {
         let priya = try await share("Priya")
         await ask(priya)
@@ -243,7 +265,19 @@ final class MenuBarSharingTests: XCTestCase {
         let priya = try await share("Priya")
         await ask(priya)
         _ = try await share("Leo")
-        XCTAssertEqual(told, ["Someone opened Priya's link"])
+        XCTAssertEqual(told, [.guest("Someone opened Priya's link")])
+    }
+
+    func testAFinishedWindowSilencesNoLaterRequest() async throws {
+        let priya = try await share("Priya")
+        await ask(priya)
+        let shown = await code(of: priya.id)
+        sharing.refuse(try XCTUnwrap(shown).waiting.id)
+        await wait("the refusal") { self.sharing.letIn?.state == .refused }
+        told = []
+        let made = try engine.newLink(for: priya.id)
+        await ask((priya.id, made.token), from: "priya again")
+        await wait("the notification") { self.told == [.guest("Someone opened Priya's link")] }
     }
 
     func testWhatHappenedFollowsTheShareOnScreen() async throws {
@@ -260,21 +294,29 @@ final class MenuBarSharingTests: XCTestCase {
 
     // MARK: - Signing a browser in
 
-    func testTheCodeOnScreenSignsInItsBrowserAndRefusingMovesToNoOtherByItself() async throws {
-        XCTAssertTrue(signIn.browser.ask(waiting: "stranger", label: "Chrome on Linux", address: "203.0.113.9"))
-        try await Task.sleep(nanoseconds: 20_000_000)
-        XCTAssertTrue(signIn.browser.ask(waiting: "mine", label: "Safari on Mac", address: "192.0.2.8"))
-        await wait("both") { self.sharing.facts.view?.signIns.count == 2 }
+    /// The requests the sign-in window shows now.
+    private var signInsShown: [ShownSignIn] {
+        if case .places(let places, _) = sharing.signIn?.state { return places.compactMap(\.shown) }
+        return []
+    }
+
+    func testTheTwoNewestSignInsShowAndRefusingMovesToNoOtherByItself() async throws {
+        for name in ["first", "second", "third"] {
+            XCTAssertTrue(signIn.browser.ask(waiting: name, label: name, address: "203.0.113.\(name.count)"))
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        await wait("all") { self.sharing.facts.view?.signIns.count == 3 }
         sharing.openSignIn()
-        await wait("the code") { if case .waiting = self.sharing.signIn?.state { return true } else { return false } }
-        guard case .waiting(let newest, 1) = sharing.signIn?.state else { return XCTFail("not the newest") }
-        XCTAssertEqual(newest.waiting.browser, "Safari on Mac")
-        sharing.refuseSignIn(newest.waiting.id)
-        await wait("the refusal") { self.sharing.signIn?.state == .over(others: 1) }
-        sharing.showNextSignIn()
-        guard case .waiting(let next, 0) = sharing.signIn?.state else { return XCTFail("no other") }
-        guard case .signedIn = signIn.browser.submit(waiting: "stranger", typed: next.code) else { return XCTFail("the code is right") }
-        await wait("the sign-in") { self.sharing.signIn?.state == .signedIn(browser: "Chrome on Linux") }
+        await wait("the codes") { self.signInsShown.count == 2 }
+        XCTAssertEqual(signInsShown.map(\.waiting.browser), ["third", "second"])
+        sharing.refuseSignIn(signInsShown[0].waiting.id)
+        await wait("the refusal") { self.signInsShown.map(\.waiting.browser) == ["second"] }
+        XCTAssertTrue(signIn.browser.ask(waiting: "third", label: "third", address: "203.0.113.5"), "it asks again at once")
+        await wait("it again") { self.sharing.facts.view?.signIns.count == 3 }
+        sharing.showOtherSignIns()
+        await wait("who waited before") { self.signInsShown.map(\.waiting.browser) == ["second", "first"] }
+        guard case .signedIn = signIn.browser.submit(waiting: "first", typed: signInsShown[1].code) else { return XCTFail("the code is right") }
+        await wait("the sign-in") { self.sharing.signIn?.state == .signedIn(browser: "first") }
         let browser = try XCTUnwrap(sharing.facts.view?.browsers.first)
         sharing.signOut(browser.id)
         await wait("the sign-out") { self.sharing.facts.view?.browsers.isEmpty == true }
@@ -284,11 +326,11 @@ final class MenuBarSharingTests: XCTestCase {
         XCTAssertTrue(signIn.browser.ask(waiting: "mine", label: "Safari on Mac", address: "192.0.2.8"))
         await wait("the request") { self.sharing.facts.view?.signIns.count == 1 }
         sharing.openSignIn()
-        await wait("the code") { if case .waiting = self.sharing.signIn?.state { return true } else { return false } }
-        guard case .waiting(let shown, _) = sharing.signIn?.state else { return }
+        await wait("the code") { self.signInsShown.count == 1 }
+        let code = signInsShown[0].code
         XCTAssertFalse(sharing.facts.isLettingIn)
         sharing.closeCodes()
         try await Task.sleep(nanoseconds: 200_000_000)
-        if case .signedIn = signIn.browser.submit(waiting: "mine", typed: shown.code) { XCTFail("its window is closed") }
+        if case .signedIn = signIn.browser.submit(waiting: "mine", typed: code) { XCTFail("its window is closed") }
     }
 }

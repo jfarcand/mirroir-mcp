@@ -77,7 +77,7 @@ struct MenuBarGuestsView: View {
                     ForEach(ended, id: \.id) { row($0.name, MenuBarSharingText.begins(clock.text($0.ending.at)), .share($0.id)) }
                 }
                 title("You")
-                row("Your browsers", "\(sharing.facts.view?.browsers.count ?? 0) signed in", .browsers)
+                row("Your browsers", sharing.facts.view.map { "\($0.browsers.count) signed in" } ?? "Not known now", .browsers)
             }
             .padding(.vertical, 20).padding(.horizontal, 10)
         }
@@ -143,7 +143,7 @@ struct MenuBarGuestsView: View {
         } else if case .share(let id) = selected, let ended = list?.ended.first(where: { $0.id == id }) {
             MenuBarTitle(ended.name)
             MenuBarPairs([("Ended", (ended.ending.isAbout ? "About " : "") + MenuBarSharingText.begins(clock.text(ended.ending.at))),
-                          ("How", MenuBarSharingText.how(ended.ending))] + figures(ended.figures, clock))
+                          ("How", MenuBarSharingText.how(ended.ending))] + figures(ended.figures, seconds: ended.figures.seconds))
             activity(ended.name, clock)
         } else {
             MenuBarTitle(MenuBarSharingText.manageWindow)
@@ -160,13 +160,13 @@ struct MenuBarGuestsView: View {
     private func facts(_ share: SharedWith, _ clock: SharingText.Clock) -> [(String, String)] {
         [("Now", MenuBarSharingText.now(share, clock)), ("Until", MenuBarSharingText.begins(clock.text(share.endsAt)))]
             + [("Browser", share.browser.map(MenuBarSharingText.asReported) ?? "Nobody was let in yet")]
-            + figures(share.figures, clock) + [("May", "Watch. Not tap or type.")]
+            + figures(share.figures, seconds: share.isWatching ? share.figures.seconds(at: clock.now) : share.figures.seconds) + [("May", "Watch. Not tap or type.")]
     }
 
-    private func figures(_ figures: ShareFigures, _ clock: SharingText.Clock) -> [(String, String)] {
+    private func figures(_ figures: ShareFigures, seconds: Int) -> [(String, String)] {
         var rows: [(String, String)] = []
         if figures.visits > 0 {
-            rows.append(("Page open for", "\(SharingText.span(figures.seconds)), in \(SharingText.count(figures.visits, "visit", "visits"))"))
+            rows.append(("Page open for", "\(SharingText.span(seconds)), in \(SharingText.count(figures.visits, "visit", "visits"))"))
         }
         if let address = figures.address { rows.append(("Address", MenuBarSharingText.asReported(address))) }
         if figures.refused > 0 { rows.append(("Refused", SharingText.refusals(figures))) }
@@ -229,6 +229,9 @@ private struct MenuBarBrowsersView: View {
             MenuBarTitle("Your browsers")
             MenuBarNote("They can open your sharing page from anywhere, see who watches and end it. They cannot share the iPhone.",
                         color: MenuBarStyle.text)
+            if sharing.facts.view == nil {
+                MenuBarNote(sharing.facts.problem ?? "Asking mirroir which browsers are signed in.", color: MenuBarStyle.warning)
+            }
             VStack(spacing: 0) { ForEach(Self.placed(shown, browsers), id: \.id, content: row) }
             if let page = sharing.facts.view?.page {
                 Text("To sign one in, open this page there and press Sign in. Its code shows here.")
@@ -253,6 +256,8 @@ private struct MenuBarBrowsersView: View {
                 Spacer(minLength: 0)
                 if browsers.contains(where: { $0.id == browser.id }) {
                     Button("Sign out") { sharing.signOut(browser.id) }.buttonStyle(MenuBarButton())
+                } else if sharing.facts.view == nil {
+                    MenuBarNote("Not known now")
                 } else {
                     MenuBarNote("Signed out")
                 }

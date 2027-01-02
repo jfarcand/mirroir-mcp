@@ -155,7 +155,7 @@ enum RelayConsoleGuestsScreen {
                 + "written, then press x.")], keys: [Key("x", "end again"), back])
         }
         if figures.visits > 0 {
-            lines.append(.field("Page open for", SharingText.span(figures.seconds) + ", " + SharingText.count(figures.visits, "visit", "visits")))
+            lines.append(.field("Page open for", SharingText.span(share.isWatching ? figures.seconds(at: clock.now) : figures.seconds) + ", " + SharingText.count(figures.visits, "visit", "visits")))
         }
         lines.append(.field("Browser", share.browser.map { printable($0) + ", as reported" } ?? "nobody was let in yet"))
         if let address = figures.address { lines.append(.field("Address", reported(address))) }

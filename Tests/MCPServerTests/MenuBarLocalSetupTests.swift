@@ -107,6 +107,32 @@ final class MenuBarLocalSetupTests: XCTestCase {
         XCTAssertEqual(harness.read(\.newKeys), [], "nothing was paired")
     }
 
+    func testAnotherAccessLevelAsksFirstWhileAnEndIsNotSaved() async throws {
+        mac.withLock { $0.agent = true }
+        let session = MenuBarSession(system: system(ConsoleHarness()))
+        defer { session.stop() }
+        session.refresh()
+        let now = Date()
+        let id = ShareID()
+        let record = ShareRecord(Share(id: id, name: "Robin", createdAt: now, endsAt: now, links: []))
+        let robin = SharedWith(id: id, name: "Robin", createdAt: now, endsAt: now, state: .endNotSaved(at: now), browser: nil,
+                               admittedAt: nil, link: .none, waiting: nil, trouble: nil, figures: ShareFigures(record, at: now))
+        session.set {
+            $0.sharing.view = SharingView(list: SharingList(at: now, shares: [robin], ended: [], isUnreadable: false),
+                                          signIns: [], browsers: [], page: nil)
+        }
+        var asked: [String] = []
+        var work: (@MainActor () -> Void)?
+        session.askRestart = { (asked, work) = ($0, $1) }
+        let setup = session.beginLocalSetup()
+        setup.choose(.everything)
+        XCTAssertEqual(asked, ["Robin"])
+        XCTAssertFalse(setup.isSavingAccess)
+        XCTAssertEqual(mac.withLock { $0.access }, .custom, "nothing restarts before the answer")
+        try XCTUnwrap(work)()
+        await wait("the choice") { self.mac.withLock { $0.access } == .everything && !setup.isSavingAccess }
+    }
+
     func testAMacThatIsSetUpGoesStraightToItsApps() async {
         mac.withLock { $0.agent = true }
         let session = MenuBarSession(system: system(ConsoleHarness()))

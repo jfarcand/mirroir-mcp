@@ -87,9 +87,12 @@ struct ShareFigures: Codable, Equatable, Sendable {
     let lastRefusedAt: Date?
     let takenOverAt: Date?
     let address: String?
+    /// When `seconds` was counted, while a page is open; nil when none is.
+    let countedAt: Date?
 
     init(_ record: ShareRecord, at now: Date) {
         seconds = Int(record.visits.seconds(at: now))
+        countedAt = record.visits.isConnected ? now : nil
         visits = record.visits.count
         refused = record.refusedCount
         wrongCodes = record.events.count { $0.kind == .wrongCode }
@@ -97,6 +100,9 @@ struct ShareFigures: Codable, Equatable, Sendable {
         takenOverAt = record.takenOverAt
         address = record.address
     }
+
+    /// `seconds` with the time since they were counted: nothing is sent while a guest only watches.
+    func seconds(at now: Date) -> Int { seconds + (countedAt.map { max(0, Int(now.timeIntervalSince($0))) } ?? 0) }
 }
 
 /// One share that is over.

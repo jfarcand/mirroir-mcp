@@ -146,15 +146,22 @@ enum MenuBarSharingModel {
 
     // MARK: - Sharing
 
-    /// What the sharing window opens on: the form, or what keeps a guest from reaching this Mac.
-    static func firstPage(_ facts: MenuBarFacts) -> MenuBarSharing.Page {
-        // Serve answers with its public address: guests reach it, by the relay or otherwise.
-        if facts.sharing.view?.page != nil { return .form }
-        if facts.agentOutdated { return .notReady(Text.agentTooOld) }
-        guard facts.relayOn else {
-            return .relayOff(facts.sharing.shares.filter { !$0.isOver && $0.admittedAt != nil }.map(\.name))
+    /// What keeps a guest from reaching this Mac; nil when nothing known does.
+    static func obstacle(_ facts: MenuBarFacts) -> MenuBarSharing.Page? {
+        if facts.relayOn {
+            // Serve goes on answering on this Mac while the relay lets nobody through.
+            if facts.pairingLoss != nil { return .notReady(Text.notPaired) }
+            if !facts.alarms.isEmpty { return .notReady(Text.alarmOpen) }
         }
-        return .notReady(Text.notReachable)
+        // Serve answers with its public address: guests reach it, by the relay or otherwise.
+        if facts.sharing.view?.page != nil { return nil }
+        if facts.agentOutdated { return .notReady(Text.agentTooOld) }
+        return facts.relayOn ? .notReady(Text.notReachable) : .relayOff
+    }
+
+    /// Who can watch again as soon as guests reach this Mac.
+    static func watchAgain(_ facts: MenuBarSharingFacts) -> [String] {
+        facts.shares.filter { !$0.isOver && $0.admittedAt != nil }.map(\.name)
     }
 
     /// Whether `action` restarts the agent, which alone remembers an end that is on no disk.
@@ -165,6 +172,33 @@ enum MenuBarSharingModel {
         }
     }
 
+    // MARK: - Notifications
+
+    /// What started to wait for the owner.
+    enum Title: Equatable, Sendable {
+        case guest(String)
+        case signIn(String)
+    }
+
+    /// The titles to post. Anyone can ask to sign in, so those never take a guest's place.
+    struct Titles {
+        private var guests: [String] = []
+        private var signIn: String?
+
+        mutating func add(_ title: Title) {
+            switch title {
+            case .guest(let text): if !guests.contains(text) { guests.append(text) }
+            case .signIn(let text): signIn = text
+            }
+        }
+
+        mutating func next() -> String? {
+            guard guests.isEmpty else { return guests.removeFirst() }
+            defer { signIn = nil }
+            return signIn
+        }
+    }
+
     // MARK: - Letting somebody in
 
     /// What the Let in window shows.
@@ -172,6 +206,8 @@ enum MenuBarSharingModel {
         case asking
         /// The only state with a code.
         case waiting(ShownGuestCode)
+        /// Another request than the one the window showed: the mark must be checked again, so no code shows.
+        case another(UUID)
         case letIn
         case twoBrowsers([GuestWaiting])
         case tooManyWrongCodes
@@ -185,16 +221,20 @@ enum MenuBarSharingModel {
         var isFinal: Bool {
             switch self {
             case .letIn, .twoBrowsers, .tooManyWrongCodes, .refused, .shareOver: return true
-            case .asking, .waiting, .requestOver, .noAnswer: return false
+            case .asking, .waiting, .another, .requestOver, .noAnswer: return false
             }
         }
     }
 
     /// - Parameters:
     ///   - codes: What the connection that shows the code said last, and whether it closed.
+    ///   - checked: The request the owner checks; nil for the first that comes.
     ///   - letInBefore: When the share had let a browser in as the window opened.
-    static func admission(_ codes: (reply: ShareReply?, isOver: Bool), share: SharedWith?, letInBefore: Date?) -> Admission {
-        if !codes.isOver, case .admission(let code?) = codes.reply { return .waiting(code) }
+    static func admission(_ codes: (reply: ShareReply?, isOver: Bool), share: SharedWith?, checked: UUID? = nil,
+                          letInBefore: Date?) -> Admission {
+        if !codes.isOver, case .admission(let code?) = codes.reply {
+            return checked == nil || checked == code.waiting.id ? .waiting(code) : .another(code.waiting.id)
+        }
         guard let share, !share.isOver else { return codes.reply == nil && !codes.isOver ? .asking : .shareOver }
         if let at = share.admittedAt, at != letInBefore { return .letIn }
         switch share.trouble {
@@ -209,13 +249,22 @@ enum MenuBarSharingModel {
 
     // MARK: - Signing a browser in as the owner
 
+    /// How many requests are shown at once, so that a stranger's later one does not hide the owner's.
+    static let signInsShown = 2
+
+    /// One place in the sign-in window. A request that is over leaves its place empty: no other moves under the pointer.
+    struct SignInPlace: Equatable {
+        let id: UUID
+        /// Nil once it is over.
+        let shown: ShownSignIn?
+    }
+
     /// What the sign-in window shows.
     enum SignIn: Equatable {
         case asking
-        case waiting(ShownSignIn, others: Int)
+        /// `others` ask too, and are not shown.
+        case places([SignInPlace], others: Int)
         case signedIn(browser: String)
-        /// The one shown is refused, or too old.
-        case over(others: Int)
         case noAnswer
 
         var isFinal: Bool {
@@ -225,14 +274,27 @@ enum MenuBarSharingModel {
     }
 
     /// - Parameters:
-    ///   - chosen: The request on screen: another that comes never takes its place under the pointer.
+    ///   - chosen: The requests on screen, each in its place.
     ///   - known: The browsers signed in when the window opened.
-    static func signIn(_ codes: (reply: ShareReply?, isOver: Bool), chosen: UUID?, browsers: [SignedInBrowser],
+    static func signIn(_ codes: (reply: ShareReply?, isOver: Bool), chosen: [UUID], browsers: [SignedInBrowser],
                        known: Set<UUID>) -> SignIn {
         if let browser = browsers.first(where: { !known.contains($0.id) }) { return .signedIn(browser: browser.label) }
         if codes.isOver { return .noAnswer }
         guard case .signIns(let shown) = codes.reply else { return .asking }
-        guard let one = shown.first(where: { $0.waiting.id == chosen }) else { return .over(others: shown.count) }
-        return .waiting(one, others: shown.count - 1)
+        let places = chosen.map { id in SignInPlace(id: id, shown: shown.first { $0.waiting.id == id }) }
+        return .places(places, others: shown.count { !chosen.contains($0.waiting.id) })
+    }
+
+    /// The requests to show after `chosen`, newest first, in the places that are still free.
+    static func filled(_ chosen: [UUID], from shown: [ShownSignIn]) -> [UUID] {
+        let others = shown.filter { !chosen.contains($0.waiting.id) }.sorted { $0.waiting.since > $1.waiting.since }
+        return chosen + others.prefix(max(0, signInsShown - chosen.count)).map(\.waiting.id)
+    }
+
+    /// The requests to show once the owner asks for the others: those still shown, then the ones that waited
+    /// when the window was last filled (`seen`), so that asking again and again gains nobody a place.
+    static func next(_ chosen: [UUID], from shown: [ShownSignIn], seen: Set<UUID>) -> [UUID] {
+        let kept = chosen.filter { id in shown.contains { $0.waiting.id == id } }
+        return filled(filled(kept, from: shown.filter { seen.contains($0.waiting.id) }), from: shown)
     }
 }

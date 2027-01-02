@@ -47,7 +47,7 @@ final class MenuBarSharingWindows: NSObject, NSWindowDelegate {
 
     func perform(_ action: MenuBarSharingAction) {
         switch action {
-        case .share: openPage(firstPage(), title: MenuBarSharingText.shareWindow)
+        case .share: openPage(.form, title: MenuBarSharingText.shareWindow)
         case .manage(let id): openGuests(id)
         case .moreTime(let id):
             guard let share = sharing.share(id) else { return openGuests(id) }
@@ -64,11 +64,6 @@ final class MenuBarSharingWindows: NSObject, NSWindowDelegate {
         }
     }
 
-    /// The form, or what keeps a guest from reaching this Mac.
-    private func firstPage() -> MenuBarSharing.Page {
-        MenuBarSharingModel.firstPage(session.facts)
-    }
-
     /// From the run loop: a question that runs inside a view's action would stop its updates.
     private func later(_ work: @escaping @MainActor () -> Void) {
         RunLoop.main.perform(inModes: [.default]) { MainActor.assumeIsolated(work) }
@@ -78,13 +73,13 @@ final class MenuBarSharingWindows: NSObject, NSWindowDelegate {
         let text = MenuBarSharingText.stopText(sharing.facts.view?.list)
         guard actions.confirm(MenuBarSharingText.stopQuestion, text, MenuBarSharingText.stopButton) else { return }
         sharing.end(nil)
-        // Its page named people who can no longer watch.
-        if case .relayOff = sharing.page { sharing.show(.relayOff([])) }
     }
 
     // MARK: - The windows
 
-    private func openPage(_ page: MenuBarSharing.Page, title: String) {
+    /// Open `wanted`, or what keeps a guest from reaching this Mac.
+    private func openPage(_ wanted: MenuBarSharing.Page, title: String) {
+        let page = MenuBarSharingModel.obstacle(session.facts) ?? wanted
         sharing.show(page)
         let size = MenuBarShareView.size(of: page)
         let view = MenuBarShareView(
@@ -100,7 +95,7 @@ final class MenuBarSharingWindows: NSObject, NSWindowDelegate {
     private func openLetIn(_ id: ShareID) {
         sharing.openLetIn(id)
         // It ended since the menu was drawn: its page says so.
-        guard let letIn = sharing.letIn else { return openGuests(id) }
+        guard let letIn = sharing.letIn, letIn.id == id else { return openGuests(id) }
         let view = MenuBarLetInView(sharing: sharing, newLink: { [weak self] id in
             self?.codeWindow?.close()
             self?.perform(.newLink(id))

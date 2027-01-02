@@ -28,7 +28,7 @@ struct MenuBarShareView: View {
         switch page {
         case .form, .link: return CGSize(width: width, height: 520)
         case .newLink, .moreTime: return CGSize(width: width, height: 420)
-        case .relayOff, .notReady: return CGSize(width: width, height: 340)
+        case .relayOff, .notReady: return CGSize(width: width, height: 380)
         }
     }
 
@@ -44,9 +44,9 @@ struct MenuBarShareView: View {
         switch sharing.page {
         case .form: MenuBarShareForm(size: size, sharing: sharing, close: close)
         case .link(let link): MenuBarLinkView(size: size, link: link, copy: copy, close: close)
-        case .newLink(let share): MenuBarNewLinkView(size: size, sharing: sharing, share: share, close: close)
+        case .newLink(let share): MenuBarNewLinkView(size: size, sharing: sharing, opened: share, close: close)
         case .moreTime(let share): MenuBarMoreTimeView(size: size, sharing: sharing, share: share, close: close)
-        case .relayOff(let names): relayOff(names)
+        case .relayOff: relayOff(MenuBarSharingModel.watchAgain(sharing.facts))
         case .notReady(let why):
             MenuBarPage(size: size) {
                 MenuBarTitle("Sharing is not ready")
@@ -65,10 +65,11 @@ struct MenuBarShareView: View {
             MenuBarTitle("Sharing needs the relay")
             Text("It connects your guest's browser to this Mac, and it is off.")
             if !names.isEmpty {
-                MenuBarNote("\(SharingText.names(names)) can watch again as soon as it is on. To prevent that, stop all sharing first.",
+                MenuBarNote("\(SharingText.names(names, most: MenuBarSharingText.mostNames)) can watch again as soon as it is on. To prevent that, stop all sharing first.",
                             color: MenuBarStyle.warning)
             }
             MenuBarNote("The apps you allowed can reach this Mac again too.")
+            if let failure = sharing.facts.failure { MenuBarNote(failure, color: MenuBarStyle.warning) }
         } footer: {
             if !names.isEmpty { Button(MenuBarSharingText.stopAll, action: stopAll).buttonStyle(MenuBarButton()) }
             Spacer()
@@ -217,8 +218,11 @@ struct MenuBarLinkView: View {
 private struct MenuBarNewLinkView: View {
     let size: CGSize
     @ObservedObject var sharing: MenuBarSharing
-    let share: SharedWith
+    /// As it was when the page opened.
+    let opened: SharedWith
     let close: () -> Void
+
+    private var share: SharedWith { sharing.share(opened.id) ?? opened }
 
     var body: some View {
         MenuBarPage(size: size) {
@@ -247,17 +251,20 @@ private struct MenuBarMoreTimeView: View {
 
     let size: CGSize
     @ObservedObject var sharing: MenuBarSharing
-    let share: SharedWith
+    /// As it was when the page opened.
+    let opened: SharedWith
     let close: () -> Void
     @State private var duration: MenuBarDuration
 
     init(size: CGSize, sharing: MenuBarSharing, share: SharedWith, close: @escaping () -> Void) {
         self.size = size
         self.sharing = sharing
-        self.share = share
+        opened = share
         self.close = close
         _duration = State(initialValue: .later(than: share.endsAt, among: Self.choices, at: Date()))
     }
+
+    private var share: SharedWith { sharing.share(opened.id) ?? opened }
 
     var body: some View {
         MenuBarPage(size: size) {

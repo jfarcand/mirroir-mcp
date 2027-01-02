@@ -84,6 +84,8 @@ final class MenuBarSession: ObservableObject {
     private var localSetup: MenuBarLocalSetup?
     private var localSetupOpen = false
     private var seenCodes: Set<String> = []
+    /// Asks the owner before a restart that would bring back the people named, then does the work if they agree.
+    var askRestart: ((_ names: [String], _ work: @escaping @MainActor () -> Void) -> Void)?
     /// Who the iPhone is shared with: followed from `start` to `stop`, whatever the relay and the console do.
     let sharing: MenuBarSharing
 
@@ -209,6 +211,12 @@ final class MenuBarSession: ObservableObject {
 
     func set(_ change: (inout MenuBarFacts) -> Void) { change(&facts) }
 
+    /// Do `work`, which restarts the agent. The agent alone remembers an end that is on no disk, so the owner is asked first.
+    func restarting(_ work: @escaping @MainActor () -> Void) {
+        let unsaved = facts.sharing.unsaved.map(\.name)
+        if unsaved.isEmpty { work() } else { askRestart?(unsaved, work) }
+    }
+
     // MARK: - The console
 
     private func runConsole(pairsAgain: Bool) {
@@ -268,7 +276,8 @@ final class MenuBarSession: ObservableObject {
     func beginLocalSetup() -> MenuBarLocalSetup {
         localSetupOpen = true
         if let localSetup { return localSetup }
-        let setup = MenuBarLocalSetup(system: system, step: facts.hasAgent && facts.missingGrant == nil ? .apps : .permissions) {
+        let setup = MenuBarLocalSetup(system: system, step: facts.hasAgent && facts.missingGrant == nil ? .apps : .permissions,
+                                      restarting: { [weak self] in self?.restarting($0) }) {
             [weak self] report in self?.set { $0.missingGrant = MenuBarSystem.missingGrant(in: report) }
         }
         localSetup = setup

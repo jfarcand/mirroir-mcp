@@ -56,10 +56,13 @@ final class MenuBarLocalSetup: ObservableObject {
     private let system: MenuBarSystem
     /// Told of each report of the agent, so the menu need not ask again.
     private let onReport: (RelayAgentHealth.Report) -> Void
+    /// Does what restarts the agent, once nothing would be lost by it.
+    private let restarting: (@escaping @MainActor () -> Void) -> Void
     private var reads: Task<Void, Never>?
 
     /// - Parameter step: where to begin: the apps when the agent runs with both permissions.
-    init(system: MenuBarSystem, step: Step, onReport: @escaping (RelayAgentHealth.Report) -> Void) {
+    init(system: MenuBarSystem, step: Step, restarting: @escaping (@escaping @MainActor () -> Void) -> Void = { $0() },
+         onReport: @escaping (RelayAgentHealth.Report) -> Void) {
         self.system = system
         let access = system.localAccess()
         self.access = access
@@ -67,6 +70,7 @@ final class MenuBarLocalSetup: ObservableObject {
         self.step = step == .apps && access == .undecided ? .access : step
         firstRun = step == .permissions ? [.permissions] + (access == .undecided ? [.access] : []) + [.apps] : []
         self.onReport = onReport
+        self.restarting = restarting
     }
 
     func start() {
@@ -132,6 +136,11 @@ final class MenuBarLocalSetup: ObservableObject {
         guard !isSavingAccess else { return }
         accessProblem = nil
         guard choice != access else { return step = .apps }
+        restarting { [weak self] in self?.save(choice) }
+    }
+
+    private func save(_ choice: LocalAccess) {
+        guard !isSavingAccess else { return }
         isSavingAccess = true
         let save = system.setLocalAccess
         let read = system.localAccess

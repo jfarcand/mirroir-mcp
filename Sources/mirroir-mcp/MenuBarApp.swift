@@ -39,9 +39,9 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindo
     private var permissionsWindow: NSWindow?
     /// Whether a notification is on its way. Requests that come meanwhile only show in the menu.
     private var notifying = false
-    /// The same for sharing, and the last title that came while one was on its way.
+    /// The same for sharing, and what came while one was on its way.
     private var notifyingSharing = false
-    private var nextSharingTitle: String?
+    private var sharingTitles = MenuBarSharingModel.Titles()
     private lazy var sharingWindows = MenuBarSharingWindows(session: session, actions: .init(
         copy: session.system.console.copy, turnOnRelay: { [weak self] in self?.perform(.setRelay(on: true)) },
         confirm: { [weak self] in self?.confirm($0, $1, $2) ?? false }))
@@ -76,6 +76,15 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindo
             self?.drawIcon(facts)
         }
         session.sharing.onNewRequest = { [weak self] title in self?.notifySharing(title) }
+        session.askRestart = { [weak self] names, work in
+            // From the run loop: a question that runs inside a view's action would stop its updates.
+            RunLoop.main.perform(inModes: [.default]) {
+                MainActor.assumeIsolated {
+                    if self?.confirm(MenuBarSharingText.restartQuestion(names), MenuBarSharingText.restartText,
+                                     MenuBarSharingText.restartButton) == true { work() }
+                }
+            }
+        }
         session.onPlanToPay = { [weak self] in self?.showPayment() }
         session.start()
         ask.start()
@@ -129,9 +138,14 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindo
 
     private func notified() { notifying = false }
 
-    /// Tell that somebody waits to be let in. Of those that come while one is told, the last is told next.
-    private func notifySharing(_ title: String) {
-        guard !notifyingSharing else { return nextSharingTitle = title }
+    /// Tell of who waits for the owner, one at a time.
+    private func notifySharing(_ title: MenuBarSharingModel.Title) {
+        sharingTitles.add(title)
+        postNextTitle()
+    }
+
+    private func postNextTitle() {
+        guard !notifyingSharing, let title = sharingTitles.next() else { return }
         notifyingSharing = true
         let post = session.system.notify
         Task.detached { [weak self] in
@@ -142,9 +156,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindo
 
     private func sharingNotified() {
         notifyingSharing = false
-        guard let title = nextSharingTitle else { return }
-        nextSharingTitle = nil
-        notifySharing(title)
+        postNextTitle()
     }
 
     private func drawIcon(_ facts: MenuBarFacts) {
@@ -166,12 +178,12 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindo
     }
 
     private func perform(_ action: MenuBarAction) {
+        guard MenuBarSharingModel.restartsAgent(action) else { return carryOut(action) }
+        session.restarting { [weak self] in self?.carryOut(action) }
+    }
+
+    private func carryOut(_ action: MenuBarAction) {
         let system = session.system
-        let unsaved = session.facts.sharing.unsaved.map(\.name)
-        if !unsaved.isEmpty, MenuBarSharingModel.restartsAgent(action) {
-            guard confirm(MenuBarSharingText.restartQuestion(unsaved), MenuBarSharingText.restartText,
-                          MenuBarSharingText.restartButton) else { return }
-        }
         switch action {
         case .sharing(let action): sharingWindows.perform(action)
         case .connectLocalApp: showLocalSetup()
@@ -236,8 +248,8 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindo
         alert.addButton(withTitle: MenuBarText.alarmPairAgain)
         alert.addButton(withTitle: MenuBarText.alarmOrdered)
         switch ask(alert) {
-        case .alertSecondButtonReturn: showSetup(pairsAgain: true)
-        case .alertThirdButtonReturn: session.trustAlarms()
+        case .alertSecondButtonReturn: session.restarting { [weak self] in self?.showSetup(pairsAgain: true) }
+        case .alertThirdButtonReturn: session.restarting { [weak self] in self?.session.trustAlarms() }
         default: return
         }
     }

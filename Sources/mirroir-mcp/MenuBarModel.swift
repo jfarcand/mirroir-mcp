@@ -174,7 +174,11 @@ enum MenuBarModel {
         let sharing = MenuBarSharingModel.items(facts.sharing, .init(now: now)) + [.separator]
         var items = notices(facts).map(MenuBarItem.notice)
         let relay = MenuBarItem.relay(detail: relayDetail(facts), isOn: relaySwitch(facts))
-        guard facts.hasAgent || facts.hostname != nil else { return items + appItems(facts) }
+        guard facts.hasAgent || facts.hostname != nil else {
+            // A serve started by hand lets guests in too, and the owner must be able to end them here.
+            let isShared = facts.sharing.view?.page != nil || !facts.sharing.shares.isEmpty
+            return items + (isShared ? sharing : []) + appItems(facts)
+        }
         guard let hostname = facts.hostname, facts.pairingLoss == nil else {
             return items + phone(facts) + [.separator] + sharing + ownItems(facts) + (facts.hasAgent ? [permissions] : []) + [.separator, relay, .separator] + appItems(facts)
         }

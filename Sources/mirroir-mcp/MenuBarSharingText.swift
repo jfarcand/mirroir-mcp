@@ -23,6 +23,9 @@ enum MenuBarSharingText {
 
     typealias Clock = SharingText.Clock
 
+    /// The names said in one sentence; the others are counted.
+    static let mostNames = 4
+
     static let sharedWith = "Shared with"
     static let share = "Share this iPhone…"
     static let shareWindow = "Share this iPhone"
@@ -122,15 +125,18 @@ enum MenuBarSharingText {
     static let notReachable = "Guests cannot reach this Mac yet. If the relay was just turned on, wait a moment, then try again."
     static let agentTooOld = "The background agent is older than this app. Update it from the mirroir menu first."
 
+    static let notPaired = "The relay no longer lets guests through to this Mac. Pair this Mac again from the mirroir menu first."
+    static let alarmOpen = "Somebody else got a certificate for this Mac's address. Answer that in the mirroir menu first."
+
     static let stopQuestion = "Stop sharing with everyone?"
     static let stopButton = "Stop all sharing"
     static func stopText(_ list: SharingList?) -> String {
         let names = list?.shares.filter { !$0.isOver }.map(\.name) ?? []
-        let who = names.isEmpty ? "Every share ends." : "\(SharingText.names(names)) can no longer watch."
+        let who = names.isEmpty ? "Every share ends." : "\(SharingText.names(names, most: mostNames)) can no longer watch."
         return who + " To share with one of them again, you send a new link. Your own apps keep their access."
     }
 
-    static func restartQuestion(_ names: [String]) -> String { "\(SharingText.names(names)) could come back. Go on?" }
+    static func restartQuestion(_ names: [String]) -> String { "\(SharingText.names(names, most: mostNames)) could come back. Go on?" }
     static let restartText = "This restarts mirroir's agent, and it has an end that this Mac could not save. "
         + "After the restart, they could watch again. End it again first."
     static let restartButton = "Restart all the same"

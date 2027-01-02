@@ -42,6 +42,10 @@ struct MenuBarLetInView: View {
         switch letIn.state {
         case .asking: MenuBarNote("Asking mirroir who opened \(name)'s link.")
         case .waiting(let code): waiting(code, letIn)
+        case .another:
+            MenuBarTitle("This is another request")
+            MenuBarNote("The one you were checking is over, and somebody opened \(name)'s link again. It may be another browser, "
+                + "so its mark must be checked too. Read no code out before that.", color: MenuBarStyle.warning)
         case .letIn:
             MenuBarTitle("\(name) can watch")
             Text("\(letIn.share.map { "Until \(clock.text($0.endsAt)), in" } ?? "In") the browser that typed your code.")
@@ -108,25 +112,29 @@ struct MenuBarLetInView: View {
             failure
             Spacer()
             Button(MenuBarText.notNow, action: close).buttonStyle(MenuBarButton())
+        case .another(let request):
+            Spacer()
+            Button(MenuBarText.notNow, action: close).buttonStyle(MenuBarButton())
+            Button("Check this one") { sharing.checkAnother(request) }.buttonStyle(MenuBarButton(primary: true))
         case .twoBrowsers, .tooManyWrongCodes, .refused:
             Spacer()
             Button("Close", action: close).buttonStyle(MenuBarButton())
             Button(MenuBarSharingText.newLink) { newLink(letIn.id) }.buttonStyle(MenuBarButton(primary: true))
         case .asking, .letIn, .requestOver, .shareOver, .noAnswer:
-            failure
             Spacer()
             Button(MenuBarText.done, action: close).buttonStyle(MenuBarButton(primary: true))
         }
     }
 
     @ViewBuilder private var failure: some View {
-        if let failure = sharing.facts.failure { MenuBarNote(failure, color: MenuBarStyle.warning) }
+        if let failure = sharing.codeFailure { MenuBarNote(failure, color: MenuBarStyle.warning) }
     }
 }
 
-/// The code that signs a browser in as the owner, and how to tell that it is the owner's.
+/// The codes that sign a browser in as the owner, and how to tell which browser is the owner's.
 struct MenuBarSignInView: View {
-    static let size = CGSize(width: 600, height: 560)
+    static let size = CGSize(width: 600, height: 600)
+    private static let codeWidth: CGFloat = 190
 
     @ObservedObject var sharing: MenuBarSharing
     let copy: (String) -> Void
@@ -142,49 +150,59 @@ struct MenuBarSignInView: View {
     private func content(_ state: MenuBarSharingModel.SignIn) -> some View {
         switch state {
         case .asking: MenuBarNote("Asking mirroir which browser it is.")
-        case .waiting(let one, let others):
-            MenuBarTitle("Did you just press Sign in?")
-            MenuBarPairs([("Browser", MenuBarSharingText.asReported(one.waiting.browser)),
-                          ("Asked from", MenuBarSharingText.asReported(one.waiting.address))])
-            if let page = sharing.facts.view?.page {
-                Text("Check that the browser's address bar shows exactly this:")
-                MenuBarCode(page, size: 13)
+        case .places(let places, let others):
+            if places.contains(where: { $0.shown != nil }) { question } else {
+                MenuBarTitle(places.isEmpty ? "No browser asks to sign in now" : "This request is over")
+                if !places.isEmpty { Text("It was refused, or waited too long. Its code no longer works.") }
             }
-            Text("If it does, type this code there:")
-            MenuBarCode(one.code, size: 32)
-            MenuBarNote("That browser can then see who watches, and end it, from anywhere. It cannot share the iPhone.")
-            MenuBarNote("Another address, or not you? Refuse. Never give this code to anyone, a guest included.",
-                        color: MenuBarStyle.warning)
-            if others > 0 { MenuBarNote("\(others) more \(others == 1 ? "asks" : "ask"). Refuse this one to see the next.") }
+            if places.contains(where: { $0.shown != nil }) { ForEach(places, id: \.id, content: place) }
+            if others > 0 { MenuBarNote("\(others) more \(others == 1 ? "asks" : "ask"). Refuse one that is not you to see the others.") }
         case .signedIn(let browser):
             MenuBarTitle("Signed in as you")
             MenuBarNote("\(MenuBarSharingText.asReported(browser)). Your browsers, in the Sharing window, can sign it out.",
                         color: MenuBarStyle.text)
-        case .over:
-            MenuBarTitle("This request is over")
-            Text("It was refused, or waited too long. Its code no longer works.")
         case .noAnswer:
             MenuBarTitle("No code can be shown")
             Text("mirroir stopped answering. Close this window, then open it again from the mirroir menu.")
         }
     }
 
+    @ViewBuilder private var question: some View {
+        MenuBarTitle("Did you just press Sign in?")
+        if let page = sharing.facts.view?.page {
+            Text("Check that the browser's address bar shows exactly this, then type the code of that browser there:")
+                .fixedSize(horizontal: false, vertical: true)
+            MenuBarCode(page, size: 13)
+        }
+        MenuBarNote("Another address, or not you? Refuse. Never give a code to anyone, a guest included.", color: MenuBarStyle.warning)
+        MenuBarNote("That browser can then see who watches, and end it, from anywhere. It cannot share the iPhone.")
+    }
+
+    private func place(_ place: MenuBarSharingModel.SignInPlace) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Rectangle().fill(MenuBarStyle.line).frame(height: 1)
+            if let one = place.shown {
+                Text("\(MenuBarSharingText.printable(one.waiting.browser)), from \(MenuBarSharingText.asReported(one.waiting.address))")
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: 12) {
+                    MenuBarCode(one.code, size: 24).frame(width: Self.codeWidth)
+                    Spacer(minLength: 0)
+                    Button("Refuse") { sharing.refuseSignIn(one.waiting.id) }.buttonStyle(MenuBarButton())
+                    Button("Copy the code") { copy(one.code) }.buttonStyle(MenuBarButton(primary: true))
+                }
+            } else {
+                MenuBarNote("This request is over. Its code no longer works.")
+            }
+        }
+    }
+
     @ViewBuilder
     private func footer(_ state: MenuBarSharingModel.SignIn) -> some View {
-        switch state {
-        case .waiting(let one, _):
-            if let failure = sharing.facts.failure { MenuBarNote(failure, color: MenuBarStyle.warning) }
-            Spacer()
-            Button("Refuse") { sharing.refuseSignIn(one.waiting.id) }.buttonStyle(MenuBarButton())
-            Button("Copy the code") { copy(one.code) }.buttonStyle(MenuBarButton(primary: true))
-        case .over(let others) where others > 0:
-            // Away from where Refuse was.
-            Button("Show the next one") { sharing.showNextSignIn() }.buttonStyle(MenuBarButton())
-            Spacer()
-            Button(MenuBarText.done, action: close).buttonStyle(MenuBarButton(primary: true))
-        case .asking, .signedIn, .over, .noAnswer:
-            Spacer()
-            Button(MenuBarText.done, action: close).buttonStyle(MenuBarButton(primary: true))
+        if case .places(let places, let others) = state, others > 0, places.contains(where: { $0.shown == nil }) {
+            Button("Show the others") { sharing.showOtherSignIns() }.buttonStyle(MenuBarButton())
         }
+        if let failure = sharing.codeFailure { MenuBarNote(failure, color: MenuBarStyle.warning) }
+        Spacer()
+        Button(MenuBarText.done, action: close).buttonStyle(MenuBarButton())
     }
 }

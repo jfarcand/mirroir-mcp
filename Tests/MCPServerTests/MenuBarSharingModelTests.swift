@@ -122,16 +122,41 @@ final class MenuBarSharingModelTests: XCTestCase {
         XCTAssertFalse(MenuBarSharingModel.restartsAgent(.quit), "quitting the app leaves the agent running")
     }
 
-    func testTheFirstPageSaysWhatKeepsAGuestAway() throws {
+    func testWhatKeepsAGuestAwayIsSaidInsteadOfThePageAskedFor() throws {
         var all = MenuBarFacts()
         all.sharing = facts([try share("Robin", admitted: now), try share("Leo")], page: nil)
-        XCTAssertEqual(MenuBarSharingModel.firstPage(all), .relayOff(["Robin"]), "Leo was never let in")
+        XCTAssertEqual(MenuBarSharingModel.obstacle(all), .relayOff)
+        XCTAssertEqual(MenuBarSharingModel.watchAgain(all.sharing), ["Robin"], "Leo was never let in")
         all.relayOn = true
-        XCTAssertEqual(MenuBarSharingModel.firstPage(all), .notReady(MenuBarSharingText.notReachable))
+        XCTAssertEqual(MenuBarSharingModel.obstacle(all), .notReady(MenuBarSharingText.notReachable))
         all.agentOutdated = true
-        XCTAssertEqual(MenuBarSharingModel.firstPage(all), .notReady(MenuBarSharingText.agentTooOld))
+        XCTAssertEqual(MenuBarSharingModel.obstacle(all), .notReady(MenuBarSharingText.agentTooOld))
         all.sharing = facts([])
-        XCTAssertEqual(MenuBarSharingModel.firstPage(all), .form)
+        XCTAssertNil(MenuBarSharingModel.obstacle(all))
+        // Serve still gives its address, and nobody can reach it.
+        all.pairingLoss = .revoked
+        XCTAssertEqual(MenuBarSharingModel.obstacle(all), .notReady(MenuBarSharingText.notPaired))
+        all.relayOn = false
+        XCTAssertNil(MenuBarSharingModel.obstacle(all), "its own address needs no relay")
+    }
+
+    func testAServeStartedByHandHasItsGuestsInTheMenu() throws {
+        var all = MenuBarFacts()
+        XCTAssertFalse(titles(MenuBarModel.items(all, now: now)).contains("Manage sharing…"))
+        all.sharing = facts([try share("Robin", .watching(since: now), admitted: now)])
+        XCTAssertFalse(all.hasAgent)
+        let shown = titles(MenuBarModel.items(all, now: now))
+        XCTAssertTrue(shown.contains("Robin") && shown.contains("Stop all sharing…"), "\(shown)")
+    }
+
+    func testSignInsNeverTakeThePlaceOfAGuestsNotification() {
+        var titles = MenuBarSharingModel.Titles()
+        titles.add(.signIn("A browser asks"))
+        titles.add(.guest("Robin"))
+        titles.add(.signIn("2 browsers ask"))
+        titles.add(.guest("Priya"))
+        titles.add(.guest("Robin"))
+        XCTAssertEqual([titles.next(), titles.next(), titles.next(), titles.next()], ["Robin", "Priya", "2 browsers ask", nil])
     }
 
     // MARK: - The windows with a code
@@ -152,15 +177,45 @@ final class MenuBarSharingModelTests: XCTestCase {
         XCTAssertEqual(MenuBarSharingModel.admission((.admission(nil), false), share: robin, letInBefore: nil), .letIn)
     }
 
-    func testAnotherSignInNeverTakesThePlaceOfTheOneShown() {
-        let mine = ShownSignIn(waiting: OwnerSignInWaiting(id: UUID(), since: now, browser: "Chrome", address: "a"), code: "KXTB-RWQM")
-        let other = ShownSignIn(waiting: OwnerSignInWaiting(id: UUID(), since: now.addingTimeInterval(5), browser: "Chrome", address: "b"),
-                                code: "AAAA-BBBB")
-        let chosen = mine.waiting.id
-        XCTAssertEqual(MenuBarSharingModel.signIn((.signIns([mine, other]), false), chosen: chosen, browsers: [], known: []),
-                       .waiting(mine, others: 1))
-        XCTAssertEqual(MenuBarSharingModel.signIn((.signIns([other]), false), chosen: chosen, browsers: [], known: []), .over(others: 1))
-        XCTAssertEqual(MenuBarSharingModel.signIn((.signIns([mine]), true), chosen: chosen, browsers: [], known: []), .noAnswer)
+    func testAnotherRequestShowsNoCodeUntilItIsChecked() throws {
+        let code = ShownGuestCode(waiting: waiting(), mark: "B2", code: "482 719", wrongCodes: 0)
+        let priya = try share("Priya", waiting: code.waiting)
+        func state(_ checked: UUID?) -> MenuBarSharingModel.Admission {
+            MenuBarSharingModel.admission((.admission(code), false), share: priya, checked: checked, letInBefore: nil)
+        }
+        XCTAssertEqual(state(nil), .waiting(code))
+        XCTAssertEqual(state(UUID()), .another(code.waiting.id))
+        XCTAssertEqual(state(code.waiting.id), .waiting(code))
+    }
+
+    private func signIn(_ browser: String, after seconds: TimeInterval) -> ShownSignIn {
+        ShownSignIn(waiting: OwnerSignInWaiting(id: UUID(), since: now.addingTimeInterval(seconds), browser: browser, address: "a"),
+                    code: "KXTB-RWQM")
+    }
+
+    func testAStrangersLaterSignInDoesNotHideTheOwners() {
+        let (mine, stranger, third) = (signIn("Mine", after: 0), signIn("Stranger", after: 5), signIn("Third", after: 9))
+        let chosen = MenuBarSharingModel.filled([mine.waiting.id], from: [mine, stranger])
+        XCTAssertEqual(chosen, [mine.waiting.id, stranger.waiting.id])
+        XCTAssertEqual(MenuBarSharingModel.filled(chosen, from: [mine, stranger, third]), chosen, "a later one moves nobody")
+        func state(_ shown: [ShownSignIn], isOver: Bool = false) -> MenuBarSharingModel.SignIn {
+            MenuBarSharingModel.signIn((.signIns(shown), isOver), chosen: chosen, browsers: [], known: [])
+        }
+        XCTAssertEqual(state([mine, stranger, third]),
+                       .places([.init(id: mine.waiting.id, shown: mine), .init(id: stranger.waiting.id, shown: stranger)], others: 1))
+        XCTAssertEqual(state([mine]), .places([.init(id: mine.waiting.id, shown: mine), .init(id: stranger.waiting.id, shown: nil)], others: 0),
+                       "a refused one leaves its place empty")
+        XCTAssertEqual(state([mine], isOver: true), .noAnswer)
+    }
+
+    func testAskingAgainAfterARefusalGainsNoPlaceBeforeWhoWaited() {
+        let (first, second) = (signIn("Stranger", after: 5), signIn("Stranger", after: 6))
+        let mine = signIn("Mine", after: 0)
+        let again = signIn("Stranger", after: 20)
+        // Both strangers were shown, `mine` waited behind them; one was refused and asked again.
+        let next = MenuBarSharingModel.next([first.waiting.id, second.waiting.id], from: [second, mine, again],
+                                            seen: [first.waiting.id, second.waiting.id, mine.waiting.id])
+        XCTAssertEqual(next, [second.waiting.id, mine.waiting.id])
     }
 
     // MARK: - Words
@@ -175,6 +230,22 @@ final class MenuBarSharingModelTests: XCTestCase {
         XCTAssertEqual(lines.map(\.what).dropLast(), ["Page opened, 10 min so far", "Another connection took over, from another address",
                                                       "Page open, 1 h", "1 wrong code"])
         XCTAssertTrue(lines.last?.what.hasPrefix("You shared the iPhone, until") == true)
+    }
+
+    func testTheTimeAPageIsOpenGoesOnWithoutANewList() {
+        var record = ShareRecord(Share(id: ShareID(), name: "Robin", createdAt: now, endsAt: now.addingTimeInterval(36_000), links: []))
+        XCTAssertEqual(ShareFigures(record, at: now).seconds(at: now.addingTimeInterval(600)), 0, "nobody is connected")
+        _ = record.visits.connected(at: now, from: nil)
+        let figures = ShareFigures(record, at: now.addingTimeInterval(60))
+        XCTAssertEqual(figures.seconds(at: now.addingTimeInterval(660)), 660)
+        XCTAssertEqual(figures.seconds(at: now), 60, "a clock set back takes no time away")
+    }
+
+    func testManyNamesAreCounted() {
+        let names = (1...20).map { "Guest \($0)" }
+        XCTAssertEqual(SharingText.names(names, most: 2), "Guest 1, Guest 2 and 18 others")
+        XCTAssertEqual(SharingText.names(["Robin", "Priya", "Leo"], most: 2), "Robin, Priya and 1 other")
+        XCTAssertEqual(SharingText.names(["Robin", "Priya"], most: 2), "Robin and Priya")
     }
 
     func testMoreTimeOffersOnlyWhatEndsLater() {

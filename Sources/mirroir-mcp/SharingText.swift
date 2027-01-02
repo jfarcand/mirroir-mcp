@@ -125,8 +125,11 @@ enum SharingText {
         return names(watching) + (watching.count == 1 ? " is watching." : " are watching.")
     }
 
-    /// "Robin", "Robin and Priya" or "Robin, Priya and Alex".
-    static func names(_ names: [String]) -> String {
+    /// "Robin", "Robin and Priya", "Robin, Priya and Alex", or the first `most` "and 12 others".
+    static func names(_ names: [String], most: Int = .max) -> String {
+        if names.count > most {
+            return names.prefix(most).joined(separator: ", ") + " and " + count(names.count - most, "other", "others")
+        }
         guard let last = names.last, names.count > 1 else { return names.first ?? "" }
         return names.dropLast().joined(separator: ", ") + " and " + last
     }
