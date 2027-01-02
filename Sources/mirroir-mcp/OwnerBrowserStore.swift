@@ -28,11 +28,13 @@ struct OwnerBrowser: Codable, Equatable, Sendable {
     let signedInAt: Date
     var lastUsedAt: Date
 
+    private var unusedUntil: Date { lastUsedAt + TimeInterval(TimingConstants.sharingSignInUnusedSeconds) }
+    private var signedInUntil: Date { signedInAt + TimeInterval(TimingConstants.sharingSignInMaxSeconds) }
+
     /// When it lapses if it is not used again.
-    var lapsesAt: Date {
-        min(lastUsedAt + TimeInterval(TimingConstants.sharingSignInUnusedSeconds),
-            signedInAt + TimeInterval(TimingConstants.sharingSignInMaxSeconds))
-    }
+    var lapsesAt: Date { min(unusedUntil, signedInUntil) }
+    /// Whether another use would put that off.
+    var lapsesByUse: Bool { unusedUntil < signedInUntil }
 }
 
 /// Session accumulator over `browsers.json`. Another process can change the
@@ -54,6 +56,8 @@ final class OwnerBrowserStore: @unchecked Sendable {
     private let fileLock = NSLock()
     private let lock = NSLock()
     private var browsers: [UUID: OwnerBrowser] = [:]
+    /// When each was last used, as far as the file says.
+    private var savedUse: [UUID: Date] = [:]
     /// Signed out here. Whatever a file says, they stay so.
     private var signedOut: Set<UUID> = []
     private var stamp: OAuthStateFile.Stamp?
@@ -76,17 +80,21 @@ final class OwnerBrowserStore: @unchecked Sendable {
         let (known, isStale) = lock.withLock { () -> (OwnerBrowser?, Bool) in
             guard var browser = browsers.values.first(where: { $0.cookieHash == hash }),
                   browser.lapsesAt > current else { return (nil, false) }
-            let isStale = current.timeIntervalSince(browser.lastUsedAt)
+            let isStale = current.timeIntervalSince(savedUse[browser.id] ?? .distantPast)
                 >= TimeInterval(TimingConstants.sharingSignInUseSavedSeconds)
-            if isStale {
-                browser.lastUsedAt = current
-                browsers[browser.id] = browser
-            }
+            browser.lastUsedAt = max(browser.lastUsedAt, current)
+            browsers[browser.id] = browser
             return (browser, isStale)
         }
         // A use that is not saved only makes the sign-in lapse sooner.
         if isStale { try? change { _ in } }
         return known
+    }
+
+    /// Whether a browser is signed in with the cookie value `cookie`, without counting a use.
+    func knows(_ cookie: String) -> Bool {
+        let (hash, current) = (OAuthSecret.hash(cookie), now())
+        return lock.withLock { browsers.values.contains { $0.cookieHash == hash && $0.lapsesAt > current } }
     }
 
     /// Whoever is signed in, the last used first.
@@ -185,8 +193,14 @@ final class OwnerBrowserStore: @unchecked Sendable {
 
     /// Under `lock`.
     private func take(_ read: [OwnerBrowser], stamp found: OAuthStateFile.Stamp?) {
-        browsers = Dictionary(read.filter { !signedOut.contains($0.id) }.map { ($0.id, $0) },
-                              uniquingKeysWith: { _, last in last })
+        let used = browsers.mapValues(\.lastUsedAt)
+        let kept = Dictionary(read.filter { !signedOut.contains($0.id) }.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+        savedUse = kept.mapValues(\.lastUsedAt)
+        browsers = kept.mapValues { browser in
+            var merged = browser
+            merged.lastUsedAt = max(browser.lastUsedAt, used[browser.id] ?? .distantPast)
+            return merged
+        }
         stamp = found
     }
 

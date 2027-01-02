@@ -109,8 +109,14 @@ final class GuestWatchRoutesTests: XCTestCase {
     func testTheAdmissionCookieOpensNothingOfTheOwners() throws {
         let (_, browser) = try letIn("Priya")
         XCTAssertEqual(harness.send("POST", "/mcp", .fetch, browser).status, 401)
-        for path in ["/rfb", "/viewer/", "/owner/sharing"] {
+        for path in ["/rfb", "/viewer/"] {
             XCTAssertEqual(harness.send("GET", path, .load, browser).status, 404, path)
+        }
+        let stranger = harness.send("GET", OwnerPagePath.sharing, .load, Browser())
+        let value = try XCTUnwrap(browser.cookies[SharingCookies.guest.name])
+        for name in [SharingCookies.guest.name, SharingCookies.owner.name, SharingCookies.ownerAsking.name] {
+            let answer = harness.send("GET", OwnerPagePath.sharing, .load, Browser(cookies: [name: value]))
+            XCTAssertEqual(answer, stranger, name)
         }
     }
 

@@ -68,7 +68,8 @@ final class SharingTextTests: XCTestCase {
 
     func testAnEndThatIsNotSavedSaysWhatCouldHappen() {
         func result(_ outcome: ShareEndResult.Outcome) -> ShareEndResult {
-            ShareEndResult(outcome: outcome, shares: [], others: [], wereWatching: [], isStillClosing: false)
+            ShareEndResult(outcome: outcome, shares: [], others: [], wereWatching: [], isStillClosing: false,
+                           wasUnreadable: false)
         }
         XCTAssertTrue(SharingText.ended(result(.notSaved), asked: "Robin").contains("after a restart, Robin could come back"))
         XCTAssertTrue(SharingText.ended(result(.everyoneEnded), asked: "Robin")

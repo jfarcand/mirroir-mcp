@@ -36,7 +36,8 @@ final class ShareLog: @unchecked Sendable {
 
     private let directory: String
     private let path: String
-    private let retention: TimeInterval
+    let retentionDays: Int
+    private var retention: TimeInterval { TimeInterval(retentionDays) * 24 * 3_600 }
     private let now: @Sendable () -> Date
 
     private let fileLock = NSLock()
@@ -60,7 +61,7 @@ final class ShareLog: @unchecked Sendable {
          now: @escaping @Sendable () -> Date = { Date() }) {
         self.directory = directory
         path = directory + "/" + SharingStateFile.logFileName
-        retention = TimeInterval(max(1, retentionDays)) * 24 * 3_600
+        self.retentionDays = max(1, retentionDays)
         self.now = now
         savedAt = now()
         guard let file = Self.read(path) else { return }
@@ -135,6 +136,17 @@ final class ShareLog: @unchecked Sendable {
         }
     }
 
+    /// The shares `ids`, known from this log alone because the list cannot be read, are over.
+    func end(_ ids: [ShareID], at current: Date, cause: ShareEnding.Cause) {
+        condition.withLock {
+            for id in ids {
+                guard let endsAt = records[id]?.endsAt else { continue }
+                end(id, endsAt <= current ? ShareEnding(at: endsAt, cause: .time) : ShareEnding(at: current, cause: cause),
+                    hashesOf: nil)
+            }
+        }
+    }
+
     /// A page of the share `id` joined, in place of the connection `replaced` if there was one.
     func connected(_ id: ShareID, connection: UInt64, replacing replaced: UInt64?, from address: String?) {
         let current = now()
@@ -182,6 +194,9 @@ final class ShareLog: @unchecked Sendable {
     func isConnected(_ id: ShareID) -> Bool { condition.withLock { connections[id] != nil } }
 
     func record(_ id: ShareID) -> ShareRecord? { condition.withLock { records[id] } }
+
+    /// The shares it does not know to be over.
+    func notOver() -> [ShareID] { condition.withLock { records.values.filter { $0.ending == nil }.map(\.id) } }
 
     /// Every share known, live or over, in no order.
     func all() -> [ShareRecord] { condition.withLock { Array(records.values) } }

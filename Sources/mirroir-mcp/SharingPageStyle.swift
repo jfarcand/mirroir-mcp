@@ -28,7 +28,7 @@ enum SharingPageStyle {
     static let hashSource = OAuthPages.hashSource(of: stylesheet)
 
     /// The security headers of a page; one that `hasForm` may post it to this Mac.
-    static func headers(hasForm: Bool) -> [String: String] {
+    static func headers(hasForm: Bool, hashSource: String = hashSource) -> [String: String] {
         var headers = hasForm ? OAuthPages.formHeaders : OAuthPages.headers
         headers["Content-Security-Policy"] = "default-src 'none'; style-src \(hashSource); "
             + "form-action \(hasForm ? "'self'" : "'none'"); frame-ancestors 'none'; base-uri 'none'"

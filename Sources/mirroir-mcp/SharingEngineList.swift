@@ -53,7 +53,8 @@ extension SharingEngine {
     private func endNotSaved(_ record: ShareRecord, at current: Date) -> SharedWith {
         SharedWith(
             id: record.id, name: record.name, createdAt: record.createdAt, endsAt: record.endsAt,
-            state: .endNotSaved(at: record.ending?.at ?? current), browser: nil, admittedAt: nil, link: .none,
+            state: .endNotSaved(at: record.ending?.at ?? current), browser: record.browser,
+            admittedAt: record.admittedAt, link: .none,
             waiting: nil, trouble: nil, figures: ShareFigures(record, at: current))
     }
 }

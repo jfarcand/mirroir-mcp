@@ -37,6 +37,13 @@ final class GuestRoutesHarness {
                                hub: hub, relayed: nil)
         }
 
+        /// The owner's page on the same shares; `routes` comes first.
+        func owner(hasPicture: Bool, relayURL: String? = "https://relay.example.com") throws -> OwnerRoutes {
+            OwnerRoutes(publicURL: try PublicURL(OAuthTestServer.issuer), engine: try XCTUnwrap(engine),
+                        signIn: try XCTUnwrap(signIn).browser,
+                        mac: OwnerMac(name: "Studio Mac", relay: relayURL.map(OwnerMac.Relay.init(url:))), hasPicture: hasPicture)
+        }
+
         func remove() { try? directory.remove() }
     }
 
@@ -66,7 +73,8 @@ final class GuestRoutesHarness {
         let mcp = MCPHTTPEndpoint.Config(gate: try XCTUnwrap(fixture.server.gate(for: fixture.mcp)), allowedOrigins: [])
         responder = PublicListenerRouter.responder(PublicRoutes(
             publicURL: try PublicURL(Self.origin), authorization: fixture.server, mcp: mcp,
-            mcpReply: { _, _ in .whole(.text(200, "mcp")) }, viewer: nil, guests: guests))
+            mcpReply: { _, _ in .whole(.text(200, "mcp")) }, viewer: nil, guests: guests,
+            owner: try shares.owner(hasPicture: hasPicture)))
     }
 
     func remove() { shares.remove() }

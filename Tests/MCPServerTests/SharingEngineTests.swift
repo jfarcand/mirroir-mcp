@@ -300,4 +300,71 @@ final class SharingEngineTests: XCTestCase {
             if name != SharingStateFile.logFileName { XCTAssertFalse(text.contains("192.0.2.1"), name) }
         }
     }
+
+    // MARK: - Ends while the files fail
+
+    private func makeUnreadable(_ engine: SharingEngine) throws {
+        try PrivateFile.replace(path: directory.file(SharingStateFile.sharesFileName), data: Data("{".utf8))
+        clock.move(1)
+        engine.tick()
+        XCTAssertTrue(engine.list().isUnreadable)
+    }
+
+    func testAnEndWhileTheListCannotBeReadSaysThatEveryoneEnded() throws {
+        let engine = try engine()
+        let (robin, priya) = (try watching("Robin", in: engine), try watching("Priya", in: engine))
+        try makeUnreadable(engine)
+        XCTAssertNil(engine.end(ShareID(), from: .page), "no such share, so nothing is removed")
+        XCTAssertTrue(engine.list().isUnreadable)
+        let result = try XCTUnwrap(engine.end(robin.share, from: .page))
+        XCTAssertEqual(result.outcome, .everyoneEnded)
+        XCTAssertTrue(result.wasUnreadable)
+        XCTAssertEqual(result.shares.map(\.id), [robin.share])
+        XCTAssertEqual(result.others.map(\.id), [priya.share])
+        clock.move(1)
+        engine.tick()
+        XCTAssertFalse(engine.list().isUnreadable)
+        XCTAssertEqual(engine.log.record(robin.share)?.ending?.cause, .page)
+        XCTAssertEqual(engine.log.record(priya.share)?.ending?.cause, .listRemoved)
+    }
+
+    func testStopAllWhileTheListCannotBeReadEndsEachFromWhereItWasAsked() throws {
+        let engine = try engine()
+        let guests = [try watching("Robin", in: engine), try watching("Priya", in: engine)]
+        try makeUnreadable(engine)
+        try directory.setWritable(false)
+        let failed = engine.endAll(from: .page)
+        try directory.setWritable(true)
+        XCTAssertEqual(failed.outcome, .notSaved)
+        XCTAssertEqual(Set(failed.shares.map(\.id)), Set(guests.map(\.share)))
+        XCTAssertEqual(engine.list().shares.count, 2, "each could come back, and can be ended again")
+        let result = engine.endAll(from: .page)
+        XCTAssertEqual(result.outcome, .everyoneEnded)
+        XCTAssertTrue(engine.list().shares.isEmpty)
+        for guest in guests { XCTAssertEqual(engine.log.record(guest.share)?.ending?.cause, .page) }
+    }
+
+    func testAnEndOfAShareThatReachedItsTimeCostsNobodyTheirs() throws {
+        let engine = try engine()
+        let robin = try watching("Robin", in: engine)
+        let priya = try watching("Priya", in: engine, days: 3)
+        try directory.setWrites(of: SharingStateFile.sharesFileName, possible: false)
+        clock.move(TimeInterval(Self.day + 1))
+        engine.tick()
+        XCTAssertEqual(engine.end(robin.share, from: .page)?.outcome, .alreadyEnded)
+        XCTAssertTrue(mayWatch(priya, in: engine))
+        XCTAssertTrue(connections.isConnected(priya.share))
+    }
+
+    func testWhoWasLetInIsKnownAfterItsLineIsForgotten() throws {
+        let engine = try engine()
+        let robin = try watching("Robin", in: engine, days: 30)
+        let admittedAt = clock.now
+        clock.move(TimeInterval(15 * Self.day))
+        engine.tick()
+        let record = try XCTUnwrap(engine.log.record(robin.share))
+        XCTAssertFalse(record.events.contains { if case .admitted = $0.kind { true } else { false } })
+        XCTAssertEqual(record.browser, "Safari on Mac")
+        XCTAssertEqual(record.admittedAt, admittedAt)
+    }
 }

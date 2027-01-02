@@ -52,6 +52,9 @@ final class OwnerSignIn: Sendable {
         /// The browser signed in with the cookie value `cookie`.
         func browser(presenting cookie: String) -> OwnerBrowser? { signIn.store.browser(presenting: cookie) }
 
+        /// Whether a browser is signed in with the cookie value `cookie`. It is not counted as a use, and touches no file.
+        func knows(_ cookie: String) -> Bool { signIn.store.knows(cookie) }
+
         /// Every browser signed in, the last used first.
         func all() -> [OwnerBrowser] { signIn.store.all() }
 

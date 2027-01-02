@@ -171,6 +171,7 @@ final class PublicServe: @unchecked Sendable {
     ///   - mcpReply: Answers an MCP request that passed the checks of the endpoint it is given.
     ///   - viewerHub: The viewer's hub, when the viewer runs.
     ///   - guestHub: Where guests watch: the viewer's hub, or one of their own without it.
+    ///   - relayURL: The relay this Mac is enrolled with, which the owner's page links to.
     ///   - relayed: Where a relay tunnel announces its loopback connections, when serve holds one:
     ///     the listener then reads the PROXY header of those, and names their client by it.
     ///   - connectPhone: Brings iPhone Mirroring back when the owner asks from the menu.
@@ -179,7 +180,7 @@ final class PublicServe: @unchecked Sendable {
     ///   when a local socket cannot be.
     static func start(_ prepared: Prepared, allowedOrigins: Set<String>,
                       mcpReply: (MCPHTTPEndpoint.Config) -> @Sendable (HTTPRequest, any HTTPExchangeChannel) -> HTTPReply,
-                      viewerHub: ViewerHub?, guestHub: ViewerHub?, relayed: RelayedPeers? = nil,
+                      viewerHub: ViewerHub?, guestHub: ViewerHub?, relayURL: String? = nil, relayed: RelayedPeers? = nil,
                       connectPhone: (@Sendable () -> Bool)? = nil,
                       onFailure: @escaping @Sendable (String) -> Void) throws -> PublicServe {
         let options = prepared.options
@@ -191,8 +192,12 @@ final class PublicServe: @unchecked Sendable {
         if let guestHub { prepared.sharing.watch(guestHub) }
         let guests = GuestRoutes(publicURL: options.publicURL, engine: prepared.sharing,
                                  owner: prepared.ownerSignIn.browser, hub: guestHub, relayed: relayed)
+        let owner = OwnerRoutes(
+            publicURL: options.publicURL, engine: prepared.sharing, signIn: prepared.ownerSignIn.browser,
+            mac: OwnerMac(name: Host.current().localizedName ?? "This Mac", relay: relayURL.map(OwnerMac.Relay.init(url:))),
+            hasPicture: guestHub != nil)
         let routes = PublicRoutes(publicURL: options.publicURL, authorization: prepared.authorization, mcp: mcp,
-                                  mcpReply: mcpReply(mcp), viewer: viewer, guests: guests)
+                                  mcpReply: mcpReply(mcp), viewer: viewer, guests: guests, owner: owner)
         let listener = NetworkHTTPServer(
             mode: .publicTLS(port: options.port, identity: prepared.identity, relayed: relayed),
             limits: connectionLimits, onFailure: onFailure)

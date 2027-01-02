@@ -78,6 +78,9 @@ struct ShareRecord: Codable, Equatable, Sendable {
     var takenOverAt: Date?
     /// Where the last connection came from, as the relay reported it.
     var address: String?
+    /// What the browser let in last says it is, and when that was: kept longer than the line that says so.
+    var browser: String?
+    var admittedAt: Date?
     var ending: ShareEnding?
     /// The hashes of its links and of its browser, kept once it is over so
     /// that they are told apart from unknown ones. They let nobody in.
@@ -89,10 +92,13 @@ struct ShareRecord: Codable, Equatable, Sendable {
         name = share.name
         createdAt = share.createdAt
         endsAt = share.endsAt
+        browser = share.admission?.label
+        admittedAt = share.admission?.admittedAt
     }
 
     /// Add a line, and drop the oldest past what a share keeps.
     mutating func add(_ kind: ShareEvent.Kind, at now: Date) {
+        if case .admitted(let browser) = kind { (self.browser, admittedAt) = (browser, now) }
         events.append(ShareEvent(at: now, kind: kind))
         events = Array(events.suffix(TimingConstants.sharingEventsPerShare))
     }

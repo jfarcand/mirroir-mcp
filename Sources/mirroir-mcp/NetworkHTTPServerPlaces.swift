@@ -68,17 +68,29 @@ extension NetworkHTTPServer {
     }
 
     /// Runs on `queue`. Counts the connection under its client's address,
-    /// once. A connection of an address that already holds its share is
-    /// closed without an answer, and false is returned.
+    /// once. An address that already holds its share gives up its own
+    /// connection that had its time to send a request, so that one that says
+    /// nothing keeps out nobody behind the same address; with none, the new
+    /// connection is closed without an answer, and false is returned.
     func admit(_ exchange: Exchange) -> Bool {
         guard let share = limits.maxPerAddress, exchange.shareKey == nil, !exchange.closed else { return true }
-        guard let key = shares.take(for: client(of: exchange.connection).host, limit: share) else {
+        let host = client(of: exchange.connection).host
+        guard let key = shares.take(for: host, limit: share) ?? takeOverdue(for: host, limit: share) else {
             exchange.closed = true
             exchange.connection.cancel()
             return false
         }
         exchange.shareKey = key
         return true
+    }
+
+    private func takeOverdue(for host: String, limit: Int) -> String? {
+        let address = OAuthRateLimiter.addressKey(host)
+        guard let victim = overdueVictim(among: live.values.filter { $0.shareKey == address && !$0.closed }) else { return nil }
+        victim.closed = true
+        victim.connection.cancel()
+        releaseShare(of: victim)
+        return shares.take(for: host, limit: limit)
     }
 
     /// Runs on `queue`. Gives back the place the connection held, once.

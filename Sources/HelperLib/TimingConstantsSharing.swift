@@ -64,6 +64,9 @@ extension TimingConstants {
     /// How often the use of a signed-in browser is written down.
     public static let sharingSignInUseSavedSeconds: Int = 3_600
 
+    /// Pages of the list each signed-in browser has open, whose rows are remembered.
+    public static let sharingViewsPerBrowser: Int = 8
+
     /// The most browsers signed in as the owner; the one unused for longest makes room.
     public static let sharingMaxSignedInBrowsers: Int = 20
 

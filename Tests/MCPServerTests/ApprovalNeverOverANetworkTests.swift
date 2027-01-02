@@ -40,7 +40,7 @@ final class ApprovalNeverOverANetworkTests: XCTestCase {
         "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource/rfb",
         "/oauth/authorize", "/oauth/authorize/pending", "/oauth/register", "/oauth/revoke", "/oauth/token",
         "/mcp", "/viewer", "/rfb",
-        "/share", "/share/code", "/watch", "/watch/socket", "/watch/state",
+        "/share", "/share/code", "/watch", "/watch/socket", "/watch/state", "/owner/sharing",
         "/watch/guest.js", "/watch/guest.css", "/watch/painter.js", "/watch/rfb-session.js", "/watch/rfb-wire.js",
     ] + viewerFiles.map { "/viewer" + $0 }
     private static let loopbackMCPPaths = ["/mcp"]
@@ -101,11 +101,12 @@ final class ApprovalNeverOverANetworkTests: XCTestCase {
 
     func publicRoutes() throws -> PublicRoutes {
         let mcp = MCPHTTPEndpoint.Config(gate: try XCTUnwrap(fixture.server.gate(for: fixture.mcp)), allowedOrigins: [])
+        let guests = try sharing.routes(hub: hub)
         return PublicRoutes(
             publicURL: try PublicURL(OAuthTestServer.issuer), authorization: fixture.server, mcp: mcp,
             mcpReply: ServeCommand.mcpReply(for: server(), endpoint: mcp, on: loop),
             viewer: PublicViewerRoutes(hub: hub, gate: try XCTUnwrap(fixture.server.gate(for: fixture.rfb))),
-            guests: try sharing.routes(hub: hub))
+            guests: guests, owner: try sharing.owner(hasPicture: true))
     }
 
     private func loopbackMCP() -> HTTPResponder {

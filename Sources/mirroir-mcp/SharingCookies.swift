@@ -23,6 +23,9 @@ enum SharingCookies {
     /// A browser signed in as the owner. Lax: the sharing page is opened from a link on the relay's page.
     static let owner = HostCookie("mirroir-owner", sameSite: .lax)
 
+    /// A browser that waits for its sign-in code. It gives no access.
+    static let ownerAsking = HostCookie("mirroir-owner-asking", sameSite: .lax)
+
     /// A browser that waits for the code the owner was sent. It gives no access.
     static let guestAsking = HostCookie("mirroir-guest-asking", sameSite: .strict)
 
@@ -44,9 +47,9 @@ enum SharingRequestCheck {
         request.headers["sec-fetch-mode"] == "navigate" && request.headers["sec-fetch-dest"] == "document"
     }
 
-    /// The guest opened it: from this Mac's own page, or by typing it or from an app. A page of another Mac of
-    /// the same relay is the same site to a browser, so its navigations carry the guest's cookie.
-    static func isOpenedByTheGuest(_ request: HTTPRequest) -> Bool {
+    /// The person opened it: from this Mac's own page, or by typing it or from an app. A page of another Mac of
+    /// the same relay is the same site to a browser, so its navigations carry this Mac's cookies.
+    static func isOpenedByThePerson(_ request: HTTPRequest) -> Bool {
         comesFromOwnPage(request) || request.headers["sec-fetch-site"] == "none"
     }
 

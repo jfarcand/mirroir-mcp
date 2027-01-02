@@ -33,6 +33,8 @@ struct PublicRoutes: Sendable {
     let viewer: PublicViewerRoutes?
     /// The guests the owner shares the iPhone with, with the viewer or without.
     let guests: GuestRoutes?
+    /// Where the owner's browser sees and ends sharing.
+    let owner: OwnerRoutes?
 }
 
 /// The viewer's part of the public listener.
@@ -49,6 +51,7 @@ struct PublicViewerRoutes: Sendable {
 /// - with the viewer on, `/viewer/` and its files, and the `/rfb` WebSocket,
 ///   whose Origin must be exactly the public URL's origin;
 /// - the guests' paths (`GuestRoutes`), on a lane of their own;
+/// - the owner's sharing page (`OwnerRoutes`), on the authorization lane, so that no guest holds up an End;
 /// - anything else: 404.
 /// Every response carries `Strict-Transport-Security`.
 enum PublicListenerRouter {
@@ -68,6 +71,7 @@ enum PublicListenerRouter {
             paths += [viewerPrefix, ViewerUpgradeCheck.socketPath] + ViewerAssets.files(under: viewerPrefix).keys
         }
         if routes.guests != nil { paths += GuestRoutes.paths }
+        if routes.owner != nil { paths += OwnerRoutes.paths }
         return paths.sorted()
     }
 
@@ -85,7 +89,8 @@ enum PublicListenerRouter {
             },
             lane: { request in
                 if routes.guests?.owns(path: request.path) == true { return .guest }
-                return routes.authorization.owns(path: request.path) || isViewerPage(request.path, assets: assets)
+                return routes.authorization.owns(path: request.path) || routes.owner?.owns(path: request.path) == true
+                    || isViewerPage(request.path, assets: assets)
                     ? .authorization : .device
             },
             upgrade: { request, report in upgrade(request, routes: routes, report: report) })
@@ -115,6 +120,7 @@ enum PublicListenerRouter {
         if let guests = routes.guests, guests.owns(path: request.path) {
             return guests.refusal(of: request, report: report)
         }
+        if let owner = routes.owner, owner.owns(path: request.path) { return owner.refusal(of: request, report: report) }
         return .text(404, "Not found.")
     }
 
@@ -132,6 +138,9 @@ enum PublicListenerRouter {
         }
         if let guests = routes.guests, guests.owns(path: request.path) {
             return .whole(guests.respond(to: request, peer: channel.peer))
+        }
+        if let owner = routes.owner, owner.owns(path: request.path) {
+            return .whole(owner.respond(to: request, peer: channel.peer))
         }
         return routes.mcpReply(request, channel)
     }

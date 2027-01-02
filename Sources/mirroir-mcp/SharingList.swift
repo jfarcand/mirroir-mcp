@@ -72,6 +72,8 @@ struct ShareFigures: Codable, Equatable, Sendable {
     let seconds: Int
     let visits: Int
     let refused: Int
+    /// The wrong codes among them, of those its log still holds.
+    let wrongCodes: Int
     let lastRefusedAt: Date?
     let takenOverAt: Date?
     let address: String?
@@ -80,6 +82,7 @@ struct ShareFigures: Codable, Equatable, Sendable {
         seconds = Int(record.visits.seconds(at: now))
         visits = record.visits.count
         refused = record.refusedCount
+        wrongCodes = record.events.count { $0.kind == .wrongCode }
         lastRefusedAt = record.lastRefusedAt
         takenOverAt = record.takenOverAt
         address = record.address
@@ -159,4 +162,6 @@ struct ShareEndResult: Codable, Equatable, Sendable {
     let wereWatching: Set<ShareID>
     /// A connection was not seen closed in time.
     let isStillClosing: Bool
+    /// The list of shares could not be read, so only its removal could end them.
+    let wasUnreadable: Bool
 }

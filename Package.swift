@@ -149,6 +149,7 @@ let packageTargets: [Target] = [
             // The guest's page (GuestAssets).
             .embedInCode("Resources/guest/guest.js"),
             .embedInCode("Resources/guest/guest.css"),
+            .embedInCode("Resources/owner/owner.css"),
         ],
         swiftSettings: serverSwiftSettings,
         linkerSettings: serverLinkerSettings

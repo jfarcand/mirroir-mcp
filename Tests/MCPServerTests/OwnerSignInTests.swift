@@ -160,4 +160,18 @@ final class OwnerSignInTests: XCTestCase {
         XCTAssertEqual(store.all().count, TimingConstants.sharingMaxSignedInBrowsers)
         XCTAssertFalse(store.all().contains { $0.label == "0" })
     }
+
+    func testEveryUseOfABrowserIsShownThoughNotEachIsSaved() throws {
+        let store = store()
+        let cookie = try store.signIn(label: "Chrome")
+        clock.move(600)
+        XCTAssertNotNil(store.browser(presenting: cookie))
+        XCTAssertEqual(store.all().first?.lastUsedAt, clock.now)
+        XCTAssertNotEqual(self.store().all().first?.lastUsedAt, clock.now, "not written so soon")
+        _ = try store.signIn(label: "Safari")
+        XCTAssertEqual(self.store().all().last?.lastUsedAt ?? .distantPast, store.all().last?.lastUsedAt)
+        clock.move(TimeInterval(TimingConstants.sharingSignInUseSavedSeconds))
+        XCTAssertNotNil(store.browser(presenting: cookie))
+        XCTAssertEqual(self.store().all().first?.lastUsedAt, clock.now)
+    }
 }

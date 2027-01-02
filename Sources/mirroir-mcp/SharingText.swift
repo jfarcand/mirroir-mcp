@@ -44,6 +44,9 @@ enum SharingText {
             return format(date, "MMM d") + ", " + time
         }
 
+        /// "Dec 28".
+        func day(_ date: Date) -> String { format(date, "MMM d") }
+
         private func format(_ date: Date, _ pattern: String) -> String {
             let formatter = DateFormatter()
             formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -135,6 +138,9 @@ enum SharingText {
             let closing = result.isStillClosing ? " The connection is still closing." : ""
             let who = cut.isEmpty ? "" : " Disconnected: \(cut.joined(separator: ", "))."
             return "\(whose) has ended.\(who)\(closing) The links and browsers are refused."
+        case .everyoneEnded where result.wasUnreadable:
+            return "Everyone's share ended\(name.map { ", not only \($0)'s" } ?? ""). This Mac could not read its list of shares, "
+                + "so it removed it. Share again: each person needs a new link."
         case .everyoneEnded:
             return "Everyone's share ended\(name.map { ", not only \($0)'s" } ?? ""). This Mac could not save the end, so it "
                 + "removed the list of shares. Check that the disk is not full, then share again: each person needs a new link."

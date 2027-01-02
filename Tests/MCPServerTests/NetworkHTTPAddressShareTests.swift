@@ -72,6 +72,26 @@ final class NetworkHTTPAddressShareTests: XCTestCase {
         XCTAssertTrue(try isServed(on: port), "a closed connection gives its place back")
     }
 
+    func testAnAddressGivesThePlaceOfItsOwnConnectionThatSaidNothingInItsTime() throws {
+        let port = try start(.init(establish: nil, idle: nil, maxConnections: 16, maxPerAddress: 2, placeKept: 0.6))
+        let silent = try (0..<2).map { _ -> SocketClient in
+            let client = try SocketClient(port: port, timeoutSeconds: 2)
+            client.send(unfinished)
+            usleep(100_000)
+            return client
+        }
+        let early = try SocketClient(port: port, timeoutSeconds: 2)
+        early.send(request)
+        XCTAssertThrowsError(try early.responseHead(), "both still have their time")
+        usleep(700_000)
+        let late = try SocketClient(port: port, timeoutSeconds: 2)
+        late.send(request)
+        XCTAssertTrue(try late.responseHead().hasPrefix("HTTP/1.1 200 "), "someone behind the same address is not kept out")
+        XCTAssertThrowsError(try silent[0].responseHead())
+        silent[1].send("Host: x\r\n\r\n")
+        XCTAssertTrue(try silent[1].responseHead().hasPrefix("HTTP/1.1 200 "), "no more than one was closed")
+    }
+
     func testAServedRequestGivesItsPlaceBack() throws {
         let port = try start(.init(establish: nil, idle: nil, maxConnections: 16, maxPerAddress: 2))
         for round in 0..<6 {

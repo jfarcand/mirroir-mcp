@@ -145,43 +145,57 @@ final class SharingEngine: @unchecked Sendable {
 
     /// End the share `id`. Ending it again tries once more to save an end that was not. Nil for no such share.
     func end(_ id: ShareID, from place: Place) -> ShareEndResult? {
-        if let over = log.record(id), over.ending != nil, registry.share(id) == nil, registry.endsNotSaved()[id] == nil {
+        let ending = log.record(id)?.ending
+        // One that reached its end time cannot come back, so nobody else's share is risked to save that.
+        if let ending, registry.share(id) == nil, ending.cause == .time || registry.endsNotSaved()[id] == nil {
             return result(.alreadyEnded, [id], others: [], wereWatching: [])
         }
+        let unread = onlyInLog()
+        if let unread, ending == nil, !unread.contains(id) { return nil }
         let wereWatching = connected([id])
         let marked = registry.markEnded([id])
-        let result = finish([id], marked, wereWatching, from: place)
+        let result = finish([id], marked, unread: unread, wereWatching, from: place)
         return result.shares.isEmpty ? nil : result
     }
 
     /// End every share, and try again to save every end that was not.
     func endAll(from place: Place) -> ShareEndResult {
         let wereWatching = connected(registry.all().map(\.id))
-        let unsaved = registry.endsNotSaved().keys
+        let unsaved = registry.endsNotSaved().keys.filter { log.record($0)?.ending?.cause != .time }
+        let unread = onlyInLog()
         let marked = registry.markAllEnded()
-        return finish(marked.map(\.id) + unsaved, marked, wereWatching, from: place)
+        _ = registry.markEnded(unread ?? [])
+        return finish(marked.map(\.id) + unsaved + (unread ?? []), marked, unread: unread, wereWatching, from: place)
     }
 
+    /// The shares that are not over while the list cannot be read: only the log names them then. Nil when it can.
+    private func onlyInLog() -> [ShareID]? { registry.isUnreadable ? log.notOver() : nil }
+
     /// Cut, log and save what is already over in memory.
-    private func finish(_ ids: [ShareID], _ marked: [Share], _ wereWatching: Set<ShareID>,
+    private func finish(_ ids: [ShareID], _ marked: [Share], unread: [ShareID]?, _ wereWatching: Set<ShareID>,
                         from place: Place) -> ShareEndResult {
+        let wasUnreadable = unread != nil
         // First in memory, so that a page that asks why it was cut is told.
         close(marked, cause: place.cause)
+        close(unread: (unread ?? []).filter(ids.contains), cause: place.cause)
         cut(ids)
         defer { changed() }
         switch registry.saveEnds(orRemoveFile: true) {
         case .saved: return result(.ended, ids, others: [], wereWatching: wereWatching)
-        case .notSaved: return result(.notSaved, ids, others: [], wereWatching: wereWatching)
+        case .notSaved: return result(.notSaved, ids, others: [], wereWatching: wereWatching, wasUnreadable: wasUnreadable)
         case .everyoneEnded(let others):
             let watching = connected(others.map(\.id))
             close(others, cause: .listRemoved)
+            let rest = (unread ?? []).filter { !ids.contains($0) }
+            close(unread: rest, cause: .listRemoved)
             cut(others.map(\.id))
-            return result(.everyoneEnded, ids, others: others.map(\.id), wereWatching: wereWatching.union(watching))
+            return result(.everyoneEnded, ids, others: others.map(\.id) + rest, wereWatching: wereWatching.union(watching),
+                          wasUnreadable: wasUnreadable)
         }
     }
 
     private func result(_ outcome: ShareEndResult.Outcome, _ ids: [ShareID], others: [ShareID],
-                        wereWatching: Set<ShareID>) -> ShareEndResult {
+                        wereWatching: Set<ShareID>, wasUnreadable: Bool = false) -> ShareEndResult {
         let isClosed = log.waitUntilDisconnected(ids + others, atMost: cutWait)
         if outcome != .alreadyEnded { log.save() }
         let current = now()
@@ -189,7 +203,7 @@ final class SharingEngine: @unchecked Sendable {
             ids.compactMap { self.log.record($0) }.compactMap { EndedShare($0, at: current) }
         }
         return ShareEndResult(outcome: outcome, shares: ended(ids), others: ended(others),
-                              wereWatching: wereWatching, isStillClosing: !isClosed)
+                              wereWatching: wereWatching, isStillClosing: !isClosed, wasUnreadable: wasUnreadable)
     }
 
     private func connected(_ ids: [ShareID]) -> Set<ShareID> { Set(ids.filter(log.isConnected)) }
@@ -205,8 +219,17 @@ final class SharingEngine: @unchecked Sendable {
         for share in shares {
             log.end(share, ShareEnding(at: cause == .time ? share.endsAt : current, cause: cause))
         }
-        desk.ended(shares.map(\.id))
-        lock.withLock { shares.forEach { budgets[$0.id] = nil } }
+        forget(shares.map(\.id))
+    }
+
+    private func close(unread ids: [ShareID], cause: ShareEnding.Cause) {
+        log.end(ids, at: now(), cause: cause)
+        forget(ids)
+    }
+
+    private func forget(_ ids: [ShareID]) {
+        desk.ended(ids)
+        lock.withLock { ids.forEach { budgets[$0] = nil } }
     }
 
     // MARK: - Every second

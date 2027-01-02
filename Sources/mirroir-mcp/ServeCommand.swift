@@ -338,6 +338,7 @@ enum ServeCommand {
         var publicServe: PublicServe?
         // With a relay, every client reaches the public listener from loopback: the tunnel says who each one is.
         let relayed = relay == nil ? nil : RelayedPeers()
+        let relayURL = relay?.enrolment.relayURL
         let viewerHub = viewer?.hub
         // Guests watch with the viewer's hub, or with one of their own when the viewer is off.
         let guestHub = config.publicMode == nil ? nil
@@ -346,7 +347,7 @@ enum ServeCommand {
             let started = try PublicServe.start(
                 prepared, allowedOrigins: config.allowedOrigins,
                 mcpReply: { mcpReply(for: server, endpoint: $0, on: mainThread, viewer: viewerHub) },
-                viewerHub: viewerHub, guestHub: guestHub, relayed: relayed,
+                viewerHub: viewerHub, guestHub: guestHub, relayURL: relayURL, relayed: relayed,
                 connectPhone: { connectPhone(registry, on: mainThread) }, onFailure: exitOnFailure)
             let publicURL = prepared.options.publicURL
             DebugLog.persist("serve", "public: \(publicURL.origin)\(MCPHTTPEndpoint.path) on port "

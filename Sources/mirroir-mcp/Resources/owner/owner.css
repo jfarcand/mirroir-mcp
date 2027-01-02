@@ -1,0 +1,225 @@
+/* The stylesheet of the owner's sharing pages: the rules of relay.mirroir.dev's sheet they use, and what sharing adds.
+ * The page carries it inline, and its policy allows exactly these bytes. */
+:root { --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Fira Sans", "Droid Sans", "Helvetica Neue", sans-serif; --font-mono: "SF Mono", SFMono-Regular, ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace; --color-bg: #1e1a16; --color-text: #f2eee9; --color-muted: #b0a597; --color-border: #36302a; --color-code-bg: #15120f; --color-accent: #4ade80; --color-brand: #4ade80; --color-brand-hover: #6ee7a0; --color-on-brand: #1a1008; --color-error: #ff8a7a; --color-warning: #fbbf24; --space-1: 8px; --space-2: 16px; --space-3: 24px; --space-4: 32px; --space-5: 40px; --space-6: 48px; --control: 44px; --admin-page: #16130f; --admin-raised: #26211c; --admin-raised-border: #4d443a; --admin-width: 1200px }
+*, *::before, *::after { box-sizing: border-box }
+html { color-scheme: dark; min-height: 100%; font-family: var(--font-body); font-size: 100%; color: var(--color-text); background: var(--admin-page); line-height: 1.5; -webkit-font-smoothing: antialiased }
+body { margin: 0 }
+.shell { display: flex; flex-direction: column; align-items: stretch; gap: var(--space-3); width: 100%; max-width: calc(440px + 2 * var(--space-2)); min-height: 100vh; margin: 0 auto; padding: var(--space-6) var(--space-2) var(--space-4) }
+.brand { display: flex; align-items: center; justify-content: center; gap: var(--space-1) }
+.logo { display: block; flex: none }
+.wordmark { font-size: 1.375rem; font-weight: 700; letter-spacing: -0.02em; color: var(--color-text) }
+.wordmark .product { font-weight: 500; color: var(--color-muted) }
+.card { padding: var(--space-4); background: var(--color-bg); border: 1px solid var(--color-border); border-radius: 12px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35); overflow-wrap: anywhere }
+.card > :last-child { margin-bottom: 0 }
+.site-footer { margin-top: auto; text-align: center; font-size: 0.8125rem; color: var(--color-muted) }
+.site-footer a { display: inline-flex; align-items: center; min-height: var(--control); padding: 0 4px; color: var(--color-muted); text-decoration: none }
+.site-footer a:hover { color: var(--color-text); text-decoration: underline }
+h1 { margin: 0 0 var(--space-2); font-size: 1.5rem; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25 }
+h2 { margin: 0; font-size: 1.0625rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere }
+p { margin: 0 0 var(--space-2) }
+a { color: var(--color-accent); text-underline-offset: 0.15em }
+:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px }
+code { font-family: var(--font-mono); font-size: 0.875em; background: var(--color-code-bg); padding: 2px 6px; border-radius: 4px; overflow-wrap: anywhere }
+strong { font-weight: 600 }
+.about, .hint, .who { color: var(--color-muted) }
+.hint { font-size: 0.875rem }
+.notice { padding: 12px var(--space-2); border: 1px solid var(--color-border); border-left: 4px solid var(--color-accent); border-radius: 8px; background: var(--color-code-bg); color: var(--color-text); font-size: 0.9375rem }
+.notice.success { border-left-color: var(--color-brand); background: #1c2617 }
+.notice.warning { border-left-color: var(--color-warning); background: #2f2410 }
+.notice.error { border-left-color: var(--color-error); background: #33190f }
+.facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--space-1) var(--space-2); margin: 0 0 var(--space-3); font-size: 0.9375rem }
+.facts dt { color: var(--color-muted) }
+.facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere }
+form { margin: 0 0 var(--space-2) }
+label { display: flex; flex-direction: column; gap: var(--space-1); margin-bottom: var(--space-2); font-size: 0.875rem; font-weight: 500; color: var(--color-muted) }
+input { width: 100%; min-height: var(--control); padding: 10px 12px; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-code-bg); color: var(--color-text); font-family: var(--font-mono); font-size: 1rem; transition: border-color 0.15s }
+input:focus { border-color: var(--color-accent) }
+button, .button { display: inline-flex; align-items: center; justify-content: center; width: 100%; min-height: var(--control); padding: 10px var(--space-3); border: 1px solid transparent; border-radius: 6px; background: var(--color-brand); color: var(--color-on-brand); font-family: var(--font-body); font-size: 1rem; font-weight: 600; text-decoration: none; cursor: pointer; transition: background 0.15s, border-color 0.15s, color 0.15s }
+button:hover, .button:hover { background: var(--color-brand-hover) }
+button.secondary { background: transparent; border-color: var(--color-border); color: var(--color-text); font-weight: 500 }
+button.secondary:hover { background: var(--color-code-bg); border-color: var(--color-muted) }
+button.danger { background: transparent; border-color: var(--color-error); color: var(--color-error); font-weight: 600 }
+button.danger:hover { background: #33190f }
+@media (max-width: 480px) {
+  .shell { padding: var(--space-4) var(--space-2) var(--space-3) }
+  .card { padding: var(--space-3) var(--space-2) }
+  .facts { grid-template-columns: minmax(0, 1fr); gap: 0 }
+  .facts dd { margin-bottom: var(--space-1) }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important }
+}
+body.admin { display: flex; flex-direction: column; min-height: 100vh; background: var(--admin-page) }
+.admin-bar { background: var(--color-bg); border-bottom: 1px solid var(--color-border) }
+.admin-top, .admin-main, .admin-foot { width: 100%; max-width: calc(var(--admin-width) + 2 * var(--space-3)); margin: 0 auto; padding-left: var(--space-3); padding-right: var(--space-3) }
+.admin-top { display: flex; align-items: center; justify-content: space-between; gap: 0 var(--space-2); min-height: 56px }
+.admin-top .brand { flex: none; color: var(--color-text); text-decoration: none }
+.admin-top .wordmark { font-size: 1.0625rem }
+.admin-top .logo { width: 28px; height: 28px }
+.admin-top .who { display: flex; min-width: 0; align-items: center; gap: var(--space-2); font-size: 0.875rem }
+.admin-top .who > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.admin-top .who form { flex: none; margin: 0 }
+.admin .admin-top .who button, .admin .admin-top .who summary { min-height: var(--control); padding: 0; border: 0; background: none; color: var(--color-accent); font-size: 0.875rem; font-weight: 500; text-decoration: underline; text-underline-offset: 3px }
+.admin-main { flex: 1; padding-top: var(--space-4); padding-bottom: var(--space-4) }
+.admin-foot { padding-bottom: var(--space-3) }
+.admin h1 { margin: 0; font-size: 1.375rem; overflow-wrap: anywhere }
+.admin .hint, .admin .about { max-width: 68ch }
+.admin h2 { margin: var(--space-4) 0 12px; font-size: 1rem }
+.page-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-1) var(--space-2); margin-bottom: var(--space-2) }
+.page-head h1, .page-head h2 { margin: 0 }
+.title-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px }
+.summary { margin: 0; color: var(--color-muted); font-size: 0.875rem; font-variant-numeric: tabular-nums }
+.admin .back { display: inline-flex; align-items: center; min-height: var(--control); margin-top: calc(-1 * var(--space-2)); color: var(--color-muted); font-size: 0.875rem }
+.admin .back:hover { color: var(--color-text) }
+.admin button, .admin .button { width: auto; white-space: nowrap }
+.admin .button.secondary { border-color: var(--color-border); background: transparent; color: var(--color-text); font-weight: 500 }
+.admin .button.secondary:hover { border-color: var(--color-muted); background: var(--color-code-bg) }
+.admin .button.danger { border-color: var(--color-error); background: transparent; color: var(--color-error) }
+.admin .button.danger:hover { background: #33190f }
+.admin .button.small, .admin button.small { min-height: 36px; padding: 6px var(--space-2); font-size: 0.875rem }
+.table { width: 100%; border: 1px solid var(--color-border); border-radius: 8px; border-spacing: 0; background: var(--color-bg); font-size: 0.9375rem; font-variant-numeric: tabular-nums }
+.table th { padding: 10px var(--space-2); color: var(--color-muted); font-size: 0.8125rem; font-weight: 500; text-align: left; white-space: nowrap }
+.table td { padding: 12px var(--space-2); border-top: 1px solid var(--color-border); vertical-align: middle }
+.table td form { margin: 0 }
+.table td a:not(.button) { overflow-wrap: anywhere }
+@media (min-width: 641px) {
+  .table td:first-child { min-width: 200px }
+}
+.table .num { text-align: right }
+.table td > small { display: block; color: var(--color-muted); font-size: 0.8125rem; overflow-wrap: anywhere }
+.table td a:not(.button) { color: var(--color-text); text-decoration: underline; text-decoration-color: var(--color-border); text-underline-offset: 3px }
+.table td a:not(.button):hover { text-decoration-color: var(--color-muted) }
+.table + .hint { margin-top: 12px }
+.row-actions-cell { width: 1%; text-align: right; white-space: nowrap }
+.status { display: inline-block; max-width: 100%; color: var(--color-muted) }
+.status::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: var(--space-1); vertical-align: 1px; border: 2px solid var(--color-muted); border-radius: 50% }
+.status.on { color: var(--color-brand) }
+.status.on::before { border-color: var(--color-brand); background: var(--color-brand) }
+.status.wait { color: var(--color-warning) }
+.status.wait::before { border-color: var(--color-warning) }
+@media (max-width: 640px) {
+  .admin .table.requests tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-2) }
+  .admin .table.requests td { grid-column: 1 / -1 }
+  .admin .table.requests td:first-child { grid-column: 1; grid-row: 1; min-width: 0; overflow-wrap: break-word }
+  .admin .table.requests td.row-actions-cell { grid-column: 2; grid-row: 1; align-self: start; padding: 0 }
+}
+.pop { position: relative; display: inline-block }
+.pop > summary { list-style: none }
+.pop > summary::-webkit-details-marker { display: none }
+.pop-panel { position: absolute; top: calc(100% + 6px); right: 0; z-index: 10; width: 320px; padding: var(--space-2); border: 1px solid var(--admin-raised-border); border-radius: 8px; background: var(--admin-raised); text-align: left; white-space: normal }
+.admin .pop-panel button { max-width: 100%; overflow-wrap: anywhere; white-space: normal }
+.pop-panel form { margin: 0 }
+.pop-panel .hint { margin-bottom: 12px }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
+.page-head.section { margin-top: var(--space-4) }
+.page-head form { margin: 0 }
+.rows { margin: 0 0 var(--space-2); padding: 0; border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg); list-style: none }
+.row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-2); min-height: 64px; padding: 12px var(--space-2) }
+.row + .row { border-top: 1px solid var(--color-border) }
+.row > :first-child { flex: 1 1 150px; min-width: 0 }
+.row small { display: block; color: var(--color-muted); font-size: 0.8125rem }
+.rows + .hint { margin-top: 12px }
+.gap { margin-top: var(--space-2) }
+.totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0 0 var(--space-2); border: 1px solid var(--color-border); border-radius: 8px; background: var(--color-bg) }
+.totals > div { padding: var(--space-2) }
+.totals > div + div { border-left: 1px solid var(--color-border) }
+.totals dt { margin-bottom: 4px; color: var(--color-muted); font-size: 0.8125rem }
+.totals dd { margin: 0; font-size: 1.5rem; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; white-space: nowrap }
+@media (max-width: 640px) {
+  .admin-top, .admin-main, .admin-foot { padding-left: var(--space-2); padding-right: var(--space-2) }
+  .admin-top .who { gap: 12px }
+  .admin-top { padding-top: var(--space-1); padding-bottom: var(--space-1) }
+  .admin-main { padding-top: var(--space-3) }
+  .table thead { display: none }
+  .table, .table tbody, .table tr, .table td { display: block }
+  .table tr { padding: 12px var(--space-2) }
+  .table tr + tr { border-top: 1px solid var(--color-border) }
+  .table td { display: flow-root; padding: 4px 0; border: 0; overflow-wrap: anywhere; text-align: right }
+  .table td[data-label]::before { content: attr(data-label); float: left; margin-right: var(--space-2); color: var(--color-muted); font-size: 0.8125rem }
+  .table td:first-child { display: block; text-align: left }
+  .table td:first-child::before { content: none }
+  .row-actions-cell { width: auto }
+  .table td.row-actions-cell { text-align: left }
+  .pop[open] { flex-basis: 100% }
+  .pop-panel { position: static; width: auto; margin-top: var(--space-1) }
+  .totals { grid-template-columns: minmax(0, 1fr) }
+  .totals > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-2); padding: 12px var(--space-2) }
+  .totals > div + div { border-left: 0; border-top: 1px solid var(--color-border) }
+  .totals dt { margin-bottom: 0 }
+  .totals dd { font-size: 1.125rem }
+}
+.admin .rows .row > span:last-child { font-variant-numeric: tabular-nums }
+.admin-main > .notice { margin: 0 0 var(--space-2) }
+::selection { background: var(--color-brand); color: var(--color-on-brand) }
+.admin button.danger { font-weight: 600 }
+.admin .table + .hint, .admin .rows + .hint { margin-bottom: 0 }
+.admin .rows + .hint + .hint { margin-top: var(--space-1) }
+.table.ended td:nth-child(2) { white-space: nowrap }
+.admin .table.ended th:first-child, .admin .table.ended td:first-child { min-width: 90px }
+.admin .page-head form { margin: 0 }
+.admin .page-head.section { margin-top: var(--space-5) }
+.admin .page-head.section h2 { margin: 0 }
+.admin .admin-main > .notice { margin: 0 0 var(--space-3) }
+.admin .admin-main > .about { margin-bottom: var(--space-3) }
+.admin .page-head { align-items: center }
+.admin .title-line { flex: 0 1 auto; min-width: 0; align-items: center; gap: 4px 16px }
+.admin .title-line h1 { min-width: 0; overflow-wrap: anywhere }
+.admin .page-head > .pop { margin-left: auto }
+.asof { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px }
+.admin .totals + .hint { margin-bottom: 0 }
+.who, .summary { font-variant-numeric: tabular-nums }
+.soon, .table td > small.warn { color: var(--color-warning) }
+.table td > small.never { font-size: inherit }
+.table a.name, .table span.name { display: inline-block; padding: 6px 0 }
+.admin .admin-main > .notice.after { margin: var(--space-2) 0 }
+.table tr.done td { background: #1c2617 }
+.table tr.unsaved td { background: #33190f }
+.result { scroll-margin: 40vh }
+.result > small { display: block; color: var(--color-muted); font-size: 0.8125rem }
+.just-opened .row-actions-cell button, .just-opened .page-head button, .just-opened .who button { animation: not-yet 1s steps(1, end) }
+.admin-top .who .pop { flex: none }
+.admin-top .who summary { display: flex; align-items: center }
+.admin-top .who .pop-panel { position: absolute; width: min(320px, calc(100vw - 2 * var(--space-2))); margin-top: 0 }
+@keyframes not-yet { from { pointer-events: none; } }
+code.cmd { display: inline-block; max-width: 100%; overflow-wrap: anywhere }
+.table .row-actions-cell button { min-width: 72px }
+.steps { margin: 0 0 var(--space-3); padding-left: 1.5em; max-width: 68ch }
+.steps li { margin-bottom: 12px; padding-left: 4px }
+.steps li::marker { color: var(--color-muted); font-variant-numeric: tabular-nums }
+.card h2 { margin: var(--space-4) 0 var(--space-1); font-size: 1rem }
+.ways { margin: 0; padding-left: 1.2em; color: var(--color-muted); font-size: 0.875rem }
+.ways li + li { margin-top: var(--space-1) }
+@media (max-width: 780px) {
+  .admin .table.ended td:first-child { min-width: 110px; overflow-wrap: anywhere }
+  .table.requests thead { display: none }
+  .table.requests, .table.requests tbody { display: block }
+  .admin .table.requests tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-2); padding: 8px var(--space-2) }
+  .table.requests tr + tr { border-top: 1px solid var(--color-border) }
+  .admin .table.requests td { display: flow-root; grid-column: 1 / -1; padding: 4px 0; border: 0; text-align: right }
+  .table.requests td[data-label]::before { content: attr(data-label); float: left; margin-right: var(--space-2); color: var(--color-muted); font-size: 0.8125rem }
+  .admin .table.requests td:first-child { grid-column: 1; grid-row: 1; min-width: 0; padding: 0; text-align: left; overflow-wrap: anywhere }
+  .table.requests td:first-child::before { content: none }
+  .admin .table.requests td.row-actions-cell { grid-column: 2; grid-row: 1; width: auto; padding: 0; align-self: start }
+  .admin .table.requests .row-actions-cell button { min-height: var(--control) }
+  .table.requests .name { min-width: var(--control); min-height: var(--control); padding: 10px 0 }
+  .table.requests tr.done, .table.requests tr.unsaved { background: #1c2617 }
+  .table.requests tr.unsaved { background: #33190f }
+  .table.requests tr.idle .status, .table.requests tr.idle td[data-label="Now"]::before { display: none }
+  .admin .table.requests tr.idle { grid-template-columns: minmax(0, 1fr) auto auto }
+  .admin .table.requests tr.idle td:first-child { grid-column: 1 / 3 }
+  .admin .table.requests tr.idle td.row-actions-cell { grid-column: 3 }
+  .admin .table.requests tr.idle td[data-label="Now"] { grid-column: 1; grid-row: 2; text-align: left }
+  .admin .table.requests tr.idle td[data-label="Until"] { grid-column: 2 / 4; grid-row: 2; font-size: 0.8125rem }
+  .table.requests tr.idle td[data-label="Until"]::before { margin-right: 6px }
+  .table.requests tr.idle td[data-label="Until"] > small.left { display: none }
+}
+@media (max-width: 640px) {
+  .admin .page-head > form, .admin .page-head > form > button { width: 100% }
+  .admin .page-head > .pop, .admin .page-head > .pop > summary { width: 100% }
+  .asof { width: 100%; justify-content: space-between }
+  .title-line { width: 100% }
+  .table a.name, .table span.name { padding: 10px 0 }
+  .table.activity td[data-label="When"] { text-align: left; color: var(--color-muted); font-size: 0.8125rem }
+  .table.activity td[data-label="When"]::before { content: none }
+  .admin .button.small, .admin button.small, .admin .button, .admin button { min-height: var(--control) }
+}

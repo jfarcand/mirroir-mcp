@@ -42,6 +42,8 @@ final class OAuthRateLimiter: @unchecked Sendable {
         case guestPage
         /// What a guest's page asks, and the picture's socket, for each share.
         case guestState, guestSocket
+        /// The owner's sharing page, for a browser that is not signed in.
+        case ownerPage
     }
 
     enum Decision: Equatable, Sendable {
@@ -60,6 +62,7 @@ final class OAuthRateLimiter: @unchecked Sendable {
         .guestPage: TimingConstants.sharingPagesPerWindow,
         .guestState: TimingConstants.sharingStatesPerWindow,
         .guestSocket: TimingConstants.sharingSocketsPerWindow,
+        .ownerPage: TimingConstants.sharingPagesPerWindow,
     ]
 
     /// Bytes of an IPv6 address that name its party: the /48, one site.

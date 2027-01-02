@@ -56,7 +56,12 @@ enum GuestWatchEndpoint {
         guard SharingRequestCheck.isNavigation(request) else { return GuestPages.notFromHere }
         switch answer(to: request, routes: routes).answer {
         case .unknown: return GuestPages.notThisBrowser
-        case .ended: return GuestPages.ended
+        case .ended:
+            // The page with the picture comes here by itself once it is cut; that is no try.
+            if case .ended(let share) = routes.visitor(of: request), !SharingRequestCheck.comesFromOwnPage(request) {
+                routes.engine.log.countRefused(share)
+            }
+            return GuestPages.ended
         case .off: return GuestPages.liveViewOff
         case .full: return GuestPages.noPlace
         case .live:
@@ -64,7 +69,7 @@ enum GuestWatchEndpoint {
             case stoppedElsewhere?: return GuestPages.tookOver
             case stoppedOff?: return GuestPages.liveViewOff
             // The page with the picture takes the place of the one that watches, so another site may not open it.
-            case nil where !SharingRequestCheck.isOpenedByTheGuest(request): return GuestPages.openedElsewhere
+            case nil where !SharingRequestCheck.isOpenedByThePerson(request): return GuestPages.openedElsewhere
             default: return GuestPages.watching(authority: routes.publicURL.authority)
             }
         }
