@@ -50,10 +50,20 @@ struct SharedWith: Codable, Equatable, Sendable {
     let trouble: GuestTrouble?
     let figures: ShareFigures
 
+    /// It is over, and only its end is not saved.
+    var isOver: Bool {
+        if case .endNotSaved = state { return true }
+        return false
+    }
+
+    var isWatching: Bool {
+        if case .watching = state { return true }
+        return false
+    }
+
     /// Nobody can watch or join until the owner makes a new link.
     var needsNewLink: Bool {
-        if case .endNotSaved = state { return false }
-        return link == .none && admittedAt == nil
+        !isOver && link == .none && admittedAt == nil
     }
 
     /// Lower comes first.

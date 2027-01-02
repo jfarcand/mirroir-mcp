@@ -32,6 +32,9 @@ const HOUR: u64 = 3600;
 /// Seconds in a day.
 const DAY: u64 = 86_400;
 
+/// Columns of a field's label.
+const FIELD_LABEL_WIDTH: usize = 14;
+
 /// The host of a URL: what sits between `://` and the next `/`, or the text itself.
 #[must_use]
 pub fn host_of(url: &str) -> &str {
@@ -212,4 +215,58 @@ pub fn value(text: &str, indent: usize, theme: Theme) -> Line<'static> {
         Span::raw(" ".repeat(indent)),
         Span::styled(text.to_owned(), theme.style(Role::Code)),
     ])
+}
+
+/// A section's title, and a rule to the end of the line.
+#[must_use]
+pub fn heading(title: &str, room: usize, theme: Theme) -> Line<'static> {
+    let rule = theme.rule().repeat(room.saturating_sub(width(title) + 1));
+    Line::from(vec![
+        Span::styled(format!("{title} "), theme.style(Role::Text)),
+        Span::styled(rule, theme.style(Role::Border)),
+    ])
+}
+
+/// A row of a list: behind the pointer when it is the chosen one.
+#[must_use]
+pub fn chosen_line(columns: String, chosen: bool, theme: Theme) -> Line<'static> {
+    if chosen {
+        Line::from(vec![
+            Span::styled(
+                format!("{} ", theme.glyph(Glyph::Pointer)),
+                theme.style(Role::Accent),
+            ),
+            Span::styled(columns, theme.style(Role::Selected)),
+        ])
+    } else {
+        Line::from(vec![
+            Span::raw("  "),
+            Span::styled(columns, theme.style(Role::Text)),
+        ])
+    }
+}
+
+/// A label and its value; a value too wide for the line goes on below itself.
+#[must_use]
+pub fn field_lines(
+    label: &str,
+    value: &str,
+    role: Role,
+    width: usize,
+    theme: Theme,
+) -> Vec<Line<'static>> {
+    chunks(value, width.saturating_sub(FIELD_LABEL_WIDTH))
+        .into_iter()
+        .enumerate()
+        .map(|(position, piece)| {
+            let label = if position == 0 { label } else { "" };
+            Line::from(vec![
+                Span::styled(
+                    pad(label, FIELD_LABEL_WIDTH, theme),
+                    theme.style(Role::Muted),
+                ),
+                Span::styled(piece, theme.style(role)),
+            ])
+        })
+        .collect()
 }

@@ -42,7 +42,8 @@ extension SharingEngine {
         let link = share.links.last { ShareRules.canAdmit(link: $0.hash, of: share, at: current) }
         return SharedWith(
             id: share.id, name: share.name, createdAt: share.createdAt, endsAt: share.endsAt,
-            state: record.visits.connectedSince.map { .watching(since: $0) }
+            // Without serve nobody can watch, whatever a serve that was killed left in the file.
+            state: (log.isServe ? record.visits.connectedSince : nil).map { .watching(since: $0) }
                 ?? .notWatching(lastSeen: record.visits.lastSeen),
             browser: share.admission?.label, admittedAt: share.admission?.admittedAt,
             link: link.map { .usable(until: $0.expiresAt) } ?? .none,

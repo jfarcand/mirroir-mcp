@@ -21,8 +21,8 @@
 use std::cmp::Ordering;
 
 use crate::state::{
-    Allowed, Check, Confirm, Listening, Message, MessageKind, Pair, Panel, Pending, RailStep, Row,
-    Screen, Start, State, Status, StepStatus, Terms,
+    Allowed, Check, Confirm, GuestKey, GuestLine, Guests, Listening, Message, MessageKind, Pair,
+    Panel, Pending, RailStep, Row, Screen, Start, State, Status, StepStatus, Terms,
 };
 
 /// A fixed "now" for the tests: 2026-12-18 12:00:00 UTC.
@@ -40,7 +40,7 @@ pub const CHATGPT_CODE: &str = "P2XM-8RDC";
 /// The sample terms URL.
 pub const TERMS_URL: &str = "https://letsencrypt.org/documents/LE-SA-v1.5.pdf";
 /// The screens in setup order, then the panel.
-pub const SCREENS: [Screen; 7] = [
+pub const SCREENS: [Screen; 8] = [
     Screen::Checks,
     Screen::Pair,
     Screen::Confirm,
@@ -48,6 +48,7 @@ pub const SCREENS: [Screen; 7] = [
     Screen::Start,
     Screen::Connect,
     Screen::Panel,
+    Screen::Guests,
 ];
 
 /// The name of a screen, as the preview takes it on its command line.
@@ -61,6 +62,7 @@ pub const fn name(screen: Screen) -> &'static str {
         Screen::Start => "start",
         Screen::Connect => "connect",
         Screen::Panel => "panel",
+        Screen::Guests => "guests",
     }
 }
 
@@ -103,6 +105,11 @@ pub fn sample(screen: Screen, now: u64) -> State {
             state.checks = agent_checks();
         }
         Screen::Connect => state.mcp_url = Some(MCP_URL.to_owned()),
+        Screen::Guests => {
+            state.rail = Vec::new();
+            state.mcp_url = Some(MCP_URL.to_owned());
+            state.guests = Some(guests());
+        }
         Screen::Panel => {
             state.rail = Vec::new();
             state.mcp_url = Some(MCP_URL.to_owned());
@@ -111,6 +118,7 @@ pub fn sample(screen: Screen, now: u64) -> State {
                 relay: row(Status::Ok, "online", Some("relay.mirroir.dev")),
                 certificate: row(Status::Ok, "valid", Some("renews in 61 days")),
                 listening: Listening::On,
+                guests: None,
             });
             state.pending = pending();
             state.allowed = vec![
@@ -136,6 +144,71 @@ pub fn sample(screen: Screen, now: u64) -> State {
         }
     }
     state
+}
+
+/// The sample list of guests: one watching, one waiting and selected, one away.
+#[must_use]
+pub fn guests() -> Guests {
+    let person =
+        |selected, status, name: &str, state: &str, since: &str, until: &str| GuestLine::Row {
+            selected,
+            status,
+            name: name.to_owned(),
+            state: state.to_owned(),
+            since: since.to_owned(),
+            until: until.to_owned(),
+        };
+    let key = |key: &str, label: &str| GuestKey {
+        key: key.to_owned(),
+        label: label.to_owned(),
+        short: label.to_owned(),
+    };
+    Guests {
+        lines: vec![
+            GuestLine::Heading {
+                text: "Guests".to_owned(),
+            },
+            GuestLine::Text {
+                text: "Robin is watching. Priya is waiting: select them and press enter."
+                    .to_owned(),
+            },
+            GuestLine::Blank,
+            person(
+                false,
+                Status::Ok,
+                "Robin",
+                "watching now",
+                "since 13:50",
+                "until Dec 31, 18:00",
+            ),
+            person(
+                true,
+                Status::Wait,
+                "Priya",
+                "waiting for you",
+                "opened the link 14:30",
+                "until 22:20",
+            ),
+            GuestLine::Note {
+                text: "1 wrong code, 14:31".to_owned(),
+            },
+            person(
+                false,
+                Status::Info,
+                "Marcus",
+                "not watching",
+                "last seen 14:05",
+                "until 14:50",
+            ),
+        ],
+        keys: vec![
+            key("updown", "select"),
+            key("enter", "open"),
+            key("esc", "back"),
+            key("q", "quit"),
+        ],
+        link: None,
+    }
 }
 
 /// Every sample, in [`SCREENS`] order.
@@ -188,6 +261,7 @@ fn base(screen: Screen) -> State {
         panel: None,
         pending: Vec::new(),
         allowed: Vec::new(),
+        guests: None,
         message: None,
     }
 }
@@ -199,7 +273,7 @@ fn rail(screen: Screen) -> Vec<RailStep> {
         Screen::Pair | Screen::Confirm => 1,
         Screen::Terms => 2,
         Screen::Start => 3,
-        Screen::Connect | Screen::Panel => 4,
+        Screen::Connect | Screen::Panel | Screen::Guests => 4,
     };
     ["This Mac", "Pair", "Certificate", "Start", "Connect"]
         .into_iter()

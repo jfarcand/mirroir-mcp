@@ -53,6 +53,21 @@ final class RelayConsoleSnapshotTests: XCTestCase {
         return rest[..<end.lowerBound].split(separator: "\n")
     }
 
+    /// The fields of each variant of `GuestLine` in state.rs, by its kind.
+    private func lineKinds() throws -> [String: Set<String>] {
+        var (kinds, kind) = ([String: Set<String>](), "")
+        for line in try body(of: "pub enum GuestLine {") where !line.contains("//") && !line.contains("#") {
+            let word = String(line.trimmingCharacters(in: .whitespaces).prefix { $0.isLetter })
+            if line.hasPrefix("        ") {
+                kinds[kind]?.insert(word)
+            } else if !word.isEmpty {
+                kind = snakeCase(word)
+                kinds[kind] = []
+            }
+        }
+        return kinds
+    }
+
     private func snakeCase(_ name: String) -> String {
         name.enumerated().map { index, character in
             character.isUppercase ? (index == 0 ? "" : "_") + character.lowercased() : String(character)
@@ -73,11 +88,16 @@ final class RelayConsoleSnapshotTests: XCTestCase {
         snapshot.terms = .init(hostname: "h.relay.mirroir.dev", termsURL: "https://letsencrypt.org/terms.pdf")
         snapshot.start = .init(agent: row, tunnel: row, certificate: row)
         snapshot.mcpURL = "https://h.relay.mirroir.dev/mcp"
-        snapshot.panel = .init(phone: row, relay: row, certificate: row, listening: .noServe)
+        snapshot.panel = .init(phone: row, relay: row, certificate: row, listening: .noServe, guests: row)
         snapshot.pending = [.init(client: "Claude", host: "claude.ai", ageS: 2, code: "K7QF-3WNA",
                                        address: "203.0.113.7")]
         snapshot.allowed = [.init(id: "g1", client: "Claude", host: "claude.ai", since: "Dec 3",
                              created: "Dec 3", renewed: "Dec 3", ends: "Dec 3")]
+        snapshot.guests = .init(lines: [
+            .heading("Guests"), .text("t"), .muted("m"), .notice(.wait, "n"), .note("n"), .step("1.", "R7"), .value("v"), .blank,
+            .field("Now", "watching", .ok, selected: true),
+            .init(kind: .row, status: .ok, selected: true, name: "Robin", state: "watching now", since: "since 13:50", until: "until 18:00"),
+        ], keys: [.init("esc", "back")], link: "https://h.relay.mirroir.dev/share?t=x")
         snapshot.message = .init(kind: .error, text: "failed")
         return snapshot
     }
@@ -108,11 +128,23 @@ final class RelayConsoleSnapshotTests: XCTestCase {
         XCTAssertEqual(try keys(first(top["pending"])), try fields(of: "Pending"))
         XCTAssertEqual(try keys(first(top["allowed"])), try fields(of: "Allowed"))
         XCTAssertEqual(try keys(top["message"]), try fields(of: "Message"))
+        let guests = try XCTUnwrap(top["guests"] as? [String: Any])
+        XCTAssertEqual(Set(guests.keys), try fields(of: "Guests"))
+        XCTAssertEqual(try keys(first(guests["keys"])), try fields(of: "GuestKey"))
+    }
+
+    func testEveryLineOfTheGuestsHasTheFieldsOfItsKind() throws {
+        let guests = try XCTUnwrap(try object(full())["guests"] as? [String: Any])
+        var sent: [String: Set<String>] = [:]
+        for line in try XCTUnwrap(guests["lines"] as? [[String: Any]]) {
+            sent[try XCTUnwrap(line["kind"] as? String)] = Set(line.keys).subtracting(["kind"])
+        }
+        XCTAssertEqual(sent, try lineKinds())
     }
 
     func testEveryEnumHasTheValuesStateRSDeclares() throws {
         typealias S = RelayConsoleSnapshot
-        XCTAssertEqual(Set([S.Screen.checks, .pair, .confirm, .terms, .start, .connect, .panel].map(\.rawValue)),
+        XCTAssertEqual(Set([S.Screen.checks, .pair, .confirm, .terms, .start, .connect, .panel, .guests].map(\.rawValue)),
                        try variants(of: "Screen"))
         XCTAssertEqual(Set([S.StepStatus.done, .current, .todo].map(\.rawValue)), try variants(of: "StepStatus"))
         XCTAssertEqual(Set([S.Status.ok, .fail, .wait, .info].map(\.rawValue)), try variants(of: "Status"))

@@ -82,6 +82,9 @@ struct ShareOwnerService {
 struct ShareOwnerControl {
     var directory = SharingStateFile.defaultDirectory
 
+    static let nothingEnded = "Nothing has ended: it could not be saved, so sharing goes on once mirroir runs again. "
+        + "Make sure ~/.mirroir-mcp/sharing can be written, then try again."
+
     /// - Throws: when neither serve nor the files could be used. What was asked
     ///   and not done is a `ShareReply`.
     func perform(_ request: ShareRequest) throws -> ShareReply {
@@ -90,7 +93,10 @@ struct ShareOwnerControl {
         } catch ApprovalSocketError.noServe {
             let engine = try SharingEngine(directory: directory, isServe: false)
             let signIn = OwnerSignIn(store: OwnerBrowserStore(directory: directory), changed: {})
-            return ShareOwnerService(engine: engine, signIn: signIn, origin: nil).perform(request)
+            let reply = ShareOwnerService(engine: engine, signIn: signIn, origin: nil).perform(request)
+            // Serve remembers an end it could not save. Here nothing does, so nothing has ended.
+            if case .ended(let result) = reply, result.outcome == .notSaved { return .refused(Self.nothingEnded) }
+            return reply
         }
     }
 }

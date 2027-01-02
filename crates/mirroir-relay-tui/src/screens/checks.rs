@@ -74,6 +74,7 @@ pub fn body(view: &View, width: u16) -> Body {
         lines,
         wrap: true,
         focus,
+        fixed: 0,
     }
 }
 
@@ -116,7 +117,7 @@ pub fn check_lines(check: &Check, marked: bool, width: u16, theme: Theme) -> Vec
 
 /// The keys: open the fix when one exists, select among several, check again, quit.
 #[must_use]
-pub fn keys(state: &State) -> Vec<KeyHint> {
+pub fn keys(state: &State) -> Vec<KeyHint<'static>> {
     let fixable = fixable_rows(&state.checks).len();
     let mut keys = Vec::new();
     if fixable > 0 {

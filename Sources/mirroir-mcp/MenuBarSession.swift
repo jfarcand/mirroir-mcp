@@ -300,7 +300,7 @@ final class MenuBarSession: ObservableObject {
         setupOpen = false
         setup = nil
         switch screen {
-        case .panel: planChoice = nil
+        case .panel, .guests: planChoice = nil
         case .start where settingUp: refresh()
         case .start, .connect, .checks, .pair, .confirm, .terms, nil:
             settingUp = false

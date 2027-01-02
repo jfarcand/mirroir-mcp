@@ -58,5 +58,6 @@ pub fn body(view: &View) -> Body {
         lines,
         wrap: true,
         focus: None,
+        fixed: 0,
     }
 }

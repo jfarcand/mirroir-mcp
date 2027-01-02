@@ -33,6 +33,11 @@ use crate::screens::{self, View};
 use crate::state::{Screen, State};
 use crate::theme::Theme;
 
+/// The key that leaves the app, where it is one of the keys on show.
+const QUIT_KEY: u32 = 'q' as u32;
+/// The key that copies a link on show.
+const COPY_KEY: u32 = 'c' as u32;
+
 /// Seconds since the Unix epoch, by the system clock (0 if the clock is before 1970).
 #[must_use]
 pub fn system_clock() -> u64 {
@@ -181,6 +186,7 @@ where
         if self.state.is_none() || self.too_small {
             return Ok(match intent {
                 Intent::Quit => Action::Quit,
+                Intent::Key(code) if code == QUIT_KEY => Action::Quit,
                 Intent::ConfirmNo => Action::ConfirmNo,
                 _ => Action::None,
             });
@@ -242,6 +248,7 @@ where
                 Action::None
             }
             Intent::Quit => Action::Quit,
+            Intent::Key(code) => self.resolve_key(state, code),
             Intent::Recheck => Action::Recheck,
             Intent::OpenFix => self
                 .selection
@@ -281,6 +288,22 @@ where
         }
     }
 
+    /// A key of the guests screens: `q` leaves only where it is one of the keys on show, and `c`
+    /// copies only a link on show. Anywhere else both are letters of a name.
+    fn resolve_key(&self, state: &State, code: u32) -> Action {
+        let shown = state
+            .guests
+            .as_ref()
+            .is_some_and(|guests| guests.keys.iter().any(|hint| hint.key == "q"));
+        if code == QUIT_KEY && shown {
+            Action::Quit
+        } else if code == COPY_KEY && self.copy_text(CopyTarget::Link).is_some() {
+            Action::Copy(CopyTarget::Link)
+        } else {
+            Action::Key(code)
+        }
+    }
+
     /// The value a copy target names in the last snapshot.
     #[must_use]
     pub fn copy_text(&self, target: CopyTarget) -> Option<&str> {
@@ -292,6 +315,7 @@ where
                 .filter(|pair| pair.approved_by.is_none())
                 .map(|pair| pair.code.as_str()),
             CopyTarget::McpUrl => state.mcp_url.as_deref(),
+            CopyTarget::Link => state.guests.as_ref()?.link.as_deref(),
         }
     }
 

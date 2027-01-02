@@ -40,6 +40,8 @@ pub enum Screen {
     Connect,
     /// After setup: the live panel.
     Panel,
+    /// Who the iPhone is shared with, and the screens that share it.
+    Guests,
 }
 
 /// Where a setup step stands in the rail.
@@ -189,6 +191,9 @@ pub struct Panel {
     pub certificate: Row,
     /// Whether requests can arrive.
     pub listening: Listening,
+    /// Who watches or waits; absent when the iPhone is shared with nobody.
+    #[serde(default)]
+    pub guests: Option<Row>,
 }
 
 /// A client asking for access.
@@ -225,6 +230,107 @@ pub struct Allowed {
     pub renewed: String,
     /// When its access ends, already formatted.
     pub ends: String,
+}
+
+/// One line of the guests screens. Swift words all of them; the library only lays them out.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum GuestLine {
+    /// A section's title, with a rule after it.
+    Heading {
+        /// The title.
+        text: String,
+    },
+    /// Body text, wrapped at words.
+    Text {
+        /// The words.
+        text: String,
+    },
+    /// Secondary text, wrapped at words.
+    Muted {
+        /// The words.
+        text: String,
+    },
+    /// Something to read first, behind the mark of its status.
+    Notice {
+        /// The mark.
+        status: Status,
+        /// The words.
+        text: String,
+    },
+    /// One person of the list.
+    Row {
+        /// Whether the keys act on this one.
+        #[serde(default)]
+        selected: bool,
+        /// The colour of the dot.
+        status: Status,
+        /// Who it is.
+        name: String,
+        /// What they do now.
+        state: String,
+        /// Since when.
+        since: String,
+        /// When their share ends.
+        until: String,
+    },
+    /// A warning under the person above it.
+    Note {
+        /// The words.
+        text: String,
+    },
+    /// A label and its value, which is never cut.
+    Field {
+        /// The label.
+        label: String,
+        /// The value.
+        value: String,
+        /// The colour of a dot before the value.
+        #[serde(default)]
+        status: Option<Status>,
+        /// Whether the value is what the keys typed now change.
+        #[serde(default)]
+        selected: bool,
+    },
+    /// An instruction and the value to read out, which is never cut.
+    Step {
+        /// The instruction.
+        text: String,
+        /// The value.
+        value: String,
+    },
+    /// A value alone, never cut.
+    Value {
+        /// The value.
+        text: String,
+    },
+    /// An empty line.
+    Blank,
+}
+
+/// One key of the guests screens.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GuestKey {
+    /// The key's name.
+    pub key: String,
+    /// What it does.
+    pub label: String,
+    /// What it does, in a narrow window.
+    pub short: String,
+}
+
+/// The guests screen on show.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Guests {
+    /// Its lines, top to bottom.
+    pub lines: Vec<GuestLine>,
+    /// Its keys. `q` leaves the app only when it is one of them, so that a name can hold a q.
+    pub keys: Vec<GuestKey>,
+    /// The private link on show, which `c` copies.
+    #[serde(default)]
+    pub link: Option<String>,
 }
 
 /// Whether a message reports a failure.
@@ -286,6 +392,9 @@ pub struct State {
     /// The clients already allowed.
     #[serde(default)]
     pub allowed: Vec<Allowed>,
+    /// The guests screen.
+    #[serde(default)]
+    pub guests: Option<Guests>,
     /// A one-line message.
     #[serde(default)]
     pub message: Option<Message>,

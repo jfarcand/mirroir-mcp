@@ -102,6 +102,7 @@ enum RelayConsoleText {
     static func copied(_ what: String) -> String { "Copied \(what)." }
     static let copiedCode = "the code"
     static let copiedAddress = "the connector address: paste it in Claude or ChatGPT to add this iPhone"
+    static let copiedLink = "the link: send it to that person only"
     static func removed(_ client: String) -> String { "Removed the access of \(client)." }
     static func refused(_ client: String) -> String { "Refused \(client)." }
     static let refuseNotSent = "The refusal could not be sent: the wait has ended. It starts again by itself."

@@ -18,13 +18,13 @@
 
 import Foundation
 
-/// One frame of the relay terminal app. Values only: no secret is ever put in it. The pairing
-/// code and the approval codes are what the person types elsewhere; the enrolment token, the
-/// device code and the bearer token never come here.
+/// One frame of the relay terminal app. Values only. What a person reads, types or sends is in
+/// it only while its screen is open: the pairing and approval codes, a guest's mark, code and
+/// link. The enrolment token, the device code and the bearer token never come here.
 struct RelayConsoleSnapshot: Codable, Equatable, Sendable {
 
     enum Screen: String, Codable, Sendable {
-        case checks, pair, confirm, terms, start, connect, panel
+        case checks, pair, confirm, terms, start, connect, panel, guests
     }
 
     enum StepStatus: String, Codable, Sendable {
@@ -126,6 +126,8 @@ struct RelayConsoleSnapshot: Codable, Equatable, Sendable {
         let relay: Row
         let certificate: Row
         let listening: Listening
+        /// Who watches or waits; nil when the iPhone is shared with nobody.
+        var guests: Row?
     }
 
     struct Pending: Codable, Equatable, Sendable {
@@ -174,10 +176,11 @@ struct RelayConsoleSnapshot: Codable, Equatable, Sendable {
     var panel: Panel?
     var pending: [Pending] = []
     var allowed: [Allowed] = []
+    var guests: Guests?
     var message: Message?
 
     enum CodingKeys: String, CodingKey {
-        case screen, version, rail, checks, pair, confirm, terms, start, panel, pending, allowed, message
+        case screen, version, rail, checks, pair, confirm, terms, start, panel, pending, allowed, guests, message
         case mcpURL = "mcp_url"
     }
 

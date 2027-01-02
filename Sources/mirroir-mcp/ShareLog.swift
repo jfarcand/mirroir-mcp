@@ -47,6 +47,8 @@ final class ShareLog: @unchecked Sendable {
     private var connections: [ShareID: Set<UInt64>] = [:]
     /// Connections already replaced whose own joining is still to be reported.
     private var goneBeforeJoining: Set<UInt64> = []
+    /// Whether the visits in it are this process's own.
+    let isServe: Bool
     private var urgency = Urgency.none
     private var savedAt: Date
     private var saveFailed = false
@@ -60,6 +62,7 @@ final class ShareLog: @unchecked Sendable {
          retentionDays: Int = EnvConfig.activityLogRetentionDays,
          now: @escaping @Sendable () -> Date = { Date() }) {
         self.directory = directory
+        self.isServe = isServe
         path = directory + "/" + SharingStateFile.logFileName
         self.retentionDays = max(1, retentionDays)
         self.now = now

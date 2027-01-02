@@ -21,6 +21,7 @@
 mod common;
 mod ffi;
 mod keys;
+mod render_guests;
 mod render_panel;
 mod render_setup;
 mod session;

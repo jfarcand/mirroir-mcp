@@ -22,6 +22,7 @@ pub mod checks;
 pub mod confirm;
 pub mod connect;
 pub mod details;
+pub mod guests;
 pub mod pair;
 pub mod panel;
 pub mod rail;
@@ -74,23 +75,25 @@ pub struct Body {
     pub wrap: bool,
     /// The line that must stay visible when the body is taller than its area.
     pub focus: Option<usize>,
+    /// How many lines at the top stay in place while the others scroll. Only for lines that do not wrap.
+    pub fixed: usize,
 }
 
 /// One key of the key bar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct KeyHint {
+pub struct KeyHint<'a> {
     /// The key's name.
-    pub key: &'static str,
+    pub key: &'a str,
     /// What it does.
-    pub label: &'static str,
+    pub label: &'a str,
     /// What it does, in a narrow window.
-    pub short: &'static str,
+    pub short: &'a str,
 }
 
-impl KeyHint {
+impl<'a> KeyHint<'a> {
     /// A key with a long and a short label.
     #[must_use]
-    pub const fn new(key: &'static str, label: &'static str, short: &'static str) -> Self {
+    pub const fn new(key: &'a str, label: &'a str, short: &'a str) -> Self {
         Self { key, label, short }
     }
 }
@@ -151,7 +154,7 @@ pub fn render(frame: &mut Frame, view: &View) {
 
 fn render_body(frame: &mut Frame, view: &View, area: Rect, wide: bool) {
     let state = view.state;
-    let show_rail = state.screen != Screen::Panel && !state.rail.is_empty();
+    let show_rail = !is_running(state.screen) && !state.rail.is_empty();
     let mut content = area;
     let mut header = Vec::new();
     if show_rail && wide {
@@ -172,44 +175,59 @@ fn render_body(frame: &mut Frame, view: &View, area: Rect, wide: bool) {
     }
     let body = screen_body(view, content.width);
     let wrap = body.wrap;
-    let (lines, focus) = compact(header, body, content);
+    let (mut lines, focus, fixed) = compact(header, body, content);
     let scroll = focus.map_or(0, |line| {
         let through = lines.get(..=line).unwrap_or(&lines);
         estimated_height(through, content.width, wrap).saturating_sub(usize::from(content.height))
     });
-    let mut paragraph =
-        Paragraph::new(lines).scroll((u16::try_from(scroll).unwrap_or(u16::MAX), 0));
-    if wrap {
-        paragraph = paragraph.wrap(Wrap { trim: false });
-    }
+    // At least half of the area is left to the lines that scroll.
+    let fixed = fixed.min(usize::from(content.height / 2));
+    let paragraph = if wrap {
+        Paragraph::new(lines)
+            .scroll((u16::try_from(scroll).unwrap_or(u16::MAX), 0))
+            .wrap(Wrap { trim: false })
+    } else {
+        lines.drain(fixed..fixed + scroll);
+        Paragraph::new(lines)
+    };
     frame.render_widget(paragraph, content);
 }
 
 /// Joins the header and the body; when they would overflow `area`, drops the blank lines, the
-/// spacing that matters least in a small window. Returns the lines and the focus line's place.
+/// spacing that matters least in a small window. Returns the lines, the focus line's place and
+/// how many lines at the top stay in place.
 fn compact(
     header: Vec<Line<'static>>,
     body: Body,
     area: Rect,
-) -> (Vec<Line<'static>>, Option<usize>) {
+) -> (Vec<Line<'static>>, Option<usize>, usize) {
     let mut lines = header;
     let offset = lines.len();
     lines.extend(body.lines);
     let focus = body.focus.map(|line| line + offset);
+    let fixed = if body.fixed == 0 {
+        0
+    } else {
+        body.fixed + offset
+    };
     if estimated_height(&lines, area.width, body.wrap) <= usize::from(area.height) {
-        return (lines, focus);
+        return (lines, focus, fixed);
     }
     let mut kept = Vec::with_capacity(lines.len());
     let mut kept_focus = None;
+    let mut kept_fixed = 0;
     for (position, line) in lines.into_iter().enumerate() {
         if focus == Some(position) {
             kept_focus = Some(kept.len());
         }
         if line.width() > 0 {
             kept.push(line);
+            if position < fixed {
+                kept_fixed = kept.len();
+            }
         }
     }
-    (kept, kept_focus)
+    (kept, kept_focus, kept_fixed)
 }
 
 /// The rows `lines` take in `width` columns: a wrapped line takes the rows its words wrap to.
@@ -241,10 +259,11 @@ fn screen_body(view: &View, width: u16) -> Body {
         Screen::Connect => connect::body(view, width),
         Screen::Panel if view.details => details::body(view, width),
         Screen::Panel => panel::body(view, width),
+        Screen::Guests => guests::body(view, width),
     }
 }
 
-fn key_hints(view: &View) -> Vec<KeyHint> {
+fn key_hints<'a>(view: &View<'a>) -> Vec<KeyHint<'a>> {
     let state = view.state;
     match state.screen {
         Screen::Checks => checks::keys(state),
@@ -270,12 +289,18 @@ fn key_hints(view: &View) -> Vec<KeyHint> {
         ],
         Screen::Panel if view.details => details::keys(view),
         Screen::Panel => panel::keys(view),
+        Screen::Guests => guests::keys(state),
     }
+}
+
+/// Whether a screen comes after setup: it has no rail, and its title names the Mac's host.
+const fn is_running(screen: Screen) -> bool {
+    matches!(screen, Screen::Panel | Screen::Guests)
 }
 
 fn title_left(view: &View) -> Line<'static> {
     let theme = view.theme;
-    let name = if view.state.screen == Screen::Panel {
+    let name = if is_running(view.state.screen) {
         " mirroir "
     } else {
         " mirroir setup "
@@ -289,7 +314,7 @@ fn title_left(view: &View) -> Line<'static> {
 fn title_right(view: &View, width: u16) -> Line<'static> {
     let theme = view.theme;
     let state = view.state;
-    let label = if state.screen == Screen::Panel {
+    let label = if is_running(state.screen) {
         state
             .mcp_url
             .as_deref()
@@ -309,19 +334,25 @@ fn title_right(view: &View, width: u16) -> Line<'static> {
 }
 
 /// The key bar: long labels when they fit; otherwise labels shorten one by one from the left,
-/// so the last keys keep their full words longest; keys alone as a last resort.
+/// then go one by one, so the last keys keep their words longest.
 fn key_bar(hints: &[KeyHint], theme: Theme, width: u16) -> Line<'static> {
-    let room = usize::from(width).saturating_sub(5);
-    for shortened in 0..=hints.len() {
-        let line = key_line(hints, theme, |position, hint| {
-            if position < shortened {
-                hint.short
-            } else {
-                hint.label
+    let room = usize::from(width).saturating_sub(4);
+    for dropped in 0..=hints.len() {
+        // Labels are dropped only once all of them are short.
+        let first = if dropped == 0 { 0 } else { hints.len() };
+        for shortened in first..=hints.len() {
+            let line = key_line(hints, theme, |position, hint| {
+                if position < dropped {
+                    ""
+                } else if position < shortened {
+                    hint.short
+                } else {
+                    hint.label
+                }
+            });
+            if line.width() <= room {
+                return line;
             }
-        });
-        if line.width() <= room {
-            return line;
         }
     }
     key_line(hints, theme, |_, _| "")
@@ -330,7 +361,7 @@ fn key_bar(hints: &[KeyHint], theme: Theme, width: u16) -> Line<'static> {
 fn key_line(
     hints: &[KeyHint],
     theme: Theme,
-    label: impl Fn(usize, &KeyHint) -> &'static str,
+    label: impl for<'h> Fn(usize, &KeyHint<'h>) -> &'h str,
 ) -> Line<'static> {
     let mut spans = vec![
         Span::styled(theme.rule(), theme.style(Role::Border)),
@@ -345,7 +376,7 @@ fn key_line(
         } else {
             hint.key
         };
-        spans.push(Span::styled(key, theme.style(Role::Accent)));
+        spans.push(Span::styled(key.to_owned(), theme.style(Role::Accent)));
         let text = label(position, hint);
         if !text.is_empty() {
             spans.push(Span::styled(format!(" {text}"), theme.style(Role::Muted)));

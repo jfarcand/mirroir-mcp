@@ -33,7 +33,7 @@ use crate::error::{CODE_OK, Result, message_for_code};
 use crate::terminal;
 
 /// The ABI version; Swift refuses a library whose version differs and prints the manual steps.
-pub const ABI_VERSION: u32 = 1;
+pub const ABI_VERSION: u32 = 2;
 
 /// An action as C sees it: `mirroir_relay_tui_action`.
 #[repr(C)]

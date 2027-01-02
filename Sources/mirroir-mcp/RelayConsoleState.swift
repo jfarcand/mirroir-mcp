@@ -39,7 +39,7 @@ enum RelayConsoleState {
         case .terms: position = 2
         case .start: position = 3
         case .connect: position = 4
-        case .panel: return []
+        case .panel, .guests: return []
         }
         return RelayConsoleText.railLabels.enumerated().map { index, label in
             let status: Snapshot.StepStatus = index < position ? .done : index == position ? .current : .todo

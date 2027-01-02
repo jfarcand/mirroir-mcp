@@ -52,6 +52,13 @@ final class RelayTUIDisplayTests: XCTestCase {
             (MIRROIR_RELAY_TUI_KIND_REMOVE, 3, .remove(row: 3)),
             (MIRROIR_RELAY_TUI_KIND_COPY, MIRROIR_RELAY_TUI_COPY_CODE, .copy(.code)),
             (MIRROIR_RELAY_TUI_KIND_COPY, MIRROIR_RELAY_TUI_COPY_MCP_URL, .copy(.mcpURL)),
+            (MIRROIR_RELAY_TUI_KIND_COPY, MIRROIR_RELAY_TUI_COPY_LINK, .copy(.link)),
+            (MIRROIR_RELAY_TUI_KIND_KEY, 0x78, .key(.character("x"))),
+            (MIRROIR_RELAY_TUI_KIND_KEY, MIRROIR_RELAY_TUI_KEY_UP, .key(.up)),
+            (MIRROIR_RELAY_TUI_KIND_KEY, MIRROIR_RELAY_TUI_KEY_DOWN, .key(.down)),
+            (MIRROIR_RELAY_TUI_KIND_KEY, MIRROIR_RELAY_TUI_KEY_ENTER, .key(.enter)),
+            (MIRROIR_RELAY_TUI_KIND_KEY, MIRROIR_RELAY_TUI_KEY_ESC, .key(.escape)),
+            (MIRROIR_RELAY_TUI_KIND_KEY, MIRROIR_RELAY_TUI_KEY_BACKSPACE, .key(.backspace)),
             (MIRROIR_RELAY_TUI_KIND_FAILED, UInt32(MIRROIR_RELAY_TUI_NOT_OPEN), .failed(code: MIRROIR_RELAY_TUI_NOT_OPEN)),
         ]
         for (kind, index, action) in expected {

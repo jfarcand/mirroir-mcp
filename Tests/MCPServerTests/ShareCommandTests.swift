@@ -173,7 +173,7 @@ final class ShareCommandTests: XCTestCase {
             let shown = try XCTUnwrap(engine.desk.shown(in: window))
             XCTAssertTrue(terminal.screen.contains(shown.mark))
             XCTAssertTrue(terminal.screen.contains(GuestCode.display(shown.code)))
-            XCTAssertTrue(terminal.screen.contains("192.0.2.61, as reported by the relay"))
+            XCTAssertTrue(terminal.screen.contains("192.0.2.61, as reported"))
             _ = engine.submit(browser: "b", typed: "1", label: "", address: "")
             terminal.waits(for: "1 wrong code so far")
             terminal.type("yes")

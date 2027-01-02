@@ -105,18 +105,21 @@ enum SharingText {
         }
         let recent = { (date: Date?) in date.flatMap { clock.now.timeIntervalSince($0) < TimeInterval(day) ? $0 : nil } }
         if let last = recent(share.figures.lastRefusedAt) {
-            lines.append(count(share.figures.refused, "refused attempt", "refused attempts") + ", last " + clock.text(last))
+            lines.append(refusals(share.figures) + (share.figures.refused == 1 ? ", " : ", last ") + clock.text(last))
         }
         if let taken = recent(share.figures.takenOverAt) { lines.append("another connection took over, " + clock.text(taken)) }
         return lines
     }
 
+    /// "2 wrong codes", or "3 refused attempts" when some were not wrong codes.
+    static func refusals(_ figures: ShareFigures) -> String {
+        figures.wrongCodes == figures.refused ? count(figures.refused, "wrong code", "wrong codes")
+            : count(figures.refused, "refused attempt", "refused attempts")
+    }
+
     /// Who is watching, as a sentence.
     static func watching(_ list: SharingList) -> String {
-        let names = list.shares.compactMap { share -> String? in
-            if case .watching = share.state { return share.name }
-            return nil
-        }
+        let names = list.shares.filter(\.isWatching).map(\.name)
         switch names.count {
         case 0: return "Nobody is watching."
         case 1: return "\(names[0]) is watching."

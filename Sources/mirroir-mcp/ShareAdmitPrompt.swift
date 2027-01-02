@@ -46,7 +46,7 @@ enum ShareAdmitPrompt {
     /// - Returns: 0 when the guest was let in or refused, else 1.
     static func run(_ share: SharedWith, _ terminal: Terminal, clock: (Date) -> SharingText.Clock = { .init(now: $0) }) -> Int32 {
         let name = share.name
-        if case .endNotSaved = share.state { return over(name, terminal) }
+        if share.isOver { return over(name, terminal) }
         if share.waiting == nil, share.link == .none {
             terminal.show(share.admittedAt == nil ? needsLink(name) : alreadyIn(name))
             return 1
@@ -129,7 +129,7 @@ enum ShareAdmitPrompt {
           Guest        \(name)
           Until        \(until)
           Browser      \(printable(code.waiting.browser)), as reported
-          Address      \(printable(code.waiting.address)), as reported by the relay
+          Address      \(printable(code.waiting.address)), as reported
 
           1. Ask \(name) which mark their page shows. It must be    \(code.mark)
           2. Then read them this code                             \(code.code)

@@ -61,7 +61,7 @@ extension RelayConsole {
             if dependencies.allowed().isEmpty { enterConnect() } else { enterPanel() }
         case .connect:
             if !listener.current.pending.isEmpty || !dependencies.allowed().isEmpty { enterPanel() }
-        case .pairing, .terms, .panel:
+        case .pairing, .terms, .panel, .guests:
             return
         }
     }
@@ -78,7 +78,7 @@ extension RelayConsole {
                 checksShownAt = 0
             case .start:
                 if case .failed = install { startInstall() }
-            case .pairing, .terms, .connect, .panel:
+            case .pairing, .terms, .connect, .panel, .guests:
                 break
             }
         }
@@ -232,7 +232,7 @@ extension RelayConsole {
         healthStarted = true
         background("health") { [self] in
             while !lock.withLock({ stopped }) {
-                if lock.withLock({ phase == .panel }) {
+                if lock.withLock({ phase == .panel || phase == .guests }) {
                     let row = dependencies.agentPhone()
                     lock.withLock { phone = row }
                     _ = healthWake.wait(timeout: .now() + dependencies.phoneInterval)
@@ -312,10 +312,15 @@ extension RelayConsole {
             let rows = statusRows()
             let wait = listener.current
             snapshot.panel = .init(phone: phone ?? .init(status: .wait, detail: RelayConsoleText.phoneUnknown),
-                                   relay: rows.tunnel, certificate: rows.certificate, listening: wait.listening)
+                                   relay: rows.tunnel, certificate: rows.certificate, listening: wait.listening,
+                                   guests: guests.panelRow())
             snapshot.pending = RelayConsoleState.pending(wait.pending)
             allowedRows = dependencies.allowed()
             snapshot.allowed = allowedRows
+        case .guests:
+            snapshot.screen = .guests
+            snapshot.mcpURL = mcpURL
+            snapshot.guests = guests.snapshot()
         }
         snapshot.rail = RelayConsoleState.rail(current: snapshot.screen)
         snapshot.message = message
@@ -323,7 +328,8 @@ extension RelayConsole {
         let wanted = snapshot.pair?.approvedBy == nil ? snapshot.pair : nil
         let frame = Frame(checks: snapshot.checks, pending: snapshot.pending, allowed: allowedRows,
                           pairCode: wanted?.code, pairURI: wanted?.uri,
-                          termsURL: snapshot.terms?.termsURL, mcpURL: snapshot.mcpURL)
+                          termsURL: snapshot.terms?.termsURL, mcpURL: snapshot.mcpURL,
+                          guestLink: snapshot.guests?.link)
         return (snapshot, frame)
     }
 }

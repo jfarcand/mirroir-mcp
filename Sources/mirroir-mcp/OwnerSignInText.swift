@@ -27,7 +27,7 @@ enum OwnerSignInText {
         let rows = waiting.map { """
 
               Browser      \(printable($0.waiting.browser)), as reported
-              Address      \(printable($0.waiting.address)), as reported by the relay
+              Address      \(printable($0.waiting.address)), as reported
               Code         \($0.code)
 
             """ }

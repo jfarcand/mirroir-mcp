@@ -26,6 +26,28 @@ enum RelayConsoleCopyTarget: UInt32, Equatable, Sendable {
     case code = 0
     /// The connector address (`mcp_url`).
     case mcpURL = 1
+    /// The private link on a guests screen.
+    case link = 2
+}
+
+/// A key of the guests screens, whose meaning is Swift's.
+enum RelayConsoleKey: Equatable, Sendable {
+    case character(Character)
+    case up, down, enter, escape, backspace
+
+    /// The key the C ABI's `index` stands for; nil for one this build does not know.
+    init?(index: UInt32) {
+        switch index {
+        case 0x110000: self = .up
+        case 0x110001: self = .down
+        case 0x110002: self = .enter
+        case 0x110003: self = .escape
+        case 0x110004: self = .backspace
+        default:
+            guard let scalar = Unicode.Scalar(index) else { return nil }
+            self = .character(Character(scalar))
+        }
+    }
 }
 
 /// What a key press on the display means. Row numbers count from 0 in the list of the last
@@ -55,6 +77,8 @@ enum RelayConsoleAction: Equatable, Sendable {
     case remove(row: Int)
     /// `c`: copy a value on this Mac.
     case copy(RelayConsoleCopyTarget)
+    /// A key of the guests screens, or `g` on the panel.
+    case key(RelayConsoleKey)
     /// The terminal failed while waiting for a key, with this error code; it is already restored.
     case failed(code: Int32)
 
@@ -75,6 +99,7 @@ enum RelayConsoleAction: Equatable, Sendable {
         case 10: self = .remove(row: row)
         case 11: self = RelayConsoleCopyTarget(rawValue: index).map { .copy($0) } ?? .none
         case 12: self = .failed(code: Int32(clamping: index))
+        case 13: self = RelayConsoleKey(index: index).map { .key($0) } ?? .none
         default: self = .none
         }
     }

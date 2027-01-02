@@ -103,4 +103,10 @@ extension TimingConstants {
     /// How often a guest's open page is sent a few bytes: a relay cuts a
     /// connection on which nothing moved for 600 seconds, as with a still screen.
     public static let sharingKeepAliveSeconds: Int = 200
+
+    /// How long a command waits for serve's answer to one request.
+    public static let sharingAnswerSeconds: Int = 5
+
+    /// How long the terminal app keeps a link, shown only once, on screen whatever was typed ahead.
+    public static let sharingLinkHoldSeconds: Double = 1
 }

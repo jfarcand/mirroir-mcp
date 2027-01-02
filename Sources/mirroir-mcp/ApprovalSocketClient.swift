@@ -29,6 +29,8 @@ enum ApprovalSocketError: LocalizedError, Equatable {
     case system(what: String, code: Int32)
     /// A line that is not a message, or one past the size limit.
     case malformed
+    /// The connection closed, or the time ran out, before an answer.
+    case noAnswer
 
     var errorDescription: String? {
         switch self {
@@ -44,6 +46,8 @@ enum ApprovalSocketError: LocalizedError, Equatable {
             return "The approval socket failed (\(what), errno \(code))."
         case .malformed:
             return "The approval socket carried a line that is not a message."
+        case .noAnswer:
+            return "mirroir did not answer. What you asked may still be done: look at the list before you try again."
         }
     }
 }

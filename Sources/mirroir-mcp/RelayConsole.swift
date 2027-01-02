@@ -57,6 +57,8 @@ final class RelayConsole: @unchecked Sendable {
         /// Withdraw one grant, as `auth revoke <grant-id>` does.
         var revoke: @Sendable (_ grantID: String) throws -> Void
         var approvals: any ApprovalChannelOpening
+        /// Where serve's sharing socket and files are.
+        var sharing = SharingStateFile.defaultDirectory
         var openURL: @Sendable (String) -> Void
         var copy: @Sendable (String) -> Void
         /// Seconds the display waits for a key before the next draw.
@@ -76,7 +78,7 @@ final class RelayConsole: @unchecked Sendable {
 
     /// Where the flow is.
     enum Phase: Equatable, Sendable {
-        case checks, pairing, terms, start, connect, panel
+        case checks, pairing, terms, start, connect, panel, guests
     }
 
     /// The rows of the frame last drawn: what an action's row number names.
@@ -88,6 +90,7 @@ final class RelayConsole: @unchecked Sendable {
         var pairURI: String?
         var termsURL: String?
         var mcpURL: String?
+        var guestLink: String?
     }
 
     /// The question of a pairing, while it waits for y or n.
@@ -105,6 +108,7 @@ final class RelayConsole: @unchecked Sendable {
 
     let dependencies: Dependencies
     let listener: RelayConsoleListener
+    let guests: RelayConsoleGuests
     let lock = NSLock()
     let healthWake = DispatchSemaphore(value: 0)
 
@@ -140,6 +144,7 @@ final class RelayConsole: @unchecked Sendable {
         self.dependencies = dependencies
         self.pairsAgain = pairsAgain
         listener = RelayConsoleListener(opener: dependencies.approvals, retryDelay: dependencies.approvalRetry)
+        guests = RelayConsoleGuests(directory: dependencies.sharing, retryDelay: dependencies.approvalRetry, now: dependencies.now)
     }
 
     // MARK: - The loop
@@ -155,6 +160,7 @@ final class RelayConsole: @unchecked Sendable {
                 advance()
                 return snapshotAndFrame()
             }
+            if snapshot.screen == .panel { guests.start() }
             do {
                 try display.draw(try snapshot.json())
                 lock.withLock { frame = drawn }
@@ -185,6 +191,7 @@ final class RelayConsole: @unchecked Sendable {
         }
         waiting?.answered.signal()
         listener.stop()
+        guests.stop()
         healthWake.signal()
     }
 
@@ -215,6 +222,20 @@ final class RelayConsole: @unchecked Sendable {
             remove(row: row)
         case .copy(let target):
             copy(target)
+        case .key(let key):
+            press(key)
+        }
+    }
+
+    /// `g` on the panel opens the guests; there, every key is theirs until one leaves.
+    private func press(_ key: RelayConsoleKey) {
+        switch lock.withLock({ phase }) {
+        case .panel where key == .character("g"):
+            guests.open()
+            lock.withLock { phase = .guests }
+        case .guests:
+            if !guests.press(key) { lock.withLock { enterPanel() } }
+        default: break
         }
     }
 
@@ -264,6 +285,7 @@ final class RelayConsole: @unchecked Sendable {
             switch target {
             case .code: return frame.pairCode.map { ($0, RelayConsoleText.copiedCode) }
             case .mcpURL: return frame.mcpURL.map { ($0, RelayConsoleText.copiedAddress) }
+            case .link: return frame.guestLink.map { ($0, RelayConsoleText.copiedLink) }
             }
         }
         guard let value else { return }

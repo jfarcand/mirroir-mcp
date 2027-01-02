@@ -71,6 +71,7 @@ pub fn body(view: &View) -> Body {
         lines,
         wrap: true,
         focus: None,
+        fixed: 0,
     }
 }
 
@@ -82,7 +83,7 @@ pub fn approved_by(state: &State) -> Option<&str> {
 
 /// The keys: the page and the code only while the code is wanted.
 #[must_use]
-pub fn keys(state: &State) -> Vec<KeyHint> {
+pub fn keys(state: &State) -> Vec<KeyHint<'static>> {
     let mut keys = Vec::new();
     if approved_by(state).is_none() {
         keys.push(KeyHint::new("enter", "open the page", "open"));

@@ -60,7 +60,10 @@ final class RelayConsolePartsTests: XCTestCase {
             (0, 0, .none), (1, 0, .quit), (2, 0, .recheck), (3, 2, .openFix(row: 2)), (4, 0, .openPairPage),
             (5, 0, .confirmYes), (6, 0, .confirmNo), (7, 0, .acceptTerms), (8, 0, .openTerms),
             (9, 1, .refuse(row: 1)), (10, 3, .remove(row: 3)), (11, 0, .copy(.code)), (11, 1, .copy(.mcpURL)),
-            (11, 7, .none), (12, 3, .failed(code: 3)), (13, 0, .none), (UInt32.max, 9, .none),
+            (11, 7, .none), (11, 2, .copy(.link)), (12, 3, .failed(code: 3)),
+            (13, 0x71, .key(.character("q"))), (13, 0xE9, .key(.character("é"))), (13, 0x110000, .key(.up)),
+            (13, 0x110001, .key(.down)), (13, 0x110002, .key(.enter)), (13, 0x110003, .key(.escape)),
+            (13, 0x110004, .key(.backspace)), (13, 0x110005, .none), (13, 0xD800, .none), (14, 0, .none), (UInt32.max, 9, .none),
         ]
         for (kind, index, action) in table {
             XCTAssertEqual(RelayConsoleAction(kind: kind, index: index), action, "kind \(kind) index \(index)")

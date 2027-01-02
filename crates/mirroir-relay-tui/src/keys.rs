@@ -49,6 +49,21 @@ pub const KIND_COPY: u32 = 11;
 /// Action kind: the terminal failed while waiting for a key (index = the error code); it is restored.
 pub const KIND_FAILED: u32 = 12;
 
+/// Action kind: a key of the guests screens, or `g` on the panel (index = the key: its Unicode
+/// scalar value, or one of the `KEY_*` codes past the last of them).
+pub const KIND_KEY: u32 = 13;
+
+/// Key code: Up or Shift-Tab.
+pub const KEY_UP: u32 = 0x0011_0000;
+/// Key code: Down or Tab.
+pub const KEY_DOWN: u32 = 0x0011_0001;
+/// Key code: Enter.
+pub const KEY_ENTER: u32 = 0x0011_0002;
+/// Key code: Esc.
+pub const KEY_ESC: u32 = 0x0011_0003;
+/// Key code: Backspace.
+pub const KEY_BACKSPACE: u32 = 0x0011_0004;
+
 /// Which value `c` copies.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CopyTarget {
@@ -56,6 +71,8 @@ pub enum CopyTarget {
     Code,
     /// The connector address (`mcp_url`).
     McpUrl,
+    /// The private link on a guests screen.
+    Link,
 }
 
 impl CopyTarget {
@@ -65,6 +82,7 @@ impl CopyTarget {
         match self {
             Self::Code => 0,
             Self::McpUrl => 1,
+            Self::Link => 2,
         }
     }
 }
@@ -100,6 +118,8 @@ pub enum Intent {
     Back,
     /// Copy a value.
     Copy(CopyTarget),
+    /// A key whose meaning is Swift's.
+    Key(u32),
     /// Move the selection up.
     Up,
     /// Move the selection down.
@@ -133,6 +153,8 @@ pub enum Action {
     Remove(u32),
     /// Copy this value on this Mac.
     Copy(CopyTarget),
+    /// A key whose meaning is Swift's.
+    Key(u32),
     /// The terminal failed with this error code.
     Failed(i32),
 }
@@ -154,15 +176,16 @@ impl Action {
             Self::Refuse(_) => KIND_REFUSE,
             Self::Remove(_) => KIND_REMOVE,
             Self::Copy(_) => KIND_COPY,
+            Self::Key(_) => KIND_KEY,
             Self::Failed(_) => KIND_FAILED,
         }
     }
 
-    /// The `index` of the C ABI: a row, a copy target or an error code; 0 when unused.
+    /// The `index` of the C ABI: a row, a key, a copy target or an error code; 0 when unused.
     #[must_use]
     pub const fn index(self) -> u32 {
         match self {
-            Self::OpenFix(row) | Self::Refuse(row) | Self::Remove(row) => row,
+            Self::OpenFix(row) | Self::Refuse(row) | Self::Remove(row) | Self::Key(row) => row,
             Self::Copy(target) => target.index(),
             Self::Failed(code) => code.unsigned_abs(),
             _ => 0,
@@ -185,6 +208,7 @@ impl Action {
             Self::Refuse(_) => "refuse",
             Self::Remove(_) => "remove",
             Self::Copy(_) => "copy",
+            Self::Key(_) => "key",
             Self::Failed(_) => "failed",
         }
     }
@@ -213,6 +237,9 @@ pub fn map_key(key: KeyEvent, screen: Screen) -> Intent {
             _ => Intent::Nothing,
         };
     }
+    if screen == Screen::Guests {
+        return key_code(key.code).map_or(Intent::Nothing, Intent::Key);
+    }
     if matches!(key.code, KeyCode::Esc | KeyCode::Char('q')) {
         return Intent::Quit;
     }
@@ -233,7 +260,20 @@ pub fn map_key(key: KeyEvent, screen: Screen) -> Intent {
             _ => Intent::Nothing,
         },
         Screen::Panel => map_panel(key.code),
-        Screen::Confirm => Intent::Nothing,
+        Screen::Confirm | Screen::Guests => Intent::Nothing,
+    }
+}
+
+/// The code of a key the guests screens use; `None` for any other.
+fn key_code(code: KeyCode) -> Option<u32> {
+    match code {
+        KeyCode::Char(character) => Some(u32::from(character)),
+        KeyCode::Up | KeyCode::BackTab => Some(KEY_UP),
+        KeyCode::Down | KeyCode::Tab => Some(KEY_DOWN),
+        KeyCode::Enter => Some(KEY_ENTER),
+        KeyCode::Esc => Some(KEY_ESC),
+        KeyCode::Backspace => Some(KEY_BACKSPACE),
+        _ => None,
     }
 }
 
@@ -262,6 +302,7 @@ fn map_panel(code: KeyCode) -> Intent {
         KeyCode::Char('d') => Intent::Remove,
         KeyCode::Enter => Intent::Details,
         KeyCode::Char('c') => Intent::Copy(CopyTarget::McpUrl),
+        KeyCode::Char('g') => Intent::Key(u32::from('g')),
         other => map_move(other),
     }
 }

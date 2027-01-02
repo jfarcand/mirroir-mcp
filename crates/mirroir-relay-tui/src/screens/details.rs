@@ -18,15 +18,12 @@
 
 //! The details of a panel row.
 
-use ratatui::text::{Line, Span};
+use ratatui::text::Line;
 
 use crate::screens::panel::{Selected, selected};
-use crate::screens::text::{age, chunks, muted, pad};
+use crate::screens::text::{age, field_lines, muted};
 use crate::screens::{Body, KeyHint, View};
-use crate::theme::{Role, Theme};
-
-/// Columns of the labels.
-const LABEL_WIDTH: usize = 14;
+use crate::theme::Role;
 
 /// The row the details show: the selected one.
 fn shown(view: &View) -> Option<Selected> {
@@ -74,33 +71,13 @@ pub fn body(view: &View, width: u16) -> Body {
         lines,
         wrap: false,
         focus: None,
+        fixed: 0,
     }
-}
-
-/// A label and its value; a value too wide for the line goes on below itself.
-fn field_lines(
-    label: &str,
-    value: &str,
-    role: Role,
-    width: usize,
-    theme: Theme,
-) -> Vec<Line<'static>> {
-    chunks(value, width.saturating_sub(LABEL_WIDTH))
-        .into_iter()
-        .enumerate()
-        .map(|(position, piece)| {
-            let label = if position == 0 { label } else { "" };
-            Line::from(vec![
-                Span::styled(pad(label, LABEL_WIDTH, theme), theme.style(Role::Muted)),
-                Span::styled(piece, theme.style(role)),
-            ])
-        })
-        .collect()
 }
 
 /// The keys: refuse a request or remove a client, then back.
 #[must_use]
-pub fn keys(view: &View) -> Vec<KeyHint> {
+pub fn keys(view: &View) -> Vec<KeyHint<'static>> {
     let act = match shown(view) {
         Some(Selected::Pending(_)) => Some(KeyHint::new("x", "refuse", "refuse")),
         Some(Selected::Allowed(_)) => Some(KeyHint::new("d", "remove access", "remove")),

@@ -7,7 +7,7 @@
 #include <stdint.h>
 
 /// The ABI version this header describes (ffi.rs `ABI_VERSION`).
-#define MIRROIR_RELAY_TUI_ABI_VERSION 1u
+#define MIRROIR_RELAY_TUI_ABI_VERSION 2u
 
 /// `open` flags (app.rs `OPEN_FLAG_*`).
 #define MIRROIR_RELAY_TUI_OPEN_FLAG_ASCII 1u
@@ -38,13 +38,22 @@
 #define MIRROIR_RELAY_TUI_KIND_REMOVE 10u
 #define MIRROIR_RELAY_TUI_KIND_COPY 11u
 #define MIRROIR_RELAY_TUI_KIND_FAILED 12u
+#define MIRROIR_RELAY_TUI_KIND_KEY 13u
+
+/// The `index` of a key action that is no character (keys.rs `KEY_*`).
+#define MIRROIR_RELAY_TUI_KEY_UP 0x110000u
+#define MIRROIR_RELAY_TUI_KEY_DOWN 0x110001u
+#define MIRROIR_RELAY_TUI_KEY_ENTER 0x110002u
+#define MIRROIR_RELAY_TUI_KEY_ESC 0x110003u
+#define MIRROIR_RELAY_TUI_KEY_BACKSPACE 0x110004u
 
 /// The `index` of a copy action (keys.rs `CopyTarget`).
 #define MIRROIR_RELAY_TUI_COPY_CODE 0u
 #define MIRROIR_RELAY_TUI_COPY_MCP_URL 1u
+#define MIRROIR_RELAY_TUI_COPY_LINK 2u
 
-/// An action: `index` is a row (open_fix, refuse, remove), a copy target (copy) or a status
-/// code (failed); 0 when unused.
+/// An action: `index` is a row (open_fix, refuse, remove), a copy target (copy), a status
+/// code (failed) or a key (key: a Unicode scalar value or a KEY code); 0 when unused.
 typedef struct {
     uint32_t kind;
     uint32_t index;

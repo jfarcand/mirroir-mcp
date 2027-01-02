@@ -55,10 +55,19 @@ struct ShareSocketClient {
         return Channel(connection)
     }
 
+    /// Ask for one answer.
+    ///
+    /// - Throws: `ApprovalSocketError.noAnswer` when serve accepts and then says nothing for
+    ///   `sharingAnswerSeconds`, so that what waits here is never stuck with it.
     func perform(_ request: ShareRequest) throws -> ShareReply {
-        let channel = try open(request)
+        let connection = LocalSocketConnection(descriptor: try ApprovalSocket.connect(to: path))
+        for option in [SO_RCVTIMEO, SO_SNDTIMEO] {
+            ApprovalSocket.setTimeout(option, on: connection.descriptor, seconds: TimingConstants.sharingAnswerSeconds)
+        }
+        let channel = Channel(connection)
         defer { channel.close() }
-        guard let reply = try channel.next() else { throw ApprovalSocketError.malformed }
+        try connection.write(request)
+        guard let reply = try channel.next() else { throw ApprovalSocketError.noAnswer }
         return reply
     }
 }

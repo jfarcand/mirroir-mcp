@@ -95,7 +95,7 @@ struct MenuBarSetupView: View {
             }
         case .start:
             start(frame)
-        case .connect, .panel:
+        case .connect, .panel, .guests:
             MenuBarTitle("Your iPhone is reachable")
             Text("In Claude or ChatGPT, add a connector with this address:")
             MenuBarCode(frame.mcpURL ?? "", size: 13)
@@ -184,7 +184,7 @@ struct MenuBarSetupView: View {
             } else {
                 Button("Check again") { session.send(.recheck) }.buttonStyle(MenuBarButton())
             }
-        case .connect, .panel:
+        case .connect, .panel, .guests:
             Button(MenuBarText.done, action: close).buttonStyle(MenuBarButton())
             Button("Copy the address") { copy(frame.mcpURL ?? "") }.buttonStyle(MenuBarButton(primary: true))
         }

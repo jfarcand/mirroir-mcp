@@ -20,7 +20,7 @@
 
 use ratatui::text::{Line, Span};
 
-use crate::screens::text::{self, age, muted, pad, value_lines};
+use crate::screens::text::{self, age, chosen_line, heading, muted, pad, value_lines};
 use crate::screens::{Body, KeyHint, View};
 use crate::state::{Allowed, Listening, Panel, Pending, Row, State};
 use crate::theme::{Glyph, Role, Theme};
@@ -165,6 +165,9 @@ pub fn body(view: &View, width: u16) -> Body {
         ] {
             lines.push(status_row(label, row, usize::from(width), theme));
         }
+        if let Some(guests) = &panel.guests {
+            lines.push(status_row("Guests", guests, usize::from(width), theme));
+        }
     }
     if let Some(url) = &state.mcp_url {
         lines.extend(connector_lines(url, width, theme));
@@ -205,6 +208,7 @@ pub fn body(view: &View, width: u16) -> Body {
         lines,
         wrap: false,
         focus,
+        fixed: 0,
     }
 }
 
@@ -223,7 +227,7 @@ pub fn pending_lines(
         pad(&request.host, HOST_WIDTH, theme),
         age(request.age_s)
     );
-    let mut lines = vec![client_line(columns, chosen, theme)];
+    let mut lines = vec![chosen_line(columns, chosen, theme)];
     if text::width(CODE_PROMPT) + text::width(&request.code) <= width {
         lines.push(Line::from(vec![
             Span::styled(CODE_PROMPT, theme.style(Role::Muted)),
@@ -262,54 +266,34 @@ fn allowed_line(client: &Allowed, chosen: bool, theme: Theme) -> Line<'static> {
         pad(&client.host, HOST_WIDTH, theme),
         client.since
     );
-    client_line(columns, chosen, theme)
+    chosen_line(columns, chosen, theme)
 }
 
-fn client_line(columns: String, chosen: bool, theme: Theme) -> Line<'static> {
-    if chosen {
-        Line::from(vec![
-            Span::styled(
-                format!("{} ", theme.glyph(Glyph::Pointer)),
-                theme.style(Role::Accent),
-            ),
-            Span::styled(columns, theme.style(Role::Selected)),
-        ])
-    } else {
-        Line::from(vec![
-            Span::raw("  "),
-            Span::styled(columns, theme.style(Role::Text)),
-        ])
-    }
-}
-
+/// A row of the panel. Its detail is cut to a column only when a note follows it.
 fn status_row(label: &str, row: &Row, width: usize, theme: Theme) -> Line<'static> {
     let (_, role) = text::mark(row.status);
     let mut line = Line::from(vec![
         Span::styled(pad(label, LABEL_WIDTH, theme), theme.style(Role::Text)),
         Span::styled(format!("{} ", theme.glyph(Glyph::Dot)), theme.style(role)),
-        Span::styled(
-            pad(&row.detail, DETAIL_WIDTH, theme),
-            theme.style(Role::Text),
-        ),
     ]);
-    if let Some(note) = &row.note {
+    let Some(note) = &row.note else {
         let room = width.saturating_sub(line.width());
         line.push_span(Span::styled(
-            text::truncate(note, room, theme),
-            theme.style(Role::Muted),
+            text::truncate(&row.detail, room, theme),
+            theme.style(Role::Text),
         ));
-    }
+        return line;
+    };
+    line.push_span(Span::styled(
+        pad(&row.detail, DETAIL_WIDTH, theme),
+        theme.style(Role::Text),
+    ));
+    let room = width.saturating_sub(line.width());
+    line.push_span(Span::styled(
+        text::truncate(note, room, theme),
+        theme.style(Role::Muted),
+    ));
     line
-}
-
-fn heading(title: &str, width: usize, theme: Theme) -> Line<'static> {
-    let rule = theme
-        .rule()
-        .repeat(width.saturating_sub(text::width(title) + 1));
-    Line::from(vec![
-        Span::styled(format!("{title} "), theme.style(Role::Text)),
-        Span::styled(rule, theme.style(Role::Border)),
-    ])
 }
 
 fn listening_line(panel: &Panel, theme: Theme) -> Line<'static> {
@@ -333,7 +317,7 @@ fn listening_line(panel: &Panel, theme: Theme) -> Line<'static> {
 /// The keys: select, details and refuse when there are rows for them, copy the address, quit. `d`
 /// also opens a client's details, which name it.
 #[must_use]
-pub fn keys(view: &View) -> Vec<KeyHint> {
+pub fn keys(view: &View) -> Vec<KeyHint<'static>> {
     let state = view.state;
     let mut keys = Vec::new();
     if row_count(state) > 1 {
@@ -346,8 +330,9 @@ pub fn keys(view: &View) -> Vec<KeyHint> {
         keys.push(KeyHint::new("x", "refuse", "refuse"));
     }
     if state.mcp_url.is_some() {
-        keys.push(KeyHint::new("c", "copy connector address", "copy"));
+        keys.push(KeyHint::new("c", "copy address", "copy"));
     }
+    keys.push(KeyHint::new("g", "guests", "guests"));
     keys.push(KeyHint::new("q", "quit", "quit"));
     keys
 }
