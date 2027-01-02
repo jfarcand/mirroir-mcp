@@ -143,6 +143,21 @@ final class OwnerRoutesTests: XCTestCase {
 
     // MARK: - Which requests may end a share
 
+    func testABrowserThatWaitsForItsCodeIsNotTheOwnerUnderAnyCookie() throws {
+        let share = try harness.share("Robin")
+        var waiting = Browser()
+        waiting.keep(post(["action": "sign-in"], waiting))
+        let value = try XCTUnwrap(waiting.cookies[SharingCookies.ownerAsking.name])
+        for cookies in [[SharingCookies.ownerAsking.name: value], [SharingCookies.owner.name: value],
+                        [SharingCookies.guest.name: value], [SharingCookies.guestAsking.name: value]] {
+            waiting.cookies = cookies
+            XCTAssertFalse(text(open("", waiting)).contains("Robin"), "\(cookies.keys)")
+            _ = post(["action": "end", "share": share.id.description, "token": value], waiting)
+            _ = post(["action": "stop-all", "token": value], waiting)
+            XCTAssertTrue(isLive(share.id), "\(cookies.keys)")
+        }
+    }
+
     func testEndNeedsTheOwnersCookieThisPagesFormAndItsToken() throws {
         let owner = try signedIn()
         let (robin, priya) = (try harness.share("Robin").id, try harness.share("Priya").id)

@@ -639,11 +639,16 @@ jobs:
       # page in headless Chromium (once without WebCodecs, which must draw Tight
       # JPEG; then as the browser comes, logging the decoder it chose), a click
       # on "General", and describe_screen through the same serve to see it opened.
+      # Before it, two guests watch through the public listener, one in Chromium
+      # and one in WebKit, and the owner ends one of them from the owner's page.
       - uses: ./.github/actions/setup-playwright
         if: matrix.lanes == 'board-emit-viewer'
+        with:
+          browsers: chromium webkit
+          cache-key: chromium-webkit-v1
         env:
           MIRROIR_PLAYWRIGHT_HOME: /tmp/mirroir-pw
-      - name: Live viewer in a browser (FakeMirroring)
+      - name: Live viewer and sharing in a browser (FakeMirroring)
         if: matrix.lanes == 'board-emit-viewer'
         timeout-minutes: 10
         env:

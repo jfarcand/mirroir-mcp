@@ -152,8 +152,8 @@ final class GuestEndToEndTests: XCTestCase {
 
     // MARK: - A guest
 
-    private func letIn(_ name: String) throws -> (id: ShareID, cookie: String) {
-        let made = try engine.share(with: name, lasting: 3_600)
+    private func letIn(_ name: String, lasting seconds: Int = 3_600) throws -> (id: ShareID, cookie: String) {
+        let made = try engine.share(with: name, lasting: seconds)
         _ = engine.ask(link: made.token, browser: name, label: "Firefox", address: "192.0.2.1")
         let window = engine.desk.open(made.share.id)
         let code = try XCTUnwrap(engine.desk.shown(in: window)).code
@@ -252,6 +252,49 @@ final class GuestEndToEndTests: XCTestCase {
         _ = engine.end(priya.id, from: .page)
         XCTAssertTrue(waitUntil(timeout: 1) { relay.events.contains(.failed) }, "\(relay.events)")
         XCTAssertFalse(relay.events.contains(.end))
+        socket.cancel()
+    }
+
+    func testAShareThatReachesItsTimeResetsTheStreamOfAGuestWhoDoesNotRead() async throws {
+        let priya = try letIn("Priya", lasting: 3)
+        let socket = try open(priya.cookie)
+        try await watch(socket)
+        relay.stall()
+        for sequence in 2..<40 { stream.publish(try ViewerFixtures.frame(sequence: UInt64(sequence))) }
+        XCTAssertFalse(relay.events.contains(.failed))
+        XCTAssertTrue(waitUntil(timeout: 6) { relay.events.contains(.failed) }, "\(relay.events)")
+        XCTAssertFalse(relay.events.contains(.end), "what waits is never delivered after the end")
+        XCTAssertNil(engine.registry.share(priya.id))
+        socket.cancel()
+    }
+
+    /// The socket of the browser that was replaced passed its check before the other was let in, and attaches after.
+    func testAReplacedBrowserThatAttachesLateNeitherWatchesNorTakesThePlace() async throws {
+        let old = try letIn("Priya")
+        guard case .guest(let first, _, _) = engine.visitor(presenting: String(old.cookie.split(separator: "=", maxSplits: 1)[1])) else {
+            return XCTFail("the first browser is in")
+        }
+        let late = engine.watcher(for: first, from: nil, page: nil)
+        let link = try engine.newLink(for: old.id)
+        _ = engine.ask(link: link.token, browser: "second", label: "Safari", address: "192.0.2.2")
+        let window = engine.desk.open(old.id)
+        let code = try XCTUnwrap(engine.desk.shown(in: window)).code
+        guard case .letIn(let cookie) = engine.submit(browser: "second", typed: code, label: "", address: "") else {
+            return XCTFail("the code is right")
+        }
+        let socket = try open(SharingCookies.guest.name + "=" + cookie)
+        try await watch(socket)
+        let guests = hub.guests
+        XCTAssertEqual(guests.count, 1)
+
+        let transport = InMemoryTransport()
+        try RFBClientSession(hub: hub, transport: transport, auth: .preAuthenticatedToken, kind: "web", throttle: nil,
+                             principal: .guest(late)).start()
+        XCTAssertTrue(transport.waitStarted())
+        transport.deliver(Array("RFB 003.008\n".utf8))
+        XCTAssertTrue(waitUntil(timeout: 2) { transport.isClosed })
+        XCTAssertEqual(hub.guests, guests, "the second browser goes on watching")
+        XCTAssertTrue(isWatching(old.id))
         socket.cancel()
     }
 
