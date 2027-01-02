@@ -1,0 +1,353 @@
+/*
+ * Copyright 2026 Async-IO.org
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not
+ * use this file except in compliance with the License. You may obtain a copy of
+ * the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+ * WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+ * License for the specific language governing permissions and limitations under
+ * the License.
+ */
+// ABOUTME: The live shares: made, given links, a browser let in, given more time, and ended. Kept in shares.json.
+// ABOUTME: Checks read memory only; an end counts at once in memory, before and even without a save.
+
+import Foundation
+import HelperLib
+
+/// Session accumulator for the live shares, and the last word on whether a
+/// guest may watch.
+///
+/// Two locks, always taken in this order:
+/// - `fileLock` is held for a whole change: read the file, apply, write.
+/// - `lock` guards memory. Nothing is read, written or called while it is
+///   held, so a check never waits for a disk.
+///
+/// An end is remembered in `unsavedEnds` until a file without that share is on
+/// disk, and is applied to every file read in between: a failed save or a
+/// re-read never brings a share back.
+final class ShareRegistry: @unchecked Sendable {
+    // @unchecked Sendable: every mutable property is guarded by `lock`; `fileLock` orders the writers.
+
+    /// What became of an end once `saveEnds` tried to write it.
+    enum SaveOutcome: Equatable, Sendable {
+        case saved
+        /// The ends could not be written, so the file was removed: these other shares ended too.
+        case everyoneEnded([Share])
+        /// Neither worked. The ends hold until serve stops.
+        case notSaved
+    }
+
+    private let directory: String
+    private let path: String
+    private let now: @Sendable () -> Date
+    private let uptime: @Sendable () -> TimeInterval
+    private let reloadInterval: TimeInterval
+
+    private let fileLock = NSLock()
+    private let lock = NSLock()
+    private var shares: [ShareID: Share] = [:]
+    /// The shares ended here whose end is not on disk yet, with when they ended.
+    private var unsavedEnds: [ShareID: Date] = [:]
+    /// Shares another process removed, found while changing the file.
+    private var vanished: [Share] = []
+    private var stamp: OAuthStateFile.Stamp?
+    private var lastLook = -TimeInterval.infinity
+
+    /// Load the shares in `directory`.
+    ///
+    /// - Throws: what `SharingStateFile.readShares` throws. Serve must not
+    ///   start with shares it cannot read.
+    init(directory: String = SharingStateFile.defaultDirectory,
+         reloadInterval: TimeInterval = TimeInterval(TimingConstants.oauthStateReloadIntervalSeconds),
+         now: @escaping @Sendable () -> Date = { Date() },
+         uptime: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) throws {
+        self.directory = directory
+        path = directory + "/" + SharingStateFile.sharesFileName
+        self.reloadInterval = reloadInterval
+        self.now = now
+        self.uptime = uptime
+        stamp = OAuthStateFile.stamp(of: path)
+        shares = Self.byID(try SharingStateFile.readShares(from: path).shares)
+    }
+
+    // MARK: - Checks
+
+    /// When `guest` must stop watching, or nil when they may not watch now.
+    func end(for guest: GuestIdentity) -> Date? {
+        let current = now()
+        return lock.withLock {
+            guard let share = live(guest.share, at: current),
+                  ShareRules.mayWatch(share, admission: guest.admission, at: current) else { return nil }
+            return share.endsAt
+        }
+    }
+
+    /// The live share `id`.
+    func share(_ id: ShareID) -> Share? {
+        let current = now()
+        return lock.withLock { live(id, at: current) }
+    }
+
+    /// The live share a link belongs to, whether or not the link can still be used.
+    func share(forLink hash: String) -> Share? {
+        first { $0.links.contains { $0.hash == hash } }
+    }
+
+    /// The live share the browser with this cookie hash was let in to.
+    func share(forBrowser hash: String) -> Share? {
+        first { $0.admission?.browserHash == hash }
+    }
+
+    /// Every live share, oldest first.
+    func all() -> [Share] {
+        let current = now()
+        return lock.withLock { shares.keys.compactMap { live($0, at: current) } }
+            .sorted { ($0.createdAt, $0.id.description) < ($1.createdAt, $1.id.description) }
+    }
+
+    /// The ends that are not on disk, so could come back after a restart.
+    func endsNotSaved() -> [ShareID: Date] {
+        lock.withLock { unsavedEnds }
+    }
+
+    // MARK: - The owner's changes
+
+    /// Share the iPhone with `name` for `seconds`. The token of the link is
+    /// returned once and not kept.
+    ///
+    /// - Throws: `ShareRules.Refusal`, or a state-file error; nothing is shared then.
+    func add(name: String, lasting seconds: Int) throws -> (share: Share, token: String) {
+        let name = try ShareRules.validName(name)
+        let current = now()
+        let endsAt = try ShareRules.end(after: seconds, from: current)
+        let token = Self.newToken()
+        let share = Share(id: ShareID(), name: name, createdAt: current, endsAt: endsAt,
+                          links: [Self.link(token: token, at: current, shareEnd: endsAt)], admission: nil)
+        try change { shares in
+            let live = shares.values.filter { ShareRules.isLive($0, at: current) }
+            if let same = live.first(where: { ShareRules.sameName($0.name, name) }) {
+                throw ShareRules.Refusal.nameInUse(same.name)
+            }
+            guard live.count < TimingConstants.sharingMaxShares else { throw ShareRules.Refusal.tooManyShares }
+            shares[share.id] = share
+        }
+        return (share, token)
+    }
+
+    /// Make a new link for the share `id`. The links before it stop working;
+    /// the browser already let in keeps watching until another one is.
+    func newLink(for id: ShareID) throws -> (share: Share, token: String) {
+        let token = Self.newToken()
+        let current = now()
+        let share = try changeShare(id, at: current) { share in
+            share.links = share.links.map(Self.cancelled)
+            share.links.append(Self.link(token: token, at: current, shareEnd: share.endsAt))
+            share.links = Array(share.links.suffix(TimingConstants.sharingLinksPerShare))
+        }
+        return (share, token)
+    }
+
+    /// Stop the link `hash` of the share `id`, if it was not used.
+    func cancelLink(_ hash: String, of id: ShareID) throws {
+        _ = try changeShare(id, at: now()) { share in
+            share.links = share.links.map { $0.hash == hash ? Self.cancelled($0) : $0 }
+        }
+    }
+
+    /// Let the browser `browserHash` in to the share `id` with its link `hash`.
+    /// It takes the place of the browser let in before it.
+    func admit(browserHash: String, label: String, link hash: String, to id: ShareID) throws -> Share {
+        let current = now()
+        return try changeShare(id, at: current) { share in
+            guard ShareRules.canAdmit(link: hash, of: share, at: current) else {
+                throw ShareRules.Refusal.linkNotUsable
+            }
+            share.links = share.links.map { link in
+                guard link.hash == hash else { return Self.cancelled(link) }
+                var spent = link
+                spent.state = .spent
+                return spent
+            }
+            share.admission = ShareAdmission(id: UUID(), browserHash: browserHash, label: label, admittedAt: current)
+        }
+    }
+
+    /// Make the share `id` last `seconds` from now.
+    func extend(_ id: ShareID, lasting seconds: Int) throws -> Share {
+        let current = now()
+        let endsAt = try ShareRules.end(after: seconds, from: current)
+        return try changeShare(id, at: current) { share in
+            guard endsAt > share.endsAt else { throw ShareRules.Refusal.notLater }
+            share.endsAt = endsAt
+        }
+    }
+
+    // MARK: - Ending
+
+    /// End the shares `ids` in memory: from now on every check refuses them.
+    /// Returns the ones that were not ended already. `saveEnds` writes it.
+    func markEnded(_ ids: [ShareID]) -> [Share] {
+        let current = now()
+        return lock.withLock { ids.compactMap { end($0, at: current) } }
+    }
+
+    /// End every share, as `markEnded` does.
+    func markAllEnded() -> [Share] {
+        let current = now()
+        return lock.withLock { Array(shares.keys).compactMap { end($0, at: current) } }
+    }
+
+    /// End the shares whose time is over. Ended, they stay ended when the clock is set back.
+    func markExpired() -> [Share] {
+        let current = now()
+        return lock.withLock {
+            shares.values.filter { !ShareRules.isLive($0, at: current) }.map(\.id).compactMap { end($0, at: current) }
+        }
+    }
+
+    /// Write the ends of `markEnded`. When they cannot be written the file is
+    /// removed, which ends every share: better than one coming back.
+    func saveEnds() -> SaveOutcome {
+        do {
+            try change { _ in }
+            return .saved
+        } catch {
+            DebugLog.persist("sharing", "ends could not be saved, removing the shares file: \(error)")
+        }
+        return fileLock.withLock {
+            do {
+                try PrivateFile.remove(path: path)
+            } catch {
+                DebugLog.persist("sharing", "the shares file could not be removed: \(error)")
+                return .notSaved
+            }
+            return lock.withLock {
+                let others = shares.values.sorted { ($0.createdAt, $0.id.description) < ($1.createdAt, $1.id.description) }
+                shares = [:]
+                unsavedEnds = [:]
+                stamp = nil
+                return .everyoneEnded(others)
+            }
+        }
+    }
+
+    // MARK: - The other process
+
+    /// Re-read the file if another process changed it, at most once per
+    /// `reloadInterval`. Returns the shares it ended, all of them when the
+    /// file can no longer be read: whoever is watching them must be cut off.
+    func noticeExternalChanges() -> [Share] {
+        fileLock.withLock {
+            let looked = uptime()
+            let (due, known, missed) = lock.withLock { () -> (Bool, OAuthStateFile.Stamp?, [Share]) in
+                let missed = vanished
+                vanished = []
+                guard looked - lastLook >= reloadInterval else { return (false, stamp, missed) }
+                lastLook = looked
+                return (true, stamp, missed)
+            }
+            guard due else { return missed }
+            let found = OAuthStateFile.stamp(of: path)
+            guard found != known else { return missed }
+            do {
+                let read = try SharingStateFile.readShares(from: path)
+                return missed + lock.withLock { replace(with: read.shares, stamp: found) }
+            } catch {
+                DebugLog.persist("sharing", "shares.json could not be re-read; every guest is refused: \(error)")
+                // No stamp, so the file is read again as soon as it can be.
+                return missed + lock.withLock { replace(with: [], stamp: nil) }
+            }
+        }
+    }
+
+    // MARK: - Under `lock`
+
+    private func live(_ id: ShareID, at current: Date) -> Share? {
+        guard let share = shares[id], ShareRules.isLive(share, at: current) else { return nil }
+        return share
+    }
+
+    private func end(_ id: ShareID, at current: Date) -> Share? {
+        guard let share = shares.removeValue(forKey: id) else { return nil }
+        unsavedEnds[id] = current
+        return share
+    }
+
+    /// Take `read` as the live shares, without those ended here. Returns the ones that are gone.
+    private func replace(with read: [Share], stamp found: OAuthStateFile.Stamp?) -> [Share] {
+        let before = shares
+        shares = Self.byID(read.filter { unsavedEnds[$0.id] == nil })
+        stamp = found
+        return before.values.filter { shares[$0.id] == nil }
+    }
+
+    // MARK: - Changes
+
+    private func first(where matches: (Share) -> Bool) -> Share? {
+        let current = now()
+        return lock.withLock { shares.values.first { ShareRules.isLive($0, at: current) && matches($0) } }
+    }
+
+    private func changeShare(_ id: ShareID, at current: Date, _ body: (inout Share) throws -> Void) throws -> Share {
+        var changed: Share?
+        try change { shares in
+            guard var share = shares[id], ShareRules.isLive(share, at: current) else {
+                throw ShareRules.Refusal.noSuchShare
+            }
+            try body(&share)
+            shares[id] = share
+            changed = share
+        }
+        guard let changed else { throw ShareRules.Refusal.noSuchShare }
+        return changed
+    }
+
+    /// Read the file, drop what ended here, apply `body`, write. Memory takes
+    /// the result only once it is on disk, and never a share ended meanwhile.
+    private func change(_ body: (inout [ShareID: Share]) throws -> Void) throws {
+        try fileLock.withLock {
+            try OAuthStateFile.withExclusiveLock(in: directory) {
+                let read = try SharingStateFile.readShares(from: path)
+                let written = lock.withLock { Set(unsavedEnds.keys) }
+                var next = Self.byID(read.shares.filter { !written.contains($0.id) })
+                let onDisk = Set(next.keys)
+                try body(&next)
+                let ordered = next.values.sorted { $0.id.description < $1.id.description }
+                try OAuthStateFile.write(SharesFile(shares: ordered), to: path)
+                let found = OAuthStateFile.stamp(of: path)
+                lock.withLock {
+                    written.forEach { unsavedEnds[$0] = nil }
+                    let gone = replace(with: ordered, stamp: found)
+                    vanished += gone.filter { !onDisk.contains($0.id) && !written.contains($0.id) }
+                }
+            }
+        }
+    }
+
+    // MARK: - Values
+
+    private static func byID(_ shares: [Share]) -> [ShareID: Share] {
+        Dictionary(shares.map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+    }
+
+    private static func newToken() -> String {
+        OAuthSecret.base64URL(OAuthSecret.randomBytes(TimingConstants.oauthApprovalBrowserBytes))
+    }
+
+    private static func link(token: String, at current: Date, shareEnd: Date) -> ShareLink {
+        ShareLink(hash: OAuthSecret.hash(token), madeAt: current,
+                  expiresAt: ShareRules.linkEnd(from: current, shareEnd: shareEnd), state: .unused)
+    }
+
+    private static func cancelled(_ link: ShareLink) -> ShareLink {
+        guard link.state == .unused else { return link }
+        var stopped = link
+        stopped.state = .cancelled
+        return stopped
+    }
+}
