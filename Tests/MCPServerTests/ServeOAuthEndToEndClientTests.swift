@@ -117,14 +117,15 @@ final class ServeOAuthEndToEndClientTests: ServeOAuthEndToEndCase {
         XCTAssertNil(authority, "a loopback session has no OAuth authority")
         let loopbackPipe = InMemoryTransport()
         try RFBClientSession(hub: viewerHub, transport: loopbackPipe, auth: .preAuthenticatedToken, kind: "web",
-                             throttle: nil, authority: authority).start()
+                             throttle: nil, principal: .browser(isStillLetIn: { true })).start()
         XCTAssertTrue(loopbackPipe.waitStarted())
         XCTAssertEqual(try loopbackPipe.read(12), Array("RFB 003.008\n".utf8), "attached, then greeted")
 
         // A native VNC session, authenticated so it is attached to the hub as the VNC listener's are.
         let vncPipe = InMemoryTransport()
         try RFBClientSession(hub: viewerHub, transport: vncPipe, auth: .vncPassword(ViewerFixtures.password),
-                             kind: "vnc", throttle: AuthThrottle(baseDelay: 0.01, maxDelay: 0.02)).start()
+                             kind: "vnc", throttle: AuthThrottle(baseDelay: 0.01, maxDelay: 0.02),
+                             principal: .owner).start()
         XCTAssertTrue(vncPipe.waitStarted())
         XCTAssertEqual(try vncPipe.read(12), Array("RFB 003.008\n".utf8))
         vncPipe.deliver(Array("RFB 003.008\n".utf8))

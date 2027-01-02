@@ -45,10 +45,10 @@ struct ViewerFrameGeometry: Sendable {
 /// or the tool loop.
 final class ViewerHub: @unchecked Sendable {
 
-    /// Whether the client connected under `authority` may see the window that shows now: another
+    /// Whether `principal` may see the window that shows now: another
     /// target of this Mac than its iPhone takes everything.
-    func shows(to authority: ViewerSessionAuthority?) -> Bool {
-        CallerScope.withRules(authority?.rules) { maySeeWindow() }
+    func shows(to principal: ViewerPrincipal) -> Bool {
+        CallerScope.withRules(principal.rules) { maySeeWindow() }
     }
 
     /// The name every client's title bar starts with.
@@ -68,7 +68,6 @@ final class ViewerHub: @unchecked Sendable {
     static let copyTool = "read_clipboard"
     /// Asked whether the running client may see the window that shows now.
     private let maySeeWindow: @Sendable () -> Bool
-    private let maxClients: Int
     private let pollInterval: DispatchTimeInterval
     private let makeEncoder: (@escaping @Sendable (Result<EncodedVideoFrame, VideoEncodingError>) -> Void)
         -> any VideoFrameEncoding
@@ -77,8 +76,7 @@ final class ViewerHub: @unchecked Sendable {
     private let pollQueue = DispatchQueue(label: "mirroir.viewer.poll", qos: .utility)
 
     private let lock = NSLock()
-    private var clients: [UInt64: any ViewerHubClient] = [:]
-    private var videoClients: Set<UInt64> = []
+    private var table: ViewerClientTable
     private var subscription: WindowFrameSubscription?
     private var encoder: (any VideoFrameEncoding)?
     private var encoderBroken = false
@@ -103,7 +101,7 @@ final class ViewerHub: @unchecked Sendable {
         self.caller = caller
         self.dragMode = dragMode
         self.maySeeWindow = maySeeWindow
-        self.maxClients = maxClients
+        table = ViewerClientTable(maxClients: maxClients)
         self.pollInterval = pollInterval
         self.makeEncoder = makeEncoder
         statusValue = RFBMirroirStatus(agentDriving: false, hostFocusBorrowed: false, dragMode: dragMode,
@@ -127,15 +125,12 @@ final class ViewerHub: @unchecked Sendable {
     // MARK: - Clients
 
     /// Add an authenticated client. The first one starts the frame stream.
-    /// Returns false when the hub already serves `maxClients`.
+    /// Returns false when there is no place for it, or its share is over. A
+    /// guest takes the place of their own earlier session, which is closed.
     func attach(_ client: any ViewerHubClient) -> Bool {
-        let first: Bool? = lock.withLock {
-            guard clients.count < maxClients else { return nil }
-            clients[client.clientID] = client
-            return clients.count == 1
-        }
-        guard let first else { return false }
+        guard case .added(let first, let replaced) = lock.withLock({ table.add(client) }) else { return false }
         if first { startWatching() }
+        replaced?.replacedByAnother()
         return true
     }
 
@@ -146,14 +141,13 @@ final class ViewerHub: @unchecked Sendable {
         var stoppedSubscription: WindowFrameSubscription?
         var stoppedTimer: DispatchSourceTimer?
         lock.withLock {
-            guard clients.removeValue(forKey: client.clientID) != nil else { return }
-            videoClients.remove(client.clientID)
-            if videoClients.isEmpty {
+            guard table.remove(client.clientID) else { return }
+            if table.videoClients.isEmpty {
                 stoppedEncoder = encoder
                 encoder = nil
                 pendingEncode = nil
             }
-            guard clients.isEmpty else { return }
+            guard table.isEmpty else { return }
             stoppedSubscription = subscription
             stoppedTimer = pollTimer
             subscription = nil
@@ -167,28 +161,39 @@ final class ViewerHub: @unchecked Sendable {
 
     /// Close every client connected under the grant `grantID`.
     func revoke(grantID: String) {
-        let revoked = lock.withLock { clients.values.filter { $0.authority?.grantID == grantID } }
+        let revoked = lock.withLock { table.all.filter { $0.principal.authority?.grantID == grantID } }
         revoked.forEach { $0.authorityEnded() }
     }
 
-    /// Ask `gate` again about the token every OAuth client connected with,
-    /// and close those it no longer admits. Clients without a token (the
-    /// loopback viewer, VNC) are left alone. The gate is asked outside the
+    /// Cut every session of the share `share`, or of every share when it is
+    /// nil. A session that joins after this asks `mayWatch` first, so the share must already be over.
+    func cutGuests(of share: ShareID?) {
+        let guests = lock.withLock { share.map { table.guests(of: $0) } ?? table.guests }
+        guests.forEach { $0.cutOff() }
+    }
+
+    /// The guests watching now.
+    var guests: [GuestIdentity] { lock.withLock { table.guests }.compactMap { $0.principal.guest?.identity } }
+
+    /// Ask `gate` again about the token every application connected with,
+    /// and close those it no longer admits. Everyone else (the loopback
+    /// viewer, VNC, guests) answers to `closeThoseNotLetIn`. The gate is asked outside the
     /// lock: verifying may fire revocation hooks that call `revoke`.
     func closeSessions(failing gate: AccessGate) {
-        let held = lock.withLock { clients.values.filter { $0.authority != nil } }
+        let held = lock.withLock { table.all.filter { $0.principal.authority != nil } }
         for client in held {
-            guard let authority = client.authority,
+            guard let authority = client.principal.authority,
                   case .refused = gate.admit(bearer: authority.bearer) else { continue }
             client.authorityEnded()
         }
     }
 
-    /// Close the clients whose browser signed out or was forgotten: every page open in it holds the same
-    /// token. Asked outside the lock.
-    private func closeForgottenBrowsers() {
-        let browsers = lock.withLock { clients.values.filter { $0.isStillLetIn != nil } }
-        for client in browsers where client.isStillLetIn?() == false { client.browserForgotten() }
+    /// Close the browsers that signed out or were forgotten (every page open in one holds the same
+    /// token), and the guests whose share or token is over. Asked outside the lock.
+    private func closeThoseNotLetIn() {
+        for client in lock.withLock({ table.all }) where client.principal.isStillLetIn?() == false {
+            client.letInNoMore()
+        }
     }
 
     /// Start or stop H.264 for a client. Returns false when the encoder
@@ -196,11 +201,11 @@ final class ViewerHub: @unchecked Sendable {
     func setVideo(_ enabled: Bool, for client: any ViewerHubClient) -> Bool {
         let accepted: Bool = lock.withLock {
             guard enabled else {
-                videoClients.remove(client.clientID)
+                table.videoClients.remove(client.clientID)
                 return false
             }
-            guard !encoderBroken else { return false }
-            videoClients.insert(client.clientID)
+            guard !encoderBroken, table.clients[client.clientID] != nil else { return false }
+            table.videoClients.insert(client.clientID)
             if encoder == nil {
                 encoder = makeEncoder { [weak self] result in self?.encoded(result) }
             }
@@ -270,7 +275,7 @@ final class ViewerHub: @unchecked Sendable {
             change(&next)
             guard next != statusValue else { return [] }
             statusValue = next
-            return Array(clients.values)
+            return table.all
         }
         changed.forEach { $0.statusChanged() }
     }
@@ -283,7 +288,7 @@ final class ViewerHub: @unchecked Sendable {
         timer.schedule(deadline: .now(), repeating: pollInterval)
         timer.setEventHandler { [weak self] in self?.poll() }
         let stale: (WindowFrameSubscription?, DispatchSourceTimer?) = lock.withLock {
-            guard !clients.isEmpty, self.subscription == nil else { return (subscription, timer) }
+            guard !table.isEmpty, self.subscription == nil else { return (subscription, timer) }
             self.subscription = subscription
             pollTimer = timer
             pasteboardCount = pasteboard.changeCount
@@ -309,7 +314,7 @@ final class ViewerHub: @unchecked Sendable {
                     mapping: WindowPointMapping(imageWidth: frame.pixelWidth, imageHeight: frame.pixelHeight,
                                                 windowSize: frame.windowSize, contentBounds: full))
             }
-            return (Array(clients.values), encoder != nil, remap)
+            return (table.all, encoder != nil, remap)
         }
         if remap { refineMapping(frame) }
         if encode { scheduleEncode(frame) }
@@ -352,15 +357,15 @@ final class ViewerHub: @unchecked Sendable {
     private func encoded(_ result: Result<EncodedVideoFrame, VideoEncodingError>) {
         switch result {
         case .success(let frame):
-            let targets: [any ViewerHubClient] = lock.withLock { videoClients.compactMap { clients[$0] } }
+            let targets: [any ViewerHubClient] = lock.withLock { table.takingVideo }
             targets.forEach { $0.encodedFrame(frame) }
         case .failure(let error):
             DebugLog.persist("viewer", "H.264 encoder: \(error)")
             guard case .sessionCreationFailed = error else { return }
             let (targets, broken): ([any ViewerHubClient], (any VideoFrameEncoding)?) = lock.withLock {
                 encoderBroken = true
-                let targets = videoClients.compactMap { clients[$0] }
-                videoClients.removeAll()
+                let targets = table.takingVideo
+                table.videoClients.removeAll()
                 defer { encoder = nil }
                 return (targets, encoder)
             }
@@ -374,7 +379,7 @@ final class ViewerHub: @unchecked Sendable {
     /// Runs on the poll queue: browsers that signed out, the mirror's paused
     /// state, which the frame stream does not report, and text the phone copied.
     private func poll() {
-        closeForgottenBrowsers()
+        closeThoseNotLetIn()
         let paused = bridge.getState() == .paused
         update {
             // A refusal about the pause is stale once the phone is back.
@@ -389,9 +394,10 @@ final class ViewerHub: @unchecked Sendable {
         }
         // Sent to the viewers only as read_clipboard would read it.
         guard changed else { return }
-        let connected: [any ViewerHubClient] = lock.withLock { Array(clients.values) }
-        let targets = connected.filter { client in
-            CallerScope.withRules(client.authority?.rules) { caller.permits(Self.copyTool) }
+        // Never to a guest: they see the screen, they are not handed what was copied.
+        let targets = lock.withLock { table.all }.filter { client in
+            client.principal.guest == nil
+                && CallerScope.withRules(client.principal.rules) { caller.permits(Self.copyTool) }
         }
         guard !targets.isEmpty, case .remoteText(let text) = pasteboard.arrival() else { return }
         targets.forEach { $0.cutText(text) }

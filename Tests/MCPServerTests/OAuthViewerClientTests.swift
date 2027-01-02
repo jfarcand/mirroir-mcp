@@ -185,7 +185,8 @@ final class OAuthViewerClientTests: XCTestCase {
         for (transport, grant) in [(revokedTransport, "grant-a"), (keptTransport, "grant-b")] {
             let session = try RFBClientSession(hub: hub, transport: transport, auth: .preAuthenticatedToken,
                                                kind: "web", throttle: nil,
-                                               authority: ViewerSessionAuthority(grantID: grant, bearer: "t-" + grant))
+                                               principal: .application(
+                                                ViewerSessionAuthority(grantID: grant, bearer: "t-" + grant)))
             session.start()
             XCTAssertTrue(transport.waitStarted())
         }

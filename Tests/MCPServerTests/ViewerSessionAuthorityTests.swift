@@ -52,7 +52,8 @@ final class ViewerSessionAuthorityTests: XCTestCase {
         let transport = InMemoryTransport()
         let session = try RFBClientSession(hub: hub, transport: transport, auth: .preAuthenticatedToken,
                                            kind: "web", throttle: nil,
-                                           authority: ViewerSessionAuthority(grantID: grant.grantID, bearer: token))
+                                           principal: .application(
+                                            ViewerSessionAuthority(grantID: grant.grantID, bearer: token)))
         session.start()
         XCTAssertTrue(transport.waitStarted())
         return transport
@@ -106,7 +107,7 @@ final class ViewerSessionAuthorityTests: XCTestCase {
             let transport = InMemoryTransport()
             let session = try RFBClientSession(
                 hub: hub, transport: transport, auth: .preAuthenticatedToken, kind: "web", throttle: nil,
-                authority: ViewerSessionAuthority(grantID: "g", bearer: "t", rules: { rules }))
+                principal: .application(ViewerSessionAuthority(grantID: "g", bearer: "t", rules: { rules })))
             session.start()
             XCTAssertTrue(transport.waitStarted())
             stream.publish(try ViewerFixtures.frame(sequence: 1))
@@ -121,7 +122,7 @@ final class ViewerSessionAuthorityTests: XCTestCase {
         XCTAssertTrue(waitUntil { !everything.unread.isEmpty })
         let limited = try asks(.chosen)
         XCTAssertFalse(waitUntil(timeout: 0.3) { !limited.unread.isEmpty }, "no pixel of that window")
-        XCTAssertTrue(hub.shows(to: nil), "the owner's own viewer")
+        XCTAssertTrue(hub.shows(to: .owner), "the owner's own viewer")
     }
 
     func testOnlyTheSessionsTheGateRefusesAreClosed() throws {

@@ -56,20 +56,16 @@ enum ViewerHTTPRoutes {
 
     /// Complete an accepted upgrade on `connection` and run an RFB session
     /// over it. `leftover` holds the bytes read past the upgrade request;
-    /// `queue` is the one the connection was started on; `authority` is the
-    /// OAuth access token the session was opened with, if any; `isStillLetIn`
-    /// tells whether the browser of a loopback session still is.
+    /// `queue` is the one the connection was started on; `principal` is who opened the session.
     static func openSession(on connection: NWConnection, acceptKey: String, leftover: [UInt8],
-                            queue: DispatchQueue, hub: ViewerHub, authority: ViewerSessionAuthority?,
-                            isStillLetIn: (@Sendable () -> Bool)?) {
+                            queue: DispatchQueue, hub: ViewerHub, principal: ViewerPrincipal) {
         connection.send(content: Data(ViewerUpgradeCheck.switchingProtocols(acceptKey: acceptKey)),
                         completion: .contentProcessed { _ in })
         let transport = NetworkViewerTransport(connection: connection, framing: .webSocket, queue: queue,
                                                initialBytes: leftover)
         do {
             let session = try RFBClientSession(hub: hub, transport: transport, auth: .preAuthenticatedToken,
-                                               kind: "web", throttle: nil, authority: authority,
-                                               isStillLetIn: isStillLetIn)
+                                               kind: "web", throttle: nil, principal: principal)
             session.start()
         } catch {
             DebugLog.persist("viewer", "WebSocket session refused: \(error)")
@@ -81,9 +77,12 @@ enum ViewerHTTPRoutes {
     /// through `wrap`, which adds what the listener puts on every answer), or
     /// the hand-off of its connection to an RFB session on `hub`. A `.serve`
     /// verdict keeps the request in HTTP.
+    ///
+    /// - Parameter withoutToken: Who a session admitted without an OAuth token
+    ///   belongs to. Nil where every session has one: an upgrade without is refused.
     static func handOff(_ verdict: ViewerUpgradeCheck.Verdict, hub: ViewerHub, logLabel: String,
                         wrap: (HTTPResponse) -> HTTPResponse = { $0 },
-                        isStillLetIn: (@Sendable () -> Bool)? = nil) -> HTTPUpgrade? {
+                        withoutToken: ViewerPrincipal? = nil) -> HTTPUpgrade? {
         switch verdict {
         case .refuse(let response):
             DebugLog.log("viewer", "\(logLabel) refused: \(response.status)")
@@ -91,9 +90,12 @@ enum ViewerHTTPRoutes {
         case .serve:
             return nil
         case .upgrade(let acceptKey, let authority):
+            guard let principal = authority.map(ViewerPrincipal.application) ?? withoutToken else {
+                return .refused(wrap(.text(401, "Missing or wrong token.")))
+            }
             return .accepted { connection, leftover, queue in
                 openSession(on: connection, acceptKey: acceptKey, leftover: leftover, queue: queue, hub: hub,
-                            authority: authority, isStillLetIn: isStillLetIn)
+                            principal: principal)
             }
         }
     }
@@ -139,7 +141,7 @@ enum ViewerHTTPRoutes {
                 let token = ViewerUpgradeCheck.presentedToken(
                     ViewerUpgradeCheck.headerTokens(request.headers["sec-websocket-protocol"], lowercased: false))
                 return handOff(ViewerUpgradeCheck.judge(request, config: endpoint()), hub: hub,
-                               logLabel: "loopback WebSocket", isStillLetIn: { access.admits(token) })
+                               logLabel: "loopback WebSocket", withoutToken: .browser(isStillLetIn: { access.admits(token) }))
             })
     }
 }

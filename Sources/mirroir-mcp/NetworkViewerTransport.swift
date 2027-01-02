@@ -82,10 +82,10 @@ final class NetworkViewerTransport: ViewerTransport, @unchecked Sendable {
 
     /// End the pipe once what was already sent has left: a refusal written
     /// just before the close still reaches the client.
-    func close() {
+    func close(_ reason: ViewerCloseReason) {
         if !lock.withLock({ finished }) {
             if framing == .webSocket {
-                sendControlThenCancel(WebSocketFraming.close(code: WebSocketFraming.CloseCode.normal))
+                sendControlThenCancel(WebSocketFraming.close(code: reason.rawValue))
             } else {
                 let connection = self.connection
                 connection.send(content: nil, contentContext: .finalMessage, isComplete: true,
@@ -93,6 +93,17 @@ final class NetworkViewerTransport: ViewerTransport, @unchecked Sendable {
             }
         }
         finish()
+    }
+
+    func cut() {
+        connection.forceCancel()
+        finish()
+    }
+
+    func keepAlive() {
+        guard framing == .webSocket, !lock.withLock({ finished }) else { return }
+        let ping = WebSocketFraming.frame(opcode: WebSocketFraming.Opcode.ping, payload: [])
+        connection.send(content: Data(ping), completion: .contentProcessed { _ in })
     }
 
     /// Runs on `queue`.

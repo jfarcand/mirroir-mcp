@@ -48,4 +48,17 @@ extension TimingConstants {
 
     /// Connections closer together than this are one visit.
     public static let sharingVisitGapSeconds: Int = 120
+
+    /// Viewer places no guest can take, so the owner can always look.
+    public static let sharingPlacesKeptForOwner: Int = 1
+
+    /// Costly requests a share may make at once: a few when a page opens, and a few more if it is reloaded.
+    public static let sharingCostlyRequestBurst: Int = 12
+
+    /// Seconds after which a share may make one more costly request.
+    public static let sharingCostlyRequestSeconds: Int = 5
+
+    /// How often a guest's open page is sent a few bytes: a relay cuts a
+    /// connection on which nothing moved for 600 seconds, as with a still screen.
+    public static let sharingKeepAliveSeconds: Int = 200
 }

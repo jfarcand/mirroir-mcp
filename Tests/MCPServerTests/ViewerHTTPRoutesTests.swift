@@ -146,7 +146,10 @@ final class ViewerHTTPRoutesTests: XCTestCase {
         XCTAssertEqual(response.status, 401)
         XCTAssertEqual(response.headers["X-Wrapped"], "yes", "the listener's wrap reaches the refusal")
         XCTAssertNil(ViewerHTTPRoutes.handOff(.serve, hub: hub, logLabel: "test"))
-        XCTAssertTrue(isAccepted(ViewerHTTPRoutes.handOff(.upgrade(acceptKey: "k"), hub: hub, logLabel: "test")))
+        XCTAssertTrue(isAccepted(ViewerHTTPRoutes.handOff(.upgrade(acceptKey: "k"), hub: hub, logLabel: "test",
+                                                          withoutToken: .browser(isStillLetIn: { true }))))
+        XCTAssertFalse(isAccepted(ViewerHTTPRoutes.handOff(.upgrade(acceptKey: "k"), hub: hub, logLabel: "test")),
+                       "where every session has a token, one without is never taken for the owner")
     }
 }
 

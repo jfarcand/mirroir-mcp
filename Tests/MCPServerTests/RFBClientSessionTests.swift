@@ -37,7 +37,7 @@ final class RFBClientSessionTests: XCTestCase {
     private func vncSession(throttle: AuthThrottle = AuthThrottle(baseDelay: 0.01, maxDelay: 0.02),
                             transport: InMemoryTransport = InMemoryTransport()) throws -> RFBClientSession {
         let session = try RFBClientSession(hub: hub, transport: transport, auth: .vncPassword(ViewerFixtures.password),
-                                           kind: "vnc", throttle: throttle)
+                                           kind: "vnc", throttle: throttle, principal: .owner)
         session.start()
         XCTAssertTrue(transport.waitStarted())
         return session
@@ -220,7 +220,7 @@ final class RFBClientSessionTests: XCTestCase {
         hub = ViewerFixtures.hub(stream: stream, caller: caller, bridge: bridge)
         let transport = InMemoryTransport()
         let session = try RFBClientSession(hub: hub, transport: transport, auth: .preAuthenticatedToken,
-                                           kind: "web", throttle: nil)
+                                           kind: "web", throttle: nil, principal: .owner)
         session.start()
         XCTAssertTrue(transport.waitStarted())
         let client = RFBTranscript(transport: transport)
@@ -270,7 +270,7 @@ final class RFBClientSessionTests: XCTestCase {
         hub = ViewerFixtures.hub(stream: stream, caller: caller, bridge: bridge)
         let transport = InMemoryTransport()
         let session = try RFBClientSession(hub: hub, transport: transport, auth: .preAuthenticatedToken,
-                                           kind: "web", throttle: nil)
+                                           kind: "web", throttle: nil, principal: .owner)
         session.start()
         XCTAssertTrue(transport.waitStarted())
         let client = RFBTranscript(transport: transport)
@@ -295,7 +295,7 @@ final class RFBClientSessionTests: XCTestCase {
                         makeEncoder: { ScriptedVideoEncoder(output: $0) })
         let transport = InMemoryTransport()
         let session = try RFBClientSession(hub: hub, transport: transport, auth: .preAuthenticatedToken,
-                                           kind: "web", throttle: nil)
+                                           kind: "web", throttle: nil, principal: .owner)
         session.start()
         XCTAssertTrue(transport.waitStarted())
         let client = RFBTranscript(transport: transport)
@@ -325,7 +325,8 @@ final class RFBClientSessionTests: XCTestCase {
                         makeEncoder: { encoders.make($0) })
         let transport = InMemoryTransport()
         let session = try RFBClientSession(hub: hub, transport: transport, auth: .preAuthenticatedToken,
-                                           kind: "web", throttle: nil, maxBacklogBytes: 64)
+                                           kind: "web", throttle: nil, principal: .owner,
+                                           maxBacklogBytes: 64)
         session.start()
         XCTAssertTrue(transport.waitStarted())
         let client = RFBTranscript(transport: transport)
@@ -396,7 +397,7 @@ final class RFBClientSessionTests: XCTestCase {
         transport.deliver(RFBClientMessage.pointerEvent(buttonMask: 1, x: 10, y: 10).serialized())
         transport.deliver(RFBClientMessage.pointerEvent(buttonMask: 1, x: 10, y: 60).serialized())
         XCTAssertTrue(waitUntil { self.caller.calls.contains { $0.tool == "touch" } })
-        transport.close()
+        transport.close(.normal)
         XCTAssertTrue(waitUntil {
             self.caller.calls.last.map { $0.tool == "touch" && $0.arguments["action"] == .string("cancel") } ?? false
         })

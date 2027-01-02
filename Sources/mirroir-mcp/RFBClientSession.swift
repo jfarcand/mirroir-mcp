@@ -37,10 +37,8 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
     }
 
     let clientID: UInt64
-    /// The OAuth access token the session was opened with; the session ends with it.
-    let authority: ViewerSessionAuthority?
-    /// Whether the browser of a loopback session is still let in; the session ends once it is not.
-    let isStillLetIn: (@Sendable () -> Bool)?
+    /// Who is watching: it decides what they may send and what they are shown.
+    let principal: ViewerPrincipal
     /// How the client is named in the log: "vnc" or "web".
     let kind: String
     let hub: ViewerHub
@@ -59,8 +57,8 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
     private var attached = false
     private var waitingSince: TimeInterval?
     private var parser = RFBClientMessageParser()
-    private var keys = RFBModifierTracker()
-    private var pointer: ViewerPointerTracker
+    var keys = RFBModifierTracker()
+    var pointer: ViewerPointerTracker
     var converter: RFBPixelConverter
     var capabilities = RFBClientCapabilities()
     var framebufferWidth = 0
@@ -77,21 +75,22 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
     var sentStatus: RFBMirroirStatus?
     var pendingPseudo: [RFBEncodedRect] = []
     let tileSize: Int
+    /// Seconds between the few bytes a guest's open page is sent.
+    let guestKeepAlive: TimeInterval
 
     private let flags = NSLock()
     private var frameWorkScheduled = false
     private var bytesInFlight = 0
 
     init(hub: ViewerHub, transport: any ViewerTransport, auth: RFBAuthMode, kind: String,
-         throttle: AuthThrottle?, authority: ViewerSessionAuthority? = nil,
-         isStillLetIn: (@Sendable () -> Bool)? = nil,
+         throttle: AuthThrottle?, principal: ViewerPrincipal,
          firstFrameTimeout: TimeInterval = TimeInterval(TimingConstants.viewerFirstFrameTimeoutSeconds),
          handshakeTimeout: TimeInterval = TimeInterval(TimingConstants.viewerHandshakeTimeoutSeconds),
          maxBacklogBytes: Int = TimingConstants.viewerMaxSendBacklogBytes,
-         tileSize: Int = TimingConstants.viewerTileSize) throws {
+         tileSize: Int = TimingConstants.viewerTileSize,
+         guestKeepAlive: TimeInterval = TimeInterval(TimingConstants.sharingKeepAliveSeconds)) throws {
         clientID = hub.makeClientID()
-        self.authority = authority
-        self.isStillLetIn = isStillLetIn
+        self.principal = principal
         self.hub = hub
         self.transport = transport
         self.kind = kind
@@ -100,6 +99,7 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
         self.handshakeTimeout = handshakeTimeout
         self.maxBacklogBytes = maxBacklogBytes
         self.tileSize = tileSize
+        self.guestKeepAlive = guestKeepAlive
         queue = DispatchQueue(label: "mirroir.viewer.client.\(clientID)")
         pointer = ViewerPointerTracker(mode: hub.dragMode)
         converter = try RFBPixelConverter(format: .bgra32)
@@ -166,12 +166,12 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
     func advanceHandshake() {
         while phase == .handshaking, !pendingBytes.isEmpty, var machine = handshake {
             if case .awaitingClientInit = machine.state {
-                guard let frame = hub.latestFrame else {
+                guard let frame = firstFrame else {
                     awaitFirstFrame()
                     return
                 }
                 machine.serverInit = RFBServerInit(width: frame.pixelWidth, height: frame.pixelHeight,
-                                                   pixelFormat: .bgra32, name: hub.desktopName)
+                                                   pixelFormat: .bgra32, name: shownName)
                 framebufferWidth = frame.pixelWidth
                 framebufferHeight = frame.pixelHeight
                 sentName = machine.serverInit.name
@@ -236,6 +236,7 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
         parser.append(leftover)
         readMessages()
         frameAvailable()
+        keepGuestAlive()
     }
 
     // MARK: - Messages
@@ -251,6 +252,7 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
     }
 
     private func handle(_ message: RFBClientMessage) {
+        guard isAllowed(message) else { return }
         switch message {
         case .setPixelFormat(let format):
             do {
@@ -260,8 +262,8 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
                 close(reason: "pixel format refused: \(error)")
             }
         case .setEncodings(let encodings):
-            DebugLog.persist("viewer", "\(kind) client \(clientID) encodings: \(encodings)")
-            capabilities = RFBClientCapabilities(encodings: encodings)
+            guard let accepted = acceptedCapabilities(encodings) else { return }
+            capabilities = accepted
             // H.264 frames depend on the ones before them, so only a client
             // that takes every frame (mirroir's page) gets video; a client
             // asking frame by frame would need a keyframe per round trip.
@@ -280,47 +282,14 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
             }
             serveFrame()
         case .keyEvent(let down, let keysym):
-            if let action = keys.handle(keysym: keysym, down: down) {
-                hub.input.enqueue([Self.inputAction(for: action)], frameWindowSize: nil, authority: authority)
-            }
+            keyEvent(keysym: keysym, down: down)
         case .pointerEvent(let mask, let x, let y):
             pointerEvent(mask: mask, x: x, y: y)
         case .clientCutText(let text):
-            hub.input.enqueue([.pasteboard(text)], frameWindowSize: nil, authority: authority)
+            sendInput([.pasteboard(text)])
         case .setDesktopSize:
             pendingPseudo.append(RFBPseudoRect.desktopSizeRefusal(width: framebufferWidth, height: framebufferHeight))
             sendPseudoNow()
-        }
-    }
-
-    private func pointerEvent(mask: UInt8, x: Int, y: Int) {
-        guard let geometry = hub.currentGeometry,
-              geometry.matches(width: framebufferWidth, height: framebufferHeight) else {
-            // The client points at a frame of a size the window no longer has.
-            hub.input.enqueue(pointer.reset(), frameWindowSize: nil, authority: authority)
-            return
-        }
-        let point = geometry.mapping.windowPoint(pixelX: Double(x), pixelY: Double(y))
-        let actions = pointer.handle(mask: mask, point: point, time: ProcessInfo.processInfo.systemUptime)
-        hub.input.enqueue(actions, frameWindowSize: geometry.windowSize, authority: authority)
-    }
-
-    /// The viewer action for a key action.
-    static func inputAction(for action: RFBKeyAction) -> ViewerInputAction {
-        switch action {
-        case .type(let text):
-            return .type(text)
-        case .press(let key, let modifiers):
-            let name: String
-            switch key {
-            case .character(let character): name = String(character)
-            case .named(let named): name = named.rawValue
-            }
-            return .pressKey(key: name, modifiers: modifiers.map(\.rawValue))
-        case .home: return .home
-        case .appSwitcher: return .appSwitcher
-        case .spotlight: return .spotlight
-        case .resume: return .resume
         }
     }
 
@@ -332,7 +301,14 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
         flags.withLock { bytesInFlight += bytes.count }
         let count = bytes.count
         transport.send(bytes) { [weak self] in
-            self?.flags.withLock { self?.bytesInFlight -= count }
+            guard let self else { return }
+            let caughtUp = flags.withLock {
+                let wasBehind = bytesInFlight > maxBacklogBytes
+                bytesInFlight -= count
+                return wasBehind && bytesInFlight <= maxBacklogBytes
+            }
+            // A guest's pixel update waited for this; a still screen brings no other occasion.
+            if caughtUp, principal.guest != nil { frameAvailable() }
         }
     }
 
@@ -356,7 +332,16 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
     // MARK: - End
 
     /// Close the connection, give back what the client held, and leave the hub.
-    func close(reason: String) {
+    func close(reason: String, _ told: ViewerCloseReason = .normal) {
+        end(reason: reason) { transport.close(told) }
+    }
+
+    /// Close the connection without letting anything more out.
+    func cut(reason: String) {
+        end(reason: reason) { transport.cut() }
+    }
+
+    private func end(reason: String, closing: () -> Void) {
         guard phase != .closed else { return }
         phase = .closed
         if attemptOpen {
@@ -364,8 +349,8 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
             throttle?.end(.abandoned)
         }
         keys.reset()
-        hub.input.enqueue(pointer.reset(), frameWindowSize: nil, authority: authority)
-        transport.close()
+        sendInput(pointer.reset())
+        closing()
         if attached {
             attached = false
             hub.detach(self)
@@ -406,7 +391,21 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
         queue.async { [self] in close(reason: "its access token expired or was revoked") }
     }
 
-    func browserForgotten() {
-        queue.async { [self] in close(reason: "its browser signed out") }
+    func letInNoMore() {
+        queue.async { [self] in
+            if principal.guest == nil {
+                close(reason: "its browser signed out")
+            } else {
+                cut(reason: "its share or sign-in ended")
+            }
+        }
+    }
+
+    func replacedByAnother() {
+        queue.async { [self] in close(reason: "another page of the same guest took over", .replaced) }
+    }
+
+    func cutOff() {
+        queue.async { [self] in cut(reason: "its share ended") }
     }
 }

@@ -70,7 +70,7 @@ final class RFBTCPListener: @unchecked Sendable {
         let transport = NetworkViewerTransport(connection: connection, framing: .raw, queue: queue)
         do {
             let session = try RFBClientSession(hub: hub, transport: transport, auth: .vncPassword(password),
-                                               kind: "vnc", throttle: throttle)
+                                               kind: "vnc", throttle: throttle, principal: .owner)
             session.start()
         } catch {
             DebugLog.persist("viewer", "VNC connection refused: \(error)")

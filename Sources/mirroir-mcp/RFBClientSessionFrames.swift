@@ -51,7 +51,7 @@ extension RFBClientSession {
         guard phase == .established else { return }
         // Video clients are sent encoded frames as the encoder delivers them.
         if videoActive { return }
-        guard updateRequested, hub.shows(to: authority), let frame = hub.latestFrame else { return }
+        guard updateRequested, !mustWaitToSend, hub.shows(to: principal), let frame = hub.latestFrame else { return }
         var rects: [RFBEncodedRect] = []
         if frame.pixelWidth != framebufferWidth || frame.pixelHeight != framebufferHeight {
             guard let resize = resizeRect(width: frame.pixelWidth, height: frame.pixelHeight) else { return }
@@ -87,12 +87,12 @@ extension RFBClientSession {
     /// can start from, asked for once its backlog has cleared.
     func sendVideo(_ frame: EncodedVideoFrame) {
         guard phase == .established, videoActive else { return }
-        if isBackedUp || !hub.shows(to: authority) {
+        if isBackedUp || !hub.shows(to: principal) {
             needsKeyframe = true
             return
         }
         if needsKeyframe, !frame.isKeyframe {
-            if !keyframeAsked {
+            if !keyframeAsked, mayAskKeyframe() {
                 keyframeAsked = true
                 hub.requestKeyframe()
             }
@@ -142,12 +142,12 @@ extension RFBClientSession {
     private func pseudoRects() -> [RFBEncodedRect] {
         var rects = pendingPseudo
         pendingPseudo = []
-        let name = hub.desktopName
+        let name = shownName
         if capabilities.desktopName, name != sentName {
             rects.append(RFBPseudoRect.desktopName(name))
             sentName = name
         }
-        let status = hub.status
+        let status = shownStatus
         if capabilities.mirroirStatus, status != sentStatus, let rect = try? RFBPseudoRect.mirroirStatus(status) {
             rects.append(rect)
             sentStatus = status

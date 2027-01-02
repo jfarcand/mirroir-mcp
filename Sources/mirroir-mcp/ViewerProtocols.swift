@@ -30,8 +30,20 @@ protocol ViewerTransport: AnyObject, Sendable {
     func start(receive: @escaping @Sendable ([UInt8]) -> Void, closed: @escaping @Sendable () -> Void)
     /// Send RFB bytes. `completion` runs once they left or the send failed.
     func send(_ bytes: [UInt8], completion: @escaping @Sendable () -> Void)
-    /// End the pipe; `closed` follows.
-    func close()
+    /// End the pipe; `closed` follows. What was already sent still leaves.
+    /// `reason` is told to a browser page.
+    func close(_ reason: ViewerCloseReason)
+    /// End the pipe now: nothing already handed over is sent any more, and the client is told nothing.
+    func cut()
+    /// Send a few bytes the client's side answers by itself, so a still picture does not look like a dead connection.
+    func keepAlive()
+}
+
+/// Why a page's connection is closed, as the WebSocket close code says it.
+enum ViewerCloseReason: UInt16, Sendable {
+    case normal = 1000
+    /// Another page of the same guest took over: this one must not come back by itself.
+    case replaced = 4001
 }
 
 /// What one viewer tool call answered.
@@ -101,12 +113,14 @@ protocol ViewerHubClient: AnyObject, Sendable {
     func statusChanged()
     /// The phone copied text, which reached the Mac's pasteboard.
     func cutText(_ text: String)
-    /// The OAuth access token the client connected with, if any.
-    var authority: ViewerSessionAuthority? { get }
-    /// That token no longer admits it (expired, revoked, its client removed): the client must close.
+    /// Who the client is.
+    var principal: ViewerPrincipal { get }
+    /// An application's token no longer admits it (expired, revoked, its client removed): the client must close.
     func authorityEnded()
-    /// Whether the browser behind the client is still let in; nil for a client no browser token opened.
-    var isStillLetIn: (@Sendable () -> Bool)? { get }
-    /// It no longer is (signed out, or forgotten): the client must close.
-    func browserForgotten()
+    /// Whoever is behind the client is no longer let in: the client must close.
+    func letInNoMore()
+    /// Another session of the same share took this one's place, which is already free.
+    func replacedByAnother()
+    /// The share ended: close at once, with nothing more sent.
+    func cutOff()
 }

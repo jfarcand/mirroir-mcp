@@ -72,7 +72,24 @@ final class InMemoryTransport: ViewerTransport, @unchecked Sendable {
         pending.forEach { $0() }
     }
 
-    func close() {
+    /// How the session closed the pipe, when it did it with a close code.
+    private(set) var closeReason: ViewerCloseReason?
+    private(set) var wasCut = false
+    private(set) var keepAlives = 0
+
+    func close(_ reason: ViewerCloseReason) {
+        lock.withLock { if !isClosed { closeReason = reason } }
+        end()
+    }
+
+    func cut() {
+        lock.withLock { if !isClosed { wasCut = true } }
+        end()
+    }
+
+    func keepAlive() { lock.withLock { keepAlives += 1 } }
+
+    private func end() {
         let handler: (@Sendable () -> Void)? = lock.withLock {
             guard !isClosed else { return nil }
             isClosed = true
