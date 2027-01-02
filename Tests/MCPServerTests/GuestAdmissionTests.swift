@@ -77,7 +77,7 @@ final class GuestAdmissionTests: XCTestCase {
         guard case .guest(let guest, "Priya", _) = engine.visitor(presenting: cookie) else {
             return XCTFail("the cookie is the one let in")
         }
-        XCTAssertTrue(engine.watcher(for: guest, from: nil).mayWatch())
+        XCTAssertTrue(engine.watcher(for: guest, from: nil, page: nil).mayWatch())
         XCTAssertEqual(engine.visitor(presenting: "priya"), .unknown, "the waiting cookie opens nothing")
         XCTAssertNil(engine.desk.shown(in: window))
         XCTAssertEqual(ask(priya.token, from: "another"), .none, "the link is spent")

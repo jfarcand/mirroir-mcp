@@ -73,7 +73,8 @@ final class PublicListenerRouterTests: XCTestCase {
             publicURL: url, authorization: fixture.server, mcp: mcp,
             mcpReply: { _, _ in .whole(.text(200, "mcp")) },
             viewer: viewer ? PublicViewerRoutes(hub: hub, gate: try XCTUnwrap(fixture.server.gate(for: fixture.rfb)))
-                : nil)
+                : nil,
+            guests: nil)
     }
 
     private func request(_ method: String, _ path: String, headers: [String: String] = [:]) -> HTTPRequest {

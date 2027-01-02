@@ -31,6 +31,8 @@ struct PublicRoutes: Sendable {
     let mcpReply: @Sendable (HTTPRequest, any HTTPExchangeChannel) -> HTTPReply
     /// The viewer, when serve runs it.
     let viewer: PublicViewerRoutes?
+    /// The guests the owner shares the iPhone with, with the viewer or without.
+    let guests: GuestRoutes?
 }
 
 /// The viewer's part of the public listener.
@@ -46,6 +48,7 @@ struct PublicViewerRoutes: Sendable {
 /// - `/mcp`, through `MCPHTTPEndpoint` with the OAuth gate;
 /// - with the viewer on, `/viewer/` and its files, and the `/rfb` WebSocket,
 ///   whose Origin must be exactly the public URL's origin;
+/// - the guests' paths (`GuestRoutes`), on a lane of their own;
 /// - anything else: 404.
 /// Every response carries `Strict-Transport-Security`.
 enum PublicListenerRouter {
@@ -64,6 +67,7 @@ enum PublicListenerRouter {
         if routes.viewer != nil {
             paths += [viewerPrefix, ViewerUpgradeCheck.socketPath] + ViewerAssets.files(under: viewerPrefix).keys
         }
+        if routes.guests != nil { paths += GuestRoutes.paths }
         return paths.sorted()
     }
 
@@ -80,7 +84,8 @@ enum PublicListenerRouter {
                 }
             },
             lane: { request in
-                routes.authorization.owns(path: request.path) || isViewerPage(request.path, assets: assets)
+                if routes.guests?.owns(path: request.path) == true { return .guest }
+                return routes.authorization.owns(path: request.path) || isViewerPage(request.path, assets: assets)
                     ? .authorization : .device
             },
             upgrade: { request, report in upgrade(request, routes: routes, report: report) })
@@ -107,6 +112,9 @@ enum PublicListenerRouter {
             let length = request.headers["content-length"].flatMap(Int.init) ?? 0
             return length > 0 ? .text(413, "A request for the viewer's files carries no body.") : nil
         }
+        if let guests = routes.guests, guests.owns(path: request.path) {
+            return guests.refusal(of: request, report: report)
+        }
         return .text(404, "Not found.")
     }
 
@@ -122,13 +130,23 @@ enum PublicListenerRouter {
         if let asset = assets[request.path] {
             return .whole(ViewerHTTPRoutes.response(for: asset))
         }
+        if let guests = routes.guests, guests.owns(path: request.path) {
+            return .whole(guests.respond(to: request, peer: channel.peer))
+        }
         return routes.mcpReply(request, channel)
     }
 
-    /// The WebSocket to the viewer: nil for any other path, or when the viewer is off.
+    /// The WebSocket to the viewer or to a guest's picture: nil for any other path, or one that is not served.
     /// A valid access token is told to `report`.
     static func upgrade(_ request: HTTPRequest, routes: PublicRoutes,
                         report: HTTPAuthenticationReport) -> HTTPUpgrade? {
+        if request.path == GuestPath.socket, let guests = routes.guests, request.method == "GET",
+           routes.publicURL.accepts(hostHeader: request.headers["host"]) {
+            switch GuestWatchEndpoint.upgrade(request, routes: guests, report: report) {
+            case .refused(let response): return .refused(secured(response))
+            case .accepted(let takeOver): return .accepted(takeOver)
+            }
+        }
         guard request.path == ViewerUpgradeCheck.socketPath, let viewer = routes.viewer else { return nil }
         guard routes.publicURL.accepts(hostHeader: request.headers["host"]) else {
             return .refused(secured(.text(421, "This listener answers for \(routes.publicURL.authority) only.")))

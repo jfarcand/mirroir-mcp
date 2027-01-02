@@ -146,6 +146,9 @@ let packageTargets: [Target] = [
             .embedInCode("Resources/viewer/oauth.js"),
             .embedInCode("Resources/viewer/access.js"),
             .embedInCode("Resources/viewer/mirroir-logo.svg"),
+            // The guest's page (GuestAssets).
+            .embedInCode("Resources/guest/guest.js"),
+            .embedInCode("Resources/guest/guest.css"),
         ],
         swiftSettings: serverSwiftSettings,
         linkerSettings: serverLinkerSettings

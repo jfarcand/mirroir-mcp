@@ -59,6 +59,11 @@ final class PublicServe: @unchecked Sendable {
         let mcpGate: AccessGate
         /// Guards `/rfb`, when the viewer runs.
         let viewerGate: AccessGate?
+        /// The guests the iPhone is shared with.
+        let sharing: SharingEngine
+        let ownerSignIn: OwnerSignIn
+        /// Where the app and the commands reach sharing, not bound yet.
+        let shareSocket: ShareSocketServer
     }
 
     /// The scope a token for `/mcp` carries.
@@ -71,15 +76,18 @@ final class PublicServe: @unchecked Sendable {
     let watcher: TLSIdentityWatcher
     /// Where `mirroir-mcp auth approve` reaches this serve.
     let approvalSocket: ApprovalSocketServer
-    /// Closes viewer sessions whose access token stopped admitting them.
+    /// Where the app and the `share` command reach this serve.
+    let shareSocket: ShareSocketServer
+    /// Each second: closes viewer sessions whose access token stopped admitting them, and ends shares whose time came.
     private let revocationWatch: DispatchSourceTimer?
 
     private init(authorization: LocalAuthorizationServer, listener: NetworkHTTPServer, watcher: TLSIdentityWatcher,
-                 approvalSocket: ApprovalSocketServer, revocationWatch: DispatchSourceTimer?) {
+                 approvalSocket: ApprovalSocketServer, shareSocket: ShareSocketServer, revocationWatch: DispatchSourceTimer?) {
         self.authorization = authorization
         self.listener = listener
         self.watcher = watcher
         self.approvalSocket = approvalSocket
+        self.shareSocket = shareSocket
         self.revocationWatch = revocationWatch
     }
 
@@ -118,11 +126,12 @@ final class PublicServe: @unchecked Sendable {
 
     /// Check what public mode needs, before anything binds: a certificate and
     /// key that load and name the host. The approval socket will live in
-    /// `oauthDirectory`.
+    /// `oauthDirectory`; the shares and their socket are in `sharingDirectory`.
     ///
-    /// - Throws: `SetupError`, the certificate's load or serve errors, or the
-    ///   authorization server's setup errors.
-    static func prepare(_ options: Options, oauthDirectory: String, viewer: Bool) throws -> Prepared {
+    /// - Throws: `SetupError`, the certificate's load or serve errors, the
+    ///   authorization server's setup errors, or the shares' read errors.
+    static func prepare(_ options: Options, oauthDirectory: String, sharingDirectory: String,
+                        viewer: Bool) throws -> Prepared {
         let identity = try TLSListener.loadServable(certificatePath: options.certificatePath,
                                                     keyPath: options.keyPath, host: options.publicURL.host)
         guard let issuer = options.publicURL.issuer else {
@@ -144,25 +153,32 @@ final class PublicServe: @unchecked Sendable {
             }
             viewerGate = gate
         }
+        let sharing = try SharingEngine(directory: sharingDirectory, isServe: true)
+        let ownerSignIn = OwnerSignIn(store: OwnerBrowserStore(directory: sharingDirectory),
+                                      changed: { [weak sharing] in sharing?.changed() })
+        let shareSocket = ShareSocketServer(directory: sharingDirectory, service: ShareOwnerService(
+            engine: sharing, signIn: ownerSignIn, origin: options.publicURL.origin))
         return Prepared(options: options, identity: identity, authorization: authorization,
-                        approvalSocket: approvalSocket, mcpGate: mcpGate, viewerGate: viewerGate)
+                        approvalSocket: approvalSocket, mcpGate: mcpGate, viewerGate: viewerGate,
+                        sharing: sharing, ownerSignIn: ownerSignIn, shareSocket: shareSocket)
     }
 
-    /// Bind the public listener, then the approval socket, and start watching the certificate.
+    /// Bind the public listener, then the local sockets, and start watching the certificate.
     ///
     /// - Parameters:
     ///   - allowedOrigins: Browser origins `/mcp` accepts, as on loopback.
     ///   - mcpReply: Answers an MCP request that passed the checks of the endpoint it is given.
     ///   - viewerHub: The viewer's hub, when the viewer runs.
+    ///   - guestHub: Where guests watch: the viewer's hub, or one of their own without it.
     ///   - relayed: Where a relay tunnel announces its loopback connections, when serve holds one:
     ///     the listener then reads the PROXY header of those, and names their client by it.
     ///   - connectPhone: Brings iPhone Mirroring back when the owner asks from the menu.
     ///   - onFailure: Called when the listener stops serving or cannot be bound again after a renewal.
     /// - Throws: `HTTPServerError` when the port cannot be bound, `ApprovalSocketError`
-    ///   when the approval socket cannot be.
+    ///   when a local socket cannot be.
     static func start(_ prepared: Prepared, allowedOrigins: Set<String>,
                       mcpReply: (MCPHTTPEndpoint.Config) -> @Sendable (HTTPRequest, any HTTPExchangeChannel) -> HTTPReply,
-                      viewerHub: ViewerHub?, relayed: RelayedPeers? = nil,
+                      viewerHub: ViewerHub?, guestHub: ViewerHub?, relayed: RelayedPeers? = nil,
                       connectPhone: (@Sendable () -> Bool)? = nil,
                       onFailure: @escaping @Sendable (String) -> Void) throws -> PublicServe {
         let options = prepared.options
@@ -171,15 +187,20 @@ final class PublicServe: @unchecked Sendable {
         if let viewerHub, let gate = prepared.viewerGate {
             viewer = PublicViewerRoutes(hub: viewerHub, gate: gate)
         }
+        if let guestHub { prepared.sharing.watch(guestHub) }
+        let guests = GuestRoutes(publicURL: options.publicURL, engine: prepared.sharing,
+                                 owner: prepared.ownerSignIn.browser, hub: guestHub, relayed: relayed)
         let routes = PublicRoutes(publicURL: options.publicURL, authorization: prepared.authorization, mcp: mcp,
-                                  mcpReply: mcpReply(mcp), viewer: viewer)
+                                  mcpReply: mcpReply(mcp), viewer: viewer, guests: guests)
         let listener = NetworkHTTPServer(
             mode: .publicTLS(port: options.port, identity: prepared.identity, relayed: relayed),
             limits: connectionLimits, onFailure: onFailure)
         try listener.start(responder: PublicListenerRouter.responder(routes))
         do {
             try prepared.approvalSocket.start(connectPhone: connectPhone)
+            try prepared.shareSocket.start()
         } catch {
+            prepared.approvalSocket.stop()
             listener.stop()
             throw error
         }
@@ -193,9 +214,10 @@ final class PublicServe: @unchecked Sendable {
                 }
             })
         watcher.start(serving: prepared.identity)
-        let revocationWatch = watchGrants(prepared.authorization, viewer: viewer)
+        let revocationWatch = watchGrants(prepared, viewer: viewer)
         return PublicServe(authorization: prepared.authorization, listener: listener, watcher: watcher,
-                           approvalSocket: prepared.approvalSocket, revocationWatch: revocationWatch)
+                           approvalSocket: prepared.approvalSocket, shareSocket: prepared.shareSocket,
+                           revocationWatch: revocationWatch)
     }
 
     /// Notice what the `auth` command and the menu bar app withdraw even when no request comes in, which
@@ -203,13 +225,17 @@ final class PublicServe: @unchecked Sendable {
     /// once for a revocation this process makes, and within a reload
     /// interval for everything else (a revocation the `auth` command makes,
     /// the token's expiry, its client's removal), even when no request comes in.
-    private static func watchGrants(_ authorization: LocalAuthorizationServer, viewer: PublicViewerRoutes?) -> DispatchSourceTimer {
+    /// The same second ends the shares whose time came and cuts their guests.
+    private static func watchGrants(_ prepared: Prepared, viewer: PublicViewerRoutes?) -> DispatchSourceTimer {
+        let (authorization, sharing, ownerSignIn) = (prepared.authorization, prepared.sharing, prepared.ownerSignIn)
         let gate = viewer?.gate
         authorization.onRevoke { [weak hub = viewer?.hub] grantID in hub?.revoke(grantID: grantID) }
         let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "mirroir.serve.revocations"))
         let interval = DispatchTimeInterval.seconds(TimingConstants.oauthStateReloadIntervalSeconds)
         timer.schedule(deadline: .now() + interval, repeating: interval)
-        timer.setEventHandler { [weak authorization, weak hub = viewer?.hub] in
+        timer.setEventHandler { [weak authorization, weak sharing, weak ownerSignIn, weak hub = viewer?.hub] in
+            sharing?.tick()
+            ownerSignIn?.tick()
             authorization?.noticeExternalRevocations()
             if let gate { hub?.closeSessions(failing: gate) }
         }
@@ -224,6 +250,7 @@ final class PublicServe: @unchecked Sendable {
         revocationWatch?.cancel()
         watcher.stop()
         approvalSocket.stop()
+        shareSocket.stop()
         listener.stop()
     }
 }

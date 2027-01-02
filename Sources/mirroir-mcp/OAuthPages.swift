@@ -67,8 +67,11 @@ enum OAuthPages {
     static let codeFieldMaxLength = 32
 
     /// `'sha256-…'`, the CSP source that allows exactly `OAuthPageStyle.stylesheet`.
-    static var stylesheetHashSource: String {
-        "'sha256-" + Data(SHA256.hash(data: Data(OAuthPageStyle.stylesheet.utf8))).base64EncodedString() + "'"
+    static var stylesheetHashSource: String { hashSource(of: OAuthPageStyle.stylesheet) }
+
+    /// The CSP source that allows exactly `stylesheet`, inline in a page.
+    static func hashSource(of stylesheet: String) -> String {
+        "'sha256-" + Data(SHA256.hash(data: Data(stylesheet.utf8))).base64EncodedString() + "'"
     }
 
     /// The request waits for its code. The form has no `action`, so it posts
@@ -181,13 +184,14 @@ enum OAuthPages {
     }
 
     /// The page around `body`: the logo and wordmark above the card that holds it, the
-    /// footer below. `head` goes into the head after the charset.
+    /// footer below. `head` goes into the head after the charset. The policy in `headers`
+    /// allows `stylesheet`.
     static func html(_ status: Int, title: String, body: String, headers: [String: String],
-                     head: String = "") -> HTTPResponse {
+                     head: String = "", stylesheet: String = OAuthPageStyle.stylesheet) -> HTTPResponse {
         let document = """
             <!DOCTYPE html><html lang="en"><head><meta charset="utf-8">\(head)\
             <meta name="viewport" content="width=device-width,initial-scale=1">\
-            <title>\(escape(title))</title><style>\(OAuthPageStyle.stylesheet)</style></head><body>\
+            <title>\(escape(title))</title><style>\(stylesheet)</style></head><body>\
             <div class="shell"><header class="brand">\(OAuthPageStyle.logo)\
             <span class="wordmark">mirroir</span></header>\
             <main class="card">\(body)</main>\

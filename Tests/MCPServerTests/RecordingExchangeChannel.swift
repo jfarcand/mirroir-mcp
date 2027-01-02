@@ -30,14 +30,15 @@ final class RecordingExchangeChannel: HTTPExchangeChannel, @unchecked Sendable {
     }
     private let state = OSAllocatedUnfairLock(initialState: State())
 
-    init(departed: Bool = false) {
+    init(departed: Bool = false, from address: String = "127.0.0.1") {
+        peer = PeerAddress(host: address)
         state.withLock { $0.departed = departed }
     }
 
     var isAbandoned: Bool { state.withLock { $0.departed } }
 
     /// The address the request claims to come from.
-    let peer = PeerAddress(host: "127.0.0.1")
+    let peer: PeerAddress
 
     /// The events streamed so far, each one JSON message.
     var events: [Data] { state.withLock { $0.events } }

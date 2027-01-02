@@ -38,6 +38,10 @@ final class OAuthRateLimiter: @unchecked Sendable {
         case token
         /// `/oauth/register`.
         case register
+        /// A guest's pages, for each address.
+        case guestPage
+        /// What a guest's page asks, and the picture's socket, for each share.
+        case guestState, guestSocket
     }
 
     enum Decision: Equatable, Sendable {
@@ -53,6 +57,9 @@ final class OAuthRateLimiter: @unchecked Sendable {
         .approval: TimingConstants.oauthApprovalRequestsPerWindow,
         .token: TimingConstants.oauthTokenRequestsPerWindow,
         .register: TimingConstants.oauthRegisterRequestsPerWindow,
+        .guestPage: TimingConstants.sharingPagesPerWindow,
+        .guestState: TimingConstants.sharingStatesPerWindow,
+        .guestSocket: TimingConstants.sharingSocketsPerWindow,
     ]
 
     /// Bytes of an IPv6 address that name its party: the /48, one site.
@@ -88,8 +95,13 @@ final class OAuthRateLimiter: @unchecked Sendable {
 
     /// Count one request to `endpoint` from `peer`, and say whether it may proceed.
     func admit(_ endpoint: Endpoint, from peer: PeerAddress) -> Decision {
+        admit(endpoint, party: Self.addressKey(peer.host))
+    }
+
+    /// Count one request to `endpoint` under the name `party`.
+    func admit(_ endpoint: Endpoint, party: String) -> Decision {
         guard let limit = limits[endpoint] else { return .allowed }
-        let key = Key(endpoint: endpoint, address: Self.addressKey(peer.host))
+        let key = Key(endpoint: endpoint, address: party)
         return lock.withLock {
             let current = now()
             var entry = windows[key].flatMap { current - $0.start < window ? $0 : nil }

@@ -67,6 +67,8 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
     /// Runs the responder for `.authorization` requests, so an OAuth client
     /// is answered while a tool call holds `responderQueue`.
     private let authQueue = DispatchQueue(label: "mirroir.serve.authorization")
+    /// Runs the responder for guests' requests.
+    private let guestQueue = DispatchQueue(label: "mirroir.serve.guests")
     private var listener: NWListener?
     /// The responder the running listener answers with, kept for a certificate swap.
     private var responder: HTTPResponder?
@@ -386,6 +388,7 @@ final class NetworkHTTPServer: HTTPServing, @unchecked Sendable {
         switch responder.lane(request) {
         case .device: laneQueue = responderQueue
         case .authorization: laneQueue = authQueue
+        case .guest: laneQueue = guestQueue
         }
         laneQueue.async {
             let reply = responder.respond(request, channel)

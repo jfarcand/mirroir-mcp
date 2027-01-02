@@ -35,6 +35,15 @@ extension SharingEngine {
         /// It was let in to a share that is over.
         case ended(ShareID)
         case unknown
+
+        /// The share that let it in.
+        var share: ShareID? {
+            switch self {
+            case .guest(let guest, _, _): return guest.share
+            case .ended(let share): return share
+            case .unknown: return nil
+            }
+        }
     }
 
     /// Who presents the admission cookie value `cookie`.

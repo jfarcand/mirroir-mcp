@@ -106,6 +106,8 @@ enum HTTPLane: Sendable, Equatable {
     /// A queue of its own for answers from local state: the authorization
     /// endpoints, and the viewer's static files on the public listener.
     case authorization
+    /// A queue of its own for guests, so that they never hold up the owner's.
+    case guest
 }
 
 /// Where a head check says that a request on one connection proved a valid

@@ -277,6 +277,7 @@ enum ServeCommand {
                 }
                 do {
                     publicMode = try PublicServe.prepare(options, oauthDirectory: OAuthStateFile.defaultDirectory,
+                                                         sharingDirectory: SharingStateFile.defaultDirectory,
                                                          viewer: config.viewer != nil)
                 } catch where certificates != nil && RelayCertificateStartup.isCertificateError(error) {
                     // The tunnel comes up first; the public listener starts once ACME has written a certificate.
@@ -338,11 +339,14 @@ enum ServeCommand {
         // With a relay, every client reaches the public listener from loopback: the tunnel says who each one is.
         let relayed = relay == nil ? nil : RelayedPeers()
         let viewerHub = viewer?.hub
+        // Guests watch with the viewer's hub, or with one of their own when the viewer is off.
+        let guestHub = config.publicMode == nil ? nil
+            : viewerHub ?? ViewerService.guestHub(server: server, loop: mainThread, registry: registry)
         let startPublic: @Sendable (PublicServe.Prepared) throws -> PublicServe = { prepared in
             let started = try PublicServe.start(
                 prepared, allowedOrigins: config.allowedOrigins,
                 mcpReply: { mcpReply(for: server, endpoint: $0, on: mainThread, viewer: viewerHub) },
-                viewerHub: viewerHub, relayed: relayed,
+                viewerHub: viewerHub, guestHub: guestHub, relayed: relayed,
                 connectPhone: { connectPhone(registry, on: mainThread) }, onFailure: exitOnFailure)
             let publicURL = prepared.options.publicURL
             DebugLog.persist("serve", "public: \(publicURL.origin)\(MCPHTTPEndpoint.path) on port "
@@ -373,6 +377,7 @@ enum ServeCommand {
                     let viewerOn = config.viewer != nil
                     RelayCertificateStartup.run(certificates, running: publicServe, routes: routes, startPublic: {
                         try startPublic(try PublicServe.prepare(options, oauthDirectory: OAuthStateFile.defaultDirectory,
+                                                                sharingDirectory: SharingStateFile.defaultDirectory,
                                                                 viewer: viewerOn))
                     }, onFailure: exitOnFailure)
                 }

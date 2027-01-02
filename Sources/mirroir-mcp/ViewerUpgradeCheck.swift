@@ -108,26 +108,41 @@ enum ViewerUpgradeCheck {
         return upgrade(request, gate: config.gate, report: .ignored)
     }
 
+    /// What the upgrade headers of a request are worth, whoever sent it.
+    enum Handshake: Equatable {
+        case accepted(acceptKey: String)
+        case refused(HTTPResponse)
+    }
+
+    /// Check the upgrade headers and the subprotocol, and nothing else.
+    static func handshake(_ request: HTTPRequest) -> Handshake {
+        guard request.headers["upgrade"]?.lowercased() == "websocket",
+              headerTokens(request.headers["connection"]).contains("upgrade") else {
+            return .refused(.text(400, "Expected a WebSocket upgrade."))
+        }
+        guard request.headers["sec-websocket-version"] == WebSocketFraming.version else {
+            return .refused(.text(400, "Only WebSocket version 13 is spoken.",
+                                  headers: ["Sec-WebSocket-Version": WebSocketFraming.version]))
+        }
+        guard let key = request.headers["sec-websocket-key"], WebSocketFraming.isValidKey(key) else {
+            return .refused(.text(400, "Missing or malformed Sec-WebSocket-Key."))
+        }
+        guard headerTokens(request.headers["sec-websocket-protocol"], lowercased: false).contains(protocolName) else {
+            return .refused(.text(400, "The subprotocol \(protocolName) must be offered."))
+        }
+        return .accepted(acceptKey: WebSocketFraming.acceptKey(for: key))
+    }
+
     /// Judge a WebSocket upgrade to the RFB socket whose Host and Origin the
     /// listener has already accepted: the upgrade headers, the subprotocol,
     /// then the token, which `gate` judges. A valid OAuth access token is told to `report`.
     static func upgrade(_ request: HTTPRequest, gate: AccessGate, report: HTTPAuthenticationReport) -> Verdict {
-        guard request.headers["upgrade"]?.lowercased() == "websocket",
-              headerTokens(request.headers["connection"]).contains("upgrade") else {
-            return .refuse(.text(400, "Expected a WebSocket upgrade."))
+        let acceptKey: String
+        switch handshake(request) {
+        case .refused(let response): return .refuse(response)
+        case .accepted(let key): acceptKey = key
         }
-        guard request.headers["sec-websocket-version"] == WebSocketFraming.version else {
-            return .refuse(.text(400, "Only WebSocket version 13 is spoken.",
-                                 headers: ["Sec-WebSocket-Version": WebSocketFraming.version]))
-        }
-        guard let key = request.headers["sec-websocket-key"], WebSocketFraming.isValidKey(key) else {
-            return .refuse(.text(400, "Missing or malformed Sec-WebSocket-Key."))
-        }
-        let offered = headerTokens(request.headers["sec-websocket-protocol"], lowercased: false)
-        guard offered.contains(protocolName) else {
-            return .refuse(.text(400, "The subprotocol \(protocolName) must be offered."))
-        }
-        let token = presentedToken(offered)
+        let token = presentedToken(headerTokens(request.headers["sec-websocket-protocol"], lowercased: false))
         switch gate.admit(bearer: token) {
         case .refused:
             return .refuse(.text(401, "Missing or wrong token."))
@@ -138,7 +153,7 @@ enum ViewerUpgradeCheck {
                 authority = ViewerSessionAuthority(grantID: grant.grantID, bearer: token,
                                                    rules: { gate.rules(for: grant.grantID) })
             }
-            return .upgrade(acceptKey: WebSocketFraming.acceptKey(for: key), authority: authority)
+            return .upgrade(acceptKey: acceptKey, authority: authority)
         }
     }
 

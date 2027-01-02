@@ -66,7 +66,7 @@ final class GuestWatchSessionTests: XCTestCase {
 
     private func watcher(_ guest: GuestIdentity, live: Switch = Switch(),
                          budget: GuestRequestBudget = GuestRequestBudget()) -> ViewerPrincipal {
-        .guest(GuestWatcher(identity: guest, mayWatch: { live.isOn }, budget: budget,
+        .guest(GuestWatcher(identity: guest, page: nil, mayWatch: { live.isOn }, budget: budget,
                              joined: { _, _ in }, left: { _ in }))
     }
 

@@ -23,6 +23,8 @@ import HelperLib
 /// picture and whether it is paused, nothing else.
 struct GuestWatcher: Sendable {
     let identity: GuestIdentity
+    /// The name the page gave itself, which tells two windows of one browser apart.
+    let page: String?
     /// Whether the share is live and this browser is the one let in to it.
     /// Asked under the hub's lock at the moment the session joins, then every
     /// second: it reads memory only and calls nobody.

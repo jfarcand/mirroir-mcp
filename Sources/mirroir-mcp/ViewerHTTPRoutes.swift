@@ -57,15 +57,17 @@ enum ViewerHTTPRoutes {
     /// Complete an accepted upgrade on `connection` and run an RFB session
     /// over it. `leftover` holds the bytes read past the upgrade request;
     /// `queue` is the one the connection was started on; `principal` is who opened the session.
+    /// `abort` drops the relay's stream under the connection, when a relay carries it.
     static func openSession(on connection: NWConnection, acceptKey: String, leftover: [UInt8],
-                            queue: DispatchQueue, hub: ViewerHub, principal: ViewerPrincipal) {
+                            queue: DispatchQueue, hub: ViewerHub, principal: ViewerPrincipal,
+                            kind: String = "web", abort: (@Sendable () -> Void)? = nil) {
         connection.send(content: Data(ViewerUpgradeCheck.switchingProtocols(acceptKey: acceptKey)),
                         completion: .contentProcessed { _ in })
         let transport = NetworkViewerTransport(connection: connection, framing: .webSocket, queue: queue,
-                                               initialBytes: leftover)
+                                               initialBytes: leftover, abort: abort)
         do {
             let session = try RFBClientSession(hub: hub, transport: transport, auth: .preAuthenticatedToken,
-                                               kind: "web", throttle: nil, principal: principal)
+                                               kind: kind, throttle: nil, principal: principal)
             session.start()
         } catch {
             DebugLog.persist("viewer", "WebSocket session refused: \(error)")

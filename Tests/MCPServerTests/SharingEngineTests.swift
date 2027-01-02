@@ -43,7 +43,7 @@ final class SharingEngineTests: XCTestCase {
     private func watching(_ name: String, in engine: SharingEngine, days: Int = 1) throws -> GuestIdentity {
         let (share, token) = try engine.share(with: name, lasting: days * Self.day)
         let guest = try admit("browser-" + name, to: share, token, in: engine)
-        XCTAssertTrue(connections.connect(engine.watcher(for: guest, from: "192.0.2.1")))
+        XCTAssertTrue(connections.connect(engine.watcher(for: guest, from: "192.0.2.1", page: nil)))
         return guest
     }
 
@@ -55,7 +55,7 @@ final class SharingEngineTests: XCTestCase {
     }
 
     private func mayWatch(_ guest: GuestIdentity, in engine: SharingEngine) -> Bool {
-        engine.watcher(for: guest, from: nil).mayWatch()
+        engine.watcher(for: guest, from: nil, page: nil).mayWatch()
     }
 
     // MARK: - End
@@ -116,7 +116,7 @@ final class SharingEngineTests: XCTestCase {
         XCTAssertTrue(connections.isConnected(first.share), "a new link alone cuts nobody")
         let second = try admit("another", to: share, token, in: engine)
         XCTAssertFalse(connections.isConnected(first.share))
-        XCTAssertFalse(connections.connect(engine.watcher(for: first, from: nil)), "arriving late, it takes no place")
+        XCTAssertFalse(connections.connect(engine.watcher(for: first, from: nil, page: nil)), "arriving late, it takes no place")
         XCTAssertTrue(mayWatch(second, in: engine))
     }
 
@@ -250,8 +250,8 @@ final class SharingEngineTests: XCTestCase {
     func testAShareHasOneBudgetWhateverConnects() throws {
         let engine = try engine()
         let (robin, priya) = (try watching("Robin", in: engine), try watching("Priya", in: engine))
-        XCTAssertTrue(engine.watcher(for: robin, from: nil).budget === engine.watcher(for: robin, from: nil).budget)
-        XCTAssertFalse(engine.watcher(for: robin, from: nil).budget === engine.watcher(for: priya, from: nil).budget)
+        XCTAssertTrue(engine.watcher(for: robin, from: nil, page: nil).budget === engine.watcher(for: robin, from: nil, page: nil).budget)
+        XCTAssertFalse(engine.watcher(for: robin, from: nil, page: nil).budget === engine.watcher(for: priya, from: nil, page: nil).budget)
     }
 
     func testNoFileHoldsALinkOrAnAddressOutsideTheLog() throws {

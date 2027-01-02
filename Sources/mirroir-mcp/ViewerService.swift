@@ -97,6 +97,19 @@ final class ViewerService: @unchecked Sendable {
         self.vnc = vnc
     }
 
+    private static func makeHub(caller: any ViewerToolCalling, bridge: ActiveTargetWindowBridge,
+                                dragMode: ViewerDragMode) -> ViewerHub {
+        ViewerHub(stream: WindowFrameStream(bridge: bridge), bridge: bridge, caller: caller, dragMode: dragMode,
+                  maySeeWindow: { bridge.registry.refusal(ofUsing: bridge.registry.shownTarget) == nil })
+    }
+
+    /// Where guests watch when this Mac runs no viewer: the same hub, reached by no viewer listener.
+    static func guestHub(server: MCPServer, loop: SerialJobLoop, registry: TargetRegistry) -> ViewerHub {
+        let bridge = ActiveTargetWindowBridge(registry: registry)
+        return makeHub(caller: ViewerLoopToolCaller(server: server, loop: loop, bridge: bridge), bridge: bridge,
+                       dragMode: configuredDragMode)
+    }
+
     /// Start the viewer's listeners. Nothing captures until a client
     /// authenticates; the stream stops when the last one leaves.
     ///
@@ -108,9 +121,7 @@ final class ViewerService: @unchecked Sendable {
     static func start(options: ViewerOptions, access: ViewerAccess, password: String, allowedOrigins: Set<String>,
                       caller: any ViewerToolCalling, bridge: ActiveTargetWindowBridge, dragMode: ViewerDragMode,
                       onFailure: @escaping @Sendable (String) -> Void) throws -> ViewerService {
-        let stream = WindowFrameStream(bridge: bridge)
-        let hub = ViewerHub(stream: stream, bridge: bridge, caller: caller, dragMode: dragMode,
-                            maySeeWindow: { bridge.registry.refusal(ofUsing: bridge.registry.shownTarget) == nil })
+        let hub = makeHub(caller: caller, bridge: bridge, dragMode: dragMode)
         let http = try startHTTP(port: options.viewerPort, access: access, allowedOrigins: allowedOrigins, hub: hub,
                                  assets: ViewerAssets.files, onFailure: onFailure)
         let vnc = RFBTCPListener(port: options.vncPort, password: password, hub: hub, onFailure: onFailure)

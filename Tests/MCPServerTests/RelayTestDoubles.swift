@@ -215,6 +215,7 @@ final class Collected<Value: Sendable>: @unchecked Sendable {
     private var stored: [Value] = []
     var values: [Value] { lock.withLock { stored } }
     func add(_ value: Value) { lock.withLock { stored.append(value) } }
+    func removeAll() { lock.withLock { stored = [] } }
 }
 
 /// Sends each dial to the relay the test names. A decorator of the real dialer, because a

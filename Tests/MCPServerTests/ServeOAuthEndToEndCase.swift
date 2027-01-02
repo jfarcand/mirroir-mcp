@@ -32,6 +32,7 @@ class ServeOAuthEndToEndCase: XCTestCase {
     var loop: SerialJobLoop!
     var publicServe: PublicServe?
     var viewerHub: ViewerHub!
+    var sharing: SharingEngine!
     var loopback: NetworkHTTPServer?
     var session: URLSession!
     var origin = ""
@@ -53,7 +54,8 @@ class ServeOAuthEndToEndCase: XCTestCase {
         let options = PublicServe.Options(publicURL: try PublicURL(origin), port: port,
                                           certificatePath: certificates.path("fullchain.pem"),
                                           keyPath: certificates.path("leaf.key"))
-        let prepared = try PublicServe.prepare(options, oauthDirectory: directory, viewer: true)
+        let prepared = try PublicServe.prepare(options, oauthDirectory: directory,
+                                               sharingDirectory: directory + "/s", viewer: true)
         try prepared.authorization.context.clients.add(OAuthClient(
             clientID: Self.clientID, name: "Example App", registration: .dynamic, authMethod: .none, secretHash: nil,
             grantTypes: [.authorizationCode, .refreshToken], redirectURIs: [Self.redirectURI], createdAt: Date()))
@@ -65,10 +67,11 @@ class ServeOAuthEndToEndCase: XCTestCase {
         Thread { jobs.runUntilClosed() }.start()
         let hub = ViewerFixtures.hub(stream: FedFrameStream(), caller: RecordingToolCaller())
         viewerHub = hub
+        sharing = prepared.sharing
         publicServe = try PublicServe.start(
             prepared, allowedOrigins: [],
             mcpReply: { ServeCommand.mcpReply(for: server, endpoint: $0, on: jobs) },
-            viewerHub: hub, onFailure: { _ in })
+            viewerHub: hub, guestHub: hub, onFailure: { _ in })
 
         // The loopback listener serve runs beside it, with the static token.
         let listener = NetworkHTTPServer(mode: .loopback(port: 0)) { _ in }

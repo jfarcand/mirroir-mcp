@@ -54,7 +54,8 @@ final class RelayAuthenticatedRequestTests: XCTestCase {
         return PublicRoutes(
             publicURL: try PublicURL(OAuthTestServer.issuer), authorization: fixture.server, mcp: mcp,
             mcpReply: { _, _ in .whole(.text(200, "mcp")) },
-            viewer: PublicViewerRoutes(hub: hub, gate: try XCTUnwrap(fixture.server.gate(for: fixture.rfb))))
+            viewer: PublicViewerRoutes(hub: hub, gate: try XCTUnwrap(fixture.server.gate(for: fixture.rfb))),
+            guests: nil)
     }
 
     private func accessToken(_ overrides: [String: String?] = [:]) throws -> String {

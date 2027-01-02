@@ -1,0 +1,42 @@
+/*
+ * Copyright 2026 Async-IO.org
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License"); you may not
+ * use this file except in compliance with the License. You may obtain a copy of
+ * the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+ * WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+ * License for the specific language governing permissions and limitations under
+ * the License.
+ */
+/* ABOUTME: The guest's page with the picture. Its colours and controls are those of the authorization pages,
+ * ABOUTME: whose stylesheet (SharingPageStyle) the page carries before this one. */
+
+.guest { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+.guest-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); min-height: 56px; padding: 0 var(--space-3); border-bottom: 1px solid var(--color-border); background: var(--color-bg); }
+.guest-bar .logo { width: 28px; height: 28px; }
+.guest-bar .wordmark { font-size: 1.0625rem; }
+.status { color: var(--color-muted); font-size: 0.875rem; }
+.status::before { content: ''; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border: 1px solid var(--color-muted); border-radius: 50%; }
+.status.on { color: var(--color-brand); }
+.status.on::before { border-color: var(--color-brand); background: var(--color-brand); }
+.status.wait { color: var(--color-warning); }
+.status.wait::before { border-color: var(--color-warning); }
+.guest-main { flex: 1; display: grid; grid-template-columns: auto minmax(0, 340px); align-items: center; justify-content: center; gap: var(--space-6); padding: var(--space-3); }
+.picture { display: block; width: auto; height: min(812px, calc(100vh - 116px)); max-width: 100%; object-fit: contain; border: 1px solid var(--color-border); border-radius: 26px; background: #000; }
+.picture.stale { opacity: 0.3; }
+.guest-side h1 { margin-bottom: var(--space-1); }
+.guest-side .facts { margin: var(--space-3) 0; padding: 0; border: 0; background: none; font-size: 1rem; grid-template-columns: max-content minmax(0, 1fr); }
+.guest-side .hint:last-child { margin: 0; }
+
+@media (max-width: 760px) {
+  .guest-bar { padding: 0 var(--space-2); }
+  .guest-main { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); padding: var(--space-2); justify-items: center; }
+  .guest-side .facts { gap: var(--space-1) var(--space-2); margin: var(--space-2) 0; }
+  .picture { height: min(640px, calc(100vh - 190px)); }
+  .guest-side { width: 100%; }
+}

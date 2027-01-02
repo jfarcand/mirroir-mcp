@@ -76,6 +76,18 @@ extension TimingConstants {
     /// The most ended shares a list shows, the last ended first.
     public static let sharingMaxEndedShown: Int = 200
 
+    /// How long a browser that was let in is still told "Sharing has ended".
+    public static let sharingEndedKnownSeconds: Int = 14 * 24 * 3_600
+
+    /// Pages of a link, a code or the picture one address may load in a window of `oauthRateWindowSeconds`.
+    public static let sharingPagesPerWindow: Int = 120
+
+    /// Times the page with the picture may ask its state in a window, for each share.
+    public static let sharingStatesPerWindow: Int = 60
+
+    /// Times the picture may be opened in a window, for each share.
+    public static let sharingSocketsPerWindow: Int = 30
+
     /// Viewer places no guest can take, so the owner can always look.
     public static let sharingPlacesKeptForOwner: Int = 1
 

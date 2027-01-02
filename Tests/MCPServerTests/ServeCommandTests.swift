@@ -90,10 +90,10 @@ final class ServeCommandTests: XCTestCase {
                                 certificatePath: files.path("fullchain.pem"), keyPath: files.path("leaf.key"))
         }
         XCTAssertThrowsError(try PublicServe.prepare(try options("https://phone.example.com"),
-                                                     oauthDirectory: directory, viewer: false)) {
+                                                     oauthDirectory: directory, sharingDirectory: directory + "/sharing", viewer: false)) {
             XCTAssertEqual($0 as? TLSListener.ServeError, .doesNotCover(host: "phone.example.com"))
         }
-        let prepared = try PublicServe.prepare(try options("https://localhost"), oauthDirectory: directory, viewer: true)
+        let prepared = try PublicServe.prepare(try options("https://localhost"), oauthDirectory: directory, sharingDirectory: directory + "/sharing", viewer: true)
         XCTAssertNotNil(prepared.viewerGate)
         XCTAssertEqual(prepared.approvalSocket.path, directory + "/approval.sock")
         XCTAssertFalse(FileManager.default.fileExists(atPath: prepared.approvalSocket.path),

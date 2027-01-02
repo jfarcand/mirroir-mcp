@@ -43,7 +43,9 @@ export class SessionError extends Error {}
 /**
  * The client side of one connection. Callbacks:
  * onEstablished(width, height, name), onResize(width, height), onName(name),
- * onStatus(status), onCutText(text), onClosed({ established, reason }).
+ * onStatus(status), onCutText(text), onClosed({ established, reason, code }), where
+ * `code` is the WebSocket's close code, or null before it closed.
+ * `token` is null for a page whose cookie opens the socket.
  */
 export class RFBSession {
   constructor({ url, token, painter, video, callbacks }) {
@@ -56,6 +58,7 @@ export class RFBSession {
     this.socket = null;
     this.established = false;
     this.closed = false;
+    this.closeCode = null;
     this.width = 0;
     this.height = 0;
   }
@@ -63,7 +66,8 @@ export class RFBSession {
   /** Open the socket and run the session until it ends. */
   start() {
     try {
-      this.socket = new WebSocket(this.url, [PROTOCOL_NAME, TOKEN_PREFIX + this.token]);
+      this.socket = new WebSocket(this.url, this.token === null
+        ? [PROTOCOL_NAME] : [PROTOCOL_NAME, TOKEN_PREFIX + this.token]);
     } catch {
       // The browser's message can quote the subprotocols, token included.
       this.finish('the socket could not be opened');
@@ -73,7 +77,10 @@ export class RFBSession {
     this.socket.onmessage = (event) => {
       if (event.data instanceof ArrayBuffer) this.queue.push(new Uint8Array(event.data));
     };
-    this.socket.onclose = (event) => this.queue.close(event.reason || `socket closed (${event.code})`);
+    this.socket.onclose = (event) => {
+      this.closeCode = event.code;
+      this.queue.close(event.reason || `socket closed (${event.code})`);
+    };
     this.socket.onerror = () => this.queue.close('socket error');
     this.run();
   }
@@ -100,7 +107,7 @@ export class RFBSession {
     if (this.closed) return;
     this.closed = true;
     if (this.socket && this.socket.readyState <= WebSocket.OPEN) this.socket.close();
-    this.callbacks.onClosed({ established: this.established, reason });
+    this.callbacks.onClosed({ established: this.established, reason, code: this.closeCode });
   }
 
   send(bytes) {

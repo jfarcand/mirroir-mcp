@@ -48,6 +48,12 @@ struct ViewerClientTable {
         clients.values.filter { $0.principal.guest?.identity.share == share }
     }
 
+    /// Whether a guest of `share` can have a place: their own earlier one, or one that is free for guests.
+    func hasPlace(forGuestOf share: ShareID) -> Bool {
+        !guests(of: share).isEmpty || clients.count < maxClients
+            && guests.count < maxClients - TimingConstants.sharingPlacesKeptForOwner
+    }
+
     /// Give `client` a place. A guest is asked about here, where an End that
     /// comes after finds the client, and one that came before refuses it.
     mutating func add(_ client: any ViewerHubClient) -> Outcome {
@@ -56,13 +62,8 @@ struct ViewerClientTable {
             clients[client.clientID] = client
             return .added(first: clients.count == 1, replaced: nil)
         }
-        guard guest.mayWatch() else { return .refused }
+        guard guest.mayWatch(), hasPlace(forGuestOf: guest.identity.share) else { return .refused }
         let replaced = guests(of: guest.identity.share).first
-        if replaced == nil {
-            guard clients.count < maxClients, guests.count < maxClients - TimingConstants.sharingPlacesKeptForOwner else {
-                return .refused
-            }
-        }
         let wasEmpty = clients.isEmpty
         if let replaced { _ = remove(replaced.clientID) }
         clients[client.clientID] = client

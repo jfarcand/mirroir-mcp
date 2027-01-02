@@ -178,6 +178,15 @@ final class ViewerHub: GuestConnections, @unchecked Sendable {
     /// The guests watching now.
     var guests: [GuestIdentity] { lock.withLock { table.guests }.compactMap { $0.principal.guest?.identity } }
 
+    /// Whether `guest` could join now.
+    func hasPlace(for guest: GuestIdentity) -> Bool { lock.withLock { table.hasPlace(forGuestOf: guest.share) } }
+
+    /// The page that shows the picture to the guest of `share` now: nil when
+    /// none does, an empty name when it gave itself none.
+    func guestPage(of share: ShareID) -> String? {
+        lock.withLock { table.guests(of: share).first }?.principal.guest.map { $0.page ?? "" }
+    }
+
     /// Ask `gate` again about the token every application connected with,
     /// and close those it no longer admits. Everyone else (the loopback
     /// viewer, VNC, guests) answers to `closeThoseNotLetIn`. The gate is asked outside the

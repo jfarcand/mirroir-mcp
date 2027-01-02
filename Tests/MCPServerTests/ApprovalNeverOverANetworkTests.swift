@@ -40,6 +40,8 @@ final class ApprovalNeverOverANetworkTests: XCTestCase {
         "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource/rfb",
         "/oauth/authorize", "/oauth/authorize/pending", "/oauth/register", "/oauth/revoke", "/oauth/token",
         "/mcp", "/viewer", "/rfb",
+        "/share", "/share/code", "/watch", "/watch/socket", "/watch/state",
+        "/watch/guest.js", "/watch/guest.css", "/watch/painter.js", "/watch/rfb-session.js", "/watch/rfb-wire.js",
     ] + viewerFiles.map { "/viewer" + $0 }
     private static let loopbackMCPPaths = ["/mcp"]
     private static let loopbackViewerPaths = ["/rfb", "/connect"] + viewerFiles
@@ -57,6 +59,7 @@ final class ApprovalNeverOverANetworkTests: XCTestCase {
     private var fixture: OAuthTestServer!
     private var loop: SerialJobLoop!
     private var hub: ViewerHub!
+    private let sharing = GuestRoutesHarness.Shares()
     var accessToken = ""
     private let serveToken = ServeToken.generate()
 
@@ -85,6 +88,7 @@ final class ApprovalNeverOverANetworkTests: XCTestCase {
 
     override func tearDown() {
         loop?.close()
+        sharing.remove()
         fixture = nil
     }
 
@@ -100,7 +104,8 @@ final class ApprovalNeverOverANetworkTests: XCTestCase {
         return PublicRoutes(
             publicURL: try PublicURL(OAuthTestServer.issuer), authorization: fixture.server, mcp: mcp,
             mcpReply: ServeCommand.mcpReply(for: server(), endpoint: mcp, on: loop),
-            viewer: PublicViewerRoutes(hub: hub, gate: try XCTUnwrap(fixture.server.gate(for: fixture.rfb))))
+            viewer: PublicViewerRoutes(hub: hub, gate: try XCTUnwrap(fixture.server.gate(for: fixture.rfb))),
+            guests: try sharing.routes(hub: hub))
     }
 
     private func loopbackMCP() -> HTTPResponder {

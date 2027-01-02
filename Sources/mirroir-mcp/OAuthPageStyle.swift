@@ -75,6 +75,10 @@ enum OAuthPageStyle {
         code{font-family:var(--font-mono);font-size:.875em;background:var(--color-code-bg);\
         padding:2px 6px;border-radius:4px;overflow-wrap:anywhere}\
         .hint{color:var(--color-muted);font-size:.875rem}\
+        .about{color:var(--color-muted)}\
+        .mark{margin-bottom:var(--space-3);padding:12px;border:1px solid var(--color-border);border-radius:8px;\
+        background:var(--color-code-bg);text-align:center}\
+        .mark code{padding:0;background:none;font-size:1.75rem;font-weight:600;letter-spacing:.06em}\
         dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:var(--space-1) var(--space-2);\
         margin:0 0 var(--space-3);padding:var(--space-2);border:1px solid var(--color-border);border-radius:8px;\
         background:var(--color-code-bg);font-size:.9375rem}\
@@ -91,6 +95,7 @@ enum OAuthPageStyle {
         input{display:block;width:100%;min-height:var(--control);margin-bottom:var(--space-2);padding:10px 12px;\
         border:1px solid var(--color-border);border-radius:6px;background:var(--color-code-bg);\
         color:var(--color-text);font-family:var(--font-mono);font-size:1rem;transition:border-color .15s}\
+        input.digits{font-size:1.375rem;letter-spacing:.12em;text-align:center}\
         input:focus{border-color:var(--color-accent)}\
         button{display:block;width:100%;min-height:var(--control);padding:10px var(--space-3);\
         border:1px solid transparent;border-radius:6px;background:var(--color-brand);color:var(--color-on-brand);\

@@ -77,9 +77,9 @@ final class SharingEngine: @unchecked Sendable {
     // MARK: - Watching
 
     /// What a connection of `guest` from `address` is: it may watch for as long as the share lets this browser.
-    func watcher(for guest: GuestIdentity, from address: String?) -> GuestWatcher {
+    func watcher(for guest: GuestIdentity, from address: String?, page: String?) -> GuestWatcher {
         GuestWatcher(
-            identity: guest, mayWatch: { [registry] in registry.end(for: guest) != nil },
+            identity: guest, page: page, mayWatch: { [registry] in registry.end(for: guest) != nil },
             budget: budget(of: guest.share),
             joined: { [log, weak self] connection, replaced in
                 log.connected(guest.share, connection: connection, replacing: replaced, from: address)
