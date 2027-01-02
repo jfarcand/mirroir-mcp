@@ -46,34 +46,32 @@ final class RelayConsoleGuests: @unchecked Sendable {
         var selectsFirst = true
         var notice: Snapshot.GuestLine?
         /// The `admit` or `signIns` of the page on screen.
-        var codes: RelayConsoleShareFeed?
+        var codes: SharingFeed?
         /// The requests whose codes were drawn last: the ones `x` refuses.
         var drawnRequests: [UUID] = []
         /// When the page opened, in seconds since the Mac started.
         var openedAt: TimeInterval = 0
     }
 
-    private let directory: String
     private let now: @Sendable () -> Date
     private let linkHold: TimeInterval
-    private let watch: RelayConsoleShareFeed
+    private let sharing: SharingClient
     private var state = State()
 
     /// - Parameter linkHold: How long a link stays on screen whatever was typed ahead.
     init(directory: String, retryDelay: TimeInterval, linkHold: TimeInterval = TimingConstants.sharingLinkHoldSeconds,
          now: @escaping @Sendable () -> Date) {
-        self.directory = directory
         self.linkHold = linkHold
         self.now = now
-        watch = RelayConsoleShareFeed(directory: directory, request: .watch, retryDelay: retryDelay)
+        sharing = SharingClient(directory: directory, retryDelay: retryDelay)
     }
 
     /// Follow who is there. A second call does nothing.
-    func start() { watch.start() }
+    func start() { sharing.watch.start() }
 
     /// Stop for good: the codes on screen stop working.
     func stop() {
-        watch.stop()
+        sharing.watch.stop()
         state.codes?.stop()
     }
 
@@ -86,7 +84,7 @@ final class RelayConsoleGuests: @unchecked Sendable {
     }
 
     private var view: SharingView? {
-        guard case .view(let view) = watch.current.reply else { return nil }
+        guard case .view(let view) = sharing.watch.current.reply else { return nil }
         return view
     }
 
@@ -98,7 +96,7 @@ final class RelayConsoleGuests: @unchecked Sendable {
 
     /// The panel's row about guests; nil when there is nothing to say.
     func panelRow() -> Snapshot.Row? {
-        if case .refused = watch.current.reply { return Screen.unreadable }
+        if case .refused = sharing.watch.current.reply { return Screen.unreadable }
         return view.flatMap(Screen.panelRow)
     }
 
@@ -120,7 +118,7 @@ final class RelayConsoleGuests: @unchecked Sendable {
         // These two need no list, and a link is shown only once.
         if case .form(let form) = state.page { return Screen.form(form, clock) }
         if case .link(let link) = state.page { return Screen.link(link, clock) }
-        guard let view else { return Screen.noList(watch.current.reply) }
+        guard let view else { return Screen.noList(sharing.watch.current.reply) }
         switch state.page {
         case .list, .form, .link: return Screen.list(view, selected: state.selected, clock)
         case .stopAll: return Screen.stopAll(view.list)
@@ -274,7 +272,7 @@ final class RelayConsoleGuests: @unchecked Sendable {
             state.page = .form(form)
         case .enter:
             guard let name = checked({ try ShareRules.validName(form.name.text) }),
-                  let seconds = checked({ try Screen.seconds(form.time.text) }) else { return }
+                  let seconds = checked({ try ShareCommand.typedTime(form.time.text) }) else { return }
             makeLink(.share(name: name, seconds: seconds), replaces: false) { $0.name == name }
         case .backspace, .character:
             if form.isOnTime { form.time.press(key) } else { form.name.press(key) }
@@ -287,9 +285,9 @@ final class RelayConsoleGuests: @unchecked Sendable {
         switch key {
         case .escape: go(to: .person(id))
         case .enter:
-            guard let seconds = checked({ try Screen.seconds(typed.text) }),
+            guard let seconds = checked({ try ShareCommand.typedTime(typed.text) }),
                   case .moreTime(let name, let end) = ask(.moreTime(id, seconds: seconds)) else { return }
-            _ = latest()
+            _ = sharing.latest()
             go(to: .person(id))
             state.notice = .notice(.ok, "\(name) can watch until \(clock.text(end)). They need no new link and no new code.")
         case .up, .down: break
@@ -328,9 +326,7 @@ final class RelayConsoleGuests: @unchecked Sendable {
     }
 
     private func showCodes(_ request: ShareRequest) {
-        let feed = RelayConsoleShareFeed(directory: directory, request: request)
-        state.codes = feed
-        feed.start()
+        state.codes = sharing.codes(request)
     }
 
     private func newLink(_ id: ShareID) {
@@ -341,7 +337,7 @@ final class RelayConsoleGuests: @unchecked Sendable {
     private func makeLink(_ request: ShareRequest, replaces: Bool, to isTheirs: (SharedWith) -> Bool) {
         guard case .link(let name, let url, let end) = ask(request) else { return }
         // The list names the share the link belongs to. Without it the link is shown all the same.
-        let share = latest()?.list.shares.first { isTheirs($0) && !$0.isOver }?.id
+        let share = sharing.latest()?.list.shares.first { isTheirs($0) && !$0.isOver }?.id
         go(to: .link(MadeLink(share: share, name: name, url: url, endsAt: end,
                               usableUntil: ShareRules.linkEnd(from: now(), shareEnd: end), replacesBrowser: replaces)))
     }
@@ -350,7 +346,7 @@ final class RelayConsoleGuests: @unchecked Sendable {
     private func end(_ id: ShareID?) {
         let name = id.flatMap(share)?.name
         guard case .ended(let result) = ask(id.map(ShareRequest.end) ?? .endAll) else { return }
-        _ = latest()
+        _ = sharing.latest()
         go(to: .list)
         let isSaved = result.outcome != .notSaved
         if isSaved { state.selected = nil }
@@ -359,20 +355,13 @@ final class RelayConsoleGuests: @unchecked Sendable {
         state.notice = .notice(result.outcome == .everyoneEnded ? .fail : .ok, SharingText.ended(result, asked: name))
     }
 
-    /// The list as it is after a change made here, which the watch uses until it learns more.
-    private func latest() -> SharingView? {
-        guard case .view(let view) = try? ShareOwnerControl(directory: directory).perform(.list) else { return nil }
-        watch.take(view)
-        return view
-    }
-
     /// What serve, or the files without it, answer to `request`. What was not done is said on the screen, and is nil here.
     private func ask(_ request: ShareRequest) -> ShareReply? {
-        let reply = checked { try ShareOwnerControl(directory: directory).perform(request) }
+        let reply = checked { try sharing.perform(request) }
         switch reply {
         case .refused(let why): state.notice = .notice(.fail, why)
         case .gone: state.notice = .notice(.info, "That is already over.")
-        case .busy: state.notice = .notice(.fail, Screen.busy)
+        case .busy: state.notice = .notice(.fail, SharingText.busy)
         default: return reply
         }
         return nil

@@ -61,7 +61,7 @@ final class MenuBarModelTests: XCTestCase {
             switch item {
             case .command(_, _, _, let action), .toggle(_, _, let action): return action
             case .notice(let notice): return notice.action
-            case .relay, .fact, .app, .separator: return nil
+            case .relay, .fact, .app, .person, .heading, .separator: return nil
             }
         }
     }
@@ -198,7 +198,7 @@ final class MenuBarModelTests: XCTestCase {
         XCTAssertEqual(MenuBarModel.notices(facts), [])
         XCTAssertEqual(MenuBarModel.items(facts).first, .fact(name: "iPhone", value: "connected", tone: .good))
         XCTAssertTrue(MenuBarModel.items(facts).contains(.relay(detail: MenuBarText.offNotPaired, isOn: false)))
-        XCTAssertEqual(actions(facts), [.watch, .pause, .connectLocalApp, .showPermissions(grantID: nil),
+        XCTAssertEqual(actions(facts), [.sharing(.share), .sharing(.manage(nil)), .watch, .pause, .connectLocalApp, .showPermissions(grantID: nil),
                                         .setOpensAtLogin(true), .quit])
         facts.paused = true
         XCTAssertEqual(MenuBarModel.icon(facts), .paused)

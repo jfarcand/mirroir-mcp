@@ -132,7 +132,7 @@ final class ShareSocketServer: @unchecked Sendable {
                     ShownSignIn(waiting: $0.waiting, code: ApprovalCode.display($0.code))
                 })
             }
-        case .list, .share, .newLink, .moreTime, .end, .endAll, .refuse, .refuseSignIn, .signOut, .signOutAll:
+        case .list, .events, .share, .newLink, .moreTime, .end, .endAll, .refuse, .refuseSignIn, .signOut, .signOutAll:
             send(service.perform(request), on: connection)
         }
     }

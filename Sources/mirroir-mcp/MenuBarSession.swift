@@ -84,15 +84,20 @@ final class MenuBarSession: ObservableObject {
     private var localSetup: MenuBarLocalSetup?
     private var localSetupOpen = false
     private var seenCodes: Set<String> = []
+    /// Who the iPhone is shared with: followed from `start` to `stop`, whatever the relay and the console do.
+    let sharing: MenuBarSharing
 
     init(system: MenuBarSystem, startWait: TimeInterval = 20) {
         self.system = system
         self.startWait = startWait
+        sharing = MenuBarSharing(directory: system.console.sharing, retryDelay: Self.refreshInterval)
+        sharing.onChange = { [weak self] facts in self?.set { $0.sharing = facts } }
     }
 
     func start() {
         startedAt = Date()
         refresh()
+        sharing.start()
         // Before the Permissions window needs them: reading them takes seconds.
         readPhoneApps()
         readUpdates()
@@ -111,6 +116,7 @@ final class MenuBarSession: ObservableObject {
         updateReads?.cancel()
         offerRead?.cancel()
         localSetup?.stop()
+        sharing.stop()
         endConsole()
     }
 

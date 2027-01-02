@@ -59,6 +59,8 @@ final class RelayConsole: @unchecked Sendable {
         var approvals: any ApprovalChannelOpening
         /// Where serve's sharing socket and files are.
         var sharing = SharingStateFile.defaultDirectory
+        /// Whether the panel follows who it is shared with. mirroir.app follows that itself.
+        var followsGuests = true
         var openURL: @Sendable (String) -> Void
         var copy: @Sendable (String) -> Void
         /// Seconds the display waits for a key before the next draw.
@@ -160,7 +162,7 @@ final class RelayConsole: @unchecked Sendable {
                 advance()
                 return snapshotAndFrame()
             }
-            if snapshot.screen == .panel { guests.start() }
+            if snapshot.screen == .panel, dependencies.followsGuests { guests.start() }
             do {
                 try display.draw(try snapshot.json())
                 lock.withLock { frame = drawn }

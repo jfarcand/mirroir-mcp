@@ -137,6 +137,17 @@ enum ShareCommand {
         return number * unit
     }
 
+    /// The seconds `typed` stands for, in a field.
+    ///
+    /// - Throws: what to type instead.
+    static func typedTime(_ typed: String) throws -> Int {
+        guard let seconds = try? time(typed.trimmingCharacters(in: .whitespaces)) else {
+            let longest = SharingText.span(TimingConstants.sharingMaxLifetimeSeconds)
+            throw Failure.refused("Type a number and m, h or d, such as 2h or 3d, at most \(longest).")
+        }
+        return seconds
+    }
+
     // MARK: - Running
 
     /// Returns 0, 1 when it was not done, or the usage exit code.
@@ -201,7 +212,7 @@ enum ShareCommand {
         switch reply {
         case .refused(let text): throw Failure.refused(text)
         case .gone: throw Failure.refused("That share has ended.")
-        case .busy: throw Failure.refused("Too many windows and commands use sharing on this Mac. Close some, then try again.")
+        case .busy: throw Failure.refused(SharingText.busy)
         default: return reply
         }
     }

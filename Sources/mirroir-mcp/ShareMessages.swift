@@ -28,6 +28,8 @@ enum ShareRequest: Codable, Equatable, Sendable {
     case signIns
     /// Send the list once.
     case list
+    /// Send what happened with this share, once.
+    case events(ShareID)
     case share(name: String, seconds: Int)
     case newLink(ShareID)
     case moreTime(ShareID, seconds: Int)
@@ -97,6 +99,8 @@ enum ShareReply: Codable, Equatable, Sendable {
     /// Who waits for the share, or nil for nobody. Sent at once, and each time it changes.
     case admission(ShownGuestCode?)
     case signIns([ShownSignIn])
+    /// Oldest first, and since when its page is open now.
+    case events([ShareEvent], connectedSince: Date?)
     /// The link, shown this once.
     case link(name: String, url: String, endsAt: Date)
     case moreTime(name: String, endsAt: Date)

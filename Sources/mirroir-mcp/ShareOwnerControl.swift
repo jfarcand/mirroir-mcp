@@ -46,6 +46,9 @@ struct ShareOwnerService {
     private func answer(to request: ShareRequest) throws -> ShareReply {
         switch request {
         case .list, .watch: return .view(view())
+        case .events(let id):
+            guard let record = engine.log.record(id) else { return .gone }
+            return .events(record.events, connectedSince: engine.log.isServe ? record.visits.connectedSince : nil)
         case .share(let name, let seconds):
             guard let origin else { return .refused(Self.needsServe) }
             return link(try engine.share(with: name, lasting: seconds), at: origin)

@@ -70,6 +70,8 @@ struct MenuBarFacts: Equatable, Sendable {
     var updating = false
     /// Why the last action failed, until the next one.
     var failure: String?
+    /// Who the iPhone is shared with.
+    var sharing = MenuBarSharingFacts()
 
     /// The relay as the live panel has it. While it starts, the report still is the one of the agent
     /// before, and a first attempt may fail: neither is a problem to act on.
@@ -103,6 +105,7 @@ enum MenuBarAction: Equatable, Sendable {
     case reviewCertificate
     case installUpdate(String)
     case setOpensAtLogin(Bool)
+    case sharing(MenuBarSharingAction)
     case quit
 }
 
@@ -116,6 +119,21 @@ enum MenuBarItem: Equatable, Sendable {
         let text: String
         let button: String
         let action: MenuBarAction
+        /// A lesser button beside it.
+        var second: Person.Command?
+    }
+
+    /// One guest, with a submenu.
+    struct Person: Equatable, Sendable {
+        struct Command: Equatable, Sendable {
+            let title: String
+            let action: MenuBarAction
+        }
+        let name: String
+        let detail: String
+        /// Lines that say more and do nothing.
+        let facts: [String]
+        let groups: [[Command]]
     }
 
     enum Tone: Equatable, Sendable { case plain, good, warning }
@@ -129,6 +147,8 @@ enum MenuBarItem: Equatable, Sendable {
     case toggle(title: String, isOn: Bool, action: MenuBarAction)
     /// One allowed application, with its submenu.
     case app(RelayConsoleSnapshot.Allowed, name: String, level: String?)
+    case person(Person)
+    case heading(String)
     case separator
 }
 
@@ -150,12 +170,13 @@ enum MenuBarModel {
     }
 
     /// The menu for `facts`, top to bottom.
-    static func items(_ facts: MenuBarFacts) -> [MenuBarItem] {
+    static func items(_ facts: MenuBarFacts, now: Date = Date()) -> [MenuBarItem] {
+        let sharing = MenuBarSharingModel.items(facts.sharing, .init(now: now)) + [.separator]
         var items = notices(facts).map(MenuBarItem.notice)
         let relay = MenuBarItem.relay(detail: relayDetail(facts), isOn: relaySwitch(facts))
         guard facts.hasAgent || facts.hostname != nil else { return items + appItems(facts) }
         guard let hostname = facts.hostname, facts.pairingLoss == nil else {
-            return items + phone(facts) + ownItems(facts) + (facts.hasAgent ? [permissions] : []) + [.separator, relay, .separator] + appItems(facts)
+            return items + phone(facts) + [.separator] + sharing + ownItems(facts) + (facts.hasAgent ? [permissions] : []) + [.separator, relay, .separator] + appItems(facts)
         }
         items += [relay, .separator] + phone(facts)
         items += certificate(facts)
@@ -165,7 +186,7 @@ enum MenuBarModel {
         let address = RelayConsoleText.mcpURL(hostname: hostname)
         items += [.command(title: MenuBarText.copyAddress, subtitle: hostname, key: "c", action: .copyAddress(address)),
                   .separator]
-        items += apps(facts) + [.separator]
+        items += sharing + apps(facts) + [.separator]
         if let relayURL = facts.relayURL {
             items.append(.command(title: MenuBarText.dashboard, subtitle: nil, key: "", action: .openURL(relayURL)))
         }
@@ -174,8 +195,13 @@ enum MenuBarModel {
 
     // MARK: - Parts
 
-    /// What waits for the person. A problem that keeps everything off hides the ones it causes.
+    /// What waits for the person, sharing first: whatever else is wrong, an end that could come back is said.
     static func notices(_ facts: MenuBarFacts) -> [MenuBarItem.Notice] {
+        MenuBarSharingModel.notices(facts.sharing) + ownNotices(facts)
+    }
+
+    /// A problem that keeps everything off hides the ones it causes.
+    private static func ownNotices(_ facts: MenuBarFacts) -> [MenuBarItem.Notice] {
         var notices: [MenuBarItem.Notice] = []
         if let failure = facts.failure {
             notices.append(.init(kind: .problem, title: MenuBarText.failed, text: failure,

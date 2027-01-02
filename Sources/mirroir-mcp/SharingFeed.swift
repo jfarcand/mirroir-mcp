@@ -13,20 +13,22 @@
  * License for the specific language governing permissions and limitations under
  * the License.
  */
-// ABOUTME: One open `watch`, `admit` or `signIns` of serve for the terminal app, and the last reply it gave.
+// ABOUTME: One sharing request kept open on a thread of its own: the list as it changes, or the codes of one screen.
 // ABOUTME: A watch is opened again when it closes; without serve it reads the files. Codes live only while theirs is open.
 
 import Foundation
 
 /// Lifecycle: `start` once, then `current` from any thread, then `stop` for good. Closing it is what
 /// makes the codes it showed stop working.
-final class RelayConsoleShareFeed: @unchecked Sendable {
+final class SharingFeed: @unchecked Sendable {
     // @unchecked Sendable: every `var` is guarded by `lock`.
 
     private let directory: String
     private let request: ShareRequest
     /// Seconds between two tries of a watch; nil for a request that is not opened again.
     private let retryDelay: TimeInterval?
+    /// Called on any thread after `current` changed.
+    private let changed: (@Sendable () -> Void)?
     private let lock = NSLock()
     private let wake = DispatchSemaphore(value: 0)
     private var reply: ShareReply?
@@ -37,10 +39,12 @@ final class RelayConsoleShareFeed: @unchecked Sendable {
     private var isStarted = false
     private var isStopped = false
 
-    init(directory: String, request: ShareRequest, retryDelay: TimeInterval? = nil) {
+    init(directory: String, request: ShareRequest, retryDelay: TimeInterval? = nil,
+         changed: (@Sendable () -> Void)? = nil) {
         self.directory = directory
         self.request = request
         self.retryDelay = retryDelay
+        self.changed = changed
     }
 
     /// The last reply, and whether no other will come.
@@ -55,7 +59,7 @@ final class RelayConsoleShareFeed: @unchecked Sendable {
         }
         guard isFirst else { return }
         let thread = Thread { [self] in run() }
-        thread.name = "mirroir.relay.console.sharing"
+        thread.name = "mirroir.sharing.feed"
         thread.start()
     }
 
@@ -77,6 +81,7 @@ final class RelayConsoleShareFeed: @unchecked Sendable {
             if lock.withLock({ isStopped }) { break }
         }
         lock.withLock { isOver = true }
+        changed?()
     }
 
     /// Use `view`, read after something was changed here, until serve or the files say more.
@@ -87,6 +92,7 @@ final class RelayConsoleShareFeed: @unchecked Sendable {
             taken += 1
             reply = .view(view)
         }
+        changed?()
     }
 
     private func readList() {
@@ -98,6 +104,7 @@ final class RelayConsoleShareFeed: @unchecked Sendable {
             listed = .refused(error.localizedDescription)
         }
         lock.withLock { if taken == before { reply = listed } }
+        changed?()
     }
 
     /// Keep each reply of one connection until it closes.
@@ -116,6 +123,7 @@ final class RelayConsoleShareFeed: @unchecked Sendable {
         while let next = try? opened.next() {
             isBusy = next == .busy
             lock.withLock { reply = next }
+            changed?()
         }
         lock.withLock { channel = nil }
         return isBusy

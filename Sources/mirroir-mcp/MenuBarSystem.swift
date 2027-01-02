@@ -80,8 +80,11 @@ struct MenuBarSystem: Sendable {
         let requireInstalled: @Sendable () throws -> Void = {
             guard MenuBarLoginItem.isInstalled(appPath: appPath) else { throw MenuBarLoginItem.Failure.notInstalled }
         }
+        var console = RelayConsole.Dependencies.live()
+        // The app follows who it is shared with by itself, also while no console runs.
+        console.followsGuests = false
         return MenuBarSystem(
-            console: .live(),
+            console: console,
             enrolment: { try? RelayEnrolmentStore.load(from: relayDirectory) },
             alarms: { CertificateWatchState.load(hostname: $0, from: relayDirectory).openAlarms },
             isPaused: { OwnerPause.current() != nil },

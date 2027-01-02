@@ -25,6 +25,7 @@ enum SharingText {
     private static let hour = 3_600
     private static let day = 24 * 3_600
 
+    static let busy = "Too many windows and commands use sharing on this Mac. Close some, then try again."
     static let whatTheySee = "They can only watch, and they see everything on the screen, messages and codes included."
 
     /// Where the times are read: this Mac's calendar and zone.
@@ -119,12 +120,15 @@ enum SharingText {
 
     /// Who is watching, as a sentence.
     static func watching(_ list: SharingList) -> String {
-        let names = list.shares.filter(\.isWatching).map(\.name)
-        switch names.count {
-        case 0: return "Nobody is watching."
-        case 1: return "\(names[0]) is watching."
-        default: return names.dropLast().joined(separator: ", ") + " and \(names[names.count - 1]) are watching."
-        }
+        let watching = list.shares.filter(\.isWatching).map(\.name)
+        guard !watching.isEmpty else { return "Nobody is watching." }
+        return names(watching) + (watching.count == 1 ? " is watching." : " are watching.")
+    }
+
+    /// "Robin", "Robin and Priya" or "Robin, Priya and Alex".
+    static func names(_ names: [String]) -> String {
+        guard let last = names.last, names.count > 1 else { return names.first ?? "" }
+        return names.dropLast().joined(separator: ", ") + " and " + last
     }
 
     // MARK: - An end

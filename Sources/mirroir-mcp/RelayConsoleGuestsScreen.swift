@@ -30,21 +30,10 @@ enum RelayConsoleGuestsScreen {
     private static let longestTime = SharingText.span(TimingConstants.sharingMaxLifetimeSeconds)
 
     static let withoutServe = Line.notice(.fail, ShareOwnerService.needsServe)
-    static let busy = "Too many windows and commands use sharing on this Mac. Close some, then try again."
     /// How many browsers asking to sign in are shown at once: what fits the smallest window.
     static let signInsShown = 2
     private static let back = Key("esc", "back")
     private static let quit = Key("q", "quit")
-
-    /// The seconds `typed` stands for.
-    ///
-    /// - Throws: what to type instead.
-    static func seconds(_ typed: String) throws -> Int {
-        guard let seconds = try? ShareCommand.time(typed.trimmingCharacters(in: .whitespaces)) else {
-            throw ShareCommand.Failure.refused("Type a number and m, h or d, such as 2h or 3d, at most \(longestTime).")
-        }
-        return seconds
-    }
 
     static func printable(_ text: String) -> String {
         TerminalText.clean(text, max: TimingConstants.oauthApprovalMaxFieldCharacters)
@@ -84,7 +73,7 @@ enum RelayConsoleGuestsScreen {
     static func noList(_ reply: ShareReply?) -> Guests {
         let line: Line
         switch reply {
-        case .busy: line = .notice(.fail, busy)
+        case .busy: line = .notice(.fail, SharingText.busy)
         case .refused(let why): line = .notice(.fail, why)
         default: line = .text("Asking mirroir who the iPhone is shared with.")
         }
@@ -280,7 +269,7 @@ enum RelayConsoleGuestsScreen {
     }
 
     private static func until(_ typed: TypedText, _ clock: SharingText.Clock) -> String {
-        guard let seconds = try? seconds(typed.text) else {
+        guard let seconds = try? ShareCommand.typedTime(typed.text) else {
             return "Type a number and m, h or d, such as 2h or 3d. \(longestTime) at most."
         }
         return "Until \(clock.text(clock.now.addingTimeInterval(TimeInterval(seconds)))). \(longestTime) at most."

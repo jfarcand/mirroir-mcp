@@ -60,9 +60,9 @@ enum MenuBarMenu {
         case .separator:
             return .separator()
         case .notice(let notice):
-            return hosting(MenuBarNoticeView(notice: notice) { [weak menu] in
+            return hosting(MenuBarNoticeView(notice: notice) { [weak menu] action in
                 menu?.cancelTracking()
-                perform(notice.action)
+                perform(action)
             })
         case .relay(let detail, let isOn):
             return hosting(MenuBarRelayView(detail: detail, isOn: isOn, leading: leading) { [weak menu] on in
@@ -81,6 +81,10 @@ enum MenuBarMenu {
             return native
         case .app(let app, let name, let level):
             return submenu(of: app, name: name, level: level, perform: perform)
+        case .person(let person):
+            return submenu(of: person, perform: perform)
+        case .heading(let title):
+            return .sectionHeader(title: title)
         }
     }
 
@@ -102,6 +106,24 @@ enum MenuBarMenu {
         menu.addItem(MenuBarActionItem(title: MenuBarText.remove(name), key: "") {
             perform(.removeApp(grantID: app.id, name: name))
         })
+        item.submenu = menu
+        return item
+    }
+
+    private static func submenu(of person: MenuBarItem.Person, perform: @escaping (MenuBarAction) -> Void) -> NSMenuItem {
+        let item = NSMenuItem(title: person.name, action: nil, keyEquivalent: "")
+        item.showSubtitle(person.detail)
+        let menu = NSMenu(title: person.name)
+        menu.autoenablesItems = false
+        for line in person.facts {
+            let fact = NSMenuItem(title: line, action: nil, keyEquivalent: "")
+            fact.isEnabled = false
+            menu.addItem(fact)
+        }
+        for group in person.groups {
+            menu.addItem(.separator())
+            for command in group { menu.addItem(MenuBarActionItem(title: command.title, key: "") { perform(command.action) }) }
+        }
         item.submenu = menu
         return item
     }
@@ -146,10 +168,10 @@ extension NSMenuItem {
     }
 }
 
-/// Something that waits for the person, with the one button that deals with it.
+/// Something that waits for the person, with the button that deals with it and sometimes a lesser one.
 struct MenuBarNoticeView: View {
     let notice: MenuBarItem.Notice
-    let act: () -> Void
+    let act: (MenuBarAction) -> Void
 
     private var tint: Color { notice.kind == .request ? .green : .yellow }
 
@@ -158,8 +180,13 @@ struct MenuBarNoticeView: View {
             Text(notice.title).font(.system(size: 13, weight: .semibold))
             Text(notice.text).font(.system(size: 12)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            Button(notice.button, action: act)
-                .buttonStyle(MenuBarNoticeButton(fill: tint)).padding(.top, 5)
+            HStack(spacing: 8) {
+                Button(notice.button) { act(notice.action) }.buttonStyle(MenuBarNoticeButton(fill: tint))
+                if let second = notice.second {
+                    Button(second.title) { act(second.action) }.buttonStyle(MenuBarNoticeButton(fill: nil))
+                }
+            }
+            .padding(.top, 5)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(12)
@@ -222,14 +249,16 @@ struct MenuBarRelayView: View {
 /// A notice's button. Drawn here because AppKit greys its own while another app is in front,
 /// which is always the case when the menu opens.
 struct MenuBarNoticeButton: ButtonStyle {
-    let fill: Color
+    /// Nil for an outline.
+    let fill: Color?
     private static let pressedOpacity = 0.75
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 12, weight: .semibold)).foregroundStyle(.black)
+            .font(.system(size: 12, weight: .semibold)).foregroundStyle(fill == nil ? Color.primary : .black)
             .padding(.horizontal, 11).padding(.vertical, 4)
-            .background(fill, in: RoundedRectangle(cornerRadius: 6))
+            .background(fill ?? .clear, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(fill == nil ? Color.secondary : .clear))
             .opacity(configuration.isPressed ? Self.pressedOpacity : 1)
     }
 }

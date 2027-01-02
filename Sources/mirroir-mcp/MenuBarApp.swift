@@ -39,6 +39,12 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindo
     private var permissionsWindow: NSWindow?
     /// Whether a notification is on its way. Requests that come meanwhile only show in the menu.
     private var notifying = false
+    /// The same for sharing, and the last title that came while one was on its way.
+    private var notifyingSharing = false
+    private var nextSharingTitle: String?
+    private lazy var sharingWindows = MenuBarSharingWindows(session: session, actions: .init(
+        copy: session.system.console.copy, turnOnRelay: { [weak self] in self?.perform(.setRelay(on: true)) },
+        confirm: { [weak self] in self?.confirm($0, $1, $2) ?? false }))
 
     private init(system: MenuBarSystem) {
         session = MenuBarSession(system: system)
@@ -69,6 +75,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindo
         watch = session.$facts.removeDuplicates().receive(on: DispatchQueue.main).sink { [weak self] facts in
             self?.drawIcon(facts)
         }
+        session.sharing.onNewRequest = { [weak self] title in self?.notifySharing(title) }
         session.onPlanToPay = { [weak self] in self?.showPayment() }
         session.start()
         ask.start()
@@ -122,6 +129,24 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindo
 
     private func notified() { notifying = false }
 
+    /// Tell that somebody waits to be let in. Of those that come while one is told, the last is told next.
+    private func notifySharing(_ title: String) {
+        guard !notifyingSharing else { return nextSharingTitle = title }
+        notifyingSharing = true
+        let post = session.system.notify
+        Task.detached { [weak self] in
+            post(title, MenuBarSharingText.openTheMenu)
+            await self?.sharingNotified()
+        }
+    }
+
+    private func sharingNotified() {
+        notifyingSharing = false
+        guard let title = nextSharingTitle else { return }
+        nextSharingTitle = nil
+        notifySharing(title)
+    }
+
     private func drawIcon(_ facts: MenuBarFacts) {
         guard let button = item.button else { return }
         let isDark = button.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
@@ -142,7 +167,13 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindo
 
     private func perform(_ action: MenuBarAction) {
         let system = session.system
+        let unsaved = session.facts.sharing.unsaved.map(\.name)
+        if !unsaved.isEmpty, MenuBarSharingModel.restartsAgent(action) {
+            guard confirm(MenuBarSharingText.restartQuestion(unsaved), MenuBarSharingText.restartText,
+                          MenuBarSharingText.restartButton) else { return }
+        }
         switch action {
+        case .sharing(let action): sharingWindows.perform(action)
         case .connectLocalApp: showLocalSetup()
         case .pair: showSetup(pairsAgain: false)
         case .pairAgain: showSetup(pairsAgain: true)
@@ -211,12 +242,12 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindo
         }
     }
 
-    private func confirm(_ question: String, _ text: String) -> Bool {
+    private func confirm(_ question: String, _ text: String, _ button: String = MenuBarText.removeButton) -> Bool {
         let alert = NSAlert()
         alert.alertStyle = .warning
         alert.messageText = question
         alert.informativeText = text
-        alert.addButton(withTitle: MenuBarText.removeButton).hasDestructiveAction = true
+        alert.addButton(withTitle: button).hasDestructiveAction = true
         alert.addButton(withTitle: MenuBarText.cancel)
         return ask(alert) == .alertFirstButtonReturn
     }
@@ -319,18 +350,7 @@ final class MenuBarApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindo
 
     private func show(_ view: some View, title: String, in existing: NSWindow?,
                       size: CGSize = MenuBarStyle.windowSize) -> NSWindow {
-        let window = existing ?? NSWindow(contentRect: NSRect(origin: .zero, size: size),
-                                          styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.delegate = self
-        window.title = title
-        window.appearance = NSAppearance(named: .darkAqua)
-        window.contentView = NSHostingView(rootView: view)
-        window.setContentSize(size)
-        if existing?.isVisible != true { window.center() }
-        NSApplication.shared.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
-        return window
+        MenuBarWindow.show(view, title: title, in: existing, size: size, delegate: self)
     }
 
     func windowWillClose(_ notification: Notification) {

@@ -156,6 +156,9 @@ struct MenuBarRequestView: View {
     @State private var asked: RelayConsoleSnapshot.Pending?
     @State private var known: Set<String> = []
 
+    /// A guest's code is on screen: the owner reads that one out, so this one must not be beside it.
+    private var isHidden: Bool { session.facts.sharing.isLettingIn }
+
     private var request: RelayConsoleSnapshot.Pending? {
         session.facts.panel?.pending.first { $0.code == code }
     }
@@ -167,7 +170,10 @@ struct MenuBarRequestView: View {
 
     var body: some View {
         MenuBarPage(size: Self.size) {
-            if let request {
+            if isHidden {
+                MenuBarTitle(MenuBarText.asks())
+                MenuBarNote(MenuBarSharingText.codeHidden, color: MenuBarStyle.text)
+            } else if let request {
                 MenuBarTitle(MenuBarText.asks())
                 MenuBarPairs([("Calls itself", request.client), ("Returns to", request.host), ("Asked from", request.address)])
                 MenuBarNote("The app chose its name, and mirroir cannot check it.")
@@ -186,7 +192,7 @@ struct MenuBarRequestView: View {
             }
         } footer: {
             Spacer()
-            if let request {
+            if !isHidden, let request {
                 Button("Refuse") {
                     session.refuse(code: request.code)
                     close()
