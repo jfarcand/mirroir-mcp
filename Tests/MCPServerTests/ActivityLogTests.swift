@@ -52,7 +52,7 @@ final class ActivityLogTests: XCTestCase {
         let entry = ActivityLog.entry(
             tool: "type_text",
             arguments: ["text": .string("hunter2"), "target": .string("iphone"), "clear": .bool(true)],
-            response: okResponse(), durationMs: 42, now: Date(timeIntervalSince1970: 0), pid: 7)
+            response: okResponse(), durationMs: 42, now: Date(timeIntervalSince1970: 0), by: .owner, pid: 7)
         XCTAssertEqual(entry.arguments, ["clear", "target", "text"])
         XCTAssertEqual(entry.outcome, "ok")
         let encoded = String(decoding: try JSONEncoder().encode(entry), as: UTF8.self)
@@ -63,11 +63,11 @@ final class ActivityLogTests: XCTestCase {
     func testOutcomes() {
         let now = Date()
         XCTAssertEqual(ActivityLog.entry(tool: "tap", arguments: [:], response: okResponse(isError: true),
-                                         durationMs: 1, now: now).outcome, "error")
+                                         durationMs: 1, now: now, by: .owner).outcome, "error")
         let rejected = JSONRPCResponse(id: .number(1), result: nil,
                                        error: JSONRPCError(code: -32602, message: "Unknown tool: x"))
         XCTAssertEqual(ActivityLog.entry(tool: "x", arguments: [:], response: rejected,
-                                         durationMs: 1, now: now).outcome, "rejected")
+                                         durationMs: 1, now: now, by: .owner).outcome, "rejected")
     }
 
     // MARK: - Files
@@ -76,7 +76,7 @@ final class ActivityLogTests: XCTestCase {
         let now = Date()
         for tool in ["tap", "swipe"] {
             ActivityLog.append(ActivityLog.entry(tool: tool, arguments: [:], response: okResponse(),
-                                                 durationMs: 3, now: now),
+                                                 durationMs: 3, now: now, by: .owner),
                                now: now, directory: scratch, retentionDays: 14)
         }
         let written = try lines(in: scratch, day: ActivityLog.dayName(now))
@@ -118,5 +118,24 @@ final class ActivityLogTests: XCTestCase {
         let mine = try written.map { try JSONDecoder().decode(ActivityLog.Entry.self, from: Data($0.utf8)) }
             .filter { $0.tool == "tap" && $0.arguments == ["target", "x", "y"] }
         XCTAssertFalse(mine.isEmpty, "the call is recorded by its names")
+    }
+
+    func testALineSaysWhoCalled() throws {
+        let policy = PermissionPolicy(skipPermissions: true, config: nil)
+        let server = MCPServer(policy: policy, transport: .stdio)
+        let registry = makeTestRegistry(bridge: StubBridge(), input: StubInput(), describer: StubDescriber())
+        MirroirMCP.registerTapTools(server: server, registry: registry, policy: policy)
+        // An argument name no other test uses finds these lines among the day's.
+        let marker = "who-\(UUID().uuidString)"
+        let request = JSONRPCRequest(
+            jsonrpc: "2.0", id: .number(1), method: "tools/call",
+            params: .object(["name": .string("tap"), "arguments": .object([marker: .number(1)])]))
+        _ = server.handleRequest(request)
+        _ = server.handleRequest(request, call: MCPCallControl(caller: "g1", callerRules: { .everything }))
+        let mine = try lines(in: ActivityLog.directory, day: ActivityLog.dayName(Date()))
+            .map { try JSONDecoder().decode(ActivityLog.Entry.self, from: Data($0.utf8)) }
+            .filter { $0.arguments == [marker] }
+        XCTAssertEqual(mine.map(\.by), ["owner", "app:g1"])
+        XCTAssertEqual(ToolCaller.viewer.activityName, "viewer")
     }
 }

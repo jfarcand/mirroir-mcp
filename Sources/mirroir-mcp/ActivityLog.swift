@@ -23,9 +23,9 @@ import os
 
 /// An append-only log of tool calls, one file per local day, so the phone's
 /// owner can answer "what did the agent do, and when". A line holds the time,
-/// the tool, the names of the arguments it was given (never their values: those
-/// carry typed text, URLs and points), whether it succeeded, how long it took,
-/// and the server process that served it. Several servers append to the same day's file, so each line is
+/// the tool, who called it, the names of the arguments it was given (never their
+/// values: those carry typed text, URLs and points), whether it succeeded, how
+/// long it took, and the server process that served it. Several servers append to the same day's file, so each line is
 /// one `O_APPEND` write. Files older than the retention are deleted when a
 /// process first writes on a new day.
 enum ActivityLog {
@@ -35,6 +35,8 @@ enum ActivityLog {
         /// When the call ended, ISO 8601 with the local offset.
         let at: String
         let tool: String
+        /// Who called it: `ToolCaller.activityName`.
+        let by: String
         /// The argument names, sorted. A `target` the call named shows here as
         /// a name only, like every other argument.
         let arguments: [String]
@@ -51,11 +53,11 @@ enum ActivityLog {
     /// The day the last pruning ran in this process, so it runs once a day.
     private static let prunedDay = OSAllocatedUnfairLock<String?>(initialState: nil)
 
-    /// The entry for a finished call to `tool` whose request carried
+    /// The entry for a finished call to `tool` by `caller` whose request carried
     /// `arguments` and whose response was `response`.
     static func entry(
         tool: String, arguments: [String: JSONValue], response: JSONRPCResponse?,
-        durationMs: Int, now: Date, pid: Int32 = getpid()
+        durationMs: Int, now: Date, by caller: ToolCaller, pid: Int32 = getpid()
     ) -> Entry {
         let outcome: String
         if response?.error != nil {
@@ -65,7 +67,7 @@ enum ActivityLog {
         } else {
             outcome = "ok"
         }
-        return Entry(at: timestamp(now), tool: tool, arguments: arguments.keys.sorted(),
+        return Entry(at: timestamp(now), tool: tool, by: caller.activityName, arguments: arguments.keys.sorted(),
                      outcome: outcome, durationMs: durationMs, pid: pid)
     }
 

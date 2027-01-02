@@ -214,7 +214,7 @@ final class MCPServer: Sendable {
                 let now = Date()
                 ActivityLog.append(ActivityLog.entry(
                     tool: tool, arguments: request.params?.getArguments() ?? [:], response: response,
-                    durationMs: Int(elapsed), now: now), now: now)
+                    durationMs: Int(elapsed), now: now, by: ToolCaller.of(call)), now: now)
             }
             return response
         case "ping":

@@ -44,4 +44,14 @@ enum ToolCaller: Hashable, Sendable {
         if ViewerCallScope.current != nil { return .viewer }
         return call.caller.map(ToolCaller.grant) ?? .owner
     }
+
+    /// The caller as a line of the activity log names it: an app by the id of
+    /// its grant, which opens nothing and is the one `mirroir-mcp auth list` shows.
+    var activityName: String {
+        switch self {
+        case .owner: return "owner"
+        case .viewer: return "viewer"
+        case .grant(let id): return "app:" + id
+        }
+    }
 }
