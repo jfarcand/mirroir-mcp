@@ -203,7 +203,7 @@ final class H264FrameEncoder: VideoFrameEncoding, @unchecked Sendable {
         do {
             let parameters = try H264AnnexB.parameterSets(of: description)
             let annexB = try H264AnnexB.annexB(fromAVCC: avcc, lengthSize: parameters.lengthSize,
-                                               parameterSets: isKeyframe ? parameters.sets : [])
+                                               parameterSets: isKeyframe ? parameters.sets.map { H264FrameOrder.inDisplayOrder($0) ?? $0 } : [])
             let seconds = Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000_000
             return .success(EncodedVideoFrame(
                 sequence: sequence, windowID: windowID, annexB: annexB, isKeyframe: isKeyframe,

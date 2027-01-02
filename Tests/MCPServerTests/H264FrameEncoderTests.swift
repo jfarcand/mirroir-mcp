@@ -75,6 +75,7 @@ final class H264FrameEncoderTests: XCTestCase {
         XCTAssertEqual(Array(H264AnnexB.nalUnitTypes(in: first.annexB).prefix(2)), [7, 8])
         XCTAssertTrue(H264AnnexB.nalUnitTypes(in: first.annexB).contains(5))
         let sps = try XCTUnwrap(H264AnnexB.nalUnits(in: first.annexB).first)
+        XCTAssertEqual(H264FrameOrder.inDisplayOrder(sps), sps, "a decoder must hold no frame back")
         // Baseline family: profile_idc 66. The hardware encoder also sets
         // constraint_set1 (Constrained Baseline); the software one may not.
         XCTAssertEqual(sps[1], 0x42)
