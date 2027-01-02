@@ -29,7 +29,8 @@ final class SharingClock: @unchecked Sendable {
 
 /// A directory for the files of one test.
 struct SharingDirectory {
-    let path = NSTemporaryDirectory() + "mirroir-sharing-" + UUID().uuidString
+    /// Short, because a socket's path has room for about a hundred bytes.
+    let path = "/tmp/mirroir-sharing-" + UUID().uuidString.prefix(13)
 
     func file(_ name: String) -> String { path + "/" + name }
 

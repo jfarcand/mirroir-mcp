@@ -81,10 +81,14 @@ final class SharingEngine: @unchecked Sendable {
         GuestWatcher(
             identity: guest, mayWatch: { [registry] in registry.end(for: guest) != nil },
             budget: budget(of: guest.share),
-            joined: { [log] connection, replaced in
+            joined: { [log, weak self] connection, replaced in
                 log.connected(guest.share, connection: connection, replacing: replaced, from: address)
+                self?.changed()
             },
-            left: { [log] connection in log.disconnected(guest.share, connection: connection) })
+            left: { [log, weak self] connection in
+                log.disconnected(guest.share, connection: connection)
+                self?.changed()
+            })
     }
 
     /// One budget for a share as long as it lives, so that connecting again gives nothing back.
@@ -133,6 +137,7 @@ final class SharingEngine: @unchecked Sendable {
         cut([id])
         desk.linksReplaced(of: id)
         log.add(.admitted(browser: share.admission?.label ?? ""), to: share)
+        changed()
         return share
     }
 

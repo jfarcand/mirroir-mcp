@@ -67,6 +67,15 @@ extension TimingConstants {
     /// The most browsers signed in as the owner; the one unused for longest makes room.
     public static let sharingMaxSignedInBrowsers: Int = 20
 
+    /// Connections share.sock serves at once: the app, a terminal, and a few commands.
+    public static let sharingMaxSocketConnections: Int = 16
+
+    /// Longest line read from share.sock, in bytes: room for every share and those that ended.
+    public static let sharingMaxReplyBytes: Int = 1_024 * 1_024
+
+    /// The most ended shares a list shows, the last ended first.
+    public static let sharingMaxEndedShown: Int = 200
+
     /// Viewer places no guest can take, so the owner can always look.
     public static let sharingPlacesKeptForOwner: Int = 1
 

@@ -17,6 +17,7 @@
 // ABOUTME: Pure values: no link, code, cookie or hash is in them, so they can be sent over the local socket.
 
 import Foundation
+import HelperLib
 
 /// One share on the list: live, or over with an end that is not saved.
 struct SharedWith: Codable, Equatable, Sendable {
@@ -117,7 +118,8 @@ struct SharingList: Codable, Equatable, Sendable {
     init(at now: Date, shares: [SharedWith], ended: [EndedShare], isUnreadable: Bool) {
         at = now
         self.shares = shares.sorted(by: Self.comesFirst)
-        self.ended = ended.sorted { ($1.ending.at, $0.id.description) < ($0.ending.at, $1.id.description) }
+        let newestFirst = ended.sorted { ($1.ending.at, $0.id.description) < ($0.ending.at, $1.id.description) }
+        self.ended = Array(newestFirst.prefix(TimingConstants.sharingMaxEndedShown))
         self.isUnreadable = isUnreadable
     }
 
