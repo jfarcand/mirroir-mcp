@@ -132,7 +132,13 @@ final class FedFrameStream: WindowFrameStreaming, @unchecked Sendable {
 
     var subscriberCount: Int { lock.withLock { handlers.count } }
 
+    /// Runs once, inside the next `subscribe`: what other clients do while the first one starts the stream.
+    var duringSubscribe: (() -> Void)?
+
     func subscribe(_ handler: @escaping @Sendable (WindowFrameEvent) -> Void) -> WindowFrameSubscription {
+        let meanwhile = duringSubscribe
+        duringSubscribe = nil
+        meanwhile?()
         let id: UInt64 = lock.withLock {
             next += 1
             handlers[next] = handler

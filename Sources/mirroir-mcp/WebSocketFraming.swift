@@ -132,6 +132,30 @@ enum WebSocketFraming {
     }
 }
 
+/// The pongs owed to a client: one on its way at a time, and the latest ping waiting (RFC 6455, 5.5.3). A client
+/// that pings and reads nothing gets no more kept for it than that.
+struct WebSocketPongs {
+    private var isSending = false
+    private var waiting: [UInt8]?
+
+    /// The client pinged: what to answer now, if anything.
+    mutating func pinged(_ payload: [UInt8]) -> [UInt8]? {
+        guard isSending else {
+            isSending = true
+            return payload
+        }
+        waiting = payload
+        return nil
+    }
+
+    /// The pong on its way left: the next one to send.
+    mutating func left() -> [UInt8]? {
+        defer { waiting = nil }
+        isSending = waiting != nil
+        return waiting
+    }
+}
+
 /// Turns the client's bytes into messages. Bytes arrive in any chunks; a
 /// frame split anywhere parses the same as one read whole. Fragmented binary
 /// messages are reassembled; control frames may arrive between fragments.
@@ -141,9 +165,14 @@ struct WebSocketFrameParser {
 
     private var buffer: [UInt8] = []
     private var fragments: [UInt8]?
+    private var fragmentCount = 0
+
+    static let defaultMaxMessageBytes = 4 * 1024 * 1024
+    /// Most frames one message may come in.
+    static let maxFragments = 1_024
 
     /// A parser accepting messages up to `maxMessageBytes`.
-    init(maxMessageBytes: Int = 4 * 1024 * 1024) {
+    init(maxMessageBytes: Int = Self.defaultMaxMessageBytes) {
         self.maxMessageBytes = maxMessageBytes
     }
 
@@ -182,15 +211,19 @@ struct WebSocketFrameParser {
             guard fragments == nil else { throw WebSocketError.badFragmentation }
             if frame.fin { return .binary(frame.payload) }
             fragments = frame.payload
+            fragmentCount = 1
             return nil
         case WebSocketFraming.Opcode.continuation:
-            guard var partial = fragments else { throw WebSocketError.badFragmentation }
+            fragmentCount += 1
+            // An empty one that is not the last adds nothing but work.
+            guard var partial = fragments, frame.fin || !frame.payload.isEmpty, fragmentCount <= Self.maxFragments else {
+                throw WebSocketError.badFragmentation
+            }
+            // Taken out while it grows, or every frame would copy the whole message.
+            fragments = nil
             partial.append(contentsOf: frame.payload)
             guard partial.count <= maxMessageBytes else { throw WebSocketError.messageTooLarge(partial.count) }
-            if frame.fin {
-                fragments = nil
-                return .binary(partial)
-            }
+            if frame.fin { return .binary(partial) }
             fragments = partial
             return nil
         default:

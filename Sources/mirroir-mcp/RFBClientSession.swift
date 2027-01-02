@@ -83,6 +83,11 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
     private let flags = NSLock()
     private var frameWorkScheduled = false
     private var bytesInFlight = 0
+    /// It may watch no more: nothing that comes in is handled, and nothing more goes out.
+    private var isOver = false
+
+    /// Most bytes a client may send ahead of the handshake.
+    private static let maxHandshakeBytes = 64 * 1024
 
     init(hub: ViewerHub, transport: any ViewerTransport, auth: RFBAuthMode, kind: String,
          throttle: AuthThrottle?, principal: ViewerPrincipal,
@@ -125,8 +130,9 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
             send(RFBHandshake.greeting)
             transport.start(
                 // The transport owns the session until the pipe ends, when it
-                // drops both handlers.
-                receive: { bytes in self.queue.async { self.received(bytes) } },
+                // drops both handlers. It waits until the bytes are handled, and
+                // so reads no faster: nothing a client sends can pile up here.
+                receive: { bytes in self.queue.sync { self.received(bytes) } },
                 closed: { self.queue.async { self.close(reason: "client closed") } })
             queue.asyncAfter(deadline: .now() + handshakeTimeout) { [weak self] in
                 guard let self, self.phase != .established, self.phase != .closed else { return }
@@ -138,6 +144,7 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
     // MARK: - Bytes in
 
     private func received(_ bytes: [UInt8]) {
+        guard !flags.withLock({ isOver }) else { return }
         switch phase {
         case .closed:
             return
@@ -146,6 +153,7 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
             refuse(reason)
         case .handshaking:
             pendingBytes.append(contentsOf: bytes)
+            guard pendingBytes.count <= Self.maxHandshakeBytes else { return close(reason: "too much sent before the handshake") }
             advanceHandshake()
         case .established:
             parser.append(bytes)
@@ -245,7 +253,7 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
 
     private func readMessages() {
         do {
-            while phase == .established, let message = try parser.next() {
+            while phase == .established, !flags.withLock({ isOver }), let message = try parser.next() {
                 handle(message)
             }
         } catch {
@@ -304,8 +312,13 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
     /// Send bytes, counting them until the transport says they left.
     func send(_ bytes: [UInt8]) {
         guard !bytes.isEmpty, phase != .closed else { return }
-        flags.withLock { bytesInFlight += bytes.count }
         let count = bytes.count
+        let mayLeave = flags.withLock { () -> Bool in
+            guard !isOver else { return false }
+            bytesInFlight += count
+            return true
+        }
+        guard mayLeave else { return }
         transport.send(bytes) { [weak self] in
             guard let self else { return }
             let caughtUp = flags.withLock {
@@ -342,9 +355,14 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
         end(reason: reason) { transport.close() }
     }
 
-    /// Close the connection without letting anything more out.
-    func cut(reason: String) {
-        end(reason: reason) { transport.cut() }
+    /// From any thread: this client may watch no more. That holds at once, whatever `queue` is busy with or
+    /// still holds, so that what the client sent before cannot put its own end off.
+    private func stopWatching(reason: String, cutting: Bool) {
+        flags.withLock { isOver = true }
+        queue.async { [self] in
+            end(reason: reason) { if !cutting { transport.close() } }
+        }
+        if cutting { transport.cut() }
     }
 
     private func end(reason: String, closing: () -> Void) {
@@ -395,25 +413,23 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
     }
 
     func authorityEnded() {
-        queue.async { [self] in close(reason: "its access token expired or was revoked") }
+        stopWatching(reason: "its access token expired or was revoked", cutting: false)
     }
 
     func letInNoMore() {
-        queue.async { [self] in
-            if principal.guest == nil {
-                close(reason: "its browser signed out")
-            } else {
-                cut(reason: "its share ended, or another browser was let in")
-            }
+        if principal.guest == nil {
+            stopWatching(reason: "its browser signed out", cutting: false)
+        } else {
+            stopWatching(reason: "its share ended, or another browser was let in", cutting: true)
         }
     }
 
     func replacedByAnother() {
         // Cut, so that one that reads nothing cannot pile up connections nobody holds any more. The page asks why.
-        queue.async { [self] in cut(reason: "another page of the same guest took over") }
+        stopWatching(reason: "another page of the same guest took over", cutting: true)
     }
 
     func cutOff() {
-        queue.async { [self] in cut(reason: "its share ended") }
+        stopWatching(reason: "its share ended", cutting: true)
     }
 }

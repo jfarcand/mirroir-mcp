@@ -64,7 +64,11 @@ enum ViewerHTTPRoutes {
         connection.send(content: Data(ViewerUpgradeCheck.switchingProtocols(acceptKey: acceptKey)),
                         completion: .contentProcessed { _ in })
         let transport = NetworkViewerTransport(connection: connection, framing: .webSocket, queue: queue,
-                                               initialBytes: leftover, abort: abort)
+                                               initialBytes: leftover,
+                                               maxMessageBytes: principal.guest == nil
+                                                   ? WebSocketFrameParser.defaultMaxMessageBytes
+                                                   : GuestWatchPolicy.maxMessageBytes,
+                                               abort: abort)
         do {
             let session = try RFBClientSession(hub: hub, transport: transport, auth: .preAuthenticatedToken,
                                                kind: kind, throttle: nil, principal: principal)

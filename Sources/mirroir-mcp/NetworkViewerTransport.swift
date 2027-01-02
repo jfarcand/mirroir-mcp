@@ -22,8 +22,8 @@ import Network
 
 /// `ViewerTransport` over one accepted `NWConnection`.
 final class NetworkViewerTransport: ViewerTransport, @unchecked Sendable {
-    // @unchecked Sendable: `parser` is touched only on `queue`, where every
-    // receive completion runs; the handlers and flags are under `lock`.
+    // @unchecked Sendable: `parser` and `initialBytes` are touched only on `inbound`;
+    // the handlers, the flags and `pongs` are under `lock`.
 
     /// How RFB bytes travel on the connection.
     enum Framing {
@@ -39,33 +39,43 @@ final class NetworkViewerTransport: ViewerTransport, @unchecked Sendable {
     private let connection: NWConnection
     private let framing: Framing
     private let queue: DispatchQueue
+    /// Where what the client sends is unwrapped and handled. Its own: `queue` is the listener's, which every
+    /// other connection needs, the owner's included.
+    private let inbound = DispatchQueue(label: "mirroir.viewer.inbound")
     /// Drops the relay's stream under the connection, when a relay carries it.
     private let abort: (@Sendable () -> Void)?
     private var initialBytes: [UInt8]
-    private var parser = WebSocketFrameParser()
+    private var parser: WebSocketFrameParser
     private let lock = NSLock()
     private var receiveHandler: (@Sendable ([UInt8]) -> Void)?
     private var closedHandler: (@Sendable () -> Void)?
     private var finished = false
+    private var pongs = WebSocketPongs()
 
     /// - Parameters:
     ///   - connection: An accepted connection, started on `queue` or not yet started.
     ///   - initialBytes: Bytes already read past the HTTP upgrade request.
+    ///   - maxMessageBytes: Longest WebSocket message taken from the client.
     ///   - abort: Drops the relay's stream under the connection (`RelayedPeers.abort(for:)`).
     init(connection: NWConnection, framing: Framing, queue: DispatchQueue, initialBytes: [UInt8] = [],
-         abort: (@Sendable () -> Void)? = nil) {
+         maxMessageBytes: Int = WebSocketFrameParser.defaultMaxMessageBytes, abort: (@Sendable () -> Void)? = nil) {
         self.abort = abort
         self.connection = connection
         self.framing = framing
         self.queue = queue
         self.initialBytes = initialBytes
+        parser = WebSocketFrameParser(maxMessageBytes: maxMessageBytes)
     }
 
     func start(receive: @escaping @Sendable ([UInt8]) -> Void, closed: @escaping @Sendable () -> Void) {
-        lock.withLock {
+        // Cut before it started: whoever cut it ends the session.
+        let isOpen = lock.withLock { () -> Bool in
+            guard !finished else { return false }
             receiveHandler = receive
             closedHandler = closed
+            return true
         }
+        guard isOpen else { return }
         connection.stateUpdateHandler = { [weak self] state in
             switch state {
             case .failed, .cancelled: self?.finish()
@@ -73,7 +83,7 @@ final class NetworkViewerTransport: ViewerTransport, @unchecked Sendable {
             }
         }
         if connection.state == .setup { connection.start(queue: queue) }
-        queue.async { [self] in
+        inbound.async { [self] in
             let early = initialBytes
             initialBytes = []
             if !early.isEmpty { deliver(early) }
@@ -115,22 +125,25 @@ final class NetworkViewerTransport: ViewerTransport, @unchecked Sendable {
         connection.send(content: Data(ping), completion: .contentProcessed { _ in })
     }
 
-    /// Runs on `queue`.
+    /// Runs on `inbound`, and again only once what was read is handled.
     private func read() {
         connection.receive(minimumIncompleteLength: 1, maximumLength: Self.readChunkBytes) {
             [weak self] data, _, isComplete, error in
-            guard let self, !self.lock.withLock({ self.finished }) else { return }
-            if let data, !data.isEmpty { self.deliver([UInt8](data)) }
-            if isComplete || error != nil {
-                self.connection.cancel()
-                self.finish()
-            } else {
-                self.read()
+            let isLast = isComplete || error != nil
+            self?.inbound.async { [weak self] in
+                guard let self, !self.lock.withLock({ self.finished }) else { return }
+                if let data, !data.isEmpty { self.deliver([UInt8](data)) }
+                if isLast {
+                    self.connection.cancel()
+                    self.finish()
+                } else {
+                    self.read()
+                }
             }
         }
     }
 
-    /// Runs on `queue`: hand bytes to the session, unwrapping WebSocket frames.
+    /// Runs on `inbound`: hand bytes to the session, unwrapping WebSocket frames.
     private func deliver(_ bytes: [UInt8]) {
         guard let receive = lock.withLock({ receiveHandler }) else { return }
         guard framing == .webSocket else {
@@ -144,8 +157,7 @@ final class NetworkViewerTransport: ViewerTransport, @unchecked Sendable {
                 case .binary(let payload):
                     receive(payload)
                 case .ping(let payload):
-                    let pong = WebSocketFraming.frame(opcode: WebSocketFraming.Opcode.pong, payload: payload)
-                    connection.send(content: Data(pong), completion: .contentProcessed { _ in })
+                    if let next = lock.withLock({ pongs.pinged(payload) }) { sendPong(next) }
                 case .pong:
                     break
                 case .close:
@@ -162,6 +174,14 @@ final class NetworkViewerTransport: ViewerTransport, @unchecked Sendable {
             connection.cancel()
             finish()
         }
+    }
+
+    private func sendPong(_ payload: [UInt8]) {
+        let pong = WebSocketFraming.frame(opcode: WebSocketFraming.Opcode.pong, payload: payload)
+        connection.send(content: Data(pong), completion: .contentProcessed { [weak self] error in
+            guard error == nil, let self, let next = lock.withLock({ self.pongs.left() }) else { return }
+            sendPong(next)
+        })
     }
 
     private func sendControlThenCancel(_ frame: [UInt8]) {

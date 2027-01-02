@@ -307,7 +307,12 @@ final class ViewerHub: GuestConnections, @unchecked Sendable {
             pasteboardCount = pasteboard.changeCount
             return (nil, nil)
         }
-        if let unused = stale.0 { stream.unsubscribe(unused) } else { timer.resume() }
+        if let unused = stale.0 {
+            stream.unsubscribe(unused)
+            timer.cancel()
+        }
+        // Also a cancelled one: releasing a timer that never ran stops the process.
+        timer.resume()
     }
 
     /// Runs on the stream's delivery queue: note the frame and pass it on.

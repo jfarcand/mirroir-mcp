@@ -24,7 +24,8 @@ import HelperLib
 /// clients, WebSocket binary messages for the browser page.
 protocol ViewerTransport: AnyObject, Sendable {
     /// Start reading. `receive` gets the client's RFB bytes in order, in
-    /// whatever chunks they arrive; `closed` runs once when the pipe ends,
+    /// whatever chunks they arrive, and returns once they are handled: nothing
+    /// more is read before that; `closed` runs once when the pipe ends,
     /// whoever ended it. Neither runs after `close()` returns, except one
     /// already running.
     func start(receive: @escaping @Sendable ([UInt8]) -> Void, closed: @escaping @Sendable () -> Void)
@@ -32,7 +33,7 @@ protocol ViewerTransport: AnyObject, Sendable {
     func send(_ bytes: [UInt8], completion: @escaping @Sendable () -> Void)
     /// End the pipe; `closed` follows. What was already sent still leaves, if the client takes it soon.
     func close()
-    /// End the pipe now: nothing already handed over is sent any more, and the client is told nothing.
+    /// End the pipe now, from any thread: nothing already handed over is sent any more, and the client is told nothing.
     func cut()
     /// Send a few bytes the client's side answers by itself, so a still picture does not look like a dead connection.
     func keepAlive()

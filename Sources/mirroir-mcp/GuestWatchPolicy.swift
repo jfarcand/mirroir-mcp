@@ -30,6 +30,9 @@ enum GuestWatchPolicy {
         case drop
     }
 
+    /// Longest WebSocket message taken from a guest, whose page sends a few dozen bytes at a time.
+    static let maxMessageBytes = 16 * 1024
+
     static func verdict(on message: RFBClientMessage) -> Verdict {
         switch message {
         case .framebufferUpdateRequest(let incremental, _):
