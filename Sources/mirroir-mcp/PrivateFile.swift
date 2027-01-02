@@ -197,6 +197,8 @@ enum PrivateFile {
             unlink(temporary)
             throw error
         }
+        // The rename itself must outlive a power cut, or the old contents return.
+        try flushDirectory(directory)
     }
 
     /// Remove the file at `path` and flush its directory, so it does not come
@@ -208,7 +210,11 @@ enum PrivateFile {
         guard unlink(path) == 0 || errno == ENOENT else {
             throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: path])
         }
-        let directory = (path as NSString).deletingLastPathComponent
+        try flushDirectory((path as NSString).deletingLastPathComponent)
+    }
+
+    /// Put a rename or a removal in `directory` on disk. A directory that does not exist holds nothing to flush.
+    private static func flushDirectory(_ directory: String) throws {
         let descriptor = open(directory, O_RDONLY | O_DIRECTORY)
         guard descriptor >= 0 else {
             if errno == ENOENT { return }

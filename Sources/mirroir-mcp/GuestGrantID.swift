@@ -17,6 +17,7 @@
 // ABOUTME: An id that does not read back exactly is refused: a guest is never taken for the owner.
 
 import Foundation
+import HelperLib
 
 /// Who a guest's tokens belong to: one share, and the one browser let in to it.
 struct GuestIdentity: Hashable, Sendable {
@@ -57,5 +58,17 @@ extension ShareRegistry: GrantBounding {
     func sameParty(_ one: String, _ other: String) -> Bool {
         guard let guest = GuestGrantID.guest(of: one) else { return false }
         return guest == GuestGrantID.guest(of: other)
+    }
+}
+
+extension OAuthGrantStore {
+
+    /// The guests' sign-ins in `directory`, limited by their shares. The only
+    /// way to open that file: without the limit its grants would outlive them.
+    static func guests(of shares: ShareRegistry, in directory: String,
+                       reloadInterval: TimeInterval = TimeInterval(TimingConstants.oauthStateReloadIntervalSeconds),
+                       now: @escaping @Sendable () -> Date = { Date() }) throws -> OAuthGrantStore {
+        try OAuthGrantStore(directory: directory, fileName: SharingStateFile.guestGrantsFileName, bound: shares,
+                            reloadInterval: reloadInterval, now: now)
     }
 }

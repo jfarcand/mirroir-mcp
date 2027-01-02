@@ -55,8 +55,7 @@ final class GuestGrantTests: XCTestCase {
 
     private func makeStore(registry other: ShareRegistry? = nil) throws -> OAuthGrantStore {
         let clock = clock
-        return try OAuthGrantStore(directory: directory, fileName: SharingStateFile.guestGrantsFileName,
-                                   bound: other ?? registry, reloadInterval: 0, now: { clock.now })
+        return try OAuthGrantStore.guests(of: other ?? registry, in: directory, reloadInterval: 0, now: { clock.now })
     }
 
     private func letIn(_ name: String, lasting seconds: Int = 4 * 3_600) throws -> GuestIdentity {
@@ -123,7 +122,7 @@ final class GuestGrantTests: XCTestCase {
         XCTAssertNoThrow(try refresh(priyas).get())
     }
 
-    func testAReplacedBrowserStaysOutEvenAfterAFailedSaveAndARestart() throws {
+    func testAReplacedBrowserStaysOutAfterARestartThoughItsSignInIsStillInTheFile() throws {
         let first = try letIn("Robin")
         let old = try signIn(first)
         let link = try registry.newLink(for: first.share)
@@ -131,6 +130,8 @@ final class GuestGrantTests: XCTestCase {
         XCTAssertFalse(works(old))
         let new = try signIn(second)
         XCTAssertTrue(works(new))
+        XCTAssertTrue(try String(contentsOfFile: directory + "/" + SharingStateFile.guestGrantsFileName, encoding: .utf8)
+            .contains(OAuthSecret.hash(try XCTUnwrap(old.refreshToken))))
         let clock = clock
         let again = try ShareRegistry(directory: directory, reloadInterval: 0, now: { clock.now })
         assertRefused(try refresh(old, in: try makeStore(registry: again)))

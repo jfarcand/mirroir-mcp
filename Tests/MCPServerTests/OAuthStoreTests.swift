@@ -167,6 +167,7 @@ final class OAuthStoreTests: XCTestCase {
         defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory) }
         XCTAssertEqual(store.revoke(token: issue.accessToken, clientID: "app"), .revoked)
         XCTAssertEqual(heard.values, [grantID], "the viewer session must be told to close")
+        XCTAssertEqual(store.verify(bearer: issue.accessToken, for: try XCTUnwrap(mcp)), .invalid)
     }
 
     func testAnUnreadableGrantsFileWithdrawsTheGrantsInMemory() throws {

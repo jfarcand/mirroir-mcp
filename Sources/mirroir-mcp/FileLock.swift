@@ -38,7 +38,10 @@ enum FileLock {
         let descriptor = open(path, O_CREAT | O_RDWR | O_NOFOLLOW, PrivateFile.fileMode)
         guard descriptor >= 0 else { throw Unavailable(path: path) }
         defer { close(descriptor) }
-        guard flock(descriptor, LOCK_EX) == 0 else { throw Unavailable(path: path) }
+        var taken = flock(descriptor, LOCK_EX)
+        // A signal that arrives during the wait is not a reason to give up.
+        while taken != 0, errno == EINTR { taken = flock(descriptor, LOCK_EX) }
+        guard taken == 0 else { throw Unavailable(path: path) }
         defer { flock(descriptor, LOCK_UN) }
         return try body()
     }

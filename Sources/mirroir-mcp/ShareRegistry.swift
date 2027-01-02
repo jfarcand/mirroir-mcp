@@ -27,9 +27,9 @@ import HelperLib
 /// - `lock` guards memory. Nothing is read, written or called while it is
 ///   held, so a check never waits for a disk.
 ///
-/// An end is remembered in `unsavedEnds` until a file without that share is on
-/// disk, and is applied to every file read in between: a failed save or a
-/// re-read never brings a share back.
+/// An ended share is remembered in `ended` for as long as the process runs, and
+/// left out of every file read: no failed save, re-read or other process brings
+/// it back. Ids are never reused, so this stops no later share.
 final class ShareRegistry: @unchecked Sendable {
     // @unchecked Sendable: every mutable property is guarded by `lock`; `fileLock` orders the writers.
 
@@ -38,7 +38,7 @@ final class ShareRegistry: @unchecked Sendable {
         case saved
         /// The ends could not be written, so the file was removed: these other shares ended too.
         case everyoneEnded([Share])
-        /// Neither worked. The ends hold until serve stops.
+        /// They are not on disk. The ends hold until serve stops.
         case notSaved
     }
 
@@ -51,9 +51,16 @@ final class ShareRegistry: @unchecked Sendable {
     private let fileLock = NSLock()
     private let lock = NSLock()
     private var shares: [ShareID: Share] = [:]
-    /// The shares ended here whose end is not on disk yet, with when they ended.
-    private var unsavedEnds: [ShareID: Date] = [:]
-    /// Shares another process removed, found while changing the file.
+    /// Every share ended here, with when.
+    private var ended: [ShareID: Date] = [:]
+    /// Those of `ended` that the file on disk may still hold.
+    private var unsaved: Set<ShareID> = []
+    /// How often every share was ended, and how many of those times are on
+    /// disk. In between, whatever a file holds is ended too, seen before or not.
+    private var stopsAsked = 0
+    private var stopsWritten = 0
+    private var stoppingAll: Bool { stopsAsked > stopsWritten }
+    /// Shares gone that nobody was told about yet, found while changing the file.
     private var vanished: [Share] = []
     private var stamp: OAuthStateFile.Stamp?
     private var lastLook = -TimeInterval.infinity
@@ -112,7 +119,7 @@ final class ShareRegistry: @unchecked Sendable {
 
     /// The ends that are not on disk, so could come back after a restart.
     func endsNotSaved() -> [ShareID: Date] {
-        lock.withLock { unsavedEnds }
+        lock.withLock { ended.filter { unsaved.contains($0.key) } }
     }
 
     // MARK: - The owner's changes
@@ -123,28 +130,29 @@ final class ShareRegistry: @unchecked Sendable {
     /// - Throws: `ShareRules.Refusal`, or a state-file error; nothing is shared then.
     func add(name: String, lasting seconds: Int) throws -> (share: Share, token: String) {
         let name = try ShareRules.validName(name)
-        let current = now()
-        let endsAt = try ShareRules.end(after: seconds, from: current)
         let token = Self.newToken()
-        let share = Share(id: ShareID(), name: name, createdAt: current, endsAt: endsAt,
-                          links: [Self.link(token: token, at: current, shareEnd: endsAt)], admission: nil)
-        try change { shares in
+        var made: Share?
+        try change { shares, current in
+            let endsAt = try ShareRules.end(after: seconds, from: current)
             let live = shares.values.filter { ShareRules.isLive($0, at: current) }
             if let same = live.first(where: { ShareRules.sameName($0.name, name) }) {
                 throw ShareRules.Refusal.nameInUse(same.name)
             }
             guard live.count < TimingConstants.sharingMaxShares else { throw ShareRules.Refusal.tooManyShares }
+            let share = Share(id: ShareID(), name: name, createdAt: current, endsAt: endsAt,
+                              links: [Self.link(token: token, at: current, shareEnd: endsAt)], admission: nil)
             shares[share.id] = share
+            made = share
         }
-        return (share, token)
+        guard let made, isKept(made.id) else { throw ShareRules.Refusal.noSuchShare }
+        return (made, token)
     }
 
     /// Make a new link for the share `id`. The links before it stop working;
     /// the browser already let in keeps watching until another one is.
     func newLink(for id: ShareID) throws -> (share: Share, token: String) {
         let token = Self.newToken()
-        let current = now()
-        let share = try changeShare(id, at: current) { share in
+        let share = try changeShare(id) { share, current in
             share.links = share.links.map(Self.cancelled)
             share.links.append(Self.link(token: token, at: current, shareEnd: share.endsAt))
             share.links = Array(share.links.suffix(TimingConstants.sharingLinksPerShare))
@@ -154,16 +162,18 @@ final class ShareRegistry: @unchecked Sendable {
 
     /// Stop the link `hash` of the share `id`, if it was not used.
     func cancelLink(_ hash: String, of id: ShareID) throws {
-        _ = try changeShare(id, at: now()) { share in
+        _ = try changeShare(id) { share, _ in
             share.links = share.links.map { $0.hash == hash ? Self.cancelled($0) : $0 }
         }
     }
 
     /// Let the browser `browserHash` in to the share `id` with its link `hash`.
-    /// It takes the place of the browser let in before it.
+    /// It takes the place of the browser let in before it. The cookie must be
+    /// a fresh one: a browser let in to two shares has one cookie for each time.
     func admit(browserHash: String, label: String, link hash: String, to id: ShareID) throws -> Share {
-        let current = now()
-        return try changeShare(id, at: current) { share in
+        let label = TerminalText.clean(label, max: TimingConstants.sharingMaxNameCharacters)
+        guard share(forBrowser: browserHash) == nil else { throw ShareRules.Refusal.linkNotUsable }
+        return try changeShare(id) { share, current in
             guard ShareRules.canAdmit(link: hash, of: share, at: current) else {
                 throw ShareRules.Refusal.linkNotUsable
             }
@@ -179,9 +189,8 @@ final class ShareRegistry: @unchecked Sendable {
 
     /// Make the share `id` last `seconds` from now.
     func extend(_ id: ShareID, lasting seconds: Int) throws -> Share {
-        let current = now()
-        let endsAt = try ShareRules.end(after: seconds, from: current)
-        return try changeShare(id, at: current) { share in
+        try changeShare(id) { share, current in
+            let endsAt = try ShareRules.end(after: seconds, from: current)
             guard endsAt > share.endsAt else { throw ShareRules.Refusal.notLater }
             share.endsAt = endsAt
         }
@@ -189,17 +198,21 @@ final class ShareRegistry: @unchecked Sendable {
 
     // MARK: - Ending
 
-    /// End the shares `ids` in memory: from now on every check refuses them.
-    /// Returns the ones that were not ended already. `saveEnds` writes it.
+    /// End the shares `ids` in memory: from now on every check refuses them,
+    /// also those this process has not read. Returns the ones it knew as live;
+    /// whatever it returns, `saveEnds` must follow.
     func markEnded(_ ids: [ShareID]) -> [Share] {
         let current = now()
         return lock.withLock { ids.compactMap { end($0, at: current) } }
     }
 
-    /// End every share, as `markEnded` does.
+    /// End every share, as `markEnded` does, also the ones only the file holds.
     func markAllEnded() -> [Share] {
         let current = now()
-        return lock.withLock { Array(shares.keys).compactMap { end($0, at: current) } }
+        return lock.withLock {
+            stopsAsked += 1
+            return Array(shares.keys).compactMap { end($0, at: current) }
+        }
     }
 
     /// End the shares whose time is over. Ended, they stay ended when the clock is set back.
@@ -210,29 +223,49 @@ final class ShareRegistry: @unchecked Sendable {
         }
     }
 
-    /// Write the ends of `markEnded`. When they cannot be written the file is
-    /// removed, which ends every share: better than one coming back.
-    func saveEnds() -> SaveOutcome {
-        do {
-            try change { _ in }
-            return .saved
-        } catch {
-            DebugLog.persist("sharing", "ends could not be saved, removing the shares file: \(error)")
+    /// Write the ends marked so far; nothing is touched when there are none.
+    ///
+    /// - Parameter orRemoveFile: The owner ended something: when it cannot be
+    ///   written the file is removed, which ends every share, because that is
+    ///   better than one coming back. False for a share that only reached its
+    ///   end, which must not cost the others theirs.
+    func saveEnds(orRemoveFile: Bool) -> SaveOutcome {
+        fileLock.withLock {
+            guard lock.withLock({ stoppingAll || !unsaved.isEmpty }) else { return .saved }
+            for _ in 0..<2 {
+                do {
+                    try changeHoldingFileLock { _, _ in }
+                    return .saved
+                } catch {
+                    DebugLog.persist("sharing", "ends could not be saved: \(error)")
+                }
+            }
+            return orRemoveFile ? removeFile() : .notSaved
         }
-        return fileLock.withLock {
+    }
+
+    /// Remove the file, and end whoever was still in it. Under the directory's
+    /// lock, so no other process can be between reading it and writing it back;
+    /// without that lock when it cannot be had.
+    private func removeFile() -> SaveOutcome {
+        do {
             do {
+                try OAuthStateFile.withExclusiveLock(in: directory) { try PrivateFile.remove(path: path) }
+            } catch is OAuthStateFile.StateError {
                 try PrivateFile.remove(path: path)
-            } catch {
-                DebugLog.persist("sharing", "the shares file could not be removed: \(error)")
-                return .notSaved
             }
-            return lock.withLock {
-                let others = shares.values.sorted { ($0.createdAt, $0.id.description) < ($1.createdAt, $1.id.description) }
-                shares = [:]
-                unsavedEnds = [:]
-                stamp = nil
-                return .everyoneEnded(others)
-            }
+        } catch {
+            DebugLog.persist("sharing", "removing the shares file: \(error)")
+            // Removed but not flushed is removed: everyone did end.
+            guard OAuthStateFile.stamp(of: path) == nil else { return .notSaved }
+        }
+        let current = now()
+        return lock.withLock {
+            let others = Array(shares.keys).compactMap { end($0, at: current) }
+            unsaved = []
+            stopsWritten = stopsAsked
+            stamp = nil
+            return .everyoneEnded(others.sorted { ($0.createdAt, $0.id.description) < ($1.createdAt, $1.id.description) })
         }
     }
 
@@ -241,6 +274,8 @@ final class ShareRegistry: @unchecked Sendable {
     /// Re-read the file if another process changed it, at most once per
     /// `reloadInterval`. Returns the shares it ended, all of them when the
     /// file can no longer be read: whoever is watching them must be cut off.
+    /// A browser replaced, or an end moved, is not in the list: ask `end(for:)`
+    /// for each guest connected.
     func noticeExternalChanges() -> [Share] {
         fileLock.withLock {
             let looked = uptime()
@@ -273,16 +308,20 @@ final class ShareRegistry: @unchecked Sendable {
     }
 
     private func end(_ id: ShareID, at current: Date) -> Share? {
-        guard let share = shares.removeValue(forKey: id) else { return nil }
-        unsavedEnds[id] = current
-        return share
+        if ended[id] == nil {
+            ended[id] = current
+            unsaved.insert(id)
+        }
+        return shares.removeValue(forKey: id)
     }
 
     /// Take `read` as the live shares, without those ended here. Returns the ones that are gone.
     private func replace(with read: [Share], stamp found: OAuthStateFile.Stamp?) -> [Share] {
         let before = shares
-        shares = Self.byID(read.filter { unsavedEnds[$0.id] == nil })
+        shares = stoppingAll ? [:] : Self.byID(read.filter { ended[$0.id] == nil })
         stamp = found
+        // An ended share found in a file again is to be written out of it again.
+        unsaved.formUnion(read.map(\.id).filter { ended[$0] != nil })
         return before.values.filter { shares[$0.id] == nil }
     }
 
@@ -293,38 +332,55 @@ final class ShareRegistry: @unchecked Sendable {
         return lock.withLock { shares.values.first { ShareRules.isLive($0, at: current) && matches($0) } }
     }
 
-    private func changeShare(_ id: ShareID, at current: Date, _ body: (inout Share) throws -> Void) throws -> Share {
+    /// Whether the share `id` is still live in memory: an End can land while its change is written.
+    private func isKept(_ id: ShareID) -> Bool {
+        lock.withLock { shares[id] != nil }
+    }
+
+    private func changeShare(_ id: ShareID, _ body: (inout Share, Date) throws -> Void) throws -> Share {
         var changed: Share?
-        try change { shares in
+        try change { shares, current in
             guard var share = shares[id], ShareRules.isLive(share, at: current) else {
                 throw ShareRules.Refusal.noSuchShare
             }
-            try body(&share)
+            try body(&share, current)
             shares[id] = share
             changed = share
         }
-        guard let changed else { throw ShareRules.Refusal.noSuchShare }
+        guard let changed, isKept(id) else { throw ShareRules.Refusal.noSuchShare }
         return changed
+    }
+
+    private func change(_ body: (inout [ShareID: Share], Date) throws -> Void) throws {
+        try fileLock.withLock { try changeHoldingFileLock(body) }
     }
 
     /// Read the file, drop what ended here, apply `body`, write. Memory takes
     /// the result only once it is on disk, and never a share ended meanwhile.
-    private func change(_ body: (inout [ShareID: Share]) throws -> Void) throws {
-        try fileLock.withLock {
-            try OAuthStateFile.withExclusiveLock(in: directory) {
-                let read = try SharingStateFile.readShares(from: path)
-                let written = lock.withLock { Set(unsavedEnds.keys) }
-                var next = Self.byID(read.shares.filter { !written.contains($0.id) })
-                let onDisk = Set(next.keys)
-                try body(&next)
-                let ordered = next.values.sorted { $0.id.description < $1.id.description }
-                try OAuthStateFile.write(SharesFile(shares: ordered), to: path)
-                let found = OAuthStateFile.stamp(of: path)
-                lock.withLock {
-                    written.forEach { unsavedEnds[$0] = nil }
-                    let gone = replace(with: ordered, stamp: found)
-                    vanished += gone.filter { !onDisk.contains($0.id) && !written.contains($0.id) }
-                }
+    /// `body` is given the time once the locks are held, so waiting for them
+    /// makes nothing last longer.
+    private func changeHoldingFileLock(_ body: (inout [ShareID: Share], Date) throws -> Void) throws {
+        try OAuthStateFile.withExclusiveLock(in: directory) {
+            let read = try SharingStateFile.readShares(from: path).shares
+            let current = now()
+            let (gone, stops, unseen) = lock.withLock { () -> (Set<ShareID>, Int, [Share]) in
+                // Stopping all ends what the file holds too, before anything is added.
+                let unseen = stoppingAll ? read.filter { ended[$0.id] == nil } : []
+                unseen.forEach { _ = end($0.id, at: current) }
+                return (Set(ended.keys), stopsAsked, unseen)
+            }
+            var next = Self.byID(read.filter { !gone.contains($0.id) })
+            let onDisk = Set(next.keys)
+            try body(&next, current)
+            let ordered = next.values.sorted { $0.id.description < $1.id.description }
+            try OAuthStateFile.write(SharesFile(shares: ordered), to: path)
+            let found = OAuthStateFile.stamp(of: path)
+            lock.withLock {
+                // What ended while this was written is in the file, so it stays unsaved.
+                unsaved = unsaved.filter { next[$0] != nil || !gone.contains($0) }
+                stopsWritten = stops
+                let missing = replace(with: ordered, stamp: found)
+                vanished += unseen + missing.filter { !onDisk.contains($0.id) && ended[$0.id] == nil }
             }
         }
     }

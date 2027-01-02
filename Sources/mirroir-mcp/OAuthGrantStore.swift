@@ -463,9 +463,11 @@ final class OAuthGrantStore: @unchecked Sendable {
 
     /// Replace the grants in memory with the file's; none when it is missing.
     private func readGrants() throws {
+        // Taken first: a file replaced while it is read is then read again.
+        let found = OAuthStateFile.stamp(of: path)
         let file = try OAuthStateFile.read(GrantsFile.self, from: path)
         grants = Dictionary(file?.grants.map { ($0.grantID, $0) } ?? [], uniquingKeysWith: { _, last in last })
-        stamp = OAuthStateFile.stamp(of: path)
+        stamp = found
     }
 
     /// Tell the hooks about `grantIDs`, and about the grants the other
