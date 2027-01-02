@@ -44,6 +44,12 @@ enum SharingRequestCheck {
         request.headers["sec-fetch-mode"] == "navigate" && request.headers["sec-fetch-dest"] == "document"
     }
 
+    /// The guest opened it: from this Mac's own page, or by typing it or from an app. A page of another Mac of
+    /// the same relay is the same site to a browser, so its navigations carry the guest's cookie.
+    static func isOpenedByTheGuest(_ request: HTTPRequest) -> Bool {
+        comesFromOwnPage(request) || request.headers["sec-fetch-site"] == "none"
+    }
+
     /// A form of this Mac's own page sent it.
     static func isOwnForm(_ request: HTTPRequest, origin: String) -> Bool {
         request.headers["origin"] == origin && comesFromOwnPage(request) && isNavigation(request)

@@ -44,6 +44,8 @@ final class ShareLog: @unchecked Sendable {
     private var records: [ShareID: ShareRecord] = [:]
     /// The connections open now.
     private var connections: [ShareID: Set<UInt64>] = [:]
+    /// Connections already replaced whose own joining is still to be reported.
+    private var goneBeforeJoining: Set<UInt64> = []
     private var urgency = Urgency.none
     private var savedAt: Date
     private var saveFailed = false
@@ -137,8 +139,10 @@ final class ShareLog: @unchecked Sendable {
     func connected(_ id: ShareID, connection: UInt64, replacing replaced: UInt64?, from address: String?) {
         let current = now()
         condition.withLock {
+            // Two that join at the same moment may be reported in the other order.
+            guard goneBeforeJoining.remove(connection) == nil else { return }
             connections[id, default: []].insert(connection)
-            if let replaced { connections[id]?.remove(replaced) }
+            if let replaced, connections[id]?.remove(replaced) == nil { goneBeforeJoining.insert(replaced) }
             guard var record = records[id], record.ending == nil else { return }
             if let over = record.visits.connected(at: current, from: address) { record.add(.visit(over), at: over.end) }
             if replaced != nil { Self.takenOver(&record, from: address, at: current) }

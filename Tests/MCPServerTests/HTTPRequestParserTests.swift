@@ -47,6 +47,15 @@ final class HTTPRequestParserTests: XCTestCase {
         }
     }
 
+    func testOnlyBlanksAreTakenOffAHeadersValue() {
+        let raw = "GET / HTTP/1.1\r\nCookie: \t\u{2000}a=1 \r\nX-B:\u{A0}b\u{3000}\r\n\r\n"
+        guard case .complete(let request) = HTTPRequestParser.parse(bytes(raw)) else {
+            return XCTFail("expected a complete request")
+        }
+        XCTAssertEqual(request.headers["cookie"], "\u{2000}a=1", "a browser sent that space as part of the name")
+        XCTAssertEqual(request.headers["x-b"], "\u{A0}b\u{3000}")
+    }
+
     func testTheQueryIsCarriedRawAndEmptyWhenAbsent() {
         let raw = "GET /oauth/authorize?client_id=a%20b&state=x%3Fy?z HTTP/1.1\r\n\r\n"
         guard case .complete(let request) = HTTPRequestParser.parse(bytes(raw)) else {

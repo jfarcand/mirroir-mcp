@@ -53,9 +53,9 @@ enum WindowFrameFixtures {
     }
 
     static func frame(width: Int, height: Int, sequence: UInt64, shade: UInt8 = 0x80,
-                      windowSize: CGSize? = nil) throws -> WindowFrame {
+                      windowSize: CGSize? = nil, windowID: CGWindowID = 7) throws -> WindowFrame {
         WindowFrame(pixelBuffer: try pixelBuffer(width: width, height: height, shade: shade),
-                    pixelWidth: width, pixelHeight: height, windowID: 7,
+                    pixelWidth: width, pixelHeight: height, windowID: windowID,
                     windowSize: windowSize ?? CGSize(width: Double(width) / 2, height: Double(height) / 2),
                     dirtyRects: [RFBRect(x: 0, y: 0, width: width, height: height)],
                     sequence: sequence, deliveredAt: sequence * 33_000_000)

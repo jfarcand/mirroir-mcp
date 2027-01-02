@@ -49,6 +49,20 @@ final class HostCookieTests: XCTestCase {
         XCTAssertNil(strict.value(in: request("__Host-mirroir-test=" + String(repeating: "!", count: value.count))))
     }
 
+    /// A browser keeps the `__Host-` rule for names that start with exactly that. A sibling host can set
+    /// these, and none may be taken for the real one or stand in its way.
+    func testACookieThatOnlyLooksLikeItIsNotRead() {
+        let (real, planted) = (HostCookie.freshValue(), HostCookie.freshValue())
+        let forged = ["\u{2000}", "\u{A0}", "\u{3000}", "\u{85}", "\u{FEFF}"].map { "\($0)__Host-mirroir-test=\(planted)" }
+            + ["a=1\u{37E}__Host-mirroir-test=\(planted)", "a=1\u{37E} __Host-mirroir-test=\(planted)",
+               "__host-mirroir-test=\(planted)", "__Host-mirroir-test =\(planted)"]
+        for cookie in forged {
+            XCTAssertNil(strict.value(in: request(cookie)), cookie)
+            XCTAssertEqual(strict.value(in: request(cookie + "; __Host-mirroir-test=" + real)), real, cookie)
+            XCTAssertEqual(strict.value(in: request("__Host-mirroir-test=" + real + ";\t" + cookie)), real, cookie)
+        }
+    }
+
     func testFreshValuesDiffer() {
         XCTAssertNotEqual(HostCookie.freshValue(), HostCookie.freshValue())
         XCTAssertTrue(HostCookie.isWellFormed(HostCookie.freshValue()))

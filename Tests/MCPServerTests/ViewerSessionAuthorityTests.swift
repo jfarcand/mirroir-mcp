@@ -101,7 +101,7 @@ final class ViewerSessionAuthorityTests: XCTestCase {
     func testALimitedViewerGetsNoFrameOfAWindowThatIsNotThePhones() throws {
         let stream = FedFrameStream()
         hub = ViewerHub(stream: stream, bridge: LockedWindowBridge(), caller: RecordingToolCaller(), dragMode: .handback,
-                        pasteboard: MemoryPasteboard(), maySeeWindow: { TargetRegistry.otherTargetRefusal("mac") == nil },
+                        pasteboard: MemoryPasteboard(), maySeeWindow: { _ in TargetRegistry.otherTargetRefusal("mac") == nil },
                         pollInterval: .milliseconds(50), makeEncoder: { _ in IdleVideoEncoder() })
         func asks(_ rules: CallerRules) throws -> InMemoryTransport {
             let transport = InMemoryTransport()
@@ -122,7 +122,7 @@ final class ViewerSessionAuthorityTests: XCTestCase {
         XCTAssertTrue(waitUntil { !everything.unread.isEmpty })
         let limited = try asks(.chosen)
         XCTAssertFalse(waitUntil(timeout: 0.3) { !limited.unread.isEmpty }, "no pixel of that window")
-        XCTAssertTrue(hub.shows(to: .owner), "the owner's own viewer")
+        XCTAssertTrue(hub.shows(7, to: .owner), "the owner's own viewer")
     }
 
     func testOnlyTheSessionsTheGateRefusesAreClosed() throws {

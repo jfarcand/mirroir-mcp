@@ -107,7 +107,7 @@ final class H264FrameEncoder: VideoFrameEncoding, @unchecked Sendable {
                 ? [kVTEncodeFrameOptionKey_ForceKeyFrame: kCFBooleanTrue] as CFDictionary : nil
             let width = frame.pixelWidth
             let height = frame.pixelHeight
-            let sequence = frame.sequence
+            let (sequence, windowID) = (frame.sequence, frame.windowID)
             let newContext = startsNewContext
             let deliver = output
             let queue = outputQueue
@@ -117,7 +117,7 @@ final class H264FrameEncoder: VideoFrameEncoding, @unchecked Sendable {
                 duration: .invalid, frameProperties: properties, infoFlagsOut: nil
             ) { status, flags, sampleBuffer in
                 let result = Self.encoded(status: status, flags: flags, sampleBuffer: sampleBuffer,
-                                          sequence: sequence, width: width, height: height,
+                                          sequence: sequence, windowID: windowID, width: width, height: height,
                                           startsNewContext: newContext, started: started)
                 guard let result else { return }
                 queue.async { deliver(result) }
@@ -185,8 +185,8 @@ final class H264FrameEncoder: VideoFrameEncoding, @unchecked Sendable {
 
     /// The encoded frame, an error, or nil for a frame the encoder dropped.
     private static func encoded(status: OSStatus, flags: VTEncodeInfoFlags, sampleBuffer: CMSampleBuffer?,
-                                sequence: UInt64, width: Int, height: Int, startsNewContext: Bool,
-                                started: UInt64) -> Result<EncodedVideoFrame, VideoEncodingError>? {
+                                sequence: UInt64, windowID: CGWindowID, width: Int, height: Int,
+                                startsNewContext: Bool, started: UInt64) -> Result<EncodedVideoFrame, VideoEncodingError>? {
         guard status == noErr else { return .failure(.encodeFailed(status: status)) }
         guard !flags.contains(.frameDropped), let sampleBuffer,
               let data = sampleBuffer.dataBuffer, let description = sampleBuffer.formatDescription else { return nil }
@@ -206,8 +206,8 @@ final class H264FrameEncoder: VideoFrameEncoding, @unchecked Sendable {
                                                parameterSets: isKeyframe ? parameters.sets : [])
             let seconds = Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000_000
             return .success(EncodedVideoFrame(
-                sequence: sequence, annexB: annexB, isKeyframe: isKeyframe, startsNewContext: startsNewContext,
-                pixelWidth: width, pixelHeight: height, encodeSeconds: seconds))
+                sequence: sequence, windowID: windowID, annexB: annexB, isKeyframe: isKeyframe,
+                startsNewContext: startsNewContext, pixelWidth: width, pixelHeight: height, encodeSeconds: seconds))
         } catch let error as VideoEncodingError {
             return .failure(error)
         } catch {

@@ -45,10 +45,11 @@ struct ViewerFrameGeometry: Sendable {
 /// or the tool loop.
 final class ViewerHub: GuestConnections, @unchecked Sendable {
 
-    /// Whether `principal` may see the window that shows now: another
-    /// target of this Mac than its iPhone takes everything.
-    func shows(to principal: ViewerPrincipal) -> Bool {
-        CallerScope.withRules(principal.rules) { maySeeWindow() }
+    /// Whether `principal` may see the pictures of `window`: another target of this Mac than its
+    /// iPhone takes everything. Asked about the window a picture shows, never about the one that
+    /// shows now: right after a switch, the newest picture is still the other window's.
+    func shows(_ window: CGWindowID, to principal: ViewerPrincipal) -> Bool {
+        CallerScope.withRules(principal.rules) { maySeeWindow(window) }
     }
 
     /// The name every client's title bar starts with.
@@ -67,7 +68,7 @@ final class ViewerHub: GuestConnections, @unchecked Sendable {
     /// The tool whose permission text the phone copied needs before it goes to the viewers.
     static let copyTool = "read_clipboard"
     /// Asked whether the running client may see the window that shows now.
-    private let maySeeWindow: @Sendable () -> Bool
+    private let maySeeWindow: @Sendable (CGWindowID) -> Bool
     private let pollInterval: DispatchTimeInterval
     private let makeEncoder: (@escaping @Sendable (Result<EncodedVideoFrame, VideoEncodingError>) -> Void)
         -> any VideoFrameEncoding
@@ -90,7 +91,7 @@ final class ViewerHub: GuestConnections, @unchecked Sendable {
 
     init(stream: any WindowFrameStreaming, bridge: any WindowBridging, caller: any ViewerToolCalling,
          dragMode: ViewerDragMode, pasteboard: any PasteboardAccessing = GeneralPasteboard(),
-         maySeeWindow: @escaping @Sendable () -> Bool = { true },
+         maySeeWindow: @escaping @Sendable (CGWindowID) -> Bool = { _ in true },
          maxClients: Int = TimingConstants.viewerMaxClients,
          pollInterval: DispatchTimeInterval = .milliseconds(TimingConstants.viewerStatusPollMs),
          makeEncoder: @escaping (@escaping @Sendable (Result<EncodedVideoFrame, VideoEncodingError>) -> Void)

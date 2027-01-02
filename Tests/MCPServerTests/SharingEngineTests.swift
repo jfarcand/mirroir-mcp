@@ -184,6 +184,41 @@ final class SharingEngineTests: XCTestCase {
         XCTAssertFalse(mayWatch(robin, in: try self.engine()), "also across a restart")
     }
 
+    /// The page asks why at once, and its message stays: it must never be told that this browser is unknown.
+    func testAPageThatIsCutIsToldThatTheShareEndedHoweverItEnded() throws {
+        let engine = try engine()
+        func admitted(_ name: String) throws -> (share: ShareID, cookie: String) {
+            let (share, token) = try engine.share(with: name, lasting: Self.day)
+            let cookie = HostCookie.freshValue()
+            let guest = try admit(OAuthSecret.hash(cookie), to: share, token, in: engine)
+            XCTAssertTrue(connections.connect(engine.watcher(for: guest, from: nil, page: nil)))
+            return (share.id, cookie)
+        }
+        func assertToldAtTheCut(_ name: String, _ end: (ShareID) throws -> Void) throws {
+            let (share, cookie) = try admitted(name)
+            var told: [ShareID?] = []
+            connections.onCut = {
+                if case .ended(let id) = engine.visitor(presenting: cookie) { told.append(id) } else { told.append(nil) }
+            }
+            try end(share)
+            XCTAssertEqual(told, [share], name)
+        }
+        try assertToldAtTheCut("owner") { _ = engine.end($0, from: .page) }
+        try assertToldAtTheCut("command") {
+            XCTAssertEqual(try self.engine(isServe: false).end($0, from: .mac)?.outcome, .ended)
+            clock.move(1)
+            engine.tick()
+        }
+        try assertToldAtTheCut("time") { _ in
+            clock.move(TimeInterval(Self.day) + 1)
+            engine.tick()
+        }
+        connections.onCut = nil
+        let (share, cookie) = try admitted("before the tick")
+        clock.move(TimeInterval(Self.day) + 1)
+        guard case .ended(share) = engine.visitor(presenting: cookie) else { return XCTFail("ended") }
+    }
+
     func testAShareWhoseTimeCameWhileNothingRanEndedAtThatTime() throws {
         let robin = try watching("Robin", in: engine())
         let end = try XCTUnwrap(engine().registry.share(robin.share)).endsAt

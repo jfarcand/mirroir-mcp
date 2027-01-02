@@ -182,6 +182,8 @@ protocol WindowCaptureSessionOpening: Sendable {
 struct EncodedVideoFrame: Equatable, Sendable {
     /// The `WindowFrame.sequence` it encodes.
     let sequence: UInt64
+    /// The window it shows.
+    let windowID: CGWindowID
     /// Start-code-delimited NAL units; a keyframe starts with SPS and PPS.
     let annexB: [UInt8]
     /// An IDR frame a decoder can start from.

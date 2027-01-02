@@ -165,16 +165,17 @@ final class SharingEngine: @unchecked Sendable {
     /// Cut, log and save what is already over in memory.
     private func finish(_ ids: [ShareID], _ marked: [Share], _ wereWatching: Set<ShareID>,
                         from place: Place) -> ShareEndResult {
-        cut(ids)
+        // First in memory, so that a page that asks why it was cut is told.
         close(marked, cause: place.cause)
+        cut(ids)
         defer { changed() }
         switch registry.saveEnds(orRemoveFile: true) {
         case .saved: return result(.ended, ids, others: [], wereWatching: wereWatching)
         case .notSaved: return result(.notSaved, ids, others: [], wereWatching: wereWatching)
         case .everyoneEnded(let others):
             let watching = connected(others.map(\.id))
-            cut(others.map(\.id))
             close(others, cause: .listRemoved)
+            cut(others.map(\.id))
             return result(.everyoneEnded, ids, others: others.map(\.id), wereWatching: wereWatching.union(watching))
         }
     }
@@ -214,12 +215,11 @@ final class SharingEngine: @unchecked Sendable {
     func tick() {
         expire()
         let gone = registry.noticeExternalChanges()
+        let areOver = !gone.isEmpty && !registry.isUnreadable
+        if areOver { close(gone, cause: .unknown) }
         cut(gone.map(\.id))
-        if !gone.isEmpty, !registry.isUnreadable {
-            // Another process that ended them wrote how in the log.
-            log.save()
-            close(gone, cause: .unknown)
-        }
+        // Another process that ended them wrote how in the log, which a save takes over.
+        if areOver { log.save() }
         matchLog()
         log.tick()
         if desk.tick() || !gone.isEmpty { changed() }
@@ -228,8 +228,8 @@ final class SharingEngine: @unchecked Sendable {
     private func expire() {
         let over = registry.markExpired()
         guard !over.isEmpty else { return }
-        cut(over.map(\.id))
         close(over, cause: .time)
+        cut(over.map(\.id))
         _ = registry.saveEnds(orRemoveFile: false)
         changed()
     }

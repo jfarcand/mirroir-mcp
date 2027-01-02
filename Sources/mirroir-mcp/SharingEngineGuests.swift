@@ -53,7 +53,7 @@ extension SharingEngine {
         if let share = registry.share(forBrowser: hash), let admission = share.admission {
             return .guest(GuestIdentity(share: share.id, admission: admission.id), name: share.name, endsAt: share.endsAt)
         }
-        return log.endedShare(forBrowser: hash).map { .ended($0.id) } ?? .unknown
+        return (log.endedShare(forBrowser: hash)?.id ?? registry.overdueShare(forBrowser: hash)).map { .ended($0) } ?? .unknown
     }
 
     /// The share the link with this token belongs to, live or over.

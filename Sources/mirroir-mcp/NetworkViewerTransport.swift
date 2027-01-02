@@ -17,6 +17,7 @@
 // ABOUTME: Answers WebSocket pings and closes itself, and reports the end of the pipe exactly once.
 
 import Foundation
+import HelperLib
 import Network
 
 /// `ViewerTransport` over one accepted `NWConnection`.
@@ -87,14 +88,15 @@ final class NetworkViewerTransport: ViewerTransport, @unchecked Sendable {
 
     /// End the pipe once what was already sent has left: a refusal written
     /// just before the close still reaches the client.
-    func close(_ reason: ViewerCloseReason) {
+    func close() {
         if !lock.withLock({ finished }) {
             if framing == .webSocket {
-                sendControlThenCancel(WebSocketFraming.close(code: reason.rawValue))
+                sendControlThenCancel(WebSocketFraming.close(code: WebSocketFraming.CloseCode.normal))
             } else {
                 let connection = self.connection
                 connection.send(content: nil, contentContext: .finalMessage, isComplete: true,
                                 completion: .contentProcessed { _ in connection.cancel() })
+                giveUpSoon()
             }
         }
         finish()
@@ -165,6 +167,16 @@ final class NetworkViewerTransport: ViewerTransport, @unchecked Sendable {
     private func sendControlThenCancel(_ frame: [UInt8]) {
         let connection = self.connection
         connection.send(content: Data(frame), completion: .contentProcessed { _ in connection.cancel() })
+        giveUpSoon()
+    }
+
+    /// A client that reads nothing would keep the connection, and the relay's stream under it, for as long as
+    /// it likes: whatever it has not taken by then is dropped. Does nothing to one that is gone.
+    private func giveUpSoon() {
+        queue.asyncAfter(deadline: .now() + TimingConstants.viewerCloseGraceSeconds) { [connection, abort] in
+            abort?()
+            connection.forceCancel()
+        }
     }
 
     /// Report the end of the pipe, once.

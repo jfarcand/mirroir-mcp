@@ -112,6 +112,7 @@ final class GuestEndToEndTests: XCTestCase {
     private var serve: PublicServe!
     private var engine: SharingEngine!
     private var session: URLSession!
+    private var hub: ViewerHub!
     private let stream = FedFrameStream()
     private var host = ""
     private var origin: String { "https://" + host }
@@ -129,7 +130,7 @@ final class GuestEndToEndTests: XCTestCase {
                                 certificatePath: certificates.path("fullchain.pem"), keyPath: certificates.path("leaf.key")),
             oauthDirectory: directory, sharingDirectory: directory + "/s", viewer: false)
         engine = prepared.sharing
-        let hub = ViewerHub(stream: stream, bridge: LockedWindowBridge(), caller: RecordingToolCaller(), dragMode: .handback,
+        hub = ViewerHub(stream: stream, bridge: LockedWindowBridge(), caller: RecordingToolCaller(), dragMode: .handback,
                             pasteboard: MemoryPasteboard(), makeEncoder: { ScriptedVideoEncoder(output: $0) })
         stream.publish(try ViewerFixtures.frame(sequence: 1))
         serve = try PublicServe.start(prepared, allowedOrigins: [], mcpReply: { _ in { _, _ in .whole(.text(200, "mcp")) } },
@@ -250,6 +251,37 @@ final class GuestEndToEndTests: XCTestCase {
         XCTAssertFalse(relay.events.contains(.failed))
         _ = engine.end(priya.id, from: .page)
         XCTAssertTrue(waitUntil(timeout: 1) { relay.events.contains(.failed) }, "\(relay.events)")
+        XCTAssertFalse(relay.events.contains(.end))
+        socket.cancel()
+    }
+
+    func testAPageThatDoesNotReadIsResetWhenAnotherTakesItsPlace() async throws {
+        let priya = try letIn("Priya")
+        let first = try open(priya.cookie)
+        try await watch(first)
+        relay.stall()
+        for sequence in 2..<40 { stream.publish(try ViewerFixtures.frame(sequence: UInt64(sequence))) }
+        let guest = try XCTUnwrap(hub.guests.first)
+        let second = ViewerPrincipal.guest(engine.watcher(for: guest, from: nil, page: nil))
+        let transport = InMemoryTransport()
+        try RFBClientSession(hub: hub, transport: transport, auth: .preAuthenticatedToken, kind: "web", throttle: nil,
+                             principal: second).start()
+        XCTAssertTrue(transport.waitStarted())
+        _ = try RFBTranscript(transport: transport).handshakeToken()
+        XCTAssertTrue(waitUntil(timeout: 1) { relay.events.contains(.failed) }, "\(relay.events)")
+        XCTAssertFalse(relay.events.contains(.end))
+        first.cancel()
+    }
+
+    func testAPageThatIsToldToCloseAndDoesNotReadIsResetSoonAfter() async throws {
+        let socket = try open(try letIn("Priya").cookie)
+        try await watch(socket)
+        relay.stall()
+        for sequence in 2..<40 { stream.publish(try ViewerFixtures.frame(sequence: UInt64(sequence))) }
+        // A text message is not RFB: serve sends a close frame, behind what this page never takes.
+        try await socket.send(.string("x"))
+        XCTAssertTrue(waitUntil(timeout: TimingConstants.viewerCloseGraceSeconds + 2) { relay.events.contains(.failed) },
+                      "\(relay.events)")
         XCTAssertFalse(relay.events.contains(.end))
         socket.cancel()
     }

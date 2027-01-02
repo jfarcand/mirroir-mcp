@@ -151,7 +151,7 @@ final class GuestWatchRoutesTests: XCTestCase {
         XCTAssertEqual(try state(browser, page: mine)["elsewhere"] as? Bool, false)
         let second = try harness.watch(browser, page: other)
         XCTAssertTrue(waitUntil { first.isClosed })
-        XCTAssertEqual(first.closeReason, .replaced)
+        XCTAssertTrue(first.wasCut)
         XCTAssertEqual(try state(browser, page: mine)["elsewhere"] as? Bool, true)
         XCTAssertEqual(try state(browser, page: other)["elsewhere"] as? Bool, false)
         XCTAssertEqual(try state(browser)["elsewhere"] as? Bool, true)
@@ -173,6 +173,23 @@ final class GuestWatchRoutesTests: XCTestCase {
         XCTAssertTrue(policy.contains("script-src 'self';"))
         XCTAssertTrue(policy.contains("connect-src 'self' wss://phone.example.com;"))
         XCTAssertFalse(policy.contains("unsafe"))
+    }
+
+    /// Another Mac of the same relay is the same site to a browser: a window it opens carries the cookie.
+    func testAnotherSiteCannotOpenThePictureByItself() throws {
+        let (_, browser) = try letIn("Priya")
+        let watching = try harness.watch(browser)
+        for site in ["same-site", "cross-site", nil] {
+            let page = harness.send("GET", GuestPath.watch, .load, browser, changing: ["sec-fetch-site": site])
+            XCTAssertEqual(heading(page), "Watch the iPhone here?")
+            XCTAssertFalse(GuestRoutesHarness.text(page).contains("<script"))
+        }
+        XCTAssertFalse(watching.isClosed)
+        for site in ["none", "same-origin"] {
+            let page = harness.send("GET", GuestPath.watch, .load, browser, changing: ["sec-fetch-site": site])
+            XCTAssertTrue(GuestRoutesHarness.text(page).contains("<script"))
+            XCTAssertEqual(page.headers["Cross-Origin-Opener-Policy"], "same-origin", "who opened it cannot steer it")
+        }
     }
 
     func testOnlyThisMacsPageAsksTheStateAndOnlyAWindowLoadsThePage() throws {

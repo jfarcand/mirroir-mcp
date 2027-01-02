@@ -67,6 +67,10 @@ enum ViewerAssets {
 /// stream follows `switch_target`: a new window ID makes it reopen.
 struct ActiveTargetWindowBridge: WindowBridging {
     let registry: TargetRegistry
+    /// The target each window was last read from, by window ID.
+    private let targets = OSAllocatedUnfairLock(initialState: [CGWindowID: String]())
+
+    init(registry: TargetRegistry) { self.registry = registry }
 
     /// The shown target's own bridge, with the capabilities this wrapper
     /// does not forward (resuming a paused session, among them).
@@ -77,7 +81,22 @@ struct ActiveTargetWindowBridge: WindowBridging {
     /// argument takes.
     var targetName: String { registry.shownTarget.name }
     func findProcess() -> NSRunningApplication? { bridge.findProcess() }
-    func getWindowInfo() -> WindowInfo? { bridge.getWindowInfo() }
+    func getWindowInfo() -> WindowInfo? {
+        let target = registry.shownTarget
+        let info = target.bridge.getWindowInfo()
+        if let info { targets.withLock { $0[info.windowID] = target.name } }
+        return info
+    }
+
+    /// Whether the running call may see pictures of `window`. One that no target was read from is refused to
+    /// a caller who may only see the iPhone.
+    func maySee(_ window: CGWindowID) -> Bool {
+        guard let target = targets.withLock({ $0[window] }).flatMap(registry.resolve) else {
+            return TargetRegistry.otherTargetRefusal("window \(window)") == nil
+        }
+        return registry.refusal(ofUsing: target) == nil
+    }
+
     func getState() -> WindowState { bridge.getState() }
     func getOrientation() -> DeviceOrientation? { bridge.getOrientation() }
     func activate() { bridge.activate() }
@@ -100,7 +119,7 @@ final class ViewerService: @unchecked Sendable {
     private static func makeHub(caller: any ViewerToolCalling, bridge: ActiveTargetWindowBridge,
                                 dragMode: ViewerDragMode) -> ViewerHub {
         ViewerHub(stream: WindowFrameStream(bridge: bridge), bridge: bridge, caller: caller, dragMode: dragMode,
-                  maySeeWindow: { bridge.registry.refusal(ofUsing: bridge.registry.shownTarget) == nil })
+                  maySeeWindow: { bridge.maySee($0) })
     }
 
     /// Where guests watch when this Mac runs no viewer: the same hub, reached by no viewer listener.

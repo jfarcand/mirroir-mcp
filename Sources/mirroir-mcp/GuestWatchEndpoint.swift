@@ -63,6 +63,8 @@ enum GuestWatchEndpoint {
             switch item(stoppedItem, of: request) {
             case stoppedElsewhere?: return GuestPages.tookOver
             case stoppedOff?: return GuestPages.liveViewOff
+            // The page with the picture takes the place of the one that watches, so another site may not open it.
+            case nil where !SharingRequestCheck.isOpenedByTheGuest(request): return GuestPages.openedElsewhere
             default: return GuestPages.watching(authority: routes.publicURL.authority)
             }
         }

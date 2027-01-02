@@ -111,6 +111,15 @@ final class ShareRegistry: @unchecked Sendable {
         first { $0.admission?.browserHash == hash }
     }
 
+    /// The share that let in the browser with this cookie hash and reached its
+    /// time, in the moment before `markExpired` takes it out.
+    func overdueShare(forBrowser hash: String) -> ShareID? {
+        let current = now()
+        return lock.withLock {
+            shares.values.first { $0.admission?.browserHash == hash && $0.endsAt <= current }?.id
+        }
+    }
+
     /// Every live share, oldest first.
     func all() -> [Share] {
         let current = now()

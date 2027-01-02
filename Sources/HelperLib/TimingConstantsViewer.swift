@@ -103,6 +103,9 @@ extension TimingConstants {
     /// until the next keyframe.
     public static let viewerMaxSendBacklogBytes: Int = 4_000_000
 
+    /// Seconds a client has to take what was sent before its connection was closed.
+    public static let viewerCloseGraceSeconds: Double = 2
+
     /// Movement, in window points, under which a press and release is a tap.
     public static let viewerTapSlopPoints: Double = 8
 

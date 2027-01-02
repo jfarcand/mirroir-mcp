@@ -63,8 +63,7 @@ extension RFBClientSession {
     /// The frame that gives the picture its size. A guest waits while the Mac
     /// shows another window than the iPhone, and does not learn its size.
     var firstFrame: WindowFrame? {
-        guard principal.guest == nil || hub.shows(to: principal) else { return nil }
-        return hub.latestFrame
+        hub.latestFrame.flatMap { principal.guest == nil || hub.shows($0.windowID, to: principal) ? $0 : nil }
     }
 
     /// The status this client is told.

@@ -104,7 +104,7 @@ final class H264FrameEncoderTests: XCTestCase {
     }
 
     func testOpenH264RectCoversTheFrameWithResetOnNewContext() throws {
-        let frame = EncodedVideoFrame(sequence: 1, annexB: [0, 0, 0, 1, 0x65], isKeyframe: true,
+        let frame = EncodedVideoFrame(sequence: 1, windowID: 7, annexB: [0, 0, 0, 1, 0x65], isKeyframe: true,
                                       startsNewContext: true, pixelWidth: 10, pixelHeight: 20, encodeSeconds: 0)
         let rect = frame.openH264Rect()
         XCTAssertEqual(rect.rect, RFBRect(x: 0, y: 0, width: 10, height: 20))

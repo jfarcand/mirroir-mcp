@@ -64,6 +64,8 @@ final class StandInConnections: GuestConnections, @unchecked Sendable {
     private var cuts: [ShareID?] = []
     /// A connection that is cut stays, as when its bytes cannot be taken back in time.
     var ignoresCuts = false
+    /// Runs at each cut, before the connection goes: what a page that asks at once would be told.
+    var onCut: (() -> Void)?
 
     /// Connect, as the hub does it: refused when the share is over, and in place of the page before it.
     func connect(_ watcher: GuestWatcher) -> Bool {
@@ -84,6 +86,7 @@ final class StandInConnections: GuestConnections, @unchecked Sendable {
     }
 
     func cutGuests(of share: ShareID?) {
+        onCut?()
         let gone = lock.withLock { () -> [ShareID] in
             cuts.append(share)
             return ignoresCuts ? [] : share.map { [$0] } ?? Array(open.keys)

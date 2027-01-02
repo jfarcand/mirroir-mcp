@@ -32,6 +32,8 @@ enum SharingPageStyle {
         var headers = hasForm ? OAuthPages.formHeaders : OAuthPages.headers
         headers["Content-Security-Policy"] = "default-src 'none'; style-src \(hashSource); "
             + "form-action \(hasForm ? "'self'" : "'none'"); frame-ancestors 'none'; base-uri 'none'"
+        // A page that opened this one in a window cannot steer it afterwards.
+        headers["Cross-Origin-Opener-Policy"] = "same-origin"
         return headers
     }
 

@@ -123,6 +123,14 @@ enum GuestPages {
             """, hasForm: true)
     }
 
+    /// Another site opened this window: only a press here opens the picture.
+    static var openedElsewhere: HTTPResponse {
+        page(200, "Watch the iPhone here?", """
+            <p>Another page opened this one.</p>\(watchForm("Watch here"))\
+            <p class="hint">If you already watch in another window, that one will close.</p>
+            """, hasForm: true)
+    }
+
     static func tooManyRequests(retryAfter: Int) -> HTTPResponse {
         var response = page(429, "Too many requests", "<p>Wait a minute, then load this page again.</p>")
         response.headers["Retry-After"] = String(retryAfter)
@@ -158,7 +166,7 @@ enum GuestPages {
             <noscript><p class="notice error">This page needs JavaScript to show the picture.</p></noscript></div></main>\
             </body></html>
             """
-        var headers = OAuthPages.headers
+        var headers = SharingPageStyle.headers(hasForm: false)
         headers["Content-Security-Policy"] = "default-src 'none'; script-src 'self'; "
             + "style-src 'self' \(SharingPageStyle.hashSource); connect-src 'self' wss://\(authority); "
             + "form-action 'none'; frame-ancestors 'none'; base-uri 'none'"

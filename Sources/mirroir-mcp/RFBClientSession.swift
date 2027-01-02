@@ -338,8 +338,8 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
     // MARK: - End
 
     /// Close the connection, give back what the client held, and leave the hub.
-    func close(reason: String, _ told: ViewerCloseReason = .normal) {
-        end(reason: reason) { transport.close(told) }
+    func close(reason: String) {
+        end(reason: reason) { transport.close() }
     }
 
     /// Close the connection without letting anything more out.
@@ -409,7 +409,8 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
     }
 
     func replacedByAnother() {
-        queue.async { [self] in close(reason: "another page of the same guest took over", .replaced) }
+        // Cut, so that one that reads nothing cannot pile up connections nobody holds any more. The page asks why.
+        queue.async { [self] in cut(reason: "another page of the same guest took over") }
     }
 
     func cutOff() {

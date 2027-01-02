@@ -57,7 +57,7 @@ final class GuestWatchSessionTests: XCTestCase {
 
     private func makeHub(maxClients: Int = TimingConstants.viewerMaxClients) -> ViewerHub {
         ViewerHub(stream: stream, bridge: bridge, caller: caller, dragMode: .handback, pasteboard: pasteboard,
-                  maySeeWindow: { [showsIPhone] in CallerScope.rules == nil || showsIPhone?.isOn == true },
+                  maySeeWindow: { [showsIPhone] _ in CallerScope.rules == nil || showsIPhone?.isOn == true },
                   maxClients: maxClients, pollInterval: .milliseconds(50),
                   makeEncoder: { [encoders] output in
                       encoders?.make(output) ?? ScriptedVideoEncoder(output: output)
@@ -284,6 +284,59 @@ final class GuestWatchSessionTests: XCTestCase {
         XCTAssertEqual(try RFBTranscript(transport: pipe).serverInit().width, 64)
     }
 
+    /// Right after a switch back to the iPhone, the newest picture is still the other window's.
+    func testAPictureIsJudgedByTheWindowItShowsAndNotByTheOneShownNow() throws {
+        let other: CGWindowID = 9
+        hub = ViewerHub(stream: stream, bridge: bridge, caller: caller, dragMode: .handback, pasteboard: pasteboard,
+                        maySeeWindow: { CallerScope.rules == nil || $0 != other }, pollInterval: .milliseconds(50),
+                        makeEncoder: { ScriptedVideoEncoder(output: $0) })
+        let owner = try watch(.owner).pipe
+        let video = try watch(watcher(priya)).pipe
+        let pixels = try connect(watcher(marc))
+        _ = try RFBTranscript(transport: pixels).handshakeToken()
+        pixels.deliver(RFBClientMessage.setEncodings([RFBEncoding.hextile, RFBEncoding.desktopSize]).serialized() + refresh())
+        XCTAssertTrue(waitUntil { !pixels.unread.isEmpty })
+        try settle(owner, video, pixels)
+
+        stream.publish(try ViewerFixtures.frame(sequence: 2, shade: 0x70, windowID: other))
+        XCTAssertTrue(waitUntil { !owner.unread.isEmpty }, "the owner sees every window")
+        for pipe in [video, pixels] { pipe.deliver(refresh() + refresh(incremental: true)) }
+        let late = try connect(watcher(GuestIdentity(share: ShareID(), admission: UUID())))
+        late.deliver(Array("RFB 003.008\n".utf8) + [RFBSecurityType.mirroirToken.rawValue, 1])
+        Thread.sleep(forTimeInterval: 0.3)
+        XCTAssertEqual(video.unread, [])
+        XCTAssertEqual(pixels.unread, [])
+        XCTAssertEqual(late.unread.count, 12 + 2 + 4, "the greeting only: not even its size")
+
+        stream.publish(try ViewerFixtures.frame(sequence: 3, shade: 0x90))
+        XCTAssertEqual(try RFBTranscript(transport: video).update().first?.encoding, RFBEncoding.openH264)
+        XCTAssertTrue(waitUntil { !pixels.unread.isEmpty })
+    }
+
+    func testAWindowBelongsToTheTargetItWasReadFrom() throws {
+        func target(_ name: String, type: String, window: CGWindowID) -> TargetContext {
+            let bridge = StubBridge()
+            bridge.windowInfo = WindowInfo(windowID: window, position: .zero, size: CGSize(width: 10, height: 10), pid: 1)
+            return TargetContext(name: name, targetType: type, bundleID: nil, bridge: bridge, input: StubInput(),
+                                 capture: StubCapture(), describer: StubDescriber(), recorder: StubRecorder())
+        }
+        let registry = TargetRegistry(targets: ["iphone": target("iphone", type: "iphone-mirroring", window: 7),
+                                                "notes": target("notes", type: "macos-app", window: 9)],
+                                      defaultName: "iphone")
+        let shown = ActiveTargetWindowBridge(registry: registry)
+        func guestSees(_ window: CGWindowID) -> Bool {
+            CallerScope.withRules(watcher(priya).rules) { shown.maySee(window) }
+        }
+        XCTAssertFalse(guestSees(7), "not yet read from any target")
+        XCTAssertEqual(shown.getWindowInfo()?.windowID, 7)
+        XCTAssertTrue(registry.switchActive(to: "notes"))
+        XCTAssertEqual(shown.getWindowInfo()?.windowID, 9)
+        XCTAssertTrue(registry.switchActive(to: "iphone"))
+        XCTAssertFalse(guestSees(9), "the iPhone is shown again, and this picture is not of it")
+        XCTAssertTrue(guestSees(7))
+        XCTAssertTrue(shown.maySee(9), "the owner sees every window")
+    }
+
     func testAGuestWhoReadsSlowlyIsSentNoMorePixelsUntilTheyCatchUp() throws {
         let pipe = try connect(watcher(priya), maxBacklog: 64)
         _ = try RFBTranscript(transport: pipe).handshakeToken()
@@ -353,7 +406,7 @@ final class GuestWatchSessionTests: XCTestCase {
         let other = try watch(watcher(marc)).pipe
         let second = try watch(watcher(priya)).pipe
         XCTAssertTrue(waitUntil { first.isClosed })
-        XCTAssertEqual(first.closeReason, .replaced, "the page knows not to come back by itself")
+        XCTAssertTrue(first.wasCut, "one that reads nothing cannot stay")
         XCTAssertEqual(hub.guests.count, 2)
         try settle(second)
         stream.publish(try ViewerFixtures.frame(sequence: 2, shade: 0x90))

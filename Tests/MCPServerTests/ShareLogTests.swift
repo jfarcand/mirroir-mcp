@@ -96,6 +96,18 @@ final class ShareLogTests: XCTestCase {
         XCTAssertFalse(log.isConnected(share.id))
     }
 
+    /// Each page joins on a queue of its own, so the second's joining may be reported first.
+    func testTwoPagesThatJoinAtTheSameMomentLeaveNothingBehind() throws {
+        let (log, share) = (log(), share())
+        known(share, in: log)
+        log.connected(share.id, connection: 2, replacing: 1, from: nil)
+        log.connected(share.id, connection: 1, replacing: nil, from: nil)
+        XCTAssertTrue(log.isConnected(share.id))
+        log.disconnected(share.id, connection: 2)
+        XCTAssertFalse(log.isConnected(share.id))
+        XCTAssertTrue(log.waitUntilDisconnected([share.id], atMost: 0))
+    }
+
     func testAClockSetBackTakesNoTimeAway() throws {
         let (log, share) = (log(), share())
         known(share, in: log)

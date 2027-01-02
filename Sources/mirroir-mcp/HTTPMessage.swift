@@ -297,7 +297,7 @@ enum HTTPRequestParser {
             if headers[name] != nil, singleValuedHeaders.contains(name) {
                 return .rejected(.text(400, "The header \(name) was sent more than once."))
             }
-            headers[name] = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
+            headers[name] = line[line.index(after: colon)...].trimmingCharacters(in: .httpBlanks)
         }
 
         let method = String(requestLine[0])
@@ -329,4 +329,10 @@ enum HTTPRequestParser {
             method: method, path: path, query: query, headers: headers, bodyOffset: bodyOffset,
             contentLength: length))
     }
+}
+
+extension CharacterSet {
+    /// What HTTP allows around a header's value. `.whitespaces` holds every Unicode space too, and
+    /// removing one of those changes what a browser sent.
+    static let httpBlanks = CharacterSet(charactersIn: " \t")
 }

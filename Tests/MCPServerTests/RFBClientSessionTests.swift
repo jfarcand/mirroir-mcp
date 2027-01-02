@@ -397,7 +397,7 @@ final class RFBClientSessionTests: XCTestCase {
         transport.deliver(RFBClientMessage.pointerEvent(buttonMask: 1, x: 10, y: 10).serialized())
         transport.deliver(RFBClientMessage.pointerEvent(buttonMask: 1, x: 10, y: 60).serialized())
         XCTAssertTrue(waitUntil { self.caller.calls.contains { $0.tool == "touch" } })
-        transport.close(.normal)
+        transport.close()
         XCTAssertTrue(waitUntil {
             self.caller.calls.last.map { $0.tool == "touch" && $0.arguments["action"] == .string("cancel") } ?? false
         })

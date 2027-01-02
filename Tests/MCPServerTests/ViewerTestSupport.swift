@@ -72,15 +72,10 @@ final class InMemoryTransport: ViewerTransport, @unchecked Sendable {
         pending.forEach { $0() }
     }
 
-    /// How the session closed the pipe, when it did it with a close code.
-    private(set) var closeReason: ViewerCloseReason?
     private(set) var wasCut = false
     private(set) var keepAlives = 0
 
-    func close(_ reason: ViewerCloseReason) {
-        lock.withLock { if !isClosed { closeReason = reason } }
-        end()
-    }
+    func close() { end() }
 
     func cut() {
         lock.withLock { if !isClosed { wasCut = true } }
@@ -269,7 +264,7 @@ final class ScriptedVideoEncoder: VideoFrameEncoding, @unchecked Sendable {
             return (keyframeNext, !started)
         }
         output(.success(EncodedVideoFrame(
-            sequence: frame.sequence, annexB: key ? [0, 0, 0, 1, 0x67] : [0, 0, 0, 1, 0x41], isKeyframe: key,
+            sequence: frame.sequence, windowID: frame.windowID, annexB: key ? [0, 0, 0, 1, 0x67] : [0, 0, 0, 1, 0x41], isKeyframe: key,
             startsNewContext: fresh, pixelWidth: frame.pixelWidth, pixelHeight: frame.pixelHeight,
             encodeSeconds: 0)))
     }
@@ -304,8 +299,9 @@ enum ViewerFixtures {
     }
 
     /// A frame of `width` x `height` pixels filled with one colour, over a window of half that size in points.
-    static func frame(width: Int = 64, height: Int = 128, sequence: UInt64, shade: UInt8 = 0x40) throws -> WindowFrame {
-        try WindowFrameFixtures.frame(width: width, height: height, sequence: sequence, shade: shade)
+    static func frame(width: Int = 64, height: Int = 128, sequence: UInt64, shade: UInt8 = 0x40,
+                      windowID: CGWindowID = 7) throws -> WindowFrame {
+        try WindowFrameFixtures.frame(width: width, height: height, sequence: sequence, shade: shade, windowID: windowID)
     }
 
     /// A frame equal to `base` except one pixel at (`x`, `y`).

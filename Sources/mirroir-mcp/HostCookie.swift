@@ -68,10 +68,13 @@ struct HostCookie: Equatable, Sendable {
     /// has it twice, or when the value is not in the form this Mac sets.
     func value(in request: HTTPRequest) -> String? {
         guard let header = request.headers["cookie"] else { return nil }
-        let start = name + "="
-        let values = header.split(separator: ";").compactMap { pair -> String? in
-            let trimmed = pair.trimmingCharacters(in: .whitespaces)
-            return trimmed.hasPrefix(start) ? String(trimmed.dropFirst(start.count)) : nil
+        // By bytes, as a browser compares them. A sibling host can set a cookie whose name starts with a
+        // Unicode space, or whose value holds a character Swift takes for ";": neither may read as this one.
+        let start = Array((name + "=").utf8)
+        let values = header.utf8.split(separator: UInt8(ascii: ";")).compactMap { pair -> String? in
+            let trimmed = pair.drop { $0 == UInt8(ascii: " ") || $0 == UInt8(ascii: "\t") }
+            guard trimmed.starts(with: start) else { return nil }
+            return String(decoding: trimmed.dropFirst(start.count), as: UTF8.self).trimmingCharacters(in: .httpBlanks)
         }
         guard values.count == 1, Self.isWellFormed(values[0]) else { return nil }
         return values[0]
