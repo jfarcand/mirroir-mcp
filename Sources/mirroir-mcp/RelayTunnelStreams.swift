@@ -128,6 +128,12 @@ extension RelayTunnelSession {
 
     mutating func handleLocal(_ event: LocalTargetEvent, streamID: UInt32, now: TimeInterval,
                               into actions: inout [Action]) {
+        if case .aborted = event {
+            let wasLive = streams.removeValue(forKey: streamID) != nil
+            actions.append(.cut(streamID: streamID, live: wasLive))
+            if wasLive { actions.append(.closeLocal(streamID: streamID, graceful: false)) }
+            return
+        }
         // An event for a stream already Closed: its socket is being closed.
         guard var stream = streams[streamID] else { return }
         switch event {
@@ -165,7 +171,10 @@ extension RelayTunnelSession {
                 streams[streamID] = stream
             }
         case .failed:
+            // Behind what the stream already sent: a refusal written just before still arrives.
             reset(streamID, .cancelled, into: &actions)
+        case .aborted:
+            break
         case .authenticated:
             // Like WINDOW, it may go out in every state but Closed, after this side's CLOSE too.
             guard stream.connected, !stream.authenticated else { return }

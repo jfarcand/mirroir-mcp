@@ -347,7 +347,7 @@ final class RelayLoopbackTunnelTests: XCTestCase {
         plain.close(graceful: false)
     }
 
-    func testAbortingAConnectionFailsItsStreamInsteadOfEndingIt() throws {
+    func testAbortingAConnectionGivesItsStreamUpInsteadOfEndingIt() throws {
         let sink = try SinkListener(reads: true)
         defer { sink.stop() }
         let relayed = RelayedPeers()
@@ -358,12 +358,13 @@ final class RelayLoopbackTunnelTests: XCTestCase {
         let endpoint = try XCTUnwrap(sink.peerEndpoint)
         let abort = try XCTUnwrap(relayed.abort(for: endpoint))
         abort()
-        waitUntil("the failure") { events.values.contains(.failed) }
+        waitUntil("the abort") { events.values.contains(.aborted) }
+        XCTAssertFalse(events.values.contains(.failed), "a failure would let what is waiting still be delivered")
         XCTAssertFalse(events.values.contains(.end), "an end would let what is waiting still be delivered")
         waitUntil("the source to be forgotten") { relayed.abort(for: endpoint) == nil }
+        events.removeAll()
         abort()
-        usleep(50_000)
-        XCTAssertEqual(events.values.filter { $0 == .failed }.count, 1)
+        waitUntil("the abort of one that is over") { events.values == [.aborted] }
     }
 
     func testAnUnreadableCAFileIsRefused() throws {

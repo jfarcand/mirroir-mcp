@@ -69,6 +69,9 @@ struct RelayTunnelSession {
 
     enum Action: Equatable {
         case send(RelayTunnelFrame)
+        /// Send nothing of the stream that still waits, and RESET it ahead of every other frame. When it is not
+        /// `live`, the relay needs a RESET only if something was waiting.
+        case cut(streamID: UInt32, live: Bool)
         /// Close the WebSocket with status 1000, after the frames already handed over.
         case closeTransport
         /// The handshake succeeded.

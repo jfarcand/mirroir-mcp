@@ -144,31 +144,53 @@ final class RelayTunnelBoundsTests: XCTestCase {
         XCTAssertTrue(transport.isClosed)
     }
 
-    func testAStreamGivenUpSendsNothingMoreThanItsReset() throws {
-        let statuses = Collected<RelayTunnelClient.Status>()
+    /// Two streams whose frames wait because the relay stopped taking them, and how many were sent before.
+    private func twoWaitingStreams() throws -> (client: RelayTunnelClient, transport: FakeRelayTransport, sent: Int) {
         let limits = RelayTunnelFrame.Ready(deviceHostname: TestRelay.deviceHostname, maxStreams: 2,
                                             initialWindow: 262_144, pingIntervalSecs: 20, idleTimeoutSecs: 60)
-        let (client, transport) = try readyClient(limits: limits, statuses: statuses)
+        let (client, transport) = try readyClient(limits: limits, statuses: Collected<RelayTunnelClient.Status>())
         for id: UInt32 in 1...2 { transport.deliver(.open(streamID: id, TunnelHarness.open())) }
         settle(client)
         localTarget.connections.forEach { $0.onEvent(.connected) }
         settle(client)
-        // The relay stops taking frames: both streams' picture waits here.
         transport.holdSends(true)
         for byte: UInt8 in 1...5 {
             localTarget.connections[0].onEvent(.bytes([byte]))
             localTarget.connections[1].onEvent(.bytes([byte]))
         }
         settle(client)
-        let before = transport.sent.count
-        localTarget.connections[0].onEvent(.failed)
+        return (client, transport, transport.sent.count)
+    }
+
+    /// What leaves after `events` on the first stream, once the relay takes frames again.
+    private func sent(after events: [LocalTargetEvent]) throws -> [RelayTunnelFrame] {
+        let (client, transport, before) = try twoWaitingStreams()
+        for event in events { localTarget.connections[0].onEvent(event) }
         settle(client)
         transport.holdSends(false)
         drain(client, transport)
-        let after = transport.sent.dropFirst(before)
-        XCTAssertEqual(after.first, reset(1, .cancelled), "ahead of the other stream's picture too")
-        XCTAssertFalse(after.contains { $0.type == .data && $0.streamID == 1 }, "nothing of the stream after that")
+        let after = Array(transport.sent.dropFirst(before))
         XCTAssertEqual(after.filter { $0.type == .data && $0.streamID == 2 }.count, 5, "the other stream loses nothing")
+        return after
+    }
+
+    func testAStreamServeGaveUpSendsNothingMoreThanItsReset() throws {
+        let after = try sent(after: [.aborted])
+        XCTAssertEqual(after.first, reset(1, .cancelled), "ahead of the other stream's picture too")
+        XCTAssertEqual(after.filter { $0.streamID == 1 }.count, 1, "nothing of the stream after that")
+    }
+
+    func testAStreamGivenUpAfterItFailedLosesWhatStillWaited() throws {
+        let after = try sent(after: [.failed, .aborted, .aborted])
+        XCTAssertEqual(after.first, reset(1, .cancelled))
+        XCTAssertLessThanOrEqual(after.filter { $0.streamID == 1 && $0.type != .reset }.count, 0)
+    }
+
+    func testAnAnswerWrittenJustBeforeTheConnectionFailedStillArrives() throws {
+        // As a 401 to a request whose body comes after serve closed the connection.
+        let after = try sent(after: [.end, .failed]).filter { $0.streamID == 1 }
+        XCTAssertGreaterThanOrEqual(after.filter { $0.type == .data }.count, 4, "one was handed over before")
+        XCTAssertEqual(after.suffix(2), [.close(streamID: 1), reset(1, .cancelled)])
     }
 
     func testWindowUpdatesQueuedForAStalledRelayAddUpInsteadOfFillingTheQueue() throws {

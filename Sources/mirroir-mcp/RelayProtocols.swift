@@ -138,6 +138,8 @@ enum LocalTargetEvent: Equatable, Sendable {
     case end
     /// A read or write failed, or the connection was reset.
     case failed
+    /// Serve gave the connection up: nothing more of its stream may be delivered. May follow any other event.
+    case aborted
     /// That many bytes of earlier writes reached the socket.
     case wrote(Int)
     /// Serve admitted a request on the connection with a valid OAuth access token.

@@ -84,7 +84,13 @@ final class LoopbackLocalConnection: LocalTargetConnection, @unchecked Sendable 
                         }
                         // A request the listener authenticates on this connection reaches the stream.
                         relayed.announce(source, onAuthenticated: { [weak self] in self?.reportAuthenticated() },
-                                         onAbort: { [weak self] in self?.abort() })
+                                         onAbort: { [weak self, queue = self.queue, onEvent = self.onEvent] in
+                                             // Said even once this connection is over: the tunnel can still hold its bytes.
+                                             queue.async {
+                                                 self?.drop()
+                                                 onEvent(.aborted)
+                                             }
+                                         })
                         self.announced = source
                     }
                     // Like every callback of the connection, this one runs on `queue`.
@@ -116,10 +122,11 @@ final class LoopbackLocalConnection: LocalTargetConnection, @unchecked Sendable 
         }
     }
 
-    /// The public listener gives this connection up and wants nothing more of it
-    /// delivered: a failure resets the stream, where an end would let it finish.
-    private func abort() {
-        queue.async { [self] in fail() }
+    /// Drop the connection and report nothing more of it.
+    private func drop() {
+        guard !finished else { return }
+        finished = true
+        connection.forceCancel()
     }
 
     /// Report the failure once and drop the connection.

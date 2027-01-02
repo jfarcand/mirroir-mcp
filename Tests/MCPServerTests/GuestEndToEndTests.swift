@@ -91,7 +91,7 @@ private final class RelayStandIn: @unchecked Sendable {
             connection.read(max: Self.chunk)
         case .bytes: if !lock.withLock({ stalled }) { box.connection?.read(max: Self.chunk) }
         case .end: client.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in })
-        case .failed, .connectFailed: client.forceCancel()
+        case .failed, .connectFailed, .aborted: client.forceCancel()
         case .wrote, .authenticated: break
         }
     }
@@ -248,9 +248,9 @@ final class GuestEndToEndTests: XCTestCase {
         try await watch(socket)
         relay.stall()
         for sequence in 2..<40 { stream.publish(try ViewerFixtures.frame(sequence: UInt64(sequence))) }
-        XCTAssertFalse(relay.events.contains(.failed))
+        XCTAssertFalse(relay.events.contains(.aborted))
         _ = engine.end(priya.id, from: .page)
-        XCTAssertTrue(waitUntil(timeout: 1) { relay.events.contains(.failed) }, "\(relay.events)")
+        XCTAssertTrue(waitUntil(timeout: 1) { relay.events.contains(.aborted) }, "\(relay.events)")
         XCTAssertFalse(relay.events.contains(.end))
         socket.cancel()
     }
@@ -261,8 +261,8 @@ final class GuestEndToEndTests: XCTestCase {
         try await watch(socket)
         relay.stall()
         for sequence in 2..<40 { stream.publish(try ViewerFixtures.frame(sequence: UInt64(sequence))) }
-        XCTAssertFalse(relay.events.contains(.failed))
-        XCTAssertTrue(waitUntil(timeout: 6) { relay.events.contains(.failed) }, "\(relay.events)")
+        XCTAssertFalse(relay.events.contains(.aborted))
+        XCTAssertTrue(waitUntil(timeout: 6) { relay.events.contains(.aborted) }, "\(relay.events)")
         XCTAssertFalse(relay.events.contains(.end), "what waits is never delivered after the end")
         XCTAssertNil(engine.registry.share(priya.id))
         socket.cancel()
@@ -311,7 +311,7 @@ final class GuestEndToEndTests: XCTestCase {
                              principal: second).start()
         XCTAssertTrue(transport.waitStarted())
         _ = try RFBTranscript(transport: transport).handshakeToken()
-        XCTAssertTrue(waitUntil(timeout: 1) { relay.events.contains(.failed) }, "\(relay.events)")
+        XCTAssertTrue(waitUntil(timeout: 1) { relay.events.contains(.aborted) }, "\(relay.events)")
         XCTAssertFalse(relay.events.contains(.end))
         first.cancel()
     }
@@ -323,7 +323,7 @@ final class GuestEndToEndTests: XCTestCase {
         for sequence in 2..<40 { stream.publish(try ViewerFixtures.frame(sequence: UInt64(sequence))) }
         // A text message is not RFB: serve sends a close frame, behind what this page never takes.
         try await socket.send(.string("x"))
-        XCTAssertTrue(waitUntil(timeout: TimingConstants.viewerCloseGraceSeconds + 2) { relay.events.contains(.failed) },
+        XCTAssertTrue(waitUntil(timeout: TimingConstants.viewerCloseGraceSeconds + 2) { relay.events.contains(.aborted) },
                       "\(relay.events)")
         XCTAssertFalse(relay.events.contains(.end))
         socket.cancel()

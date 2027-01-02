@@ -154,6 +154,11 @@ final class RelayTunnelConnection: @unchecked Sendable {
         switch action {
         case .send(let frame):
             enqueue(frame)
+        case .cut(let streamID, let live):
+            let wasWaiting = dropQueued(of: streamID)
+            if live || wasWaiting {
+                enqueue(.reset(streamID: streamID, code: RelayErrorCode.cancelled.rawValue), first: true)
+            }
         case .closeTransport:
             closeWhenFlushed = true
             closeTimer = dependencies.scheduler.schedule(after: Self.closeFlushTimeout) { [weak self] in
@@ -186,7 +191,8 @@ final class RelayTunnelConnection: @unchecked Sendable {
         }
     }
 
-    private func enqueue(_ frame: RelayTunnelFrame) {
+    /// - Parameter first: Ahead of every frame not yet handed to the transport.
+    private func enqueue(_ frame: RelayTunnelFrame, first: Bool = false) {
         guard let message = try? RelayTunnelCodec.encode(frame) else {
             DebugLog.persist("relay", "a \(frame.type) frame had no valid encoding and was not sent")
             return
@@ -199,17 +205,16 @@ final class RelayTunnelConnection: @unchecked Sendable {
         // Credit returned while a WINDOW of the same stream still waits is added to it: a relay
         // that reads slowly under a heavy download gets one WINDOW per stream, never a queue of them.
         if case .window(let streamID, let increment) = frame, addToQueuedWindow(streamID, increment) { return }
-        // Nothing of a stream goes out once it is given up, and its RESET waits behind no other stream.
-        if case .reset(let streamID, _) = frame { dropQueued(of: streamID) }
         guard admits(frame, lane: lane) else { return }
         switch lane {
         case .control: queuedControl += 1
         case .data: queuedData += 1
         }
-        // A PONG and a RESET go ahead of every frame not yet handed to the transport.
-        switch frame {
-        case .pong, .reset: outgoing.insert(Queued(frame: frame, message: message, lane: lane), at: 0)
-        default: outgoing.append(Queued(frame: frame, message: message, lane: lane))
+        // A PONG goes ahead of every frame not yet handed to the transport.
+        if case .pong = frame {
+            outgoing.insert(Queued(frame: frame, message: message, lane: lane), at: 0)
+        } else {
+            outgoing.insert(Queued(frame: frame, message: message, lane: lane), at: first ? 0 : outgoing.count)
         }
         pump()
     }
@@ -246,12 +251,16 @@ final class RelayTunnelConnection: @unchecked Sendable {
     }
 
     /// Drop the frames of `streamID` not yet handed to the transport, and its waiting read.
-    private func dropQueued(of streamID: UInt32) {
+    /// Returns whether a frame was waiting.
+    private func dropQueued(of streamID: UInt32) -> Bool {
+        let before = outgoing.count
         deferredReads.removeAll { $0.streamID == streamID }
         outgoing.removeAll { $0.frame.streamID == streamID }
         queuedControl = outgoing.filter { $0.lane == .control }.count
         queuedData = outgoing.count - queuedControl
+        let wasWaiting = outgoing.count < before
         resumeDeferredReads()
+        return wasWaiting
     }
 
     /// Drop every frame not yet handed to the transport, and the reads waiting for room.
