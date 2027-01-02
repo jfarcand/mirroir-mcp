@@ -35,8 +35,7 @@ struct OwnerShareRow {
         let until = left < soonSeconds
             ? "<span class=\"soon\">\(context.cell(share.endsAt))</span>" + Context.small("In " + SharingText.span(Int(left)), "left")
             : context.cell(share.endsAt)
-        let end = context.button(.end(share.id), "End", style: "danger small", label: "End the share of \(share.name)",
-                                 what: Context.whatEndDoes(share.name))
+        let end = context.button(.end(share.id), "End", style: "danger small", label: "End the share of \(share.name)")
         return OwnerShareRow(markup: "<tr\(state.isIdle ? " class=\"idle\"" : "")>" + Context.cell("Who", name)
             + Context.cell("Now", state.markup + Context.small(state.detail)
                 + warnings(share, context).map { Context.small($0, "warn") }.joined())
@@ -98,7 +97,7 @@ struct OwnerShareRow {
 
     private static func notSaved(_ share: SharedWith, _ at: Date, _ context: OwnerPageContext) -> OwnerShareRow {
         let again = context.button(.end(share.id), "End again", style: "danger small",
-                                   label: "End the share of \(share.name) again", what: "Tries again to save the end.")
+                                   label: "End the share of \(share.name) again")
         let result = "<strong>Ended \(context.brief(at, seconds: true)), not saved</strong><small>After a restart, "
             + "\(OwnerPages.escape(share.name)) could come back. <a href=\"#repair\">What to do</a></small>"
         return over(share.id, "unsaved", share.name, result, endsAt: share.endsAt, share.figures, action: again, context)

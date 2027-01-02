@@ -59,7 +59,7 @@ body.admin { display: flex; flex-direction: column; min-height: 100vh; backgroun
 .admin-top .who { display: flex; min-width: 0; align-items: center; gap: var(--space-2); font-size: 0.875rem }
 .admin-top .who > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .admin-top .who form { flex: none; margin: 0 }
-.admin .admin-top .who button, .admin .admin-top .who summary { min-height: var(--control); padding: 0; border: 0; background: none; color: var(--color-accent); font-size: 0.875rem; font-weight: 500; text-decoration: underline; text-underline-offset: 3px }
+.admin .admin-top .who button { min-height: var(--control); padding: 0; border: 0; background: none; color: var(--color-accent); font-size: 0.875rem; font-weight: 500; text-decoration: underline; text-underline-offset: 3px }
 .admin-main { flex: 1; padding-top: var(--space-4); padding-bottom: var(--space-4) }
 .admin-foot { padding-bottom: var(--space-3) }
 .admin h1 { margin: 0; font-size: 1.375rem; overflow-wrap: anywhere }
@@ -176,10 +176,7 @@ body.admin { display: flex; flex-direction: column; min-height: 100vh; backgroun
 .table tr.unsaved td { background: #33190f }
 .result { scroll-margin: 40vh }
 .result > small { display: block; color: var(--color-muted); font-size: 0.8125rem }
-.just-opened .row-actions-cell button, .just-opened .page-head button, .just-opened .who button { animation: not-yet 1s steps(1, end) }
-.admin-top .who .pop { flex: none }
-.admin-top .who summary { display: flex; align-items: center }
-.admin-top .who .pop-panel { position: absolute; width: min(320px, calc(100vw - 2 * var(--space-2))); margin-top: 0 }
+.row-actions-cell button, .page-head button, .who button { animation: not-yet 1s steps(1, end) }
 @keyframes not-yet { from { pointer-events: none; } }
 code.cmd { display: inline-block; max-width: 100%; overflow-wrap: anywhere }
 .table .row-actions-cell button { min-width: 72px }

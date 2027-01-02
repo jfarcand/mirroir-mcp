@@ -55,7 +55,7 @@ final class OwnerPageTests: XCTestCase {
         return OwnerPageContext(
             session: OwnerSession(browser: browser, cookie: "cookie"), mac: OwnerMac(name: mac, relay: relay.map(OwnerMac.Relay.init(url:))),
             view: views.view(nil, of: browser.id, showing: list), clock: SharingText.Clock(now: list.at), keptDays: 90,
-            closing: [], isFromElsewhere: false, isFromAnotherSite: isFromAnotherSite)
+            closing: [], isFromAnotherSite: isFromAnotherSite)
     }
 
     private func page(_ engine: SharingEngine, hasPicture: Bool = true, mac: String = "Studio Mac", relay: String? = nil) -> String {
@@ -234,7 +234,7 @@ final class OwnerPageTests: XCTestCase {
         XCTAssertTrue(text.contains("kept 90 days on this Mac"), "what this Mac is set to, not a constant")
     }
 
-    func testAPageAnotherSiteOpenedEndsNothingWithOnePress() throws {
+    func testAPageAnotherSiteOpenedHasNoButtonOnlyTheWayToThem() throws {
         let engine = try engine()
         let robin = try letIn("Robin", engine).share
         let list = engine.list()
@@ -243,12 +243,9 @@ final class OwnerPageTests: XCTestCase {
         for page in [OwnerListPage(list: list, browsers: [], hasPicture: true, context: context).response,
                      OwnerSharePage.response(record, live: list.shares.first, isUnreadable: false, context)] {
             let text = GuestRoutesHarness.text(page)
-            let forms = text.components(separatedBy: "<form").dropLast()
-            XCTAssertGreaterThan(forms.count, 1)
-            for before in forms {
-                XCTAssertGreaterThan(before.components(separatedBy: "<details").count - 1, 0)
-                XCTAssertTrue(before.hasSuffix("</p>"), "the form is in a panel that is closed")
-            }
+            for word in ["<form", "<button", "<details", "name=\"token\""] { XCTAssertFalse(text.contains(word), word) }
+            XCTAssertTrue(text.contains("?view=\(context.view.id)"))
+            XCTAssertTrue(text.contains(">Show the End buttons</a>"))
         }
     }
 }

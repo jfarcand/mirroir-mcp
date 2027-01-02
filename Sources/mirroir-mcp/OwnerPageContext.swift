@@ -32,26 +32,21 @@ struct OwnerPageContext: Sendable {
     let keptDays: Int
     /// Shares over whose connection is not closed yet.
     let closing: Set<ShareID>
-    /// Another site's page, a bookmark or a typed address opened this one.
-    let isFromElsewhere: Bool
-    /// Another site's page opened it, and can have put it under the owner's pointer.
+    /// Another site's page opened this one, and can have put it under the owner's pointer: it has no
+    /// button that does anything, only the way to load it again with them. A closed panel would not
+    /// do, since an address can open one.
     let isFromAnotherSite: Bool
 
-    /// A second press meant for the page before must not end a share here: the buttons take no pointer for a second.
-    var holdsButtons: Bool { isFromElsewhere || view.last != nil }
-
-    /// The button for `action`. On a page another site opened, a first press only
-    /// shows `what` it does and the button itself, so that no single press ends anything.
-    func button(_ action: OwnerForm, _ text: String, style: String, label: String? = nil, what: String) -> String {
-        let form = OwnerPages.form(action, session: session, view: view.id, button: text, style: style, label: label)
-        guard isFromAnotherSite else { return form }
-        let named = label.map { " aria-label=\"\(OwnerPages.escape($0))\"" } ?? ""
-        return "<details class=\"pop\"><summary class=\"button \(style)\"\(named)>\(OwnerPages.escape(text))</summary>"
-            + "<div class=\"pop-panel\"><p class=\"hint\">\(OwnerPages.escape(what))</p>\(form)</div></details>"
+    /// The button for `action`, or nothing on a page another site opened.
+    func button(_ action: OwnerForm, _ text: String, style: String, label: String? = nil) -> String {
+        isFromAnotherSite ? ""
+            : OwnerPages.form(action, session: session, view: view.id, button: text, style: style, label: label)
     }
 
-    /// What an End of the share of `name` does.
-    static func whatEndDoes(_ name: String) -> String { "Ends the share of \(name), who will need a new link." }
+    /// On a page another site opened, the way to the page at `address` with its buttons.
+    func showButtons(at address: String) -> String {
+        isFromAnotherSite ? "<a class=\"button danger\" href=\"\(address)\">Show the End buttons</a>" : ""
+    }
 
     // MARK: - Addresses
 

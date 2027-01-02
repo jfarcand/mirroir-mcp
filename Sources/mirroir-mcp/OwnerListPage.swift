@@ -99,6 +99,7 @@ struct OwnerListPage {
 
     private var stopAll: String {
         guard !list.shares.isEmpty || list.isUnreadable else { return "" }
+        guard !context.isFromAnotherSite else { return context.showButtons(at: context.listAddress()) }
         let count = SharingText.count(list.shares.count, "share", "shares")
         let cuts = watching.isEmpty ? "" : " and disconnects \(Context.people(watching))"
         let what = list.shares.isEmpty ? "Removes the list that cannot be read." : "Ends \(count)\(cuts)."

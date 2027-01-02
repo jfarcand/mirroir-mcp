@@ -76,4 +76,12 @@ final class SharingTextTests: XCTestCase {
             .hasPrefix("Everyone's share ended, not only Robin's."))
         XCTAssertEqual(SharingText.ended(result(.alreadyEnded), asked: "Robin"), "Robin's share was already over.")
     }
+
+    func testNobodyIsWaitedForOnAShareWhoseEndIsNotSaved() {
+        var shown: [String] = []
+        let code = ShareAdmitPrompt.run(share(.endNotSaved(at: now)), ShareAdmitPrompt.Terminal(
+            next: { .inputClosed }, show: { shown.append($0) }, discardTyped: {}, look: { nil }, refuse: { _ in }))
+        XCTAssertEqual(code, 1)
+        XCTAssertEqual(shown, ["Robin's share has ended."])
+    }
 }

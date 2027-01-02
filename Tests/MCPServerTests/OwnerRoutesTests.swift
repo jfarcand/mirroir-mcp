@@ -264,11 +264,9 @@ final class OwnerRoutesTests: XCTestCase {
         let order = ["<span class=\"name\">Robin", ">Priya</a>", ">Nina</a>"].map { after.range(of: $0)?.lowerBound }
         XCTAssertEqual(order.compactMap { $0 }.count, 3)
         XCTAssertEqual(order.compactMap { $0 }, order.compactMap { $0 }.sorted(), "the row stays, and a share made meanwhile goes last")
-        XCTAssertTrue(after.contains("just-opened"), "a second press ends nothing else")
 
         let reloaded = text(open("", owner, changing: ["sec-fetch-site": "same-origin"]))
         XCTAssertFalse(reloaded.contains("id=\"result\""))
-        XCTAssertFalse(reloaded.contains("<body class=\"admin just-opened\">"))
         XCTAssertTrue(reloaded.contains("From this page"), "it is among those that ended")
     }
 
@@ -387,5 +385,18 @@ final class OwnerRoutesTests: XCTestCase {
         XCTAssertEqual(harness.engine.log.record(robin.id)?.refusedCount, 0)
         _ = harness.send("GET", GuestPath.watch, .load, guest, changing: ["sec-fetch-site": "none"])
         XCTAssertEqual(harness.engine.log.record(robin.id)?.refusedCount, 1)
+    }
+
+    func testOnlyAPageThePersonOpenedHasButtons() throws {
+        let owner = try signedIn()
+        let share = try harness.share("Robin").id
+        for query in ["", "?share=\(share)"] {
+            for (site, hasButtons) in [("none", true), ("same-origin", true), ("same-site", false), ("cross-site", false)] {
+                let page = text(open(query, owner, changing: ["sec-fetch-site": site]))
+                XCTAssertEqual(page.contains("<form"), hasButtons, site + query)
+                XCTAssertNotEqual(page.contains("Show the End buttons"), hasButtons, site + query)
+                XCTAssertTrue(page.contains("Robin"))
+            }
+        }
     }
 }

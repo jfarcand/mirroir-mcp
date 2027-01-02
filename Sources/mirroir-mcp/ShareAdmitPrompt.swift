@@ -46,6 +46,7 @@ enum ShareAdmitPrompt {
     /// - Returns: 0 when the guest was let in or refused, else 1.
     static func run(_ share: SharedWith, _ terminal: Terminal, clock: (Date) -> SharingText.Clock = { .init(now: $0) }) -> Int32 {
         let name = share.name
+        if case .endNotSaved = share.state { return over(name, terminal) }
         if share.waiting == nil, share.link == .none {
             terminal.show(share.admittedAt == nil ? needsLink(name) : alreadyIn(name))
             return 1

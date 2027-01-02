@@ -54,8 +54,8 @@ enum OwnerSharePage {
         }
         let isAgain = if case .endNotSaved? = live?.state { true } else { false }
         let end = live.map {
-            context.button(.end($0.id), isAgain ? "End again" : "End this share", style: "danger",
-                           what: isAgain ? "Tries again to save the end." : Context.whatEndDoes($0.name))
+            context.button(.end($0.id), isAgain ? "End again" : "End this share", style: "danger")
+                + context.showButtons(at: context.address(of: $0.id))
         } ?? ""
         return "<div class=\"page-head\"><div class=\"title-line\"><h1>\(OwnerPages.escape(record.name))</h1>\(status)"
             + context.asOf(reload: context.address(of: record.id)) + "</div>\(end)</div>"

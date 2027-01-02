@@ -44,7 +44,6 @@ enum OwnerSharingEndpoint {
         let context = OwnerPageContext(
             session: session, mac: routes.mac, view: view, clock: SharingText.Clock(now: list.at),
             keptDays: routes.engine.log.retentionDays, closing: Set(view.ends.keys.filter(routes.engine.log.isConnected)),
-            isFromElsewhere: !SharingRequestCheck.comesFromOwnPage(request),
             isFromAnotherSite: !SharingRequestCheck.isOpenedByThePerson(request))
         if let asked = query[OwnerForm.shareField] {
             guard let id = ShareID(asked), let record = routes.engine.log.record(id) else { return OwnerRoutes.seeOther() }

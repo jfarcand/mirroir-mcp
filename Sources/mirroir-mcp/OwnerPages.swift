@@ -109,8 +109,6 @@ enum OwnerPages {
 
     // MARK: - The frame
 
-    private static let signOutMeans = "To come back, this browser needs a new code from your Mac."
-
     private static let unusedDays = TimingConstants.sharingSignInUnusedSeconds / 86_400
     private static let mostDays = TimingConstants.sharingSignInMaxSeconds / 86_400
 
@@ -137,11 +135,11 @@ enum OwnerPages {
         let document = """
             <!DOCTYPE html><html lang="en"><head><meta charset="utf-8">\
             <meta name="viewport" content="width=device-width,initial-scale=1"><title>\(escape(title))</title>\
-            <style>\(stylesheet)</style></head><body class="admin\(context.holdsButtons ? " just-opened" : "")">\
+            <style>\(stylesheet)</style></head><body class="admin">\
             <header class="admin-bar"><div class="admin-top"><a class="brand" href="\(OwnerPagePath.sharing)">\
             \(OAuthPageStyle.logo)<span class="wordmark">mirroir <span class="product">sharing</span></span></a>\
             <div class="who"><span>\(escape(context.mac.name))</span>\
-            \(context.button(.signOut, "Sign out", style: "secondary small", what: signOutMeans))</div></div></header>\
+            \(context.button(.signOut, "Sign out", style: "secondary small"))</div></div></header>\
             <main class="admin-main">\(back)\(body)</main><div class="admin-foot"><footer class="site-footer">\
             <a href="\(OAuthPages.asyncIO)">&copy; 2026 Async-IO</a><span aria-hidden="true"> &middot; </span>\
             <a href="\(OAuthPages.asyncIO)">Support</a></footer></div></body></html>
