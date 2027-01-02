@@ -64,9 +64,9 @@ final class GuestWatchSessionTests: XCTestCase {
                   })
     }
 
-    private func watcher(_ guest: GuestIdentity, live: Switch = Switch(), admitted: Switch = Switch(),
+    private func watcher(_ guest: GuestIdentity, live: Switch = Switch(),
                          budget: GuestRequestBudget = GuestRequestBudget()) -> ViewerPrincipal {
-        .guest(GuestWatcher(identity: guest, mayWatch: { live.isOn }, isAdmitted: { admitted.isOn }, budget: budget))
+        .guest(GuestWatcher(identity: guest, mayWatch: { live.isOn }, budget: budget))
     }
 
     private func connect(_ principal: ViewerPrincipal, maxBacklog: Int = 4_000_000,
@@ -152,40 +152,72 @@ final class GuestWatchSessionTests: XCTestCase {
         XCTAssertEqual(GuestWatchPolicy.verdict(on: .clientCutText("x")), .drop)
     }
 
-    func testAShareThatAsksTooMuchIsClosedAndConnectingAgainGivesNothingBack() throws {
-        let budget = GuestRequestBudget(capacity: 6, secondsEach: 3600)
+    func testAShareThatAsksTooMuchWaitsAndConnectingAgainGivesNothingBack() throws {
+        let clock = ManualUptime()
+        let budget = GuestRequestBudget(capacity: 6, secondsEach: 3600, uptime: { clock.now })
         let first = try watch(watcher(priya, budget: budget)).pipe
-        first.deliver((0..<6).flatMap { _ in refresh() })
-        XCTAssertTrue(waitUntil { first.isClosed })
+        first.deliver((0..<20).flatMap { _ in refresh() })
+        Thread.sleep(forTimeInterval: 0.2)
         let asked = encoders.made?.keyframeRequests ?? 0
+        XCTAssertLessThanOrEqual(asked, 6)
         let again = try connect(watcher(priya, budget: budget))
         _ = try RFBTranscript(transport: again).handshakeToken()
         again.deliver(RFBClientMessage.setEncodings(page).serialized() + refresh())
-        XCTAssertTrue(waitUntil { again.isClosed })
+        Thread.sleep(forTimeInterval: 0.2)
         XCTAssertEqual(encoders.made?.keyframeRequests ?? 0, asked, "no more work for the encoder everyone shares")
-        XCTAssertFalse(try watch(watcher(marc)).pipe.isClosed, "another share has its own budget")
+        XCTAssertEqual(again.unread, [])
+        XCTAssertFalse(again.isClosed)
+        XCTAssertFalse(try watch(watcher(marc)).first.isEmpty, "another share has its own budget")
+    }
+
+    func testARequestThatHadToWaitIsCarriedOutInTheEnd() throws {
+        let budget = GuestRequestBudget(capacity: 1, secondsEach: 1)
+        XCTAssertNil(budget.take())
+        let first = try watch(watcher(priya, budget: budget)).first
+        XCTAssertEqual(first.first?.encoding, RFBEncoding.openH264, "the page gets its picture, later")
     }
 
     func testABudgetRefillsSlowlyAndNeverAboveItsSize() {
         let clock = ManualUptime()
         let budget = GuestRequestBudget(capacity: 2, secondsEach: 5, uptime: { clock.now })
-        XCTAssertTrue(budget.take())
-        XCTAssertTrue(budget.take())
-        XCTAssertFalse(budget.take())
+        XCTAssertNil(budget.take())
+        XCTAssertNil(budget.take())
+        XCTAssertEqual(try XCTUnwrap(budget.take()), 5, accuracy: 0.01)
         clock.now += 4
-        XCTAssertFalse(budget.take())
+        XCTAssertNotNil(budget.take())
         clock.now += 1.5
-        XCTAssertTrue(budget.take())
+        XCTAssertNil(budget.take())
         clock.now += 1000
-        XCTAssertTrue(budget.take())
-        XCTAssertTrue(budget.take())
-        XCTAssertFalse(budget.take())
+        XCTAssertNil(budget.take())
+        XCTAssertNil(budget.take())
+        XCTAssertNotNil(budget.take())
     }
 
-    func testAGuestIsNeverSentUncompressedPixels() throws {
+    func testAGuestIsNeverSentUncompressedPixelsHoweverTheyAsk() throws {
+        let ways: [(String, [UInt8])] = [
+            ("without naming any encoding", refresh(incremental: true)),
+            ("a whole picture, without naming any", refresh()),
+            ("naming only raw", RFBClientMessage.setEncodings([RFBEncoding.raw]).serialized() + refresh()),
+            ("naming video but not the page's status", RFBClientMessage.setEncodings([RFBEncoding.openH264]).serialized()
+                + refresh()),
+        ]
+        for (index, (way, bytes)) in ways.enumerated() {
+            let pipe = try connect(watcher(GuestIdentity(share: ShareID(), admission: UUID())))
+            _ = try RFBTranscript(transport: pipe).handshakeToken()
+            pipe.deliver(bytes)
+            stream.publish(try ViewerFixtures.frame(sequence: UInt64(10 + index), shade: 0x90))
+            Thread.sleep(forTimeInterval: 0.15)
+            XCTAssertEqual(pipe.unread, [], way)
+        }
+    }
+
+    func testAGuestWhoTakesOnlyVideoIsClosedWhenThereIsNone() throws {
+        hub = ViewerHub(stream: stream, bridge: bridge, caller: caller, dragMode: .handback, pasteboard: pasteboard,
+                        pollInterval: .milliseconds(50), makeEncoder: { FailingVideoEncoder(output: $0) })
         let pipe = try connect(watcher(priya))
         _ = try RFBTranscript(transport: pipe).handshakeToken()
-        pipe.deliver(RFBClientMessage.setEncodings([RFBEncoding.raw]).serialized() + refresh())
+        pipe.deliver(RFBClientMessage.setEncodings([RFBEncoding.openH264, RFBEncoding.raw, RFBEncoding.mirroirStatus])
+            .serialized() + refresh())
         XCTAssertTrue(waitUntil { pipe.isClosed })
         XCTAssertEqual(pipe.unread, [])
     }
@@ -306,15 +338,13 @@ final class GuestWatchSessionTests: XCTestCase {
         XCTAssertEqual(hub.guests, [])
     }
 
-    func testTheShareAndTheTokenAreAskedAgainWhileTheGuestWatches() throws {
-        let live = Switch(), admitted = Switch()
+    func testTheShareIsAskedAgainWhileTheGuestWatches() throws {
+        let live = Switch()
         let first = try watch(watcher(priya, live: live)).pipe
-        let second = try watch(watcher(marc, admitted: admitted)).pipe
+        let second = try watch(watcher(marc)).pipe
         live.isOn = false
         XCTAssertTrue(waitUntil { first.wasCut })
         XCTAssertFalse(second.isClosed)
-        admitted.isOn = false
-        XCTAssertTrue(waitUntil { second.wasCut })
     }
 
     func testASecondPageOfAShareTakesTheFirstOnesPlace() throws {
@@ -361,4 +391,17 @@ private final class ManualUptime: @unchecked Sendable {
         get { lock.withLock { value } }
         set { lock.withLock { value = newValue } }
     }
+}
+
+/// An encoder that cannot run on this Mac.
+private final class FailingVideoEncoder: VideoFrameEncoding, @unchecked Sendable {
+    private let output: @Sendable (Result<EncodedVideoFrame, VideoEncodingError>) -> Void
+
+    init(output: @escaping @Sendable (Result<EncodedVideoFrame, VideoEncodingError>) -> Void) { self.output = output }
+
+    func encode(_ frame: WindowFrame) {
+        output(.failure(.sessionCreationFailed(status: -1, width: frame.pixelWidth, height: frame.pixelHeight)))
+    }
+    func requestKeyframe() {}
+    func invalidate() {}
 }

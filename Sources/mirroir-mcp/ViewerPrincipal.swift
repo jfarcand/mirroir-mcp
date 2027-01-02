@@ -24,11 +24,9 @@ import HelperLib
 struct GuestWatcher: Sendable {
     let identity: GuestIdentity
     /// Whether the share is live and this browser is the one let in to it.
-    /// Asked under the hub's lock, at the moment the session joins: it reads
-    /// memory only and calls nobody.
+    /// Asked under the hub's lock at the moment the session joins, then every
+    /// second: it reads memory only and calls nobody.
     let mayWatch: @Sendable () -> Bool
-    /// Whether the access token the session was opened with still admits it. Asked outside every lock.
-    let isAdmitted: @Sendable () -> Bool
     /// How often this share may still ask for costly work, whatever connection asks.
     let budget: GuestRequestBudget
 }
@@ -70,7 +68,7 @@ enum ViewerPrincipal: Sendable {
         switch self {
         case .owner, .application: return nil
         case .browser(let isStillLetIn): return isStillLetIn
-        case .guest(let watcher): return { watcher.mayWatch() && watcher.isAdmitted() }
+        case .guest(let watcher): return watcher.mayWatch
         }
     }
 }

@@ -40,15 +40,16 @@ final class GuestRequestBudget: @unchecked Sendable {
         filledAt = uptime()
     }
 
-    /// Use one request. False when there is none left, and then nothing is used.
-    func take() -> Bool {
+    /// Use one request. Nil when it was there to use; otherwise nothing is
+    /// used, and the seconds until there is one.
+    func take() -> TimeInterval? {
         let current = uptime()
         return lock.withLock {
             left = min(capacity, left + max(0, current - filledAt) * perSecond)
             filledAt = current
-            guard left >= 1 else { return false }
+            guard left >= 1 else { return (1 - left) / perSecond }
             left -= 1
-            return true
+            return nil
         }
     }
 }

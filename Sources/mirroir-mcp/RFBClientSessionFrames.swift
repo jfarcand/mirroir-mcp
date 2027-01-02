@@ -51,7 +51,7 @@ extension RFBClientSession {
         guard phase == .established else { return }
         // Video clients are sent encoded frames as the encoder delivers them.
         if videoActive { return }
-        guard updateRequested, !mustWaitToSend, hub.shows(to: principal), let frame = hub.latestFrame else { return }
+        guard updateRequested, mayTakePixels, !mustWaitToSend, hub.shows(to: principal), let frame = hub.latestFrame else { return }
         var rects: [RFBEncodedRect] = []
         if frame.pixelWidth != framebufferWidth || frame.pixelHeight != framebufferHeight {
             guard let resize = resizeRect(width: frame.pixelWidth, height: frame.pixelHeight) else { return }

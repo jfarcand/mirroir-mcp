@@ -47,6 +47,12 @@ struct ShareID: Hashable, Codable, Sendable, CustomStringConvertible {
     var description: String { value.uuidString.lowercased() }
 }
 
+/// Who watches: one share, and the one browser let in to it.
+struct GuestIdentity: Hashable, Sendable {
+    let share: ShareID
+    let admission: UUID
+}
+
 /// One link of a share. It can let one browser in, once.
 struct ShareLink: Codable, Equatable, Sendable {
     enum State: String, Codable, Sendable {

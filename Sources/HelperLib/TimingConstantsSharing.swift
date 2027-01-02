@@ -43,9 +43,6 @@ extension TimingConstants {
     /// The most shares that can be live at once.
     public static let sharingMaxShares: Int = 50
 
-    /// The sign-ins kept for the browser let in to a share; an older one is dropped.
-    public static let sharingGrantsPerGuest: Int = 8
-
     /// Connections closer together than this are one visit.
     public static let sharingVisitGapSeconds: Int = 120
 

@@ -21,35 +21,43 @@ import HelperLib
 
 extension RFBClientSession {
 
-    /// Whether `message` goes on to be handled. For a guest: nothing that
-    /// reaches the phone, and costly requests only while their budget lasts.
-    func isAllowed(_ message: RFBClientMessage) -> Bool {
-        guard let guest = principal.guest else { return true }
+    /// Handle what a guest's page sent: nothing that reaches the phone, and a
+    /// costly request once the share's budget has room for it. One that must
+    /// wait is carried out later, never lost: a page whose decoder failed must
+    /// still get a picture.
+    func handleFromGuest(_ message: RFBClientMessage) {
         switch GuestWatchPolicy.verdict(on: message) {
-        case .handle: return true
-        case .drop: return false
+        case .drop: return
+        case .handle: carryOut(message)
         case .handleWithinBudget:
-            // Asking again and again is not what the page does, and waiting would leave it without a picture.
-            guard guest.budget.take() else {
-                close(reason: "a guest's page asked for too much")
-                return false
-            }
-            return true
+            let first = deferredFromGuest.isEmpty
+            deferredFromGuest.removeAll { GuestWatchPolicy.replaces(message, $0) }
+            deferredFromGuest.append(message)
+            if first { carryOutDeferred() }
         }
     }
 
-    /// What the client can take, or nil, with the client closed, when a guest's page takes only what guests are not sent.
-    func acceptedCapabilities(_ encodings: [Int32]) -> RFBClientCapabilities? {
-        guard principal.guest != nil else {
-            DebugLog.persist("viewer", "\(kind) client \(clientID) encodings: \(encodings)")
-            return RFBClientCapabilities(encodings: encodings)
+    /// Carry out the waiting requests the budget has room for, and come back for the rest.
+    private func carryOutDeferred() {
+        guard let budget = principal.guest?.budget else { return }
+        while phase == .established, let next = deferredFromGuest.first {
+            if let wait = budget.take() {
+                queue.asyncAfter(deadline: .now() + wait) { [weak self] in self?.carryOutDeferred() }
+                return
+            }
+            deferredFromGuest.removeFirst()
+            if case .setEncodings(let encodings) = next {
+                carryOut(.setEncodings(GuestWatchPolicy.encodings(encodings)))
+            } else {
+                carryOut(next)
+            }
         }
-        let accepted = RFBClientCapabilities(encodings: GuestWatchPolicy.encodings(encodings))
-        guard accepted.openH264 || !accepted.pixelEncodings.isEmpty else {
-            close(reason: "a guest's page takes uncompressed pixels only")
-            return nil
-        }
-        return accepted
+    }
+
+    /// Whether the client may be sent pixels. The protocol lets a server send
+    /// them uncompressed to any client; a guest must have named another way.
+    var mayTakePixels: Bool {
+        principal.guest == nil || !capabilities.pixelEncodings.isEmpty
     }
 
     /// The frame that gives the picture its size. A guest waits while the Mac
@@ -69,7 +77,7 @@ extension RFBClientSession {
 
     /// Whether another whole picture may be asked of the encoder, which every viewer is then sent.
     func mayAskKeyframe() -> Bool {
-        principal.guest?.budget.take() ?? true
+        principal.guest.map { $0.budget.take() == nil } ?? true
     }
 
     /// Whether a pixel update must wait: a guest who does not read fast enough is sent nothing more for now.

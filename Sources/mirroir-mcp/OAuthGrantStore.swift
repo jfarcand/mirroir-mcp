@@ -30,9 +30,38 @@ import HelperLib
 /// - A refresh token works once. Its hash is retired; presenting a retired
 ///   one revokes the whole grant. No refresh outlives the grant's family cap.
 /// - An access token is valid only for the one resource it was issued for.
-/// - With a `bound`, nothing is issued, refreshed or accepted for a grant the
-///   bound does not know, nor past the end it gives.
 final class OAuthGrantStore: @unchecked Sendable {
+
+    /// How long each issued thing lives.
+    struct Lifetimes: Sendable {
+        let code: TimeInterval
+        let accessToken: TimeInterval
+        let refreshToken: TimeInterval
+        let family: TimeInterval
+
+        static let standard = Lifetimes(
+            code: TimeInterval(TimingConstants.oauthCodeLifetimeSeconds),
+            accessToken: TimeInterval(TimingConstants.oauthAccessTokenLifetimeSeconds),
+            refreshToken: TimeInterval(TimingConstants.oauthRefreshTokenLifetimeSeconds),
+            family: TimeInterval(TimingConstants.oauthGrantFamilyLifetimeSeconds))
+    }
+
+    /// What `/oauth/revoke` found.
+    enum Revocation: Equatable, Sendable {
+        case revoked
+        /// The token is not one this store issued (or no longer valid): RFC 7009 answers 200.
+        case unknown
+        /// The token belongs to another client.
+        case otherClient
+    }
+
+    /// The prefix of the grant id every `client_credentials` token of one client shares.
+    static let clientGrantPrefix = "client:"
+
+    /// The persisted form of `grants.json`.
+    private struct GrantsFile: Codable {
+        var grants: [OAuthGrant]
+    }
 
     /// An access token's record. Memory only: after a restart clients refresh.
     private struct AccessRecord {
@@ -44,7 +73,6 @@ final class OAuthGrantStore: @unchecked Sendable {
     private let directory: String
     private let path: String
     private let lifetimes: Lifetimes
-    private let bound: (any GrantBounding)?
     private let now: @Sendable () -> Date
     private let reloadInterval: TimeInterval
 
@@ -66,19 +94,14 @@ final class OAuthGrantStore: @unchecked Sendable {
 
     /// Load the grants in `directory`.
     ///
-    /// - Parameters:
-    ///   - fileName: The file in `directory` that holds them.
-    ///   - bound: What limits the grants of this store; nil for the owner's applications.
     /// - Throws: `OAuthStateFile` and `PrivateFile` errors for a file that
     ///   cannot be trusted or read.
-    init(directory: String, fileName: String = OAuthStateFile.grantsFileName, bound: (any GrantBounding)? = nil,
-         lifetimes: Lifetimes = .standard,
+    init(directory: String, lifetimes: Lifetimes = .standard,
          reloadInterval: TimeInterval = TimeInterval(TimingConstants.oauthStateReloadIntervalSeconds),
          now: @escaping @Sendable () -> Date = { Date() },
          uptime: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) throws {
         self.directory = directory
-        self.path = directory + "/" + fileName
-        self.bound = bound
+        self.path = directory + "/" + OAuthStateFile.grantsFileName
         self.lifetimes = lifetimes
         self.reloadInterval = reloadInterval
         self.now = now
@@ -87,6 +110,17 @@ final class OAuthGrantStore: @unchecked Sendable {
     }
 
     // MARK: - Codes
+
+    /// An id for the grant a code will make.
+    static func newGrantID() -> String { "grant-" + UUID().uuidString.lowercased() }
+
+    /// The ids of the grants stored in `directory`.
+    ///
+    /// - Throws: a state-file error.
+    static func storedGrantIDs(in directory: String) throws -> [String] {
+        try OAuthStateFile.read(GrantsFile.self, from: directory + "/" + OAuthStateFile.grantsFileName)
+            .map { Array(Set($0.grants.map(\.grantID))) } ?? []
+    }
 
     /// Mint a code for an approved authorization request; its exchange makes the grant `grantID`.
     func issueCode(clientID: String, redirectURI: String, codeChallenge: String, scope: Set<String>,
@@ -131,9 +165,6 @@ final class OAuthGrantStore: @unchecked Sendable {
             if let resource, resource != record.resource {
                 return .failure(OAuthError(.invalidTarget, "The resource is not the one authorized."))
             }
-            guard let end = end(ofGrant: record.grantID, at: current) else {
-                return .failure(OAuthError(.invalidGrant, "The access this code was for has ended."))
-            }
             let refresh = OAuthSecret.generate(.refreshToken)
             let grant = OAuthGrant(
                 grantID: record.grantID, clientID: clientID, scope: record.scope.sorted(),
@@ -142,16 +173,12 @@ final class OAuthGrantStore: @unchecked Sendable {
                 refreshExpiresAt: current + min(lifetimes.refreshToken, lifetimes.family),
                 retiredRefreshHashes: [], lastUsedAt: current)
             do {
-                try change { grants in
-                    grants[grant.grantID] = grant
-                    dropOlder(than: grant, in: &grants)
-                }
+                try change { $0[grant.grantID] = grant }
             } catch {
                 return .failure(OAuthError(.serverError, "The grant could not be saved."))
             }
             return .success(mintAccess(grantID: grant.grantID, clientID: clientID, scope: record.scope,
-                                       resource: record.resource, persisted: true, refreshToken: refresh,
-                                       until: end))
+                                       resource: record.resource, persisted: true, refreshToken: refresh))
         }
         fire(revoked)
         return result
@@ -187,7 +214,6 @@ final class OAuthGrantStore: @unchecked Sendable {
                     guard var grant = grants.values.first(where: { $0.refreshHash == hash }),
                           grant.clientID == clientID,
                           grant.refreshExpiresAt > current, grant.familyExpiresAt > current,
-                          let end = end(ofGrant: grant.grantID, at: current),
                           let bound = ResourceIdentifier(grant.resource) else {
                         return .failure(OAuthError(.invalidGrant, "Unknown or expired refresh token."))
                     }
@@ -206,7 +232,7 @@ final class OAuthGrantStore: @unchecked Sendable {
                     grant.lastUsedAt = current
                     grants[grant.grantID] = grant
                     return .success(mintAccess(grantID: grant.grantID, clientID: clientID, scope: scope ?? granted,
-                                               resource: bound, persisted: true, refreshToken: next, until: end))
+                                               resource: bound, persisted: true, refreshToken: next))
                 }
             } catch {
                 outcome = .failure(OAuthError(.serverError, "The grant could not be saved."))
@@ -243,8 +269,7 @@ final class OAuthGrantStore: @unchecked Sendable {
                 return .invalid
             }
             guard record.summary.resource == resource,
-                  !record.persisted || grants[record.summary.grantID] != nil,
-                  end(ofGrant: record.summary.grantID, at: now()) != nil else { return .invalid }
+                  !record.persisted || grants[record.summary.grantID] != nil else { return .invalid }
             return .valid(record.summary)
         }
         fire(revoked)
@@ -314,15 +339,6 @@ final class OAuthGrantStore: @unchecked Sendable {
         return revoked
     }
 
-    /// Withdraw the grants whose id `matches`, with their tokens, from memory
-    /// even when the file cannot be written. Returns the ids withdrawn.
-    @discardableResult
-    func withdraw(where matches: (String) -> Bool) -> [String] {
-        let revoked = lock.withLock { removeGrants { matches($0.grantID) } }
-        fire(revoked)
-        return revoked
-    }
-
     /// Re-read `grants.json` if the other process changed it, and tell the
     /// hooks about the grants it removed.
     func noticeExternalChanges() {
@@ -347,38 +363,17 @@ final class OAuthGrantStore: @unchecked Sendable {
 
     // MARK: - Under the lock
 
-    /// When the grant `grantID` ends at the latest: never for a store without a bound, nil when it is not good.
-    private func end(ofGrant grantID: String, at current: Date) -> Date? {
-        guard let bound else { return .distantFuture }
-        guard let end = bound.end(ofGrant: grantID), end > current else { return nil }
-        return end
-    }
-
-    /// Under a bound, keep only the newest grants of the party `grant` belongs
-    /// to, so a guest who signs in again and again does not grow the file.
-    /// Nobody is told: the party still has access, with its newer grants.
-    private func dropOlder(than grant: OAuthGrant, in grants: inout [String: OAuthGrant]) {
-        guard let bound else { return }
-        let older = grants.values.filter { $0.grantID != grant.grantID && bound.sameParty($0.grantID, grant.grantID) }
-            .sorted { ($0.createdAt, $0.grantID) < ($1.createdAt, $1.grantID) }
-        let dropped = older.dropLast(TimingConstants.sharingGrantsPerGuest - 1).map(\.grantID)
-        dropped.forEach { grants[$0] = nil }
-        dropAccess(for: dropped)
-    }
-
-    /// Mint an access token that lasts its usual time, and never past `until`.
-    /// Expired ones are dropped first, so the map holds only live tokens
-    /// however many are minted.
+    /// Mint an access token. Expired ones are dropped first, so the map
+    /// holds only live tokens however many are minted.
     private func mintAccess(grantID: String, clientID: String, scope: Set<String>, resource: ResourceIdentifier,
-                            persisted: Bool, refreshToken: String?, until: Date = .distantFuture) -> TokenIssue {
+                            persisted: Bool, refreshToken: String?) -> TokenIssue {
         let current = now()
-        let expiresAt = min(current + lifetimes.accessToken, until)
         accessTokens = accessTokens.filter { $0.value.summary.expiresAt > current }
         let token = OAuthSecret.generate(.accessToken)
         let summary = AccessGrantSummary(grantID: grantID, clientID: clientID, scope: scope, resource: resource,
-                                         expiresAt: expiresAt)
+                                         expiresAt: current + lifetimes.accessToken)
         accessTokens[OAuthSecret.hash(token)] = AccessRecord(summary: summary, persisted: persisted)
-        return TokenIssue(accessToken: token, expiresIn: Int(expiresAt.timeIntervalSince(current)), refreshToken: refreshToken,
+        return TokenIssue(accessToken: token, expiresIn: Int(lifetimes.accessToken), refreshToken: refreshToken,
                           scope: scope)
     }
 

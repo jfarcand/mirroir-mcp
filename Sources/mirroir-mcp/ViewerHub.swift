@@ -189,7 +189,7 @@ final class ViewerHub: @unchecked Sendable {
     }
 
     /// Close the browsers that signed out or were forgotten (every page open in one holds the same
-    /// token), and the guests whose share or token is over. Asked outside the lock.
+    /// token), and the guests whose share is over. Asked outside the lock.
     private func closeThoseNotLetIn() {
         for client in lock.withLock({ table.all }) where client.principal.isStillLetIn?() == false {
             client.letInNoMore()

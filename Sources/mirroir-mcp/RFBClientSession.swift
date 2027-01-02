@@ -77,6 +77,8 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
     let tileSize: Int
     /// Seconds between the few bytes a guest's open page is sent.
     let guestKeepAlive: TimeInterval
+    /// A guest's costly requests that wait for their share's budget, the last of each kind, in order.
+    var deferredFromGuest: [RFBClientMessage] = []
 
     private let flags = NSLock()
     private var frameWorkScheduled = false
@@ -252,7 +254,11 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
     }
 
     private func handle(_ message: RFBClientMessage) {
-        guard isAllowed(message) else { return }
+        if principal.guest == nil { carryOut(message) } else { handleFromGuest(message) }
+    }
+
+    /// Do what `message` asks. A guest's has passed `handleFromGuest`.
+    func carryOut(_ message: RFBClientMessage) {
         switch message {
         case .setPixelFormat(let format):
             do {
@@ -262,8 +268,8 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
                 close(reason: "pixel format refused: \(error)")
             }
         case .setEncodings(let encodings):
-            guard let accepted = acceptedCapabilities(encodings) else { return }
-            capabilities = accepted
+            DebugLog.persist("viewer", "\(kind) client \(clientID) encodings: \(encodings)")
+            capabilities = RFBClientCapabilities(encodings: encodings)
             // H.264 frames depend on the ones before them, so only a client
             // that takes every frame (mirroir's page) gets video; a client
             // asking frame by frame would need a keyframe per round trip.
@@ -372,6 +378,7 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
         queue.async { [self] in
             videoActive = false
             baseline = nil
+            guard mayTakePixels else { return close(reason: "no video, and the client takes uncompressed pixels only") }
             serveFrame()
         }
     }
@@ -396,7 +403,7 @@ final class RFBClientSession: ViewerHubClient, @unchecked Sendable {
             if principal.guest == nil {
                 close(reason: "its browser signed out")
             } else {
-                cut(reason: "its share or sign-in ended")
+                cut(reason: "its share ended, or another browser was let in")
             }
         }
     }

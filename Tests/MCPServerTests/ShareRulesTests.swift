@@ -100,15 +100,4 @@ final class ShareRulesTests: XCTestCase {
             XCTAssertTrue(ApprovalCode.alphabet.contains(mark[0]) && GuestCode.markDigits.contains(mark[1]))
         }
     }
-
-    func testAGuestGrantIDReadsBackExactlyOrNotAtAll() {
-        let guest = GuestIdentity(share: ShareID(), admission: UUID())
-        let id = GuestGrantID.make(for: guest)
-        XCTAssertEqual(GuestGrantID.guest(of: id), guest)
-        XCTAssertNotEqual(GuestGrantID.make(for: guest), id, "two grants of one guest differ")
-        for wrong in [OAuthGrantStore.newGrantID(), "client:abc", "", "guest", "guest:::", id + ":x", id.uppercased(),
-                      " " + id, String(id.dropLast())] {
-            XCTAssertNil(GuestGrantID.guest(of: wrong), wrong)
-        }
-    }
 }

@@ -24,7 +24,7 @@ enum GuestWatchPolicy {
     /// What to do with a message.
     enum Verdict: Equatable {
         case handle
-        /// Costs the Mac work: handled while the share's budget lasts.
+        /// Costs the Mac work: handled when the share's budget has room for it.
         case handleWithinBudget
         /// It would reach the phone, or change what others see.
         case drop
@@ -34,9 +34,7 @@ enum GuestWatchPolicy {
         switch message {
         case .framebufferUpdateRequest(let incremental, _):
             return incremental ? .handle : .handleWithinBudget
-        case .setEncodings:
-            return .handleWithinBudget
-        case .setPixelFormat:
+        case .setEncodings, .setPixelFormat:
             return .handleWithinBudget
         case .keyEvent, .pointerEvent, .clientCutText, .setDesktopSize:
             return .drop
@@ -44,9 +42,19 @@ enum GuestWatchPolicy {
     }
 
     /// `encodings` without uncompressed pixels, which one guest could ask for
-    /// to use up the owner's connection.
+    /// to use up the owner's connection. A session that is left with no pixel
+    /// encoding is sent no pixels at all (`RFBClientSession.mayTakePixels`).
     static func encodings(_ encodings: [Int32]) -> [Int32] {
         encodings.filter { $0 != RFBEncoding.raw }
+    }
+
+    /// Whether `later` makes `earlier` of no use while both wait.
+    static func replaces(_ later: RFBClientMessage, _ earlier: RFBClientMessage) -> Bool {
+        switch (later, earlier) {
+        case (.setEncodings, .setEncodings), (.setPixelFormat, .setPixelFormat),
+             (.framebufferUpdateRequest, .framebufferUpdateRequest): return true
+        default: return false
+        }
     }
 
     /// The status a guest is told: whether the picture is paused. Not whether
