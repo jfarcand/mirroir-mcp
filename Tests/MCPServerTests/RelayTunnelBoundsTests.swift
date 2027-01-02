@@ -144,6 +144,33 @@ final class RelayTunnelBoundsTests: XCTestCase {
         XCTAssertTrue(transport.isClosed)
     }
 
+    func testAStreamGivenUpSendsNothingMoreThanItsReset() throws {
+        let statuses = Collected<RelayTunnelClient.Status>()
+        let limits = RelayTunnelFrame.Ready(deviceHostname: TestRelay.deviceHostname, maxStreams: 2,
+                                            initialWindow: 262_144, pingIntervalSecs: 20, idleTimeoutSecs: 60)
+        let (client, transport) = try readyClient(limits: limits, statuses: statuses)
+        for id: UInt32 in 1...2 { transport.deliver(.open(streamID: id, TunnelHarness.open())) }
+        settle(client)
+        localTarget.connections.forEach { $0.onEvent(.connected) }
+        settle(client)
+        // The relay stops taking frames: both streams' picture waits here.
+        transport.holdSends(true)
+        for byte: UInt8 in 1...5 {
+            localTarget.connections[0].onEvent(.bytes([byte]))
+            localTarget.connections[1].onEvent(.bytes([byte]))
+        }
+        settle(client)
+        let before = transport.sent.count
+        localTarget.connections[0].onEvent(.failed)
+        settle(client)
+        transport.holdSends(false)
+        drain(client, transport)
+        let after = transport.sent.dropFirst(before)
+        XCTAssertEqual(after.first, reset(1, .cancelled), "ahead of the other stream's picture too")
+        XCTAssertFalse(after.contains { $0.type == .data && $0.streamID == 1 }, "nothing of the stream after that")
+        XCTAssertEqual(after.filter { $0.type == .data && $0.streamID == 2 }.count, 5, "the other stream loses nothing")
+    }
+
     func testWindowUpdatesQueuedForAStalledRelayAddUpInsteadOfFillingTheQueue() throws {
         let statuses = Collected<RelayTunnelClient.Status>()
         let limits = RelayTunnelFrame.Ready(deviceHostname: TestRelay.deviceHostname, maxStreams: 2,

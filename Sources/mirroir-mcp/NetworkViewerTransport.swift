@@ -38,6 +38,8 @@ final class NetworkViewerTransport: ViewerTransport, @unchecked Sendable {
     private let connection: NWConnection
     private let framing: Framing
     private let queue: DispatchQueue
+    /// Drops the relay's stream under the connection, when a relay carries it.
+    private let abort: (@Sendable () -> Void)?
     private var initialBytes: [UInt8]
     private var parser = WebSocketFrameParser()
     private let lock = NSLock()
@@ -48,7 +50,10 @@ final class NetworkViewerTransport: ViewerTransport, @unchecked Sendable {
     /// - Parameters:
     ///   - connection: An accepted connection, started on `queue` or not yet started.
     ///   - initialBytes: Bytes already read past the HTTP upgrade request.
-    init(connection: NWConnection, framing: Framing, queue: DispatchQueue, initialBytes: [UInt8] = []) {
+    ///   - abort: Drops the relay's stream under the connection (`RelayedPeers.abort(for:)`).
+    init(connection: NWConnection, framing: Framing, queue: DispatchQueue, initialBytes: [UInt8] = [],
+         abort: (@Sendable () -> Void)? = nil) {
+        self.abort = abort
         self.connection = connection
         self.framing = framing
         self.queue = queue
@@ -96,6 +101,8 @@ final class NetworkViewerTransport: ViewerTransport, @unchecked Sendable {
     }
 
     func cut() {
+        // First, or the tunnel reads the end of the connection and lets what it holds finish.
+        abort?()
         connection.forceCancel()
         finish()
     }

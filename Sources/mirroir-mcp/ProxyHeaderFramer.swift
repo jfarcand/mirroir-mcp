@@ -56,15 +56,30 @@ final class RelayedPeers: @unchecked Sendable {
     }
 
     private let lock = NSLock()
-    /// Each announced connection, with what runs when a request on it proves an access token.
-    private var announced: [Source: @Sendable () -> Void] = [:]
+    private struct Announced {
+        /// Runs when a request on the connection proves an access token.
+        let authenticated: @Sendable () -> Void
+        /// Drops the tunnel's stream, with everything of it still waiting to leave.
+        let abort: @Sendable () -> Void
+    }
+
+    private var announced: [Source: Announced] = [:]
     private var stated: [Source: PeerAddress] = [:]
 
     /// The tunnel is about to write a header from `source`. `onAuthenticated`
     /// runs each time the listener admits a request on that connection with
-    /// a valid OAuth access token, on the listener's queue.
-    func announce(_ source: Source, onAuthenticated: @escaping @Sendable () -> Void) {
-        lock.withLock { announced[source] = onAuthenticated }
+    /// a valid OAuth access token, on the listener's queue. `onAbort` drops the stream at once.
+    func announce(_ source: Source, onAuthenticated: @escaping @Sendable () -> Void,
+                  onAbort: @escaping @Sendable () -> Void = {}) {
+        lock.withLock { announced[source] = Announced(authenticated: onAuthenticated, abort: onAbort) }
+    }
+
+    /// What drops the tunnel's stream behind the connection from `endpoint`, or
+    /// nil when the tunnel did not make it. To be asked while the connection is
+    /// open and kept: later, the same port may belong to another stream.
+    func abort(for endpoint: NWEndpoint) -> (@Sendable () -> Void)? {
+        guard let source = Source(endpoint) else { return nil }
+        return lock.withLock { announced[source]?.abort }
     }
 
     /// Whether the tunnel announced a header from `source`.
@@ -75,7 +90,7 @@ final class RelayedPeers: @unchecked Sendable {
     /// A request on the connection from `source` proved an access token: tell
     /// the tunnel that made it. Nothing happens for a source it did not announce.
     func authenticated(_ source: Source) {
-        lock.withLock { announced[source] }?()
+        lock.withLock { announced[source]?.authenticated }?()
     }
 
     /// Where the listener reports an authenticated request on the connection

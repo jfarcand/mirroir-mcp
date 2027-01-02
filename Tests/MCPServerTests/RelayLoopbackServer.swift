@@ -288,6 +288,8 @@ final class SinkListener: @unchecked Sendable {
     /// Whether the peer's stream ended, with FIN or with an error.
     var isEnded: Bool { lock.withLock { ended } }
     var hasPeer: Bool { lock.withLock { accepted != nil } }
+    /// Where the accepted connection comes from.
+    var peerEndpoint: NWEndpoint? { lock.withLock { accepted?.endpoint } }
 
     /// - Parameter reads: false plays a peer that stopped reading; `startReading` wakes it.
     init(reads: Bool) throws {

@@ -347,6 +347,25 @@ final class RelayLoopbackTunnelTests: XCTestCase {
         plain.close(graceful: false)
     }
 
+    func testAbortingAConnectionFailsItsStreamInsteadOfEndingIt() throws {
+        let sink = try SinkListener(reads: true)
+        defer { sink.stop() }
+        let relayed = RelayedPeers()
+        let events = Collected<LocalTargetEvent>()
+        let connection = LoopbackLocalTarget(port: sink.port, relayed: relayed).connect(preface: [1]) { events.add($0) }
+        waitUntil("the connection") { sink.peerEndpoint != nil && relayed.announcedCount == 1 }
+        connection.read(max: 100)
+        let endpoint = try XCTUnwrap(sink.peerEndpoint)
+        let abort = try XCTUnwrap(relayed.abort(for: endpoint))
+        abort()
+        waitUntil("the failure") { events.values.contains(.failed) }
+        XCTAssertFalse(events.values.contains(.end), "an end would let what is waiting still be delivered")
+        waitUntil("the source to be forgotten") { relayed.abort(for: endpoint) == nil }
+        abort()
+        usleep(50_000)
+        XCTAssertEqual(events.values.filter { $0 == .failed }.count, 1)
+    }
+
     func testAnUnreadableCAFileIsRefused() throws {
         let path = NSTemporaryDirectory() + "relay-ca-\(UUID().uuidString).pem"
         try "not a certificate".write(toFile: path, atomically: true, encoding: .utf8)
