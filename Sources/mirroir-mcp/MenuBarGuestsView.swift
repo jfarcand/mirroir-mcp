@@ -130,6 +130,7 @@ struct MenuBarGuestsView: View {
         } else if list?.isUnreadable == true {
             MenuBarTitle(MenuBarSharingText.unreadableTitle)
             MenuBarNote(MenuBarSharingText.unreadableText, color: MenuBarStyle.warning)
+            Button(MenuBarSharingText.stopAll) { perform(.stopAll) }.buttonStyle(MenuBarButton())
         } else if case .share(let id) = selected, let share = sharing.share(id) {
             MenuBarTitle(share.name)
             MenuBarPairs(facts(share, clock))
@@ -152,7 +153,7 @@ struct MenuBarGuestsView: View {
     }
 
     private var nobody: String {
-        if let problem = sharing.facts.problem { return problem }
+        if let problem = sharing.facts.problem { return problem.text }
         guard let list else { return "Asking mirroir who the iPhone is shared with." }
         return list.shares.isEmpty ? "The iPhone is shared with nobody." : "Choose a person on the left."
     }
@@ -230,7 +231,7 @@ private struct MenuBarBrowsersView: View {
             MenuBarNote("They can open your sharing page from anywhere, see who watches and end it. They cannot share the iPhone.",
                         color: MenuBarStyle.text)
             if sharing.facts.view == nil {
-                MenuBarNote(sharing.facts.problem ?? "Asking mirroir which browsers are signed in.", color: MenuBarStyle.warning)
+                MenuBarNote(sharing.facts.problem?.text ?? "Asking mirroir which browsers are signed in.", color: MenuBarStyle.warning)
             }
             VStack(spacing: 0) { ForEach(Self.placed(shown, browsers), id: \.id, content: row) }
             if let page = sharing.facts.view?.page {

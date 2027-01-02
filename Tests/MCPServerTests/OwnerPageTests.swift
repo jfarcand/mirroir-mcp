@@ -31,7 +31,7 @@ final class OwnerPageTests: XCTestCase {
 
     private func engine() throws -> SharingEngine {
         let clock = clock
-        let registry = try ShareRegistry(directory: directory.path, reloadInterval: 0, now: { clock.now },
+        let registry = ShareRegistry(directory: directory.path, reloadInterval: 0, now: { clock.now },
                                          uptime: { clock.now.timeIntervalSince1970 })
         let log = ShareLog(directory: directory.path, isServe: true, retentionDays: 14, now: { clock.now })
         let engine = SharingEngine(registry: registry, log: log, now: { clock.now }, cutWait: 0.05)
@@ -91,7 +91,7 @@ final class OwnerPageTests: XCTestCase {
         _ = try engine.share(with: "Alex", lasting: Self.day)
         let text = page(engine)
         for words in ["Waiting for you", "Let them in with mirroir on your Mac", "Needs a new link", "Two browsers opened it, ",
-                      "Never let in", "Last seen ", "<small class=\"left\">In 17 min</small>", "1 min<small>1 visit</small>", "Never watched"] {
+                      "Not let in yet", "They did not use their link yet", "Last seen ", "<small class=\"left\">In 17 min</small>", "1 min<small>1 visit</small>", "Never watched"] {
             XCTAssertTrue(text.contains(words), words)
         }
         XCTAssertEqual(text.components(separatedBy: ">End</button>").count, 5, "each can be ended")

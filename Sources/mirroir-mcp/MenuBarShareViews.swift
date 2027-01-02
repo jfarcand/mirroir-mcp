@@ -35,6 +35,8 @@ struct MenuBarShareView: View {
     let size: CGSize
 
     @ObservedObject var sharing: MenuBarSharing
+    /// Whether guests come through the relay, and so use its plan.
+    let usesRelay: Bool
     let copy: (String) -> Void
     let turnOnRelay: () -> Void
     let stopAll: () -> Void
@@ -42,7 +44,7 @@ struct MenuBarShareView: View {
 
     var body: some View {
         switch sharing.page {
-        case .form: MenuBarShareForm(size: size, sharing: sharing, close: close)
+        case .form: MenuBarShareForm(size: size, sharing: sharing, usesRelay: usesRelay, close: close)
         case .link(let link): MenuBarLinkView(size: size, link: link, copy: copy, close: close)
         case .newLink(let share): MenuBarNewLinkView(size: size, sharing: sharing, opened: share, close: close)
         case .moreTime(let share): MenuBarMoreTimeView(size: size, sharing: sharing, share: share, close: close)
@@ -137,6 +139,7 @@ private struct MenuBarShareForm: View {
 
     let size: CGSize
     @ObservedObject var sharing: MenuBarSharing
+    let usesRelay: Bool
     let close: () -> Void
     @State private var name = ""
     @State private var duration = MenuBarDuration(choice: TimingConstants.sharingDefaultLifetimeSeconds)
@@ -163,7 +166,7 @@ private struct MenuBarShareForm: View {
             MenuBarNote("\(typed.isEmpty ? "They" : typed) will see everything on the screen, messages and one-time codes included.",
                         color: MenuBarStyle.warning)
             MenuBarNote("Before you share, close anything private and consider turning on a Focus. It may not hide everything. "
-                + "While \(typed.isEmpty ? "their" : typed + "'s") page is open, it uses your plan's time.")
+                + (usesRelay ? "While \(typed.isEmpty ? "their" : typed + "'s") page is open, it uses your plan's time." : ""))
             MenuBarPageFailure(sharing: sharing)
         } footer: {
             Spacer()
@@ -269,9 +272,9 @@ private struct MenuBarMoreTimeView: View {
     var body: some View {
         MenuBarPage(size: size) {
             MenuBarTitle(MenuBarSharingText.moreTimeWindow(share.name))
-            Text("\(share.name) can watch until \(SharingText.Clock(now: Date()).text(share.endsAt)).")
+            Text("\(share.name)'s share ends \(SharingText.Clock(now: Date()).text(share.endsAt)).")
             MenuBarDurationPicker(label: "Let them watch, from now", choices: Self.choices, duration: $duration)
-            MenuBarNote("\(share.name) needs no new link and no new code.")
+            if share.admittedAt != nil { MenuBarNote("\(share.name) needs no new link and no new code.") }
             MenuBarPageFailure(sharing: sharing)
         } footer: {
             Spacer()

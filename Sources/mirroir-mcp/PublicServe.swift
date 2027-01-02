@@ -129,8 +129,8 @@ final class PublicServe: @unchecked Sendable {
     /// key that load and name the host. The approval socket will live in
     /// `oauthDirectory`; the shares and their socket are in `sharingDirectory`.
     ///
-    /// - Throws: `SetupError`, the certificate's load or serve errors, the
-    ///   authorization server's setup errors, or the shares' read errors.
+    /// - Throws: `SetupError`, the certificate's load or serve errors, or the
+    ///   authorization server's setup errors.
     static func prepare(_ options: Options, oauthDirectory: String, sharingDirectory: String,
                         viewer: Bool) throws -> Prepared {
         let identity = try TLSListener.loadServable(certificatePath: options.certificatePath,
@@ -154,7 +154,7 @@ final class PublicServe: @unchecked Sendable {
             }
             viewerGate = gate
         }
-        let sharing = try SharingEngine(directory: sharingDirectory, isServe: true)
+        let sharing = SharingEngine(directory: sharingDirectory, isServe: true)
         let ownerSignIn = OwnerSignIn(store: OwnerBrowserStore(directory: sharingDirectory),
                                       changed: { [weak sharing] in sharing?.changed() })
         let shareSocket = ShareSocketServer(directory: sharingDirectory, service: ShareOwnerService(

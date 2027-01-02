@@ -74,9 +74,10 @@ final class SharingFeed: @unchecked Sendable {
 
     private func run() {
         while true {
-            let isBusy = follow()
+            // This thread has no run loop: without a pool, what each try leaves would stay until the app quits.
+            let isBusy = autoreleasepool { follow() }
             guard let retryDelay, !lock.withLock({ isStopped }) else { break }
-            if !isBusy { readList() }
+            if !isBusy { autoreleasepool { readList() } }
             _ = wake.wait(timeout: .now() + retryDelay)
             if lock.withLock({ isStopped }) { break }
         }
@@ -120,7 +121,7 @@ final class SharingFeed: @unchecked Sendable {
         }
         guard isKept else { return false }
         var isBusy = false
-        while let next = try? opened.next() {
+        while let next = autoreleasepool(invoking: { try? opened.next() }) {
             isBusy = next == .busy
             lock.withLock { reply = next }
             changed?()

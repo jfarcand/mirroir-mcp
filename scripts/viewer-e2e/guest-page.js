@@ -24,6 +24,8 @@ const HEIGHT = 65;
 const STATUS_ENCODING = 0x6d697273;
 const WAIT_MS = 10_000;
 const MINUTE = 60_000;
+/** Half a minute more than what the page must show, so that a slow start changes nothing. */
+const SECONDS_LEFT = (6 * 60 + 12) * 60 + 30;
 /** Close codes: by the Mac with no picture to show, and cut. */
 const [NO_PICTURE, CUT] = [1000, 1001];
 
@@ -68,7 +70,7 @@ async function open(browser, origin, storageState, mac) {
   });
   await page.route(/\/watch\/state/, (route) => {
     window.asked += 1;
-    return mac.isDown ? route.abort() : route.fulfill({ json: { state: 'live', secondsLeft: 22_320, elsewhere: false, ...mac.reply } });
+    return mac.isDown ? route.abort() : route.fulfill({ json: { state: 'live', secondsLeft: SECONDS_LEFT, elsewhere: false, ...mac.reply } });
   });
   await page.routeWebSocket(/\/watch\/socket/, (socket) => {
     const connection = { socket, sent: [], isClosed: false };

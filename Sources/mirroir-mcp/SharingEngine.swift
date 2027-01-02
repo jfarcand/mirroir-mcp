@@ -46,9 +46,8 @@ final class SharingEngine: @unchecked Sendable {
 
     /// - Parameter isServe: This process shows the iPhone. A command that runs
     ///   without serve has no connection, and leaves open visits alone.
-    /// - Throws: what `ShareRegistry` throws for a list it cannot read.
-    convenience init(directory: String = SharingStateFile.defaultDirectory, isServe: Bool) throws {
-        self.init(registry: try ShareRegistry(directory: directory),
+    convenience init(directory: String = SharingStateFile.defaultDirectory, isServe: Bool) {
+        self.init(registry: ShareRegistry(directory: directory),
                   log: ShareLog(directory: directory, isServe: isServe))
     }
 
@@ -253,6 +252,8 @@ final class SharingEngine: @unchecked Sendable {
         guard !over.isEmpty else { return }
         close(over, cause: .time)
         cut(over.map(\.id))
+        // Before they leave the list: it alone holds the hashes by which the guest is recognised and told.
+        log.save()
         _ = registry.saveEnds(orRemoveFile: false)
         changed()
     }

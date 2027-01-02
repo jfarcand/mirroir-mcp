@@ -4,7 +4,7 @@
 
 - `/mcp`, the same MCP endpoint as on loopback;
 - `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource` and `/oauth/*`: mirroir is its own OAuth 2.1 authorization server;
-- `/share/`, `/watch` and `/owner/sharing`: the pages of people you [share the iPhone with](sharing.md), and yours to see and end it;
+- `/share`, `/share/code`, `/watch` (with its files, `/watch/state` and the WebSocket `/watch/socket`) and `/owner/sharing`: the pages of people you [share the iPhone with](sharing.md), and yours to see and end it;
 - with `--viewer`, the live viewer's page at `https://phone.example.com/viewer/` and its WebSocket, `/rfb`.
 
 `/mcp` and the viewer take OAuth access tokens only. The serve token is refused there, and access tokens are refused on the loopback ports. The loopback listeners (8765, 8766, 5901) keep running as before for SSH. Native VNC (5901) stays on loopback only ([#100](https://github.com/jfarcand/mirroir-mcp/issues/100)); to reach it from another machine, use an SSH tunnel.

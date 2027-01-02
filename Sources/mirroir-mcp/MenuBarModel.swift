@@ -180,7 +180,8 @@ enum MenuBarModel {
             return items + (isShared ? sharing : []) + appItems(facts)
         }
         guard let hostname = facts.hostname, facts.pairingLoss == nil else {
-            return items + phone(facts) + [.separator] + sharing + ownItems(facts) + (facts.hasAgent ? [permissions] : []) + [.separator, relay, .separator] + appItems(facts)
+            let phone = phone(facts)
+            return items + phone + (phone.isEmpty ? [] : [.separator]) + sharing + ownItems(facts) + (facts.hasAgent ? [permissions] : []) + [.separator, relay, .separator] + appItems(facts)
         }
         items += [relay, .separator] + phone(facts)
         items += certificate(facts)

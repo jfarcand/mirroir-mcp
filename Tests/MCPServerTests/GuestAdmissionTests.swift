@@ -35,7 +35,7 @@ final class GuestAdmissionTests: XCTestCase {
         let clock = clock
         let uptime = { @Sendable in clock.now.timeIntervalSince1970 }
         let engine = SharingEngine(
-            registry: try ShareRegistry(directory: directory.path, reloadInterval: 0, now: { clock.now }, uptime: uptime),
+            registry: ShareRegistry(directory: directory.path, reloadInterval: 0, now: { clock.now }, uptime: uptime),
             log: ShareLog(directory: directory.path, isServe: true, retentionDays: 14, now: { clock.now }),
             desk: GuestAdmissionDesk(now: { clock.now }, uptime: uptime), now: { clock.now }, cutWait: 0.05)
         engine.watch(connections)

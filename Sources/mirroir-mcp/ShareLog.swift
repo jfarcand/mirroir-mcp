@@ -237,6 +237,17 @@ final class ShareLog: @unchecked Sendable {
         if due { save() }
     }
 
+    /// Forget what is too old and write what changed, where nothing calls `tick`: serve without guests, a command,
+    /// the app while serve is off.
+    func forgetOld() {
+        let current = now()
+        let due = condition.withLock { () -> Bool in
+            forget(at: current)
+            return urgency == .soon
+        }
+        if due { save() }
+    }
+
     /// Write the log now. A failure keeps everything in memory for the next time.
     func save() {
         fileLock.withLock {

@@ -94,7 +94,8 @@ struct ShareOwnerControl {
         do {
             return try ShareSocketClient(directory: directory).perform(request)
         } catch ApprovalSocketError.noServe {
-            let engine = try SharingEngine(directory: directory, isServe: false)
+            let engine = SharingEngine(directory: directory, isServe: false)
+            engine.log.forgetOld()
             let signIn = OwnerSignIn(store: OwnerBrowserStore(directory: directory), changed: {})
             let reply = ShareOwnerService(engine: engine, signIn: signIn, origin: nil).perform(request)
             // Serve remembers an end it could not save. Here nothing does, so nothing has ended.

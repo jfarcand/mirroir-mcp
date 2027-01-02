@@ -29,7 +29,7 @@ final class GuestRoutesHarness {
         private(set) var signIn: OwnerSignIn?
 
         func routes(hub: ViewerHub?) throws -> GuestRoutes {
-            let engine = try self.engine ?? SharingEngine(directory: directory.path, isServe: true)
+            let engine = self.engine ?? SharingEngine(directory: directory.path, isServe: true)
             let signIn = self.signIn ?? OwnerSignIn(store: OwnerBrowserStore(directory: directory.path), changed: {})
             (self.engine, self.signIn) = (engine, signIn)
             if let hub { engine.watch(hub) }

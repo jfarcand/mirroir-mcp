@@ -290,6 +290,9 @@ enum ServeCommand {
             return 1
         }
 
+        // With public mode off nothing else drops what is too old about past guests.
+        if config.publicMode == nil { ShareLog(isServe: false).forgetOld() }
+
         // Public mode accepts owner-made machine clients, so it says so in server/discover.
         let (server, registry) = MirroirMCP.startServer(
             skipPermissions: false, transport: .http,

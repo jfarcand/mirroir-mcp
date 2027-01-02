@@ -51,9 +51,10 @@ final class SharingTextTests: XCTestCase {
                       share(.notWatching(lastSeen: now), admitted: now),
                       share(.notWatching(lastSeen: nil), link: .usable(until: now))]
         XCTAssertEqual(states.map(SharingText.state),
-                       ["Ended, not saved", "Watching now", "Needs a new link", "Not watching now", "Not watching now"])
+                       ["Ended, not saved", "Watching now", "Needs a new link", "Not watching now", "Not let in yet"])
         XCTAssertEqual(states.map { SharingText.since($0, clock) },
-                       ["ended today, 14:32:05", "since today, 14:32", "never let in", "last seen today, 14:32", "never let in"])
+                       ["ended today, 14:32:05", "since today, 14:32", "never let in", "last seen today, 14:32",
+                        "the link works until today, 14:32"])
     }
 
     func testWarningsLastADay() {

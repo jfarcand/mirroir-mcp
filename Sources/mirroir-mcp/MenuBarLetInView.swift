@@ -75,6 +75,9 @@ struct MenuBarLetInView: View {
         case .noAnswer:
             MenuBarTitle("No code can be shown")
             Text("mirroir stopped answering. Close this window, then open it again from the mirroir menu.")
+        case .busy:
+            MenuBarTitle("No code can be shown")
+            Text(SharingText.busy)
         }
     }
 
@@ -120,7 +123,7 @@ struct MenuBarLetInView: View {
             Spacer()
             Button("Close", action: close).buttonStyle(MenuBarButton())
             Button(MenuBarSharingText.newLink) { newLink(letIn.id) }.buttonStyle(MenuBarButton(primary: true))
-        case .asking, .letIn, .requestOver, .shareOver, .noAnswer:
+        case .asking, .letIn, .requestOver, .shareOver, .noAnswer, .busy:
             Spacer()
             Button(MenuBarText.done, action: close).buttonStyle(MenuBarButton(primary: true))
         }
@@ -164,6 +167,9 @@ struct MenuBarSignInView: View {
         case .noAnswer:
             MenuBarTitle("No code can be shown")
             Text("mirroir stopped answering. Close this window, then open it again from the mirroir menu.")
+        case .busy:
+            MenuBarTitle("No code can be shown")
+            Text(SharingText.busy)
         }
     }
 

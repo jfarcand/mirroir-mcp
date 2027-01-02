@@ -49,7 +49,7 @@ enum OAuthStateFile {
         var errorDescription: String? {
             switch self {
             case .lockUnavailable(let path): return "Cannot lock \(path)."
-            case .malformed(let path): return "\(path) is not valid OAuth state; move it aside and try again."
+            case .malformed(let path): return "\(path) is damaged; move it aside and try again."
             }
         }
     }

@@ -31,7 +31,7 @@ final class SharingEngineTests: XCTestCase {
 
     private func engine(isServe: Bool = true, cutWait: TimeInterval = 0.05) throws -> SharingEngine {
         let clock = clock
-        let registry = try ShareRegistry(directory: directory.path, reloadInterval: 0, now: { clock.now },
+        let registry = ShareRegistry(directory: directory.path, reloadInterval: 0, now: { clock.now },
                                          uptime: { clock.now.timeIntervalSince1970 })
         let log = ShareLog(directory: directory.path, isServe: isServe, retentionDays: 14, now: { clock.now })
         let engine = SharingEngine(registry: registry, log: log, now: { clock.now }, cutWait: cutWait)
@@ -366,5 +366,15 @@ final class SharingEngineTests: XCTestCase {
         XCTAssertFalse(record.events.contains { if case .admitted = $0.kind { true } else { false } })
         XCTAssertEqual(record.browser, "Safari on Mac")
         XCTAssertEqual(record.admittedAt, admittedAt)
+    }
+
+    func testAGuestWhoseShareEndedWhileServeWasOffIsStillToldSo() throws {
+        let guest = try watching("Robin", in: try engine())
+        clock.move(TimeInterval(Self.day + 1))
+        // What the app and the commands do while serve is off: read the list, and nothing more.
+        XCTAssertEqual(try engine(isServe: false).list().shares, [])
+        let back = try engine()
+        XCTAssertEqual(back.log.endedShare(forBrowser: "browser-Robin")?.id, guest.share)
+        XCTAssertEqual(back.log.record(guest.share)?.ending?.cause, .time)
     }
 }

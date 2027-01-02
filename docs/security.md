@@ -86,8 +86,8 @@ What it does not protect against:
 
 - **Watching is all there is.** A guest's connection carries the picture out. What it sends is the start of the protocol, the picture formats it takes and requests for frames. Taps, keys and text are dropped, whatever `permissions.json` allows. Text copied on the phone, agents' calls and refusals are not sent to guests, nor is a window that is not the iPhone's.
 - **A link lets nobody in.** It works once, for one browser, until its time is over, and only with a six-digit code that exists while your Mac shows it. The browser shows a mark to compare, so a code read out cannot be used by another browser. Two browsers on one link, or five wrong codes, cancel the link.
-- **Each guest is apart.** The cookie of one share opens that share only, and neither `/mcp`, the viewer nor your own page. What one guest uses of the limits is not taken from another or from your applications, and one place is kept for you.
-- **An end holds.** It counts before it is saved, resets the connection so that nothing queued is delivered, and is checked again while a guest watches. If the list cannot be read, nobody watches.
+- **Each guest is apart.** The cookie of one share opens that share only, and neither `/mcp`, the viewer nor your own page. What one guest uses of the limits is not taken from another or from your applications, except that people behind one internet address share the limits of that address. One place is kept for you.
+- **An end holds.** It counts before it is saved, resets the connection at once whatever the guest's browser is sending, so that nothing queued is delivered, and is checked again while a guest watches. If the list cannot be read, nobody watches.
 - **Your own page can only end.** It cannot share, give time or let anyone in. Its cookie is `HttpOnly`; each action needs that page's own token, and a page another site opened has no buttons.
 - **No script on the pages** but the one that shows the picture; each has a content security policy that names what it loads.
 

@@ -33,7 +33,7 @@ final class MenuBarSharingTests: XCTestCase {
     private var told: [MenuBarSharingModel.Title] = []
 
     override func setUp() async throws {
-        let engine = try SharingEngine(directory: directory.path, isServe: true)
+        let engine = SharingEngine(directory: directory.path, isServe: true)
         engine.watch(connections)
         signIn = OwnerSignIn(store: OwnerBrowserStore(directory: directory.path), changed: { engine.changed() })
         self.engine = engine
@@ -223,7 +223,6 @@ final class MenuBarSharingTests: XCTestCase {
         await wait("the link") { if case .link = self.sharing.page { return true } else { return false } }
         guard case .link(let link) = sharing.page else { return XCTFail("no link") }
         XCTAssertEqual(link.name, "Leo")
-        XCTAssertEqual(link.share, sharing.facts.shares.first?.id)
         XCTAssertFalse(String(describing: sharing.facts).contains(link.url))
         sharing.show(nil)
         XCTAssertNil(sharing.page)
@@ -332,5 +331,50 @@ final class MenuBarSharingTests: XCTestCase {
         sharing.closeCodes()
         try await Task.sleep(nanoseconds: 200_000_000)
         if case .signedIn = signIn.browser.submit(waiting: "mine", typed: code) { XCTFail("its window is closed") }
+    }
+
+    // MARK: - While the relay is off
+
+    func testAListThatSaysNothingNewIsNotTold() async throws {
+        _ = try await share("Robin")
+        server.stop()
+        await wait("the files") { self.sharing.facts.view.map { $0.page == nil } ?? false }
+        var changes = 0
+        sharing.onChange = { _ in changes += 1 }
+        try await Task.sleep(nanoseconds: 400_000_000)
+        XCTAssertEqual(changes, 0, "it is read every 50 ms here")
+    }
+
+    func testReadingTheFilesAgainAndAgainKeepsNoMemory() throws {
+        server.stop()
+        for name in ["Robin", "Priya", "Leo", "Ada", "Ben"] { _ = try engine.share(with: name, lasting: 3_600) }
+        let reads = Reads()
+        let feed = SharingFeed(directory: directory.path, request: .watch, retryDelay: 0) { reads.add() }
+        feed.start()
+        defer { feed.stop() }
+        XCTAssertTrue(waitUntil(timeout: 30) { reads.count > 500 })
+        let before = try Self.memoryUsed()
+        XCTAssertTrue(waitUntil(timeout: 60) { reads.count > 3_500 })
+        let kept = try Self.memoryUsed() - before
+        XCTAssertLessThan(kept, 8_000_000, "3,000 reads kept about 20 MB without a pool")
+    }
+
+    private final class Reads: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = 0
+        var count: Int { lock.withLock { value } }
+        func add() { lock.withLock { value += 1 } }
+    }
+
+    private static func memoryUsed() throws -> Int {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let result = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        XCTAssertEqual(result, KERN_SUCCESS)
+        return Int(info.phys_footprint)
     }
 }

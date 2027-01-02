@@ -124,9 +124,12 @@ final class MenuBarSharing: ObservableObject {
     private func readList() {
         var next = facts
         switch client.watch.current.reply {
-        case .view(let view): (next.view, next.problem) = (view, nil)
-        case .refused(let why): (next.view, next.problem) = (nil, why)
-        case .busy: (next.view, next.problem) = (nil, SharingText.busy)
+        case .view(let view):
+            next.problem = nil
+            // Each list says when it was read: one that says nothing else would draw everything again.
+            if view.differs(from: facts.view) || view.page != facts.view?.page { next.view = view }
+        case .refused(let why): (next.view, next.problem) = (nil, .unreadable(why))
+        case .busy: (next.view, next.problem) = (nil, .busy)
         default: break
         }
         store(next)
@@ -157,10 +160,10 @@ final class MenuBarSharing: ObservableObject {
 
     /// Move the window that shows a code on to what happened.
     private func readCodes() {
-        guard let view = facts.view else { return }
         let current: (reply: ShareReply?, isOver: Bool) = codes?.current ?? (nil, true)
         if var next = letIn, !next.state.isFinal {
-            let share = share(next.id)
+            // While there is no list, the connection that shows the code still says whether it works.
+            let share = facts.view == nil ? next.share : share(next.id)
             if next.request == nil, case .admission(let code?) = current.reply { next.request = code.waiting.id }
             next.state = Model.admission(current, share: share, checked: next.request, letInBefore: next.before)
             next.share = share ?? next.share
@@ -172,7 +175,7 @@ final class MenuBarSharing: ObservableObject {
                 if next.chosen.isEmpty { next.seen = Set(shown.map(\.waiting.id)) }
                 next.chosen = Model.filled(next.chosen, from: shown)
             }
-            next.state = Model.signIn(current, chosen: next.chosen, browsers: view.browsers, known: next.known)
+            next.state = Model.signIn(current, chosen: next.chosen, browsers: facts.view?.browsers ?? [], known: next.known)
             if next != signIn { signIn = next }
             if next.state.isFinal { stopCodes() }
         }
@@ -273,7 +276,8 @@ final class MenuBarSharing: ObservableObject {
         case not(String)
     }
 
-    /// What the agent, or the files without it, answer. The list is read again before this returns.
+    /// What the agent, or the files without it, answer. Without the agent the list is read again before this returns; with it, the
+    /// new one comes soon after.
     private func ask(_ request: ShareRequest) async -> Answer {
         let client = client
         return await Task.detached {
@@ -296,14 +300,14 @@ final class MenuBarSharing: ObservableObject {
     func makeLink(for name: String, lasting seconds: Int) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         askForPage(.share(name: name, seconds: seconds)) { [weak self] reply in
-            self?.link(reply, replaces: false) { $0.name == name }
+            self?.link(reply, replaces: false)
         }
     }
 
     func makeNewLink(for share: SharedWith) {
         askForPage(.newLink(share.id)) { [weak self] reply in
             // As it is now: the guest may have been let in since the page opened.
-            self?.link(reply, replaces: (self?.share(share.id) ?? share).admittedAt != nil) { $0.id == share.id }
+            self?.link(reply, replaces: (self?.share(share.id) ?? share).admittedAt != nil)
         }
     }
 
@@ -312,10 +316,9 @@ final class MenuBarSharing: ObservableObject {
         askForPage(.moreTime(share.id, seconds: seconds)) { _ in nil }
     }
 
-    private func link(_ reply: ShareReply, replaces: Bool, to isTheirs: (SharedWith) -> Bool) -> Page? {
+    private func link(_ reply: ShareReply, replaces: Bool) -> Page? {
         guard case .link(let name, let url, let end) = reply else { return nil }
-        return .link(MadeLink(share: facts.shares.first { isTheirs($0) && !$0.isOver }?.id, name: name, url: url, endsAt: end,
-                              usableUntil: ShareRules.linkEnd(from: Date(), shareEnd: end), replacesBrowser: replaces))
+        return .link(MadeLink(name: name, url: url, endsAt: end, usableUntil: ShareRules.linkEnd(from: Date(), shareEnd: end), replacesBrowser: replaces))
     }
 
     /// Do what the page on screen asks, then show the page `next` gives. A page closed meanwhile stays closed.

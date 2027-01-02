@@ -83,7 +83,7 @@ final class MenuBarSharingWindows: NSObject, NSWindowDelegate {
         sharing.show(page)
         let size = MenuBarShareView.size(of: page)
         let view = MenuBarShareView(
-            size: size, sharing: sharing, copy: actions.copy,
+            size: size, sharing: sharing, usesRelay: session.facts.relayOn, copy: actions.copy,
             turnOnRelay: { [weak self] in
                 self?.shareWindow?.close()
                 self?.later { self?.actions.turnOnRelay() }
@@ -95,7 +95,10 @@ final class MenuBarSharingWindows: NSObject, NSWindowDelegate {
     private func openLetIn(_ id: ShareID) {
         sharing.openLetIn(id)
         // It ended since the menu was drawn: its page says so.
-        guard let letIn = sharing.letIn, letIn.id == id else { return openGuests(id) }
+        guard let letIn = sharing.letIn, letIn.id == id else {
+            codeWindow?.close()
+            return openGuests(id)
+        }
         let view = MenuBarLetInView(sharing: sharing, newLink: { [weak self] id in
             self?.codeWindow?.close()
             self?.perform(.newLink(id))
@@ -106,7 +109,10 @@ final class MenuBarSharingWindows: NSObject, NSWindowDelegate {
 
     private func openSignIn() {
         sharing.openSignIn()
-        guard sharing.signIn != nil else { return }
+        guard sharing.signIn != nil else {
+            codeWindow?.close()
+            return
+        }
         let view = MenuBarSignInView(sharing: sharing, copy: actions.copy, close: { [weak self] in self?.codeWindow?.close() })
         codeWindow = MenuBarWindow.show(view, title: MenuBarSharingText.signInWindow, in: codeWindow,
                                         size: MenuBarSignInView.size, delegate: self)

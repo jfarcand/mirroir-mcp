@@ -65,6 +65,7 @@ enum MenuBarSharingText {
         case .notWatching:
             if share.waiting != nil { return "Link opened, waiting for you" }
             if share.needsNewLink { return "Needs a new link. Ends " + clock.text(share.endsAt) }
+            if share.admittedAt == nil, case .usable(let end) = share.link { return "Not let in yet. The link works until " + clock.text(end) }
             return "Not watching now. Can watch until " + clock.text(share.endsAt)
         }
     }
@@ -79,6 +80,11 @@ enum MenuBarSharingText {
     // MARK: - Notices
 
     static func comesBackTitle(_ name: String) -> String { "\(name)'s share could come back" }
+    static func comeBackTitle(_ count: Int) -> String { "\(count) shares could come back" }
+    static func comeBackText(_ names: [String]) -> String {
+        "\(SharingText.names(names, most: mostNames)) are disconnected, but this Mac could not save it. Do not restart the Mac "
+            + "or turn the relay off and on. Check that the disk is not full, then end them again."
+    }
     static func comesBackText(_ name: String) -> String {
         "\(name) is disconnected, but this Mac could not save it. Do not restart the Mac or turn the relay off and on. "
             + "Check that the disk is not full, then end it again."
@@ -96,6 +102,7 @@ enum MenuBarSharingText {
     static func closingTitle(_ name: String?) -> String { name.map { "\($0)'s share has ended" } ?? "Every share has ended" }
     static let closingText = "The last connection is still closing. Look at the Sharing window in a moment to see that it is gone."
 
+    static let busyTitle = "Sharing is busy"
     static let unreadableTitle = "This Mac cannot read its list of shares"
     static let unreadableText = "Nobody can watch. Stop all sharing to remove the list, then share again."
 

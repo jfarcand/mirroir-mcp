@@ -66,21 +66,26 @@ final class ShareRegistry: @unchecked Sendable {
     private var lastLook = -TimeInterval.infinity
     private var unreadable = false
 
-    /// Load the shares in `directory`.
-    ///
-    /// - Throws: what `SharingStateFile.readShares` throws. Serve must not
-    ///   start with shares it cannot read.
+    /// Load the shares in `directory`. With a file that cannot be read nobody
+    /// may watch, and ending every share removes it: serve and the apps that
+    /// use it go on.
     init(directory: String = SharingStateFile.defaultDirectory,
          reloadInterval: TimeInterval = TimeInterval(TimingConstants.oauthStateReloadIntervalSeconds),
          now: @escaping @Sendable () -> Date = { Date() },
-         uptime: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) throws {
+         uptime: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }) {
         self.directory = directory
         path = directory + "/" + SharingStateFile.sharesFileName
         self.reloadInterval = reloadInterval
         self.now = now
         self.uptime = uptime
         stamp = OAuthStateFile.stamp(of: path)
-        shares = Self.byID(try SharingStateFile.readShares(from: path).shares)
+        do {
+            shares = Self.byID(try SharingStateFile.readShares(from: path).shares)
+        } catch {
+            unreadable = true
+            // No stamp, so the file is read again as soon as it can be.
+            stamp = nil
+        }
     }
 
     // MARK: - Checks
@@ -314,7 +319,7 @@ final class ShareRegistry: @unchecked Sendable {
                     return replace(with: read.shares, stamp: found)
                 }
             } catch {
-                DebugLog.persist("sharing", "shares.json could not be re-read; every guest is refused: \(error)")
+                if !isUnreadable { DebugLog.persist("sharing", "shares.json could not be re-read; every guest is refused: \(error)") }
                 // No stamp, so the file is read again as soon as it can be.
                 return missed + lock.withLock {
                     unreadable = true

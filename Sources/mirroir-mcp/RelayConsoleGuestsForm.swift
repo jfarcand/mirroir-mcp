@@ -52,8 +52,8 @@ struct ShareForm: Equatable, Sendable {
 
 /// A link that was just made.
 struct MadeLink: Equatable, Sendable {
-    /// Nil when the list could not be read just then.
-    let share: ShareID?
+    /// For the page that goes on to let them in; nil when the list could not be read just then.
+    var share: ShareID?
     let name: String
     let url: String
     let endsAt: Date

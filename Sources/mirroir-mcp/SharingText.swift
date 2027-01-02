@@ -71,14 +71,15 @@ enum SharingText {
 
     // MARK: - A share
 
-    /// "Watching now", "Waiting for you", "Not watching now", "Needs a new link" or "Ended, not saved".
+    /// "Watching now", "Waiting for you", "Not watching now", "Not let in yet", "Needs a new link" or "Ended, not saved".
     static func state(_ share: SharedWith) -> String {
         switch share.state {
         case .endNotSaved: return "Ended, not saved"
         case .watching: return "Watching now"
         case .notWatching:
             if share.waiting != nil { return "Waiting for you" }
-            return share.needsNewLink ? "Needs a new link" : "Not watching now"
+            if share.needsNewLink { return "Needs a new link" }
+            return share.admittedAt == nil ? "Not let in yet" : "Not watching now"
         }
     }
 
@@ -90,7 +91,9 @@ enum SharingText {
         case .notWatching(let lastSeen):
             if let waiting = share.waiting { return "opened the link " + clock.text(waiting.since) }
             if let lastSeen { return "last seen " + clock.text(lastSeen) }
-            return share.admittedAt == nil ? "never let in" : "never watched"
+            guard share.admittedAt == nil else { return "never watched" }
+            if case .usable(let end) = share.link { return "the link works until " + clock.text(end) }
+            return "never let in"
         }
     }
 

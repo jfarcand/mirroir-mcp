@@ -55,7 +55,7 @@ final class ShareCommandTests: XCTestCase {
     }
 
     private func serve() throws {
-        let engine = try SharingEngine(directory: directory.path, isServe: true)
+        let engine = SharingEngine(directory: directory.path, isServe: true)
         engine.watch(connections)
         signIn = OwnerSignIn(store: OwnerBrowserStore(directory: directory.path), changed: { engine.changed() })
         self.engine = engine
@@ -359,5 +359,38 @@ final class ShareCommandTests: XCTestCase {
         XCTAssertTrue(try auth(.revoke(grantID: nil)).contains("Every share has ended."))
         XCTAssertEqual(engine.list().shares, [])
         XCTAssertEqual(signIn.store.all(), [])
+    }
+
+    func testWithoutServeAListThatCannotBeReadIsEndedAndBrowsersAreSignedOut() throws {
+        let oauth = NSTemporaryDirectory() + "auth-sharing-\(UUID().uuidString)"
+        defer { try? FileManager.default.removeItem(atPath: oauth) }
+        _ = try add("Priya")
+        askToSignIn("one")
+        let window = signIn.desk.open()
+        _ = signIn.browser.submit(waiting: "one", typed: try XCTUnwrap(signIn.desk.shown(in: window).first).code)
+        signIn.desk.close(window)
+        server.stop()
+        let file = directory.file(SharingStateFile.sharesFileName)
+        try Data("{".utf8).write(to: URL(fileURLWithPath: file))
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file)
+        XCTAssertTrue(try AuthCommand.perform(.listGrants, directory: oauth, sharing: directory.path).contains("Safari on iPad"))
+        _ = try AuthCommand.perform(.revoke(grantID: nil), directory: oauth, sharing: directory.path)
+        XCTAssertEqual(OwnerBrowserStore(directory: directory.path).all(), [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file))
+        XCTAssertEqual(try perform("list"), "The iPhone is shared with nobody.")
+    }
+
+    func testWithoutServeWhatIsTooOldAboutAGuestLeavesTheFile() throws {
+        let long = Date(timeIntervalSinceNow: -15 * 86_400)
+        server.stop()
+        let log = ShareLog(directory: directory.path, isServe: true, retentionDays: 14, now: { long })
+        let share = Share(id: ShareID(), name: "Robin Ashdown", createdAt: long, endsAt: long + 60, links: [], admission: nil)
+        _ = log.match([share], isKnown: { _ in true })
+        log.end(share, ShareEnding(at: long, cause: .mac))
+        log.save()
+        let file = directory.file(SharingStateFile.logFileName)
+        XCTAssertTrue(try String(contentsOfFile: file, encoding: .utf8).contains("Robin Ashdown"))
+        XCTAssertEqual(try perform("list"), "The iPhone is shared with nobody.")
+        XCTAssertFalse(try String(contentsOfFile: file, encoding: .utf8).contains("Robin Ashdown"))
     }
 }

@@ -27,11 +27,11 @@ final class MenuBarSharingModelTests: XCTestCase {
     private var clock: SharingText.Clock { .init(now: now, timeZone: TimeZone(identifier: "UTC") ?? .current) }
 
     private func share(_ name: String, _ state: SharedWith.State = .notWatching(lastSeen: nil), waiting: GuestWaiting? = nil,
-                       admitted: Date? = nil, trouble: GuestTrouble? = nil) throws -> SharedWith {
+                       admitted: Date? = nil, trouble: GuestTrouble? = nil, link: SharedWith.Link = .none) throws -> SharedWith {
         let id = ShareID()
         let record = ShareRecord(Share(id: id, name: name, createdAt: now, endsAt: now.addingTimeInterval(3_600), links: []))
         return SharedWith(id: id, name: name, createdAt: now, endsAt: now.addingTimeInterval(3_600), state: state,
-                          browser: admitted == nil ? nil : "Safari on Mac", admittedAt: admitted, link: .none, waiting: waiting,
+                          browser: admitted == nil ? nil : "Safari on Mac", admittedAt: admitted, link: link, waiting: waiting,
                           trouble: trouble, figures: ShareFigures(record, at: now))
     }
 
@@ -253,5 +253,37 @@ final class MenuBarSharingModelTests: XCTestCase {
         XCTAssertEqual(MenuBarDuration.later(than: now.addingTimeInterval(7_200), among: choices, at: now).seconds, MenuBarDuration.day)
         XCTAssertNil(MenuBarDuration.later(than: now.addingTimeInterval(200_000), among: choices, at: now).seconds)
         XCTAssertEqual(MenuBarDuration(choice: nil, typed: " 2h ").seconds, 7_200)
+    }
+
+    func testManyUnsavedEndsAreOneNotice() throws {
+        let ends = try (1...6).map { try share("Guest \($0)", .endNotSaved(at: now)) }
+        let notices = MenuBarSharingModel.notices(facts(ends))
+        XCTAssertEqual(notices.map(\.title), ["6 shares could come back"])
+        XCTAssertTrue(notices[0].text.contains(" and 2 others are disconnected"))
+        XCTAssertTrue(ends.contains { notices[0].action == .sharing(.end($0.id)) }, "never every share: some are still live")
+    }
+
+    func testABusyAgentIsNotAListThatCannotBeRead() throws {
+        var facts = MenuBarSharingFacts()
+        facts.problem = .busy
+        XCTAssertEqual(MenuBarSharingModel.notices(facts).map(\.title), ["Sharing is busy"])
+        facts.problem = .unreadable("why")
+        XCTAssertEqual(MenuBarSharingModel.notices(facts).map(\.text), ["why"])
+        let priya = try share("Priya")
+        XCTAssertEqual(MenuBarSharingModel.admission((.busy, true), share: priya, letInBefore: nil), .busy)
+        XCTAssertEqual(MenuBarSharingModel.signIn((.busy, true), chosen: [], browsers: [], known: []), .busy)
+    }
+
+    func testSomeoneNeverLetInCannotWatchYet() throws {
+        let leo = try share("Leo", link: .usable(until: now.addingTimeInterval(600)))
+        XCTAssertEqual(MenuBarSharingText.row(leo, clock), "Not let in yet. The link works until today, 04:36")
+        let robin = try share("Robin", admitted: now)
+        XCTAssertTrue(MenuBarSharingText.row(robin, clock).hasPrefix("Not watching now. Can watch until"))
+    }
+
+    func testTheMenuNeverBeginsWithALine() {
+        var all = MenuBarFacts()
+        all.hasAgent = true
+        XCTAssertNotEqual(MenuBarModel.items(all).first, .separator)
     }
 }

@@ -50,15 +50,15 @@ final class RelayConsoleGuestsServeTests: GuestScreensTestCase {
         try screen(with: ShareOwnerControl.nothingEnded)
     }
 
-    func testAListThatCannotBeReadWithoutServeSaysWhy() throws {
+    func testAListThatCannotBeReadWithoutServeIsRemovedByStopAll() throws {
         server.stop()
-        try Data("not a list".utf8).write(to: URL(fileURLWithPath: directory.path + "/shares.json"))
+        let file = directory.file(SharingStateFile.sharesFileName)
+        try Data("not a list".utf8).write(to: URL(fileURLWithPath: file))
         XCTAssertTrue(eventually { self.guests.panelRow()?.status == .fail })
-        let shown = try screen(with: "shares.json")
-        XCTAssertFalse(shown.contains("Asking"))
-        press(.character("x"), .character("s"), .enter, .character("n"))
-        try screen(with: "shares.json")
-        XCTAssertFalse(guests.press(.escape))
+        try screen(with: "The list of shares could not be read")
+        press(.character("s"), .character("y"))
+        try screen(with: "The iPhone is shared with nobody.")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file))
     }
 
     func testWithoutServeTheListIsRightAtOnceAndNobodyWatches() throws {
@@ -68,7 +68,7 @@ final class RelayConsoleGuestsServeTests: GuestScreensTestCase {
         let guest = GuestIdentity(share: ada.id, admission: try XCTUnwrap(admitted.admission).id)
         XCTAssertTrue(connections.connect(engine.watcher(for: guest, from: nil, page: nil)))
         XCTAssertTrue(engine.list().shares.contains(where: \.isWatching))
-        XCTAssertEqual(try SharingEngine(directory: directory.path, isServe: false).list().shares.filter(\.isWatching), [])
+        XCTAssertEqual(SharingEngine(directory: directory.path, isServe: false).list().shares.filter(\.isWatching), [])
         server.stop()
         let alone = RelayConsoleGuests(directory: directory.path, retryDelay: 60, now: { Date() })
         defer { alone.stop() }

@@ -46,7 +46,7 @@ final class ShareRegistryTests: XCTestCase {
 
     private func registry(reloadInterval: TimeInterval = 0) throws -> ShareRegistry {
         let clock = clock
-        return try ShareRegistry(directory: directory, reloadInterval: reloadInterval, now: { clock.now },
+        return ShareRegistry(directory: directory, reloadInterval: reloadInterval, now: { clock.now },
                                  uptime: { clock.now.timeIntervalSince1970 })
     }
 
@@ -395,7 +395,15 @@ final class ShareRegistryTests: XCTestCase {
             XCTAssertNil(registry.end(for: guest))
             XCTAssertThrowsError(try registry.add(name: "Priya", lasting: 60))
             XCTAssertEqual(try String(contentsOfFile: file, encoding: .utf8), bad)
-            XCTAssertThrowsError(try self.registry(), "serve does not start with shares it cannot read")
+            let started = try self.registry()
+            XCTAssertTrue(started.isUnreadable, "serve starts, and lets nobody in")
+            XCTAssertNil(started.end(for: guest))
+            XCTAssertThrowsError(try started.add(name: "Priya", lasting: 60))
+            XCTAssertEqual(try String(contentsOfFile: file, encoding: .utf8), bad)
+            try PrivateFile.replace(path: file, data: good)
+            XCTAssertEqual(started.noticeExternalChanges(), [])
+            XCTAssertNotNil(started.end(for: guest), "and finds them once the file is repaired")
+            try PrivateFile.replace(path: file, data: Data(bad.utf8))
         }
         try PrivateFile.replace(path: file, data: good)
         XCTAssertEqual(registry.noticeExternalChanges(), [])

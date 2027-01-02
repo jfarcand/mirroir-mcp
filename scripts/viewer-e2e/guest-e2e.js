@@ -97,7 +97,7 @@ async function keepCookies(context, who) {
 
 function share(name) {
   const link = run('share', 'add', name, '--for', '2h').match(/https:\/\/\S+/)?.[0] || fail(`no link for ${name}`);
-  secrets.set(`${name}'s link`, link.split('/').pop());
+  secrets.set(`${name}'s link`, new URL(link).searchParams.get('t') || fail(`no token in ${name}'s link`));
   return link;
 }
 
@@ -106,9 +106,11 @@ async function join(browser, name, link) {
   const context = await browser.newContext({ ignoreHTTPSErrors: true });
   const page = await context.newPage();
   await page.goto(link);
-  check(!run('share', 'list').includes('waiting'), `loading ${name}'s link asks the owner nothing`);
+  const asks = () => /waiting for you/i.test(run('share', 'list'));
+  check(!asks(), `loading ${name}'s link asks the owner nothing`);
   await page.getByRole('button', { name: 'Continue' }).click();
   const mark = (await page.locator('.mark').innerText()).trim();
+  check(asks(), `${name} pressing Continue does`);
   const admit = start('share', 'admit', name);
   try {
     const [, ownersMark] = await admit.until(/It must be\s+(\S+)/);

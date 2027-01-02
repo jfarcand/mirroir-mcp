@@ -31,7 +31,7 @@ final class ShareSocketTests: XCTestCase {
     private var client: ShareSocketClient { ShareSocketClient(directory: directory.path) }
 
     override func setUpWithError() throws {
-        let engine = try SharingEngine(directory: directory.path, isServe: true)
+        let engine = SharingEngine(directory: directory.path, isServe: true)
         engine.watch(connections)
         signIn = OwnerSignIn(store: OwnerBrowserStore(directory: directory.path), changed: { engine.changed() })
         self.engine = engine

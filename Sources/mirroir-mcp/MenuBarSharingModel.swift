@@ -30,7 +30,20 @@ struct MenuBarSharingFacts: Equatable, Sendable {
     /// The list; nil while nobody has answered yet.
     var view: SharingView?
     /// Why there is no list.
-    var problem: String?
+    enum Problem: Equatable, Sendable {
+        case unreadable(String)
+        /// The agent answers, and has no place for one more.
+        case busy
+
+        var title: String { self == .busy ? MenuBarSharingText.busyTitle : MenuBarSharingText.unreadableTitle }
+        var text: String {
+            switch self {
+            case .unreadable(let why): return why
+            case .busy: return SharingText.busy
+            }
+        }
+    }
+    var problem: Problem?
     var said: Said?
     /// Why the last action was not done, until the next one.
     var failure: String?
@@ -106,10 +119,15 @@ enum MenuBarSharingModel {
 
     /// What waits for the owner. An end that could come back is first, and no other state of mirroir hides it.
     static func notices(_ facts: MenuBarSharingFacts) -> [MenuBarItem.Notice] {
-        var notices: [MenuBarItem.Notice] = facts.unsaved.map { share in
-            .init(kind: .problem, title: Text.comesBackTitle(share.name), text: Text.comesBackText(share.name),
-                  button: Text.endAgain, action: .sharing(.end(share.id)),
-                  second: .init(title: Text.showFolder, action: .sharing(.showFolder)))
+        var notices: [MenuBarItem.Notice] = []
+        // One notice, however many there are. To save one of them is to save them all.
+        if let first = facts.unsaved.first {
+            let names = facts.unsaved.map(\.name)
+            notices.append(.init(
+                kind: .problem, title: names.count == 1 ? Text.comesBackTitle(first.name) : Text.comeBackTitle(names.count),
+                text: names.count == 1 ? Text.comesBackText(first.name) : Text.comeBackText(names),
+                button: Text.endAgain, action: .sharing(.end(first.id)),
+                second: .init(title: Text.showFolder, action: .sharing(.showFolder))))
         }
         switch facts.said {
         case .everyoneEnded(let name, let wasUnreadable):
@@ -124,8 +142,8 @@ enum MenuBarSharingModel {
             notices.append(.init(kind: .problem, title: Text.unreadableTitle, text: Text.unreadableText,
                                  button: Text.stopAll, action: .sharing(.stopAll)))
         } else if let problem = facts.problem {
-            notices.append(.init(kind: .problem, title: Text.unreadableTitle, text: problem,
-                                 button: MenuBarText.copyDetails, action: .copyAddress(problem)))
+            notices.append(.init(kind: .problem, title: problem.title, text: problem.text,
+                                 button: MenuBarText.copyDetails, action: .copyAddress(problem.text)))
         }
         if let failure = facts.failure {
             notices.append(.init(kind: .problem, title: MenuBarText.failed, text: failure,
@@ -216,12 +234,14 @@ enum MenuBarSharingModel {
         case requestOver
         case shareOver
         case noAnswer
+        /// The agent has no place to show one more code.
+        case busy
 
         /// Whether nothing more can come: a link made later must not change what this window said.
         var isFinal: Bool {
             switch self {
             case .letIn, .twoBrowsers, .tooManyWrongCodes, .refused, .shareOver: return true
-            case .asking, .waiting, .another, .requestOver, .noAnswer: return false
+            case .asking, .waiting, .another, .requestOver, .noAnswer, .busy: return false
             }
         }
     }
@@ -235,6 +255,7 @@ enum MenuBarSharingModel {
         if !codes.isOver, case .admission(let code?) = codes.reply {
             return checked == nil || checked == code.waiting.id ? .waiting(code) : .another(code.waiting.id)
         }
+        if codes.reply == .busy { return .busy }
         guard let share, !share.isOver else { return codes.reply == nil && !codes.isOver ? .asking : .shareOver }
         if let at = share.admittedAt, at != letInBefore { return .letIn }
         switch share.trouble {
@@ -266,6 +287,7 @@ enum MenuBarSharingModel {
         case places([SignInPlace], others: Int)
         case signedIn(browser: String)
         case noAnswer
+        case busy
 
         var isFinal: Bool {
             if case .signedIn = self { return true }
@@ -279,6 +301,7 @@ enum MenuBarSharingModel {
     static func signIn(_ codes: (reply: ShareReply?, isOver: Bool), chosen: [UUID], browsers: [SignedInBrowser],
                        known: Set<UUID>) -> SignIn {
         if let browser = browsers.first(where: { !known.contains($0.id) }) { return .signedIn(browser: browser.label) }
+        if codes.reply == .busy { return .busy }
         if codes.isOver { return .noAnswer }
         guard case .signIns(let shown) = codes.reply else { return .asking }
         let places = chosen.map { id in SignInPlace(id: id, shown: shown.first { $0.waiting.id == id }) }

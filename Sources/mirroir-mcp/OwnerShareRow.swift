@@ -64,7 +64,7 @@ struct OwnerShareRow {
             case .notWatching where share.needsNewLink:
                 (style, detail, isIdle) = (" wait", Self.trouble(share.trouble, context), false)
             case .notWatching(let lastSeen):
-                let never = share.admittedAt == nil ? "Never let in" : "Let in, never watched"
+                let never = share.admittedAt == nil ? "They did not use their link yet" : "Let in, never watched"
                 (style, detail, isIdle) = ("", lastSeen.map { "Last seen " + context.brief($0) } ?? never, true)
             }
         }

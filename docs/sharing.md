@@ -1,6 +1,6 @@
 # Sharing the iPhone
 
-Let a person you name watch your iPhone in their browser. They install nothing and need no account. They can only watch: nothing they click or type reaches the phone. They see everything on the screen, messages and codes included.
+Let a person you name watch your iPhone in their browser. They install nothing. They can only watch: nothing they click or type reaches the phone. They see everything on the screen, messages and codes included.
 
 Guests reach your Mac through a [relay](relay.md) or your own public address ([public mode](public-mode.md)). The picture is encrypted from your Mac to their browser; a relay passes it on and cannot read it.
 
@@ -26,7 +26,7 @@ If the Mac cannot save an end, for example because its disk is full, mirroir say
 
 ## In a terminal
 
-`mirroir-mcp relay`, then `g`, does all of this. The same as commands:
+`mirroir-mcp relay`, then `g`, shares, lets people in, gives more time, makes a new link and ends. It also shows the code that signs a browser in. As commands:
 
 | Command | Does |
 |---|---|
@@ -45,7 +45,7 @@ Times are a number and `m`, `h` or `d`. Ending works also when `serve` is not ru
 
 ## What is kept
 
-In `~/.mirroir-mcp/sharing/`, readable by you only: the names, the times, each guest's browser and address, and what happened. Links, codes and cookies are not in it; what is needed to recognise one is a hash. Fourteen days after a share ends (`activityLogRetentionDays`), its name, address and hashes are deleted. Guests are told that you see when they connect, for how long, their browser and their address.
+In `~/.mirroir-mcp/sharing/`, readable by you only: the names, the times, each guest's browser and address, and what happened. Links, codes and cookies are not in it; what is needed to recognise one is a hash. Fourteen days after a share ends (`activityLogRetentionDays`), its name, address and hashes are deleted, or as soon as mirroir runs again after that. Guests are told that you see when they connect, for how long, their browser and their address.
 
 ## What it does not protect against
 
