@@ -98,7 +98,7 @@ final class ApprovalTestLog: @unchecked Sendable {
 final class ApprovalDeskHarness {
     static let peer = PeerAddress(host: "203.0.113.7")
     /// The cookie value of the browser the helpers below open and read requests with.
-    static let browser = String(repeating: "b", count: ApprovalCookie.valueLength)
+    static let browser = String(repeating: "b", count: HostCookie.valueLength)
 
     let clock = ApprovalTestClock()
     let bytes = ApprovalTestBytes()

@@ -143,7 +143,7 @@ final class OAuthApprovalDroppedTests: XCTestCase {
 
     func testAnotherBrowserIsToldADroppedRequestDoesNotExist() throws {
         let (handle, _) = try openAndDrop(.refusedOnTheMac, documentClient: false)
-        let other = "\(ApprovalCookie.name)=\(String(repeating: "o", count: ApprovalCookie.valueLength))"
+        let other = "\(ApprovalCookie.name)=\(String(repeating: "o", count: HostCookie.valueLength))"
         let stranger = page(handle, cookie: other)
         XCTAssertEqual(stranger.status, 404)
         XCTAssertNil(stranger.headers["Location"])

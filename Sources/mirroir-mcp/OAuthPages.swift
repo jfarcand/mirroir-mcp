@@ -182,8 +182,8 @@ enum OAuthPages {
 
     /// The page around `body`: the logo and wordmark above the card that holds it, the
     /// footer below. `head` goes into the head after the charset.
-    private static func html(_ status: Int, title: String, body: String, headers: [String: String],
-                             head: String = "") -> HTTPResponse {
+    static func html(_ status: Int, title: String, body: String, headers: [String: String],
+                     head: String = "") -> HTTPResponse {
         let document = """
             <!DOCTYPE html><html lang="en"><head><meta charset="utf-8">\(head)\
             <meta name="viewport" content="width=device-width,initial-scale=1">\

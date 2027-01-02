@@ -317,7 +317,7 @@ final class ApprovalNeverOverANetworkTests: XCTestCase {
         XCTAssertEqual(drive(responder, posted(code, origin: "https://evil.example")), 403)
         XCTAssertEqual(drive(responder, posted(code, type: "application/json")), 400)
         XCTAssertEqual(drive(responder, posted(code, cookie: nil)), 404)
-        XCTAssertEqual(drive(responder, posted(code, cookie: "\(ApprovalCookie.name)=\(ApprovalCookie.freshValue())")), 404,
+        XCTAssertEqual(drive(responder, posted(code, cookie: "\(ApprovalCookie.name)=\(HostCookie.freshValue())")), 404,
                        "another browser's cookie")
         XCTAssertEqual(fixture.approvals.triesLeft(handle), TimingConstants.oauthApprovalMaxWrongCodes - 1,
                        "none of those was judged")

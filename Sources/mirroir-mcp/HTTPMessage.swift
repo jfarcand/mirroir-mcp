@@ -45,6 +45,8 @@ struct HTTPRequest: Sendable, Equatable {
 struct HTTPResponse: Sendable, Equatable {
     let status: Int
     var headers: [String: String]
+    /// `Set-Cookie` values, each sent as a header of its own: it is the one header that cannot be joined.
+    var cookies: [String] = []
     let body: Data
 
     init(status: Int, headers: [String: String] = [:], body: Data = Data()) {
@@ -85,6 +87,9 @@ struct HTTPResponse: Sendable, Equatable {
         var head = "HTTP/1.1 \(status) \(reason)\r\n"
         for name in all.keys.sorted() {
             head += "\(name): \(all[name] ?? "")\r\n"
+        }
+        for cookie in cookies {
+            head += "Set-Cookie: \(cookie)\r\n"
         }
         head += "\r\n"
         return Data(head.utf8) + body

@@ -23,44 +23,19 @@ import HelperLib
 /// request's page is shown, its code heard, and its answer handed out, only
 /// to a browser that sends the cookie back: the address of the page is not enough.
 ///
-/// The `__Host-` prefix makes a browser keep it for this exact host, over
-/// TLS, with no `Domain`: no other site and no sibling host can plant one.
 /// `SameSite=Lax` sends it on the window's own navigations and on a form its
-/// own page posts, never on a form another site posts; `HttpOnly` keeps it from scripts.
+/// own page posts, never on a form another site posts. `HostCookie` holds the
+/// rules every cookie of this Mac follows.
 enum ApprovalCookie {
 
-    static let name = "__Host-mirroir-approval"
+    /// Sent on the window's own navigations and on a form its own page posts.
+    private static let cookie = HostCookie("mirroir-approval", sameSite: .lax)
 
-    /// The characters of base64url without padding.
-    private static let valueCharacters = Set(
-        "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")
+    static var name: String { cookie.name }
 
-    /// The length of every value this Mac sets.
-    static var valueLength: Int {
-        OAuthSecret.base64URL([UInt8](repeating: 0, count: TimingConstants.oauthApprovalBrowserBytes)).count
-    }
-
-    /// A value no one can predict, for a browser that has none.
-    static func freshValue(randomBytes: (Int) -> [UInt8] = { OAuthSecret.randomBytes($0) }) -> String {
-        OAuthSecret.base64URL(randomBytes(TimingConstants.oauthApprovalBrowserBytes))
-    }
-
-    /// Whether `value` has the form of the values this Mac sets.
-    static func isWellFormed(_ value: String) -> Bool {
-        value.count == valueLength && value.allSatisfy(valueCharacters.contains)
-    }
-
-    /// The value `request` carries: nil when it has no such cookie, when it
-    /// has it twice, or when the value is not in the form this Mac sets.
+    /// The value `request` carries, when it is one this Mac could have set.
     static func value(in request: HTTPRequest) -> String? {
-        guard let header = request.headers["cookie"] else { return nil }
-        let prefix = name + "="
-        let values = header.split(separator: ";").compactMap { pair -> String? in
-            let trimmed = pair.trimmingCharacters(in: .whitespaces)
-            return trimmed.hasPrefix(prefix) ? String(trimmed.dropFirst(prefix.count)) : nil
-        }
-        guard values.count == 1, isWellFormed(values[0]) else { return nil }
-        return values[0]
+        cookie.value(in: request)
     }
 
     /// How long a browser keeps the cookie, in seconds: as long as a request
@@ -73,6 +48,6 @@ enum ApprovalCookie {
 
     /// The `Set-Cookie` header that gives a browser `value`.
     static func header(_ value: String) -> String {
-        "\(name)=\(value); Path=/; Max-Age=\(lifetime); Secure; HttpOnly; SameSite=Lax"
+        cookie.header(value, lifetime: lifetime)
     }
 }

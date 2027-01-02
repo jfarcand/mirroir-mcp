@@ -198,4 +198,25 @@ enum PrivateFile {
             throw error
         }
     }
+
+    /// Remove the file at `path` and flush its directory, so it does not come
+    /// back after a power cut. A file that is already gone is a success.
+    ///
+    /// - Throws: `CocoaError` when it is still there, or when its removal
+    ///   could not be flushed.
+    static func remove(path: String) throws {
+        guard unlink(path) == 0 || errno == ENOENT else {
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: path])
+        }
+        let directory = (path as NSString).deletingLastPathComponent
+        let descriptor = open(directory, O_RDONLY | O_DIRECTORY)
+        guard descriptor >= 0 else {
+            if errno == ENOENT { return }
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: directory])
+        }
+        defer { close(descriptor) }
+        guard fsync(descriptor) == 0 else {
+            throw CocoaError(.fileWriteUnknown, userInfo: [NSFilePathErrorKey: directory])
+        }
+    }
 }

@@ -323,7 +323,7 @@ final class OAuthApprovalEndpointTests: XCTestCase {
     func testACodeWithoutTheBrowsersCookieIsNotFoundAndNotCounted() throws {
         let (_, handle) = try asked()
         let code = try fixture.approvals.newestCode()
-        let other = "\(ApprovalCookie.name)=\(String(repeating: "o", count: ApprovalCookie.valueLength))"
+        let other = "\(ApprovalCookie.name)=\(String(repeating: "o", count: HostCookie.valueLength))"
         for cookie in ["", other, "code=\(code)"] {
             let refused = send(code, to: handle, headers: ["cookie": cookie])
             XCTAssertEqual(refused.status, 404, cookie)

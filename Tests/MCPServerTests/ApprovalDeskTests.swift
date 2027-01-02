@@ -183,7 +183,7 @@ final class ApprovalDeskTests: XCTestCase {
 
     func testOnlyTheBrowserThatOpenedARequestSeesItSendsItsCodeAndCollectsItsAnswer() throws {
         _ = try harness.enter()
-        let other = String(repeating: "o", count: ApprovalCookie.valueLength)
+        let other = String(repeating: "o", count: HostCookie.valueLength)
         let handle = try harness.open()
         let code = try harness.code(of: handle)
         XCTAssertEqual(desk.browser.outcome(handle: handle, browser: other), .gone)

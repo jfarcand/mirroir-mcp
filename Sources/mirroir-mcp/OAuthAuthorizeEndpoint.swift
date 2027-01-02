@@ -119,7 +119,7 @@ enum OAuthAuthorizeEndpoint {
             guard isTopLevelNavigation(request), !isPrefetch(request) else {
                 return OAuthPages.message(400, title: "Invalid request", text: "Open this address in a browser window.")
             }
-            let browser = ApprovalCookie.value(in: request) ?? ApprovalCookie.freshValue()
+            let browser = ApprovalCookie.value(in: request) ?? HostCookie.freshValue()
             switch context.approvals.open(approved, peer: peer, browser: browser) {
             case .full:
                 let minutes = TimingConstants.oauthApprovalLifetimeSeconds / ApprovalPrompt.secondsPerMinute
