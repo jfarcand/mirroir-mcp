@@ -22,28 +22,12 @@ import Foundation
 /// The terminal and socket ends of `ApprovalPrompt`, for the real command.
 enum ApprovalTerminal {
 
-    /// Events from the two readers, in the order they happened.
-    private final class Inbox: @unchecked Sendable {
-        private let lock = NSLock()
-        private let ready = DispatchSemaphore(value: 0)
-        private var events: [ApprovalPrompt.Event] = []
-
-        func put(_ event: ApprovalPrompt.Event) {
-            lock.withLock { events.append(event) }
-            ready.signal()
-        }
-
-        func take() -> ApprovalPrompt.Event {
-            ready.wait()
-            return lock.withLock { events.removeFirst() }
-        }
-    }
-
     /// Wait on the serve that `opener` reaches, with the keyboard `readLine`
-    /// reads and the terminal `show` writes to.
+    /// reads and the terminal `show` writes to. With `sharing`, browsers that
+    /// ask to sign in as the owner are shown too.
     ///
     /// - Returns: The command's exit code.
-    static func run(opener: any ApprovalChannelOpening,
+    static func run(opener: any ApprovalChannelOpening, sharing: ShareSocketClient? = nil,
                     readLine: @escaping @Sendable () -> String? = { Swift.readLine(strippingNewline: true) },
                     show: @escaping (String) -> Void = { print($0); fflush(stdout) },
                     discardTyped: @escaping () -> Void = { tcflush(STDIN_FILENO, TCIFLUSH) }) -> Int32 {
@@ -55,25 +39,30 @@ enum ApprovalTerminal {
             return 1
         }
         defer { channel.close() }
-        let inbox = Inbox()
-        let replies = Thread {
-            while true {
-                guard let reply = try? channel.receive() else {
-                    inbox.put(.channelClosed)
-                    return
-                }
-                inbox.put(.reply(reply))
-            }
+        let inbox = TerminalInbox<ApprovalPrompt.Event>()
+        inbox.fill(named: "mirroir.auth.approve.replies", endingWith: .channelClosed,
+                   reading: { try? channel.receive() }, as: { .reply($0) })
+        inbox.fill(named: "mirroir.auth.approve.keyboard", endingWith: .inputClosed, reading: readLine, as: { .line($0) })
+        let signIns = openSignIns(sharing)
+        defer { signIns?.channel.close() }
+        if let signIns {
+            inbox.fill(named: "mirroir.auth.approve.signins", endingWith: .signIns([]), reading: { () -> [ShownSignIn]? in
+                guard case .signIns(let waiting)? = try? signIns.channel.next() else { return nil }
+                return waiting
+            }, as: { .signIns($0) })
         }
-        replies.name = "mirroir.auth.approve.replies"
-        replies.start()
-        let keyboard = Thread {
-            while let line = readLine() { inbox.put(.line(line)) }
-            inbox.put(.inputClosed)
-        }
-        keyboard.name = "mirroir.auth.approve.keyboard"
-        keyboard.start()
         return ApprovalPrompt.run(ApprovalPrompt.Terminal(
-            send: { (try? channel.send($0)) != nil }, next: inbox.take, show: show, discardTyped: discardTyped))
+            send: { (try? channel.send($0)) != nil }, next: inbox.take, show: show, discardTyped: discardTyped,
+            refuseSignIn: { id in _ = try? signIns?.control.perform(.refuseSignIn(id)) },
+            signedIn: {
+                guard case .view(let view)? = try? signIns?.control.perform(.list) else { return [] }
+                return view.browsers
+            }))
+    }
+
+    /// The connection that shows who asks to sign in as the owner. Nil when this serve has none.
+    private static func openSignIns(_ sharing: ShareSocketClient?) -> (control: ShareSocketClient, channel: ShareSocketClient.Channel)? {
+        guard let sharing, let channel = try? sharing.open(.signIns) else { return nil }
+        return (sharing, channel)
     }
 }

@@ -96,12 +96,12 @@ final class AuthCommandTests: XCTestCase {
 
     func testApproveRunsAgainstTheSocketOfTheStateDirectory() {
         var asked: [String] = []
-        let code = AuthCommand.run(arguments: ["approve"], directory: directory) {
-            asked.append($0)
+        let code = AuthCommand.run(arguments: ["approve"], directory: directory, sharing: directory + "/sharing") {
+            asked += [$0, $1]
             return 7
         }
         XCTAssertEqual(code, 7, "the prompt's exit code is the command's")
-        XCTAssertEqual(asked, [directory + "/approval.sock"])
+        XCTAssertEqual(asked, [directory + "/approval.sock", directory + "/sharing"])
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory), "waiting to approve writes no state")
     }
 

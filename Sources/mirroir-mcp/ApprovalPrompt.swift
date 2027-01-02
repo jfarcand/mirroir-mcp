@@ -30,6 +30,8 @@ enum ApprovalPrompt {
         case reply(ApprovalReply)
         /// Serve closed the channel, or sent a line that is not a reply.
         case channelClosed
+        /// The browsers that ask to sign in as the owner, with their codes.
+        case signIns([ShownSignIn])
         /// The terminal's input ended.
         case inputClosed
     }
@@ -45,6 +47,10 @@ enum ApprovalPrompt {
         /// Forget what was typed and not yet read, so nothing typed before a
         /// list was shown can answer it.
         let discardTyped: () -> Void
+        /// Refuse one browser that asks to sign in as the owner.
+        var refuseSignIn: (UUID) -> Void = { _ in }
+        /// The browsers signed in as the owner now.
+        var signedIn: () -> [SignedInBrowser] = { [] }
     }
 
     /// The word that refuses every waiting request.
@@ -65,14 +71,21 @@ enum ApprovalPrompt {
         }
         var waitSeconds = 0
         var listed = 0
+        var signIns: [ShownSignIn] = []
+        let known = Set(terminal.signedIn().map(\.id))
         while true {
             switch terminal.next() {
             case .line(let typed):
                 let answer = typed.trimmingCharacters(in: .whitespaces)
-                guard listed > 0, !answer.isEmpty else { continue }
+                guard listed > 0 || !signIns.isEmpty, !answer.isEmpty else { continue }
                 guard answer.lowercased() == refusal else {
                     terminal.show(notHere)
                     continue
+                }
+                if !signIns.isEmpty {
+                    signIns.forEach { terminal.refuseSignIn($0.waiting.id) }
+                    terminal.show("Refused \(count(signIns.count, "sign-in", "sign-ins")).")
+                    if listed == 0 { return 0 }
                 }
                 // A `no` that crosses an approval finds the connection that
                 // approval already ended: the send fails, and the approval it
@@ -90,6 +103,20 @@ enum ApprovalPrompt {
                     terminal.show(listing(requests))
                 }
                 listed = requests.count
+            case .signIns(let waiting):
+                if waiting.isEmpty {
+                    guard !signIns.isEmpty else { continue }
+                    signIns = []
+                    if let browser = terminal.signedIn().first(where: { !known.contains($0.id) }) {
+                        terminal.show(OwnerSignInText.done(browser))
+                        return 0
+                    }
+                    terminal.show("\nNo browser asks to sign in any more.")
+                } else {
+                    signIns = waiting
+                    terminal.discardTyped()
+                    terminal.show(OwnerSignInText.listing(waiting))
+                }
             case .reply(.approved(let clientName, let nameIsVerified, let returnsTo, let address)):
                 terminal.show("Approved: the request returning to \(printable(returnsTo)), "
                     + "\(shownName(clientName, verified: nameIsVerified)), asked from \(printable(address)). "

@@ -79,19 +79,21 @@ enum AuthCommand {
 
           \(approveVerb)               Wait for an application to ask for access and list it
                                 with a code; type that code on its page in your browser
-                                to approve it. Needs a running serve in public mode on
-                                this Mac.
+                                to approve it. Browsers that ask to sign in as you, to
+                                see and end sharing, are listed too. Needs a running
+                                serve in public mode on this Mac.
           list                  List the grants: which application may use the phone, for
                                 what, since when, last used, until when at most, and
-                                what it may do.
+                                what it may do. The browsers signed in as you follow.
           access <grant-id> \(accessLevels.map(\.word).joined(separator: "|"))
                                 Say what one application may do. One you just approved
                                 may only look at the screen. The mirroir menu bar app
                                 chooses action by action.
           revoke <grant-id>     Withdraw one grant: its tokens stop working and its open
                                 viewer sessions close. The application must ask again.
-          revoke \(allOption)          Withdraw every grant. Machine clients keep working until
-                                removed.
+                                With the id of a browser, sign it out.
+          revoke \(allOption)          Withdraw every grant, end every share and sign out every
+                                browser. Machine clients keep working until removed.
           client add <name>     Make a machine client for unattended use (CI, scripts),
                                 allowed the client_credentials grant. Prints its
                                 client_id and client_secret once.
@@ -148,14 +150,17 @@ enum AuthCommand {
 
     /// Run `auth`. Returns 0, 1 when the action failed, or the usage exit code.
     ///
-    /// - Parameter approve: Runs `auth approve` against the serve whose approval socket is at the path given.
+    /// - Parameter approve: Runs `auth approve` against the serve whose approval socket is at the path given,
+    ///   and whose sharing directory is the second.
     static func run(arguments: [String], directory: String = OAuthStateFile.defaultDirectory,
-                    approve: (String) -> Int32 = { ApprovalTerminal.run(opener: ApprovalSocketClient(path: $0)) })
-        -> Int32 {
+                    sharing: String = SharingStateFile.defaultDirectory,
+                    approve: (String, String) -> Int32 = {
+                        ApprovalTerminal.run(opener: ApprovalSocketClient(path: $0), sharing: ShareSocketClient(directory: $1))
+                    }) -> Int32 {
         let action: Action
         do {
             switch try parse(arguments) {
-            case .approve: return approve(ApprovalSocket.path(in: directory))
+            case .approve: return approve(ApprovalSocket.path(in: directory), sharing)
             case .state(let parsed): action = parsed
             }
         } catch {
@@ -163,7 +168,7 @@ enum AuthCommand {
             return CLIDispatch.usageExitCode
         }
         do {
-            print(try perform(action, directory: directory))
+            print(try perform(action, directory: directory, sharing: sharing))
             return 0
         } catch {
             fputs("Error: \(error.localizedDescription)\n", stderr)
@@ -171,10 +176,11 @@ enum AuthCommand {
         }
     }
 
-    /// Carry out `action` on the state in `directory`, and return what to print.
+    /// Carry out `action` on the state in `directory`, and return what to print. Given the directory of the
+    /// shares in `sharing`, it covers those and the owner's browsers too; without it, applications only.
     ///
     /// - Throws: `Failure`, or a state-file error.
-    static func perform(_ action: Action, directory: String, now: Date = Date()) throws -> String {
+    static func perform(_ action: Action, directory: String, sharing: String? = nil, now: Date = Date()) throws -> String {
         switch action {
         case .addClient(let name):
             let made = OAuthClient.machine(named: name, now: now)
@@ -205,7 +211,8 @@ enum AuthCommand {
         case .listGrants:
             let access = try AppAccessStore(directory: directory)
             let list = listing(try OAuthGrantStore(directory: directory).all(), rules: access.rules(for:))
-            return access.isStarted ? list : list + "\n" + rulesNotApplied
+            let browsers = try (sharing.map(AuthSharing.browsers(in:)) ?? []).map { "\n" + OwnerSignInText.line($0) }.joined()
+            return (access.isStarted ? list : list + "\n" + rulesNotApplied) + browsers
         case .setAccess(let grantID, let level):
             guard try OAuthGrantStore(directory: directory).all().contains(where: { $0.grantID == grantID }) else {
                 throw Failure.noSuchGrant(grantID)
@@ -217,13 +224,25 @@ enum AuthCommand {
             return "Grant \(grantID): \(MenuBarText.level(level)). " + (store.isStarted
                 ? "It applies to the application's next action."
                 : rulesNotApplied)
+        case .revoke(nil):
+            // Sharing first, and the grants whatever becomes of it.
+            let ended = Result { try sharing.map(AuthSharing.endEverything(in:)) }
+            let revoked = try OAuthGrantStore(directory: directory).revoke(grantID: nil)
+            let grants = revoked.isEmpty ? "No grants to revoke." : revokedText(revoked)
+            return try grants + (ended.get().map { "\n" + $0 } ?? "")
         case .revoke(let grantID):
+            if let grantID, let sharing, let browser = UUID(uuidString: grantID), try AuthSharing.signOut(browser, in: sharing) {
+                return "Signed out browser \(grantID)."
+            }
             let revoked = try OAuthGrantStore(directory: directory).revoke(grantID: grantID)
             if let grantID, revoked.isEmpty { throw Failure.noSuchGrant(grantID) }
-            guard !revoked.isEmpty else { return "No grants to revoke." }
-            return "Revoked \(revoked.count == 1 ? "grant \(revoked[0])" : "\(revoked.count) grants"). "
-                + "A running serve closes their viewer sessions within a second."
+            return revokedText(revoked)
         }
+    }
+
+    private static func revokedText(_ revoked: [String]) -> String {
+        "Revoked \(revoked.count == 1 ? "grant \(revoked[0])" : "\(revoked.count) grants"). "
+            + "A running serve closes their viewer sessions within a second."
     }
 
     static let rulesNotApplied = "No serve that knows these rules has run yet: until one does, every application may do everything."

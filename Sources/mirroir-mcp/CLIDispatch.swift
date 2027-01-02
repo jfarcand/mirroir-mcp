@@ -140,6 +140,12 @@ enum CLIDispatch {
             validate: { _ = try AuthCommand.parse($0) },
             run: { AuthCommand.run(arguments: $0) }),
         CLISubcommand(
+            name: ShareCommand.commandName,
+            summary: "Let a person watch the iPhone in their browser, and end it",
+            usage: { ShareCommand.usage },
+            validate: { _ = try ShareCommand.parse($0) },
+            run: { ShareCommand.run(arguments: $0) }),
+        CLISubcommand(
             name: RelayCommand.commandName,
             summary: "Enrol this Mac with a relay, so serve's public mode needs no inbound port",
             usage: { RelayCommand.usage },
