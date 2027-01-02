@@ -193,10 +193,12 @@ enum H264FrameOrder {
 
         /// The bytes, with the stop bit and the zeros that fill the last one.
         func finished() -> [UInt8] {
-            let all = bits + [1]
-            return stride(from: 0, to: all.count, by: 8).map { start in
-                (0..<8).reduce(UInt8(0)) { $0 << 1 | (start + $1 < all.count ? all[start + $1] : 0) }
+            let all: [UInt8] = bits + [1]
+            var bytes = [UInt8](repeating: 0, count: (all.count + 7) / 8)
+            for (index, bit) in all.enumerated() where bit != 0 {
+                bytes[index / 8] |= UInt8(0x80) >> UInt8(index % 8)
             }
+            return bytes
         }
     }
 }

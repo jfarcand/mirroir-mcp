@@ -154,7 +154,7 @@ enum OwnerSharePage {
     private static func dayAndTime(_ date: Date, before word: String, _ context: OwnerPageContext) -> String {
         let text = context.cell(date)
         guard let comma = text.range(of: ", ", options: .backwards) else { return text }
-        return text[..<comma.upperBound] + word + text[comma.upperBound...]
+        return String(text[..<comma.upperBound]) + word + String(text[comma.upperBound...])
     }
 
     private static func more(_ name: String) -> String {
