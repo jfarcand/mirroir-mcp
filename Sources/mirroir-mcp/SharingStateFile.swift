@@ -32,6 +32,10 @@ enum SharingStateFile {
     /// The live shares.
     static let sharesFileName = "shares.json"
 
+    /// The sign-ins of guests. Never in the applications' `grants.json`, which
+    /// a version without sharing would read as the owner's.
+    static let guestGrantsFileName = "guest-grants.json"
+
     /// The live shares at `path`; no share when there is no file.
     ///
     /// - Throws: `PrivateFile.LoadError` for a file anyone else could have

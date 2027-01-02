@@ -44,3 +44,18 @@ enum GuestGrantID {
         return GuestIdentity(share: share, admission: admission.value)
     }
 }
+
+/// A guest's grants are good while their share is live and their browser is
+/// the one let in to it. The end is the share's as it is now, so more time
+/// reaches a browser already signed in.
+extension ShareRegistry: GrantBounding {
+
+    func end(ofGrant grantID: String) -> Date? {
+        GuestGrantID.guest(of: grantID).flatMap { end(for: $0) }
+    }
+
+    func sameParty(_ one: String, _ other: String) -> Bool {
+        guard let guest = GuestGrantID.guest(of: one) else { return false }
+        return guest == GuestGrantID.guest(of: other)
+    }
+}

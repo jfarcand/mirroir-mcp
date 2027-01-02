@@ -157,6 +157,18 @@ final class OAuthStoreTests: XCTestCase {
         XCTAssertEqual(revoked.values.count, 1, "the server tells its hooks about the vanished grant")
     }
 
+    func testARevocationThatCannotBeSavedStillReachesVerifyAndTheHooks() throws {
+        let store = try grants()
+        let issue = try newGrant(store)
+        let grantID = try XCTUnwrap(store.all().first).grantID
+        let heard = Recorded()
+        store.onRevoke { heard.add($0) }
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: directory)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory) }
+        XCTAssertEqual(store.revoke(token: issue.accessToken, clientID: "app"), .revoked)
+        XCTAssertEqual(heard.values, [grantID], "the viewer session must be told to close")
+    }
+
     func testAnUnreadableGrantsFileWithdrawsTheGrantsInMemory() throws {
         let server = try grants()
         let issued = try newGrant(server)
