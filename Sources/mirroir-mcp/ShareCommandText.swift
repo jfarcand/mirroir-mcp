@@ -39,6 +39,10 @@ enum ShareCommandText {
             """
     }
 
+    /// Said when a command names somebody in a list that cannot be read.
+    static let notDone = "Nothing was done: the list of shares cannot be read. Nobody can watch now, but they could again "
+        + "if the file is repaired. `mirroir-mcp share stop` ends every share."
+
     static func list(_ list: SharingList, _ clock: SharingText.Clock) -> String {
         if list.isUnreadable {
             return "The list of shares could not be read, so nobody can watch. "

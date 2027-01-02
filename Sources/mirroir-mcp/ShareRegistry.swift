@@ -311,7 +311,8 @@ final class ShareRegistry: @unchecked Sendable {
             }
             guard due else { return missed }
             let found = OAuthStateFile.stamp(of: path)
-            guard found != known else { return missed }
+            // One that could not be read has no stamp, and neither has one that is gone.
+            guard found != known || isUnreadable else { return missed }
             do {
                 let read = try SharingStateFile.readShares(from: path)
                 return missed + lock.withLock {

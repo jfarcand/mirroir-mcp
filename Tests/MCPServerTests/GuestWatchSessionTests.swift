@@ -212,6 +212,18 @@ final class GuestWatchSessionTests: XCTestCase {
         }
     }
 
+    func testAGuestWhosePixelFormatOnlyTakesUncompressedPixelsIsClosed() throws {
+        let pipe = try connect(watcher(priya))
+        _ = try RFBTranscript(transport: pipe).handshakeToken()
+        let small = RFBPixelFormat(bitsPerPixel: 8, depth: 8, bigEndian: false, trueColour: true, redMax: 7, greenMax: 7,
+                                   blueMax: 3, redShift: 0, greenShift: 3, blueShift: 6)
+        pipe.deliver(RFBClientMessage.setPixelFormat(small).serialized()
+            + RFBClientMessage.setEncodings([RFBEncoding.tight, RFBEncoding.jpegQualityLowest]).serialized() + refresh())
+        stream.publish(try ViewerFixtures.frame(sequence: 40, shade: 0x90))
+        XCTAssertTrue(waitUntil { pipe.isClosed })
+        XCTAssertEqual(pipe.unread, [])
+    }
+
     func testAGuestWhoTakesOnlyVideoIsClosedWhenThereIsNone() throws {
         hub = ViewerHub(stream: stream, bridge: bridge, caller: caller, dragMode: .handback, pasteboard: pasteboard,
                         pollInterval: .milliseconds(50), makeEncoder: { FailingVideoEncoder(output: $0) })

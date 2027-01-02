@@ -236,6 +236,7 @@ final class SharingEngine: @unchecked Sendable {
     /// End what reached its time, notice what another process changed, and keep the log up to date.
     func tick() {
         expire()
+        let wasUnreadable = registry.isUnreadable
         let gone = registry.noticeExternalChanges()
         let areOver = !gone.isEmpty && !registry.isUnreadable
         if areOver { close(gone, cause: .unknown) }
@@ -244,7 +245,25 @@ final class SharingEngine: @unchecked Sendable {
         if areOver { log.save() }
         matchLog()
         log.tick()
-        if desk.tick() || !gone.isEmpty { changed() }
+        if desk.tick() || !gone.isEmpty || registry.isUnreadable != wasUnreadable { changed() }
+    }
+
+    /// End what reached its time in `directory` and forget what is too old, now and then again and again, for a process that runs for weeks and that
+    /// nobody asks about sharing. It goes on until the timer is cancelled; nothing else needs to hold it.
+    @discardableResult
+    static func forgetOldRegularly(
+        in directory: String = SharingStateFile.defaultDirectory, every seconds: Int = TimingConstants.sharingForgetSeconds
+    ) -> any DispatchSourceTimer {
+        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "mirroir.serve.share-log", qos: .utility))
+        // By the clock on the wall: a Mac that slept does it when it wakes.
+        timer.schedule(wallDeadline: .now(), repeating: .seconds(seconds))
+        // Read again each time: another process may have written it. Holding the timer keeps it going.
+        timer.setEventHandler {
+            SharingEngine(directory: directory, isServe: false).log.forgetOld()
+            withExtendedLifetime(timer) {}
+        }
+        timer.resume()
+        return timer
     }
 
     private func expire() {

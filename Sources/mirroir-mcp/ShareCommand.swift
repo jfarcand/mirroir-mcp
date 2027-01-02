@@ -184,7 +184,7 @@ enum ShareCommand {
             return "\(name) can watch until \(clock.text(end)). They need no new link and no new code."
         case .end(let name):
             // One whose end was not saved can bear the name of a live one: both are ended.
-            let shares = try view(control).list.shares.filter { ShareRules.sameName($0.name, name) }
+            let shares = try readable(control).shares.filter { ShareRules.sameName($0.name, name) }
             guard !shares.isEmpty else { throw Failure.noSuchPerson(name) }
             return try shares.map { try ended(control.perform(.end($0.id)), asked: $0.name) }.joined(separator: "\n")
         case .stop: return try ended(control.perform(.endAll), asked: nil)
@@ -198,9 +198,18 @@ enum ShareCommand {
         return view
     }
 
+    /// The list, to find somebody in.
+    ///
+    /// - Throws: when it cannot be read: nobody in it is not the same as shared with nobody.
+    private static func readable(_ control: ShareOwnerControl) throws -> SharingList {
+        let list = try view(control).list
+        guard !list.isUnreadable else { throw Failure.refused(ShareCommandText.notDone) }
+        return list
+    }
+
     /// The live share of `name`.
     static func live(_ name: String, in control: ShareOwnerControl) throws -> SharedWith {
-        let found = try view(control).list.shares.first {
+        let found = try readable(control).shares.first {
             if case .endNotSaved = $0.state { return false }
             return ShareRules.sameName($0.name, name)
         }

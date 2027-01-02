@@ -73,6 +73,9 @@ extension RFBClientSession {
                                              capabilities: capabilities)
             }
             guard let encoded else { return }
+            guard principal.guest == nil || !encoded.contains(where: { $0.encoding == RFBEncoding.raw }) else {
+                return close(reason: "in this pixel format the picture could only be sent uncompressed")
+            }
             rects.append(contentsOf: encoded)
             lastSentSequence = frame.sequence
             fullRefreshRequested = false

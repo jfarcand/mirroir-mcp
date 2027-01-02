@@ -393,4 +393,15 @@ final class ShareCommandTests: XCTestCase {
         XCTAssertEqual(try perform("list"), "The iPhone is shared with nobody.")
         XCTAssertFalse(try String(contentsOfFile: file, encoding: .utf8).contains("Robin Ashdown"))
     }
+
+    func testNobodyIsSaidUnknownWhileTheListCannotBeRead() throws {
+        _ = try perform("add", "Robin")
+        server.stop()
+        try PrivateFile.replace(path: directory.file(SharingStateFile.sharesFileName), data: Data("{".utf8))
+        for words in [["end", "Robin"], ["extend", "Robin"], ["link", "Robin"]] {
+            XCTAssertThrowsError(try ShareCommand.perform(try ShareCommand.parse(words), directory: directory.path)) {
+                XCTAssertEqual($0.localizedDescription, ShareCommandText.notDone, words[0])
+            }
+        }
+    }
 }

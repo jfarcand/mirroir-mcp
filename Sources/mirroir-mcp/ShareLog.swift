@@ -248,24 +248,6 @@ final class ShareLog: @unchecked Sendable {
         if due { save() }
     }
 
-    /// Forget what is too old in `directory` now, then again and again, for a process that runs for weeks and that
-    /// nobody asks about sharing. It goes on until the timer is cancelled; nothing else needs to hold it.
-    @discardableResult
-    static func forgetOldRegularly(
-        in directory: String = SharingStateFile.defaultDirectory, every seconds: Int = TimingConstants.sharingForgetSeconds
-    ) -> any DispatchSourceTimer {
-        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "mirroir.serve.share-log", qos: .utility))
-        // By the clock on the wall: a Mac that slept does it when it wakes.
-        timer.schedule(wallDeadline: .now(), repeating: .seconds(seconds))
-        // Read again each time: another process may have written it. Holding the timer keeps it going.
-        timer.setEventHandler {
-            ShareLog(directory: directory, isServe: false).forgetOld()
-            withExtendedLifetime(timer) {}
-        }
-        timer.resume()
-        return timer
-    }
-
     /// Write the log now. A failure keeps everything in memory for the next time.
     func save() {
         fileLock.withLock {

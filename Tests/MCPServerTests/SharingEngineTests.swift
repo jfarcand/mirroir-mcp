@@ -377,4 +377,49 @@ final class SharingEngineTests: XCTestCase {
         XCTAssertEqual(back.log.endedShare(forBrowser: "browser-Robin")?.id, guest.share)
         XCTAssertEqual(back.log.record(guest.share)?.ending?.cause, .time)
     }
+
+    // MARK: - A list that cannot be read
+
+    func testARepairedOrRemovedListIsTakenUpAndTold() throws {
+        let engine = try engine()
+        let robin = try watching("Robin", in: engine)
+        let path = directory.file(SharingStateFile.sharesFileName)
+        let good = try Data(contentsOf: URL(fileURLWithPath: path))
+        let told = Collected<Bool>()
+        engine.onChange { told.add(true) }
+        func tick() -> Int {
+            told.removeAll()
+            clock.move(1)
+            engine.tick()
+            return told.values.count
+        }
+        try PrivateFile.replace(path: path, data: Data("{".utf8))
+        XCTAssertGreaterThan(tick(), 0)
+        XCTAssertFalse(mayWatch(robin, in: engine))
+        try PrivateFile.replace(path: path, data: good)
+        XCTAssertGreaterThan(tick(), 0, "the screens said that nobody can watch")
+        XCTAssertTrue(mayWatch(robin, in: engine))
+        try PrivateFile.replace(path: path, data: Data("{".utf8))
+        _ = tick()
+        try FileManager.default.removeItem(atPath: path)
+        XCTAssertGreaterThan(tick(), 0)
+        XCTAssertFalse(engine.list().isUnreadable, "moved aside, as the error says to")
+        XCTAssertEqual(tick(), 0, "nothing more to tell")
+    }
+
+    func testAServeWithoutGuestsEndsAndForgetsWhatReachedItsTime() throws {
+        let timer = SharingEngine.forgetOldRegularly(in: directory.path, every: 1)
+        defer { timer.cancel() }
+        // Written after the first time it looked: a share of 2 hours, made 40 days ago, that nothing ended.
+        Thread.sleep(forTimeInterval: 0.3)
+        let old = Date(timeIntervalSinceNow: -40 * 86_400)
+        let past = SharingEngine(registry: ShareRegistry(directory: directory.path, now: { old }),
+                                 log: ShareLog(directory: directory.path, isServe: true, now: { old }), now: { old })
+        _ = try past.share(with: "Robin", lasting: 7_200)
+        past.tick()
+        let files = [SharingStateFile.sharesFileName, SharingStateFile.logFileName].map(directory.file)
+        let holdName = { files.filter { (try? String(contentsOfFile: $0, encoding: .utf8).contains("Robin")) ?? true } }
+        XCTAssertEqual(holdName(), files)
+        XCTAssertTrue(waitUntil(timeout: 10) { holdName().isEmpty })
+    }
 }
